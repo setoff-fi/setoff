@@ -160,6 +160,12 @@ The byte formats are in [`docs/PROTOCOL.md`](docs/PROTOCOL.md).
 | `pqcVerify` / `pqcKeyStatus` accept Setoff's signatures and members' keys | [`evidence/pqc-precompile-probe.md`](evidence/pqc-precompile-probe.md) |
 | ClearingCourt: scoped relayer window, bond, margins, a claim on an unpaid net, an ML-DSA-87-signed margin withdrawal; a forged signature and a replayed nonce refused | [`evidence/court.md`](evidence/court.md) |
 | Settlement receipts (and tampered copies that fail) | [`evidence/receipts/`](evidence/receipts) |
+| **A public good for every team**: `AnchorRegistry` recorded 41 anchors of 17 rollups after an on-chain `pqcVerify`; 35 attested final by both watchtowers | [`evidence/anchor-registry.md`](evidence/anchor-registry.md) |
+| **Our watchtower checks the whole network**: 185 of 185 batches of 14 other rollups re-executed and reproduced; the mempool watch covers all 17 | [`evidence/fleet-audit.md`](evidence/fleet-audit.md) |
+| Failover: a bonded standby submitter keeps the rollup moving while the operator is down | [`evidence/failover.md`](evidence/failover.md) |
+| A confidential epoch (no published reader) next to the public demo epochs | [`evidence/confidential-epoch.md`](evidence/confidential-epoch.md) |
+| Payment providers settling every cycle: the operations daemon's log | [`evidence/operations.jsonl`](evidence/operations.jsonl) |
+| Court v3 quorum: a lying watchtower alone cannot cancel a claim (`QuorumNotMet`) | [`evidence/court.md`](evidence/court.md) |
 
 The full index is [`EVIDENCE.md`](EVIDENCE.md). Threats and limits: [`THREAT_MODEL.md`](THREAT_MODEL.md),
 [`LIMITS.md`](LIMITS.md).

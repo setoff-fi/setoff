@@ -34,3 +34,8 @@ Re-check it yourself without any key: `cd ops && npm run verify`. Every claim is
 | [`evidence/anchor-verifier.md`](evidence/anchor-verifier.md) | all 10 anchors verified and recorded in Solidity |
 | [`evidence/fraud-drill-3.md`](evidence/fraud-drill-3.md) | our watchtower wins the fraud race from the mempool |
 | [`deployments/qorechain-diana.json`](deployments/qorechain-diana.json) | every address |
+| [`evidence/anchor-registry.md`](evidence/anchor-registry.md) | anchors of 17 rollups recorded and attested final on chain |
+| [`evidence/fleet-audit.md`](evidence/fleet-audit.md) | 185/185 batches of 14 other rollups reproduced |
+| [`evidence/failover.md`](evidence/failover.md) | standby submitter while the operator is down |
+| [`evidence/confidential-epoch.md`](evidence/confidential-epoch.md) | a confidential epoch |
+| [`evidence/operations.jsonl`](evidence/operations.jsonl) | operations daemon cycles (payment-provider scenario) |
