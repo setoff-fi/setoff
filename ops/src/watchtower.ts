@@ -22,6 +22,7 @@ import {
 import { CHAIN_ID, connectRole, rdk, getJson, type RoleAccount } from "./chain.ts";
 import { replayAs, ROLLUP_ID } from "./epoch.ts";
 import { log, sleep } from "./util.ts";
+import { assignPayments, executedTransfers } from "./payments.ts";
 import type { Role } from "./keys.ts";
 
 /** Which watchtower this process is (`WATCHTOWER_ROLE=watchtower-2` for the second one). */
@@ -110,31 +111,25 @@ async function checkStatements(wt: RoleAccount, r: Replay) {
   }
 }
 
-/** 3. Payments: attest each plan payment found in a finalized batch. */
+/**
+ * 3. Payments: attest each plan payment whose transfer **executed** in a finalized batch (see payments.ts: transfers
+ * the ledger skipped prove nothing, and one transfer pays at most one payment across all epochs).
+ */
 async function attestPayments(wt: RoleAccount, r: Replay, all: RawBatch[]) {
-  const finalizedUpTo = new Map<bigint, bigint>(); // inbox seq -> batch index, for finalized batches
-  for (const b of all.filter((x) => x.status === "finalized")) {
-    for (let s = BigInt(b.inbox_start) + 1n; s <= BigInt(b.inbox_end); s++) finalizedUpTo.set(s, BigInt(b.batch_index));
-  }
-  const transfers = r.other
-    .map((e) => ({ e, tx: decodeQledgerTx(e.payload) }))
-    .filter((x) => x.tx && x.tx.kind === 1 && finalizedUpTo.has(x.e.seq));
-  for (const v of r.epochs.values()) {
-    // Attest only against the statement that matches the sealed obligations (never a misstated one).
-    const st = v.statements.find((s) => v.expected && equalBytes(s.hash, v.expected.hash));
-    if (!st || !v.opening) continue;
-    const accountOf = new Map(v.opening.members.map((m) => [m.member, m.accountId]));
-    const used = new Set<bigint>();
-    for (const [index, p] of st.statement.payments.entries()) {
-      if (v.paid.some((x) => x.valid && x.by === wt.address && x.paid.index === index && equalBytes(x.paid.statementHash, st.hash))) continue;
-      const from = accountOf.get(p.debtor), to = accountOf.get(p.creditor);
-      if (!from || !to) continue;
-      const hit = transfers.find(({ e, tx }) => !used.has(e.seq) && e.seq > st.seq && tx!.amount >= p.amount && equalBytes(tx!.to!, to) && equalBytes(qledgerAccountId(tx!.publicKey, tx!.scheme), from));
-      if (!hit) continue;
-      used.add(hit.e.seq);
-      const paid = encodePaid({ statementHash: st.hash, index, batchIndex: finalizedUpTo.get(hit.e.seq)! });
-      await postSigned(wt, KIND.paid, paid, `PAID epoch ${v.epoch} payment #${index} (inbox ${hit.e.seq}, batch ${finalizedUpTo.get(hit.e.seq)})`);
-    }
+  const final = all.filter((x) => x.status === "finalized");
+  if (!final.length) return;
+  const batchOf = new Map<bigint, bigint>(); // inbox seq -> finalized batch index
+  for (const b of final) for (let s = BigInt(b.inbox_start) + 1n; s <= BigInt(b.inbox_end); s++) batchOf.set(s, BigInt(b.batch_index));
+  const env = { chainId: CHAIN_ID, rollupId: ROLLUP_ID };
+  const end = Math.max(...final.map((b) => Number(b.inbox_end)));
+  const entries = await fetchQledgerEntries(rdk.rest, { ...env, from: 0, to: end, accFrom: EMPTY_INBOX_ACC });
+  const transfers = executedTransfers(env, entries).filter((t) => batchOf.has(t.seq));
+  for (const a of assignPayments(r.epochs.values(), transfers)) {
+    const v = r.epochs.get(a.epoch)!;
+    if (v.paid.some((x) => x.valid && x.by === wt.address && x.paid.index === a.index && equalBytes(x.paid.statementHash, a.statement.hash))) continue;
+    const batch = batchOf.get(a.transfer.seq)!;
+    const paid = encodePaid({ statementHash: a.statement.hash, index: a.index, batchIndex: batch });
+    await postSigned(wt, KIND.paid, paid, `PAID epoch ${a.epoch} payment #${a.index} (executed transfer at inbox ${a.transfer.seq}, batch ${batch})`);
   }
 }
 
