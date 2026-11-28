@@ -37,8 +37,8 @@ moves it but post-quantum signatures checked with `pqcVerify`.
 <tr>
 <td width="25%" align="center"><h3>88%</h3>of the value never moves<br><sub>8 obligations, 20.33 QOR → 2 transfers, 2.49 QOR</sub></td>
 <td width="25%" align="center"><h3>591 ms</h3>to judge a forged batch from the mempool<br><sub>our challenge upheld in the next block</sub></td>
-<td width="25%" align="center"><h3>0 bytes</h3>of any obligation readable on chain<br><sub>who owes whom, how much, why: sealed</sub></td>
-<td width="25%" align="center"><h3>17 rollups</h3>notarised for every team<br><sub>185/185 network batches re-executed</sub></td>
+<td width="25%" align="center"><h3>0 bytes</h3>of an obligation readable without an epoch key<br><sub>who owes whom, how much, why: sealed (demo epochs are opened on purpose)</sub></td>
+<td width="25%" align="center"><h3>16 rollups</h3>notarised on the EVM lane<br><sub>174 batches of 12 other rollups re-executed</sub></td>
 </tr>
 </table>
 
@@ -48,11 +48,11 @@ A clearing house nets many obligations into a few payments. It also holds the mo
 trades with whom, how much, and why. On a public chain that data is either exposed in every transfer or kept off chain
 on trust, and either way it is signed and encrypted with keys a quantum computer will break.
 
-**Who it is for.** Payment providers that owe each other money every day. In the live demo, three fictional ones:
+**Who it is for.** Payment providers that owe each other money every day. In the demo, three fictional ones:
 **Halden Pay** (a card acquirer), **Corvid Remit** (a remittance operator, Europe → West Africa) and **Tessel Wallet**
 (a consumer wallet). They owe each other for card top-ups, refunds, remittance payouts, FX conversions and
 chargebacks. With Setoff they record those flows as sealed obligations and settle only the net, once per cycle; the
-chain never learns the gross flows or who traded with whom. A daemon runs a cycle every two hours on testnet
+chain never learns the gross flows or who owed whom what (it does see the net transfers; see [what an outsider learns](THREAT_MODEL.md#what-an-outsider-learns)). A daemon has run a cycle every two hours on testnet since 28 Nov
 ([`evidence/operations.jsonl`](evidence/operations.jsonl); 1 QOR stands for 1,000 EUR).
 
 <p align="center"><img src="docs/img/how.png" alt="How Setoff clears a cycle: oblige, seal, settle, watch, enforce" width="100%"></p>
@@ -67,7 +67,7 @@ chain never learns the gross flows or who traded with whom. A daemon runs a cycl
 
 The byte formats are normative in [`docs/PROTOCOL.md`](docs/PROTOCOL.md).
 
-## Verify it yourself in 60 seconds
+## Verify it yourself, without a key
 
 No key and no account needed: everything is re-derived from the public chain.
 
@@ -77,8 +77,8 @@ cd ops && npm run verify       # outsider vs member view of the inbox, every bat
                                # the court, the anchors, and the PQ signature status of every evidence transaction
 npm run proof:check            # the 49 numbered claims of PROOF.md, re-read from the chain
 (cd ../contracts && forge build) && npm run bytecode   # the deployed contracts are exactly the code in contracts/src
-cd .. && pip install dilithium-py==1.5.1 && python tools/independent_check.py
-                               # a second implementation, no shared code: every signature and anchor (86 checks)
+cd .. && python3 -m venv .venv && .venv/bin/pip install dilithium-py==1.5.1 && .venv/bin/python tools/independent_check.py
+                               # a second implementation, no shared code: every signature and anchor
 ```
 
 What the public sees, and what a member sees, from the same inbox:
@@ -103,8 +103,8 @@ $ npm run verify
 | Requirement | How Setoff meets it | Best transaction | Check it yourself |
 |---|---|---|---|
 | **ML-DSA-signed batches** | every `setoff-1` batch anchored with the operator's ML-DSA-87 key in its own submission | batch 0 `561B7C12…51C6` | `npm run verify` §3–4 · [AnchorVerifier](evidence/anchor-verifier.md) |
-| **Withdrawal** | a member's `qledger-v1` withdrawal paid on L1 with its Merkle proof after finality; margin leaves the court only with the member's ML-DSA-87 signature | `4D7A9C05…A4B1` | [withdrawal](evidence/withdrawal.md) · [court](evidence/court.md) |
-| **Verified settlement receipt** | three verifiers: the RDK against chain state, the browser, and Solidity (`AnchorVerifier` recorded all 15 anchors after `pqcVerify`, with a conflict latch) | `0x94285fa7…144d` | `npm run verify` §4–5 · [`evidence/receipts/`](evidence/receipts) (tampered copies fail) |
+| **Withdrawal** | a member's `qledger-v1` withdrawal paid on L1 after finality with its withdrawal proof against the batch's withdrawals root; margin leaves the court only with the member's ML-DSA-87 signature | `4D7A9C05…A4B1` | [withdrawal](evidence/withdrawal.md) · [court](evidence/court.md) |
+| **Verified settlement receipt** | three verifiers: the RDK against chain state, the browser, and Solidity (`AnchorVerifier` records every anchored batch after `pqcVerify`, with a conflict latch) | `0x94285fa7…144d` | `npm run verify` §4–5 · [`evidence/receipts/`](evidence/receipts) (tampered copies fail) |
 | **Watchtower** | fraud proofs on the ledger (**ours won the race from the mempool**), statement checks on the private layer no outsider can do, signed alerts, payment attestations for a 2-of-2 court quorum | challenge `770E3EC1…9D95` (500 QOR reward) | [drill 3](evidence/fraud-drill-3.md) · [statement drill](evidence/statement-drill.md) |
 | **ML-KEM data protection** | every obligation sealed under an epoch key sealed to each member's **registered** ML-KEM-1024 key; removed members cannot read new epochs; confidential epochs have no published reader | epoch key `F4D1CEAF…14B9` | `npm run verify` §1–2 · [member removal](evidence/member-removal.md) |
 | **Threat model** | adversaries, threats, what stops each one, a red-team round (17 findings, each fixed or documented) and 25 attacks replayed against the live court | — | [`THREAT_MODEL.md`](THREAT_MODEL.md) · [`LIMITS.md`](LIMITS.md) · [red team](evidence/redteam.md) |
@@ -133,9 +133,10 @@ Every outcome is a transaction, including the races we lost.
 - **[`AnchorRegistry`](evidence/anchor-registry.md): a notary for every team.** Anyone can record any rollup's anchor:
   the contract rebuilds the v2 anchor bytes and checks the creator's ML-DSA-87 signature with `pqcVerify`. A
   watchtower quorum then attests that the batch **finalized**, so a contract can tell "signed" from "final"; a creator
-  that signed two roots for one height is latched as conflicted. **41 anchors of 17 rollups recorded, 35 attested final.**
-- **Our watchtower checks the whole network.** [185 of 185](evidence/fleet-audit.md) batches of 14 other teams'
-  rollups re-executed and reproduced; the mempool watch covers all 17.
+  that signed two roots for one height is latched as conflicted. **41 anchors of 16 rollups recorded, 35 of them (14 rollups) attested final by our watchtowers.** Every record so far was sent by our relayer: the contract is open to anyone, no other team has used it yet.
+- **Our watchtower checks the rest of the network.** [174 of 174](evidence/fleet-audit.md) checked batches of 12 other
+  rollups re-executed and reproduced (three are not covered yet: `wicketgate-pay` wraps posts in authz `MsgExec`, and
+  two inboxes are longer than the audit reads); the mempool watch covers every qledger-v1 rollup.
 - **Upstream.** [qorechain-docs#1](https://github.com/qorechain/qorechain-docs/pull/1): Foundry cannot simulate the PQC
   precompiles, and how to deploy and test anyway. [qorechain-rdk#4](https://github.com/qorechain/qorechain-rdk/issues/4):
   failover loses settlement receipts, and a proposal to delegate anchor signing.
@@ -222,7 +223,7 @@ payment attestation, alert); see [`docs/PROTOCOL.md`](docs/PROTOCOL.md).
 
 QoreChain kits, used as published: [`@qorechain/sdk`](https://www.npmjs.com/package/@qorechain/sdk),
 [`@qorechain/rdk`](https://www.npmjs.com/package/@qorechain/rdk),
-[`@qorechain/qoreseal`](https://www.npmjs.com/package/@qorechain/qoreseal), `@qorechain/qoresign`,
+[`@qorechain/qoreseal`](https://www.npmjs.com/package/@qorechain/qoreseal), 
 `@qorechain/qorescan`, `@qorechain/mcp`. Also `@noble/hashes`, `viem`, `@cosmjs`, React and Vite, Foundry.
 
 All code was written during the fest, from 28 November 2026; how it was built is in [`AI_USAGE.md`](AI_USAGE.md).
