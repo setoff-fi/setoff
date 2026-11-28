@@ -12,6 +12,7 @@ import {
 import { TxBody, TxRaw } from "cosmjs-types/cosmos/tx/v1beta1/tx";
 import { bytesToHex } from "@setoff/core";
 import { readInboxAnyWrapping, readInboxFrom } from "./inbox2.ts";
+import { createSubscriptionClient } from "@qorechain/sdk";
 import { CHAIN_ID, client, connectRole, getJson, rdk } from "./chain.ts";
 import { log, sleep } from "./util.ts";
 
@@ -133,6 +134,26 @@ async function watch() {
   const seen = new Set<string>();
   for (const r of await qledgerRollups()) caches.set(r.rollup_id, new RollupCache(r.rollup_id));
   log(`fleet: watching the mempool for ${caches.size} qledger-v1 rollups`);
+  // Keep every cache current as posts land (consensus websocket), so a batch seen in the mempool is judged at once
+  // instead of waiting for a transaction-index read.
+  {
+    const sub = await createSubscriptionClient(client.network.endpoints.rpc.replace(/^http/, "ws"));
+    const str = (x: unknown) => (x instanceof Uint8Array ? new TextDecoder().decode(x) : String(x));
+    for (const q of ["tm.event='Tx' AND rdk_data_posted.rollup_id EXISTS", "tm.event='Tx' AND rdk_rollup_deposit.rollup_id EXISTS"]) {
+      sub.subscribeTx(q).subscribe({
+        next: (ev) => {
+          const events = ((ev.result as { events?: { type: string; attributes: { key: unknown; value: unknown }[] }[] })?.events ?? []);
+          for (const e of events) {
+            if (e.type !== "rdk_data_posted" && e.type !== "rdk_rollup_deposit") continue;
+            const a = Object.fromEntries(e.attributes.map((x) => [str(x.key), str(x.value)]));
+            const c = caches.get(a.rollup_id);
+            if (c && a.sequence) void c.extendTo(Number(a.sequence)).catch(() => undefined);
+          }
+        },
+        error: (err) => log(`fleet subscription error: ${String(err)}`),
+      });
+    }
+  }
   // Preload every inbox (the largest takes minutes to read once), so the first forged batch is judged in milliseconds.
   void (async () => {
     for (const c of caches.values()) {
@@ -157,10 +178,11 @@ async function watch() {
             const t0 = Date.now();
             const inbox = await rdk.rest.getInbox(m.rollupId);
             if (Number(m.inboxEnd) > MAX_INBOX) return log(`${m.rollupId} batch ${m.batchIndex}: inbox too long, not judged`);
+            const warm = cache.entries.length >= Number(m.inboxEnd);
             await cache.extendTo(Number(m.inboxEnd));
             const claim = { inboxStart: Number(inbox.consumedSequence), inboxEnd: Number(m.inboxEnd), dataHash: m.dataHash, prevStateRoot: m.prevStateRoot, stateRoot: m.stateRoot, withdrawalsRoot: m.withdrawalsRoot };
             const { fraud, proof } = cache.judge(claim);
-            if (!fraud) return log(`${m.rollupId} batch ${m.batchIndex}: honest (${Date.now() - t0} ms)`);
+            if (!fraud) return log(`${m.rollupId} batch ${m.batchIndex}: honest (${Date.now() - t0} ms${warm ? ", cache already current" : ""})`);
             log(`${m.rollupId} batch ${m.batchIndex}: WRONG, challenging from the mempool (${Date.now() - t0} ms)`);
             const res = await wt.rollup.challengeBatch({ rollupId: m.rollupId, batchIndex: String(m.batchIndex), proof }, { fee: { amount: [{ denom: "uqor", amount: "300000" }], gas: "1500000" } });
             log(`${m.rollupId}: challenge ${res.transactionHash} code ${res.code} height ${res.height}`);
