@@ -16,6 +16,7 @@ git clone https://github.com/setoff-fi/setoff && cd setoff && npm ci
 cd ops && npm run verify     # replays the public inbox as an outsider and as the published observer, re-executes
                              # every batch, verifies every receipt, reads the court and the AnchorVerifier, and checks
                              # that every evidence transaction carries a verified ML-DSA-87 signature
+npm run proof:check          # re-reads the transaction behind each of the 43 claims in PROOF.md
 npm run demo                 # (with a funded seed) one full clearing epoch on testnet in ~90 s
 ```
 
@@ -29,6 +30,9 @@ npm run demo                 # (with a funded seed) one full clearing epoch on t
 | Watchtower | two independent watchtowers, members of every epoch: fraud proofs on the ledger (**ours won the race from the mempool**), statement checks on the private layer, signed alerts, payment attestations | challenge `770E3EC1…9D95` (500 QOR reward) | [drill 3](evidence/fraud-drill-3.md), [statement drill](evidence/statement-drill.md) |
 | ML-KEM data protection | every obligation sealed under an epoch key that is sealed to each member's **registered** ML-KEM-1024 key; new key at each membership change | epoch key `F4D1CEAF…14B9` | `npm run verify` §1–2; [member removal](evidence/member-removal.md) |
 | Threat model | adversaries, threats, what stops each one, a red-team round with every finding and its fix | — | [`THREAT_MODEL.md`](THREAT_MODEL.md), [`LIMITS.md`](LIMITS.md) |
+
+Every claim above, and many more, is numbered in [`PROOF.md`](PROOF.md) with the transaction that proves it, and
+re-read from the chain by `npm run proof:check`: 43 of 43 at the last run, and every 6 hours in CI.
 
 ## What only Setoff does
 
@@ -143,13 +147,32 @@ The full index is [`EVIDENCE.md`](EVIDENCE.md). Threats and limits: [`THREAT_MOD
 
 | Path | What |
 |---|---|
-| [`core/`](core) | the protocol in TypeScript: encodings, ML-DSA-87 signing, netting, sealed posts, inbox replay (12 tests, shared vectors) |
-| [`ops/`](ops) | operator, members, watchtower and its websocket sentinel, court client, drills and `verify` against the testnet |
-| [`contracts/`](contracts) | `ClearingCourt` with fail-closed `pqcVerify` / `pqcKeyStatus` (68 Foundry tests incl. invariants and the core's vectors) |
-| [`web/`](web) | the app: live rollup, the two views of the inbox (outsider / member), epochs, batches and in-browser receipt checks |
+| [`core/`](core) | the protocol in TypeScript: encodings, ML-DSA-87 signing, netting, sealed posts, inbox replay (15 tests, shared vectors) |
+| [`ops/`](ops) | operator, members, watchtower and its websocket sentinel, court client, drills, `verify`, `proof`, the inbox archive and the MCP server (6 tests) |
+| [`contracts/`](contracts) | `ClearingCourt` and `AnchorVerifier` with fail-closed `pqcVerify` / `pqcKeyStatus` (112 Foundry tests incl. invariants and the core's vectors) |
+| [`web/`](web) | the app: live rollup, the two views of the inbox (outsider / member), epochs, batches, the court and in-browser receipt checks (14 tests) |
 | [`docs/cbom.cdx.json`](docs/cbom.cdx.json) | CycloneDX 1.6 CBOM of every algorithm Setoff uses (`npm run cbom:report` with QoreScan) |
 | [`docs/PROTOCOL.md`](docs/PROTOCOL.md) | normative byte formats |
-| [`evidence/`](evidence), [`deployments/`](deployments) | transactions and addresses |
+| [`PROOF.md`](PROOF.md), [`evidence/claims.json`](evidence/claims.json) | 43 numbered claims, each re-checked against the chain every 6 hours |
+| [`evidence/`](evidence), [`deployments/`](deployments) | transactions, addresses, and the checked inbox archive [`evidence/inbox/`](evidence/inbox) |
+| [`.mcp.json`](.mcp.json) | the Setoff MCP server for AI agents and developer tools |
+
+## MCP
+
+[`.mcp.json`](.mcp.json) registers the Setoff MCP server (`npx tsx ops/src/mcp.ts`, stdio). It serves every read-only
+tool of [`@qorechain/mcp`](https://www.npmjs.com/package/@qorechain/mcp) plus Setoff's own, with no key:
+
+| Tool | What it returns |
+|---|---|
+| `setoff_overview` | rollup status, inbox, latest batch, and every epoch as the public sees it |
+| `setoff_epoch` | one epoch; `as: "observer"` opens the sealed obligations with the published observer key and recomputes the statement |
+| `setoff_verify_receipt` | a batch's ML-DSA-87 settlement receipt, verified against live chain state |
+| `setoff_deployment` | every address |
+| `get_pq_status`, `get_transaction`, … | QoreChain's own read tools (hybrid-signature status of any transaction, blocks, accounts) |
+
+Example: `claude mcp add setoff -- npx tsx ops/src/mcp.ts`, then ask "what did the members owe each other in epoch 2,
+as the observer sees it?". The agent calls `setoff_epoch {"epoch": 2, "as": "observer"}` and gets the four decrypted
+obligations, the recomputed payment plan, the co-signatures and the watchtowers' alerts.
 
 ## Run it
 
