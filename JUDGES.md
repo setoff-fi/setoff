@@ -4,16 +4,17 @@
 day. They record every obligation **sealed with ML-KEM-1024** to the current members; at the close they **co-sign the
 net plan with ML-DSA-87**; only the net transfers reach `setoff-1`, a native `qledger-v1` rollup protected by fraud
 proofs and ML-DSA-87 anchors. A **ClearingCourt** on the EVM lane enforces the promises with nothing but
-`pqcVerify`: margin for defaults, a quorum of watchtowers for disproofs, slashing for an operator that signs twice.
+`pqcVerify`: margin for defaults, a 2-of-3 watchtower quorum for disproofs (court v5), slashing for an operator that signs
+twice.
 
 ## 1. Check everything without a key (2 minutes)
 
 ```bash
 git clone https://github.com/setoff-fi/setoff && cd setoff && npm ci   # ~10 s
 cd ops && npm run judge           # the six requirements, PASS/FAIL each, ~10 s, exit code 0 when all pass
-npm run verify          # outsider vs member replay, batches re-executed, receipts, court, anchors,
+npm run verify                    # outsider vs member replay, batches re-executed, receipts, court, anchors,
                                   # PQ status of every evidence transaction (QoreChain MCP get_pq_status)
-npm run proof:check               # 58 numbered claims (PROOF.md) re-read from the chain
+npm run proof:check               # the numbered claims of PROOF.md, re-read from the chain
 cd .. && python3 -m venv .venv && .venv/bin/pip install dilithium-py==1.5.1 && .venv/bin/python tools/independent_check.py   # no shared code
 ```
 
@@ -26,15 +27,36 @@ cd .. && python3 -m venv .venv && .venv/bin/pip install dilithium-py==1.5.1 && .
 | 3 | Batch anchored with the creator's ML-DSA-87 key (receipt 6/6 checks) | `561B7C12B59A944966231F5F7ADA6E7BD0A8F50A7913430F49290345AFEF51C6` |
 | 4 | **Our watchtower wins the fraud race from the mempool** (forged batch rejected next block, 500 QOR reward) | `770E3EC1695F8AEEFC41D0009EDA193CFC3DFC491F80E561EDF926A1FFE79D95` |
 | 5 | A false operator statement: every member refuses, the watchtower posts a signed alert | `356B0918D2F68D0A333D1F5F979E56F09ED63D3C0FF79BEBC6D0C3F811041D39` |
-| 6 | Equivocation slashed in the court with real `pqcVerify` | `0x276fc5cd3d9ee62858d519d14043f3c94bdc6b5e62c46363b59b5d82051ad1e3` |
+| 6 | Equivocation (epoch 17) slashed on court v5 with real `pqcVerify`: 30 QOR to the reporter, 270 QOR burned (claim C54; the first slash, on v2, is C23) | `0xb56ccb2e034d38d311516b26c060c0549646fecac8e9e324d25cdadf442befa6` |
 | 7 | A defaulting member's creditor paid from its margin | `0xb1af371d267605c4c7e7e0cff942c8486e126f1f59317615efd2cfeb0aeb2cf6` |
 | 8 | Withdrawal paid on L1 with its withdrawal proof after finality | `4D7A9C0536C389DFF6A5BB56C93847813CFA3B8BBE52CAAD5C088DDF7094A4B1` |
 | 9 | Q-Day twin: a classical contract drained with a recovered key; the same key refused by Setoff | [`evidence/qday-twin.md`](evidence/qday-twin.md) |
-| 10 | AnchorRegistry: 41 anchors of 16 rollups recorded after `pqcVerify`, 35 attested final | `0xf57c019ed0f146d3c2e98d6c4a059bcd908ce1b32a004693176cb83385f3f975` |
+| 10 | AnchorRegistry: <!-- n:registry.recorded -->41<!-- /n --> anchors of <!-- n:registry.rollups -->16<!-- /n --> rollups recorded after `pqcVerify`, <!-- n:registry.final -->35<!-- /n --> attested final | `0xf57c019ed0f146d3c2e98d6c4a059bcd908ce1b32a004693176cb83385f3f975` |
 
 All of them, and the rest of the evidence, are indexed in [`EVIDENCE.md`](EVIDENCE.md) and [`PROOF.md`](PROOF.md).
 
-## 3. Where the post-quantum checks live
+## 3. The numbers
+
+<!-- numbers:start -->
+
+Measured at native height 10,937,645 (EVM block 10,937,645), 2026-11-28 23:43 UTC, by `npm run docs:numbers`; repo numbers re-counted by `npm run docs:check` in CI.
+
+| What | Value |
+|---|---|
+| `setoff-1` batches | 42 submitted, 36 finalized; 41 ML-DSA-87 anchors on L1 |
+| AnchorVerifier (Solidity, `pqcVerify`) | 41 `setoff-1` anchors recorded (`0xfb592327…`) |
+| AnchorRegistry (any rollup) | 41 anchors of 16 rollups recorded; 35 (14 rollups) attested final by a watchtower quorum |
+| Epochs opened | 23 (latest 23): 14 demo (readable with the published observer key), 9 confidential |
+| Daemon cycles logged | 13 in [`evidence/operations.jsonl`](evidence/operations.jsonl) (epochs 8–22) |
+| Withdrawals executed on L1 | 18 `MsgExecuteWithdrawal` for `setoff-1` |
+| ClearingCourt v5 | bond 300 QOR; margins member-a 40, member-b 40, member-c 40 QOR; 2-of-3 watchtowers; `firstEpoch` 13 |
+| Fleet audit | 2,263/2,263 batches of 16 qledger-v1 rollups reproduced (2,235 of 15 other rollups), 2026-11-28T20:01 UTC ([audit](evidence/fleet-audit.md)) |
+| Claims | 58/58 hold at height 10,930,978, 2026-11-28 21:02 UTC ([PROOF.md](PROOF.md)) |
+| Tests (declared in the test files) | core 30, ops 6, web 46, contracts 158 (Foundry), tools 11 (Python); 251 in all |
+
+<!-- numbers:end -->
+
+## 4. Where the post-quantum checks live
 
 | Check | Code |
 |---|---|
@@ -44,15 +66,17 @@ All of them, and the rest of the evidence, are indexed in [`EVIDENCE.md`](EVIDEN
 | Obligations, statements, co-signatures, attestations verified off chain against registered keys | [`core/src/messages.ts`](core/src/messages.ts) lines 115, 220; [`core/src/clearing.ts`](core/src/clearing.ts) line 183 |
 | ML-KEM-1024 sealing of epoch keys and obligations (QoreSeal, `mlkem` mode, registered keys only) | [`core/src/posts.ts`](core/src/posts.ts) |
 
-## 4. What we attacked, and what is still open
+## 5. What we attacked, and what is still open
 
 Attacked on testnet: three forged batches, a false statement, an equivocation, defaults, a false claim, a lying
 watchtower, an unfunded "payment", forged and replayed withdrawals, a removed member, a stolen classical key, 25
 replayed court attacks. A red-team round found 17 issues; every one is fixed or documented
 ([`THREAT_MODEL.md`](THREAT_MODEL.md)). What remains is in [`LIMITS.md`](LIMITS.md), stated plainly.
 
-## 5. Quality
+## 6. Quality
 
-137 Foundry tests (incl. invariants and shared TypeScript/Solidity vectors), core/ops/web unit tests, CI on every push,
-a scheduled job that re-verifies the live deployment, deployed bytecode checked against the source, a CycloneDX CBOM,
-an MCP server, and [`AI_USAGE.md`](AI_USAGE.md).
+Tests declared in the repository: <!-- n:tests.total -->251<!-- /n --> in all, of which <!-- n:tests.contracts -->158<!-- /n -->
+Foundry tests (incl. invariants and shared TypeScript/Solidity vectors); the split is in the block above. CI on every
+push (including `npm run docs:check`, which fails if a count in the docs is stale), a scheduled job that re-verifies the
+live deployment, deployed bytecode checked against the source, a CycloneDX CBOM, an MCP server, and
+[`AI_USAGE.md`](AI_USAGE.md).

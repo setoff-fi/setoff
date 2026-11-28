@@ -93,8 +93,7 @@ $ npm run verify
 
 ## The numbers
 
-Generated from the chain and the repository by `npm run docs:numbers` (values in [`docs/numbers.json`](docs/numbers.json));
-CI fails if the repository counts drift from them (`npm run docs:check`).
+Every count below is generated, never typed: values in [`docs/numbers.json`](docs/numbers.json).
 
 <!-- numbers:start -->
 
