@@ -13,7 +13,8 @@ import { randomBytes } from "node:crypto";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
-import { recipientOf, type EpochKey } from "@qorechain/qoreseal";
+import { validateMlkemPublicKey, type EpochKey, type SealRecipient } from "@qorechain/qoreseal";
+import { createHash } from "node:crypto";
 import { signQledgerTx, encodeQledgerTx } from "@qorechain/rdk";
 import {
   KIND, buildStatement, cosignMessage, cosignPost, encodeOpening, epochKeyPost, post, replay, sealedObligationPost, sign,
@@ -98,9 +99,24 @@ async function open(settleIn = 7200) {
   const epochKey: EpochKey = { epoch, key: randomBytes(32) };
   saveKeys([...loadKeys().filter((k) => k.epoch !== epoch), epochKey]);
   for (const m of [...members, ...wts, ...observers]) {
-    await postAs(op, epochKeyPost({ chainId: CHAIN_ID, rollupId: ROLLUP_ID, epochKey, member: m.address, recipient: recipientOf(m.seal) }), `EPOCH_KEY ${epoch} → ${m.role}`);
+    // The operator seals to the ML-KEM-1024 key each member registered on chain (x/rdk KEM registry), never to a key
+    // it holds or derives itself: a member who has not registered a key cannot be added to an epoch.
+    const recipient = await registeredRecipient(m.address);
+    await postAs(op, epochKeyPost({ chainId: CHAIN_ID, rollupId: ROLLUP_ID, epochKey, member: m.address, recipient }), `EPOCH_KEY ${epoch} → ${m.role} (registry key ${fingerprint(recipient.mlkemPublicKey)})`);
   }
 }
+
+/** The member's ML-KEM-1024 encapsulation key as registered on chain; throws if there is none or it is malformed. */
+export async function registeredRecipient(address: string): Promise<SealRecipient> {
+  const k = await rdk.rest.getKemKey(address);
+  // algorithm 2 = ML-KEM-1024 in the PQC module (the same check as the RDK's getPrivateRollupRecipients).
+  if (!k || k.algorithmId !== 2 || !k.publicKey) throw new Error(`${address} has no ML-KEM-1024 key in the KEM registry`);
+  const mlkemPublicKey = Uint8Array.from(Buffer.from(k.publicKey, "hex"));
+  validateMlkemPublicKey(mlkemPublicKey);
+  return { mlkemPublicKey };
+}
+
+const fingerprint = (k: Uint8Array) => createHash("sha3-256").update(k).digest("hex").slice(0, 12);
 
 async function oblige(debtorRole: Role, creditorRole: Role, qor: string, memo = "") {
   const r = await replayAs("operator");
