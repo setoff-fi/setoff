@@ -13,7 +13,7 @@ export interface TourStep {
   side?: "left";
 }
 
-const EXPLORER = "https://explore.qore.network/tx/";
+const EXPLORER = "https://api-testnet.qore.host/cosmos/tx/v1beta1/txs/";
 const REPO = "https://github.com/setoff-fi/setoff/blob/main/";
 
 export const TOUR: TourStep[] = [

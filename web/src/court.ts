@@ -1,12 +1,12 @@
 // Reads the ClearingCourts on the EVM lane (chain 9800) through the app's transport (proxy, snapshot or direct).
-// v4 is the live court; v3 and v2 keep the history of epochs 1–5 (see deployments/qorechain-diana.json).
+// v5 is the live court (epochs from 13); v4, v3 and v2 keep the history of epochs 1–12 (see deployments/qorechain-diana.json).
 import { createPublicClient, custom, type Address, type Hex } from "viem";
 import { evmAddress } from "@setoff/core";
 import { clearingCourtAbi } from "./courtAbi.ts";
 import { claimsFrom, qorOf, slashesFrom, type ClaimRow, type CourtLog, type Slash } from "./courtModel.ts";
 import { evmRpc } from "./net.ts";
 
-export type CourtVersion = "v4" | "v3" | "v2";
+export type CourtVersion = "v5" | "v4" | "v3" | "v2";
 
 export interface CourtInfo {
   version: CourtVersion;
@@ -19,7 +19,11 @@ export interface CourtInfo {
 
 export const COURTS: CourtInfo[] = [
   {
-    version: "v4", address: "0xCed7212d62f89582f2C13C8cc0c0C8c0EB19a5Ab", fromBlock: 10_921_212n, live: true,
+    version: "v5", address: "0x9f4ab698bc49af261aec930a070ab687a6d5d535", fromBlock: 10_927_535n, live: true,
+    summary: "Settles epochs from 13: three watchtowers (a quorum of two, the third with its own seed), each payment's margin locked per payment and released when it is paid, an epoch slashed at most once.",
+  },
+  {
+    version: "v4", address: "0xCed7212d62f89582f2C13C8cc0c0C8c0EB19a5Ab", fromBlock: 10_921_212n, live: false,
     summary: "After the red-team round: keys pinned on first use, margin locked until the claim window ends, co-signatures that name the court, a 24 h claim window, an equivocation slash that pays the reporter 10% and burns 90%, creditors paid by pull.",
   },
   {
@@ -81,10 +85,12 @@ export interface MemberMargin {
   marginWei: bigint;
   openClaims: bigint;
   pending: { amountWei: bigint; readyAt: number };
-  /** v4 only. */
+  /** v4 and later. */
   keyHash?: string;
   lockedUntil?: number;
   owedWei?: bigint;
+  /** v5: margin locked by unpaid payments, one lock per payment. */
+  lockedAmountWei?: bigint;
 }
 
 export interface CourtState {
@@ -97,6 +103,8 @@ export interface CourtState {
   claimWindow?: number;
   reporterSharePercent?: number;
   operatorKeyHash?: string;
+  /** v5: the first epoch this court settles. */
+  firstEpoch?: number;
   bondWei: bigint;
   totalMarginWei: bigint;
   totalOwedWei?: bigint;
@@ -112,7 +120,8 @@ const ZERO_HASH = `0x${"0".repeat(64)}`;
 export async function readCourt(info: CourtInfo = COURTS[0], nowSec = Math.floor(Date.now() / 1000)): Promise<CourtState> {
   const read = <T,>(functionName: string, args: readonly unknown[] = []) =>
     evmClient.readContract({ address: info.address, abi: clearingCourtAbi, functionName: functionName as never, args: args as never }) as Promise<T>;
-  const v4 = info.version === "v4";
+  const v5 = info.version === "v5";
+  const v4 = info.version === "v4" || v5; // v4 reads exist in v5 too
   const [operator, disputeWindow, withdrawalDelay, bondWei, totalMarginWei] = await Promise.all([
     read<string>("operator"), read<bigint>("disputeWindow"), read<bigint>("withdrawalDelay"), read<bigint>("bond"), read<bigint>("totalMargin"),
   ]);
@@ -125,6 +134,7 @@ export async function readCourt(info: CourtInfo = COURTS[0], nowSec = Math.floor
   const extra = v4
     ? await Promise.all([read<bigint>("claimWindow"), read<bigint>("REPORTER_SHARE_PERCENT"), read<bigint>("totalOwed"), read<string>("keyHashOf", [operator])])
     : undefined;
+  const firstEpoch = v5 ? Number(await read<bigint>("firstEpoch")) : undefined;
   const members = await Promise.all(
     MEMBERS.map(async (m): Promise<MemberMargin> => {
       const a = evmAddress(m) as Hex;
@@ -136,6 +146,7 @@ export async function readCourt(info: CourtInfo = COURTS[0], nowSec = Math.floor
         const [keyHash, lockedUntil, owedWei] = await Promise.all([read<string>("keyHashOf", [a]), read<bigint>("lockedUntil", [a]), read<bigint>("owed", [a])]);
         Object.assign(row, { keyHash: keyHash === ZERO_HASH ? undefined : keyHash, lockedUntil: Number(lockedUntil), owedWei });
       }
+      if (v5) row.lockedAmountWei = await read<bigint>("lockedAmountOf", [a]);
       return row;
     }),
   );
@@ -146,7 +157,7 @@ export async function readCourt(info: CourtInfo = COURTS[0], nowSec = Math.floor
   return {
     info, operator: qorOf(operator), watchtowers: watchtowers.map(qorOf), quorum, disputeWindow: Number(disputeWindow), withdrawalDelay: Number(withdrawalDelay),
     claimWindow: extra ? Number(extra[0]) : undefined, reporterSharePercent: extra ? Number(extra[1]) : undefined,
-    totalOwedWei: extra?.[2], operatorKeyHash: extra && extra[3] !== ZERO_HASH ? extra[3] : undefined,
+    totalOwedWei: extra?.[2], operatorKeyHash: extra && extra[3] !== ZERO_HASH ? extra[3] : undefined, firstEpoch,
     bondWei, totalMarginWei, members, claims: claimsFrom(logs, Number(disputeWindow), nowSec), slashes: slashesFrom(logs), logs, readAt: nowSec,
   };
 }

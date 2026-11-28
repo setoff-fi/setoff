@@ -73,7 +73,7 @@ function ClaimStatusCell({ row, now, quorum }: { row: ClaimRow; now: number; quo
 }
 
 function Facts({ c }: { c: CourtState }) {
-  const v4 = c.info.version === "v4";
+  const v4 = c.info.version === "v4" || c.info.version === "v5";
   return (
     <dl className="facts">
       <div>
@@ -175,7 +175,8 @@ function Slashes({ c, statementSeq }: { c: CourtState; statementSeq: (h: string)
 }
 
 function Margins({ c, now }: { c: CourtState; now: number }) {
-  const v4 = c.info.version === "v4";
+  const v4 = c.info.version === "v4" || c.info.version === "v5";
+  const v5 = c.info.version === "v5";
   return (
     <table className="split-table court-table">
       <thead>
@@ -183,7 +184,7 @@ function Margins({ c, now }: { c: CourtState; now: number }) {
           <th scope="col">Member</th>
           <th scope="col">Margin</th>
           <th scope="col">Open claims</th>
-          {v4 && <th scope="col">Pinned key, lock, owed</th>}
+          {v4 && <th scope="col">{v5 ? "Pinned key, per-payment locks, owed" : "Pinned key, lock, owed"}</th>}
           <th scope="col">Withdrawal requested</th>
         </tr>
       </thead>
@@ -201,7 +202,19 @@ function Margins({ c, now }: { c: CourtState; now: number }) {
               <td>
                 {m.keyHash ? <Hash value={m.keyHash} n={6} /> : <span className="muted">not pinned yet</span>}
                 <div className="row-meta">
-                  {m.lockedUntil && m.lockedUntil > now ? `locked for ${countdown(m.lockedUntil, now)}` : "not locked"}
+                  {v5 ? (
+                    m.lockedAmountWei && m.lockedAmountWei > 0n ? (
+                      <>
+                        <Amount uqor={weiToUqor(m.lockedAmountWei)} /> locked by unpaid payments
+                      </>
+                    ) : (
+                      "nothing locked: every payment released"
+                    )
+                  ) : m.lockedUntil && m.lockedUntil > now ? (
+                    `locked for ${countdown(m.lockedUntil, now)}`
+                  ) : (
+                    "not locked"
+                  )}
                   {m.owedWei !== undefined && m.owedWei > 0n && (
                     <>
                       , owed <Amount uqor={weiToUqor(m.owedWei)} />
@@ -309,7 +322,7 @@ export function Court() {
 
       {live?.state && (
         <>
-          <Section title={`Court ${live.info.version}, live`} aside={<ContractLink address={live.info.address} />}>
+          <Section title={`Court ${live.info.version}, live${live.state.firstEpoch !== undefined ? ` from epoch ${live.state.firstEpoch}` : ""}`} aside={<ContractLink address={live.info.address} />}>
             <p className="note">{live.info.summary}</p>
             <Facts c={live.state} />
           </Section>

@@ -21,7 +21,7 @@ describe("the judge tour", () => {
   });
 
   it("points every explorer link at a full transaction hash", () => {
-    for (const s of TOUR.filter((x) => x.proof.href.includes("/tx/"))) expect(s.proof.href).toMatch(/\/tx\/[0-9A-F]{64}$/);
+    for (const s of TOUR.filter((x) => x.proof.href.includes("/txs/"))) expect(s.proof.href).toMatch(/\/txs\/[0-9A-F]{64}$/);
   });
 
   it("reads the hash route's path and query", () => {

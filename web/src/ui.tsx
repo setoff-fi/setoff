@@ -1,27 +1,33 @@
 import { useState, type ReactNode } from "react";
-import { explorerAddress, explorerTx } from "./config.ts";
+import { evmReceiptCurl, explorerAddress, explorerTx } from "./config.ts";
 import { bytesLabel, qor, shortHash, who } from "./format.ts";
 
 export function TxLink({ hash }: { hash: string }) {
-  const [copied, setCopied] = useState(false);
+  const [copied, setCopied] = useState<string>();
+  const url = explorerTx(hash);
+  const copy = (what: string, text: string) => {
+    void navigator.clipboard?.writeText(text).then(() => {
+      setCopied(what);
+      setTimeout(() => setCopied(undefined), 1200);
+    });
+  };
   return (
     <span className="tx">
-      <a href={explorerTx(hash)} target="_blank" rel="noreferrer" title={`Open ${hash} in the explorer`}>
-        {shortHash(hash)}
-      </a>
-      <button
-        type="button"
-        className="copy"
-        aria-label={`Copy transaction hash ${hash}`}
-        onClick={() => {
-          void navigator.clipboard?.writeText(hash).then(() => {
-            setCopied(true);
-            setTimeout(() => setCopied(false), 1200);
-          });
-        }}
-      >
-        {copied ? "Copied" : "Copy"}
+      {url ? (
+        <a href={url} target="_blank" rel="noreferrer" title={`${hash}: the transaction as the testnet REST returns it`}>
+          {shortHash(hash)}
+        </a>
+      ) : (
+        <code title={`${hash} (EVM lane: check it with eth_getTransactionReceipt)`}>{shortHash(hash)}</code>
+      )}
+      <button type="button" className="copy" aria-label={`Copy transaction hash ${hash}`} onClick={() => copy("hash", hash)}>
+        {copied === "hash" ? "Copied" : "Copy"}
       </button>
+      {!url && (
+        <button type="button" className="copy" aria-label={`Copy a JSON-RPC command that reads the receipt of ${hash}`} title="Copies a curl command: eth_getTransactionReceipt on the testnet EVM RPC" onClick={() => copy("rpc", evmReceiptCurl(hash))}>
+          {copied === "rpc" ? "Copied" : "RPC check"}
+        </button>
+      )}
     </span>
   );
 }
