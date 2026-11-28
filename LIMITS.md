@@ -27,3 +27,14 @@ bug.
 10. **Epoch keys are kept by the operator** in a local file (`~/.config/setoff/<rollup>.epoch-keys.json`), not in an
     HSM.
 11. **Testnet only.** The EVM precompiles are active on `qorechain-diana` only.
+12. **Payment timing against the dispute window.** The dispute window (4,200 s) leaves 600 s after the rollup's
+    3,600 s challenge window for a debtor's batch to be submitted, the watchtowers to attest and the disproof to land.
+    The operator submits batches; a debtor should pay well before `settleBy`. (Red-team M9.)
+13. **One transfer per payment.** A payment is attested only when one `qledger-v1` transfer from the debtor's account
+    to the creditor's covers it; a debtor who pays in pieces can lose margin to a claim. (Red-team M10.)
+14. **Bond withdrawal is not tied to epochs.** The operator's bond can leave after `withdrawalDelay` while an epoch
+    is open; members should not trade while `pendingBondWithdrawal` is set. (Red-team L12.)
+15. **Claims on paid payments are public to open.** Statements and co-signatures are public, so anyone can open a
+    claim on a paid payment, which the debtor must disprove; the claim deadline bounds when. (Red-team L16.)
+16. **No key re-pinning.** Court v4 pins each key on first use; a member that rotates its ML-DSA-87 key can no longer
+    use that court and needs a new one.

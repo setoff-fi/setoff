@@ -30,7 +30,7 @@ Scope: the `setoff-1` rollup on `qorechain-diana`, the operator, members, watcht
 | **T2** A1 forges an obligation, a statement or a co-signature | Every one is ML-DSA-87 (FIPS 204) over domain-separated bytes, checked against the signer's **registered** L1 key with proof of possession | `verify` part 2; forged obligation rejected in `core` tests |
 | **T3** A3 publishes a wrong batch (theft) | `qledger-v1` fraud proofs: anyone re-executes the public inbox; the chain rejects the batch, rolls back the inbox and slashes the submitter | [fraud drill 1](evidence/fraud-drill-1.md): 25.5 QOR theft rejected in the next block, bond slashed |
 | **T4** A2 publishes a statement that misstates the obligations | Members co-sign only a statement equal to the one they recompute; the watchtower posts a signed ALERT. A statement nobody co-signed cannot be claimed in the court. | [statement drill](evidence/statement-drill.md): all three refused, ALERT posted |
-| **T5** A2 publishes two statements for one epoch | `ClearingCourt.slashEquivocation` takes the operator's whole bond | [statement drill](evidence/statement-drill.md): 300 QOR slashed with real `pqcVerify` |
+| **T5** A2 publishes two statements for one epoch | `ClearingCourt.slashEquivocation` slashes the operator's bond (court v4: 10% to the reporter, 90% burned, so self-reporting does not pay) | [statement drill](evidence/statement-drill.md): 300 QOR slashed with real `pqcVerify` |
 | **T6** A4 does not pay its net | Creditor claims with the operator's statement + the debtor's co-signature; paid from the debtor's margin after the dispute window | [court](evidence/court.md) (epoch 2: member-b's unpaid 5 QOR) |
 | **T7** A creditor claims a payment that was made | The debtor (or anyone) disproves with PAID attestations from a quorum of watchtowers (2 of 2 here); the dispute window (4,200 s) is longer than the challenge window (3,600 s), so the payment is final in time | [court](evidence/court.md) (epoch 2: claim against member-a disproved) |
 | **T8** A5 reads later epochs | A fresh random epoch key per membership change, sealed only to current members | [member removal](evidence/member-removal.md) |
@@ -44,4 +44,37 @@ Scope: the `setoff-1` rollup on `qorechain-diana`, the operator, members, watcht
 
 See [`LIMITS.md`](LIMITS.md). The main ones: the operator sees all obligations; payment attestations are trusted
 once a quorum of watchtowers signs them; the operator can censor an obligation (members notice, but cannot force inclusion of a
-sealed post); one operator and one watchtower in this deployment.
+sealed post); one operator and two watchtowers in this deployment.
+
+## Red-team round (28 Nov 2026)
+
+An adversarial review of the contracts, `core` and the watchtower, run before submission. Each finding and what
+happened to it:
+
+| # | Severity | Finding | Status |
+|---|---|---|---|
+| C1 | critical | The watchtower attested a decoded transfer without checking that the ledger executed it (bad signature, stale nonce or empty balance are skipped by `qledger-v1`), so a debtor could fake a payment and void a valid claim | fixed in the watchtower (PR to follow) |
+| H2 | high | One transfer could be attested for payments of several epochs | fixed in the watchtower (PR to follow) |
+| H3 | high | An opening could list a member twice, with two settlement accounts | **fixed**: such an opening is void (`decodeOpening` throws, `replay` ignores and flags it); a member co-signs only if the opening lists it once with its own account |
+| H4 | high | Rotating an ML-DSA-87 key (`MsgRotatePQCKey`) could void co-signatures, claims and slashes | **fixed in court v4**: keys pinned at deployment or first use; a different registered key reverts with `KeyChanged` |
+| H5 | high | Margin could leave before any claim was possible | **fixed in court v4**: `lock(...)` keeps a co-signed debtor's margin in until its claim window closes |
+| H6 | high | Two huge obligations could overflow the statement's u64 fields and stop every replay | **fixed**: per-obligation (10^15 uqor) and per-epoch (2^63 − 1 uqor) caps; status `overflow`; one epoch's failure no longer stops the others |
+| M7 | medium | The operator could report its own equivocation and recover its bond | **fixed in court v4**: reporter gets 10%, 90% is burned |
+| M8 | medium | The same statement and co-signature could be claimed in two courts | **fixed in court v4**: the co-signature names the court (§3.5) |
+| M9 | medium | Only 600 s between the challenge window and the dispute window; the operator controls batch timing | documented limit (LIMITS.md §12) |
+| M10 | medium | Partial or split payments are not attested | documented limit (LIMITS.md §13) |
+| M11 | medium | Claims never expired | **fixed in court v4**: claims only in `(settleBy, settleBy + claimWindow]` |
+| L12 | low | Bond withdrawal is not tied to epochs | documented limit (LIMITS.md §14) |
+| L13 | low | A failed key lookup was cached for the whole watchtower process | fixed in the watchtower (PR to follow) |
+| L14 | low | The disprove tool could miss a quorum split across `batchIndex` values | fixed in the watchtower (PR to follow) |
+| L15 | low | A creditor that rejects transfers kept a claim open forever | **fixed in court v4**: pull payments (`owed`, `withdrawOwed`) |
+| L16 | low | Anyone can open claims on paid payments to block a withdrawal | mitigated by the claim deadline; documented limit (LIMITS.md §15) |
+| L17 | low | The mempool sentinel could build a claim with the wrong inbox start | fixed in the watchtower (PR to follow) |
+| Info | — | Alerts did not name the chain; a second opening was silently ignored | **fixed**: alerts carry `chainId`; replay flags `duplicateOpening` |
+
+Attacks tried that the design already blocked: fake Setoff posts from outsiders (replay filters by poster and every
+signature is re-verified); reusing a signature as another message type (distinct `SETOFF/v1/*` prefixes, exact-length
+decoding); malleable statement encodings (fixed-width fields, `str8`, exact length); split views through different
+epoch keys (`obligationsHash` commits to the ordered set, so diverging views cannot share a co-signed statement);
+replaying an obligation across epochs, rollups or chains; replaying a withdrawal or bond-out; reentrancy into payouts;
+an inactive precompile returning empty data.
