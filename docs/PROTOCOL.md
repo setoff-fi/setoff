@@ -1,0 +1,156 @@
+# Setoff protocol, v1
+
+Setoff runs a **private clearing house** on a QoreChain `qledger-v1` optimistic rollup (based sequencing, fraud
+proofs). Members record obligations to each other all epoch long in sealed posts that only the epoch's members can
+open. At the end of the epoch the operator publishes the **net payment plan**; each member co-signs it; debtors pay
+their net with ordinary `qledger-v1` transfers that the chain itself protects; a margin contract on the EVM lane pays
+creditors if a debtor does not.
+
+This document is normative: the TypeScript packages and the Solidity contract implement exactly these bytes.
+
+## 1. Roles and keys
+
+| Role | L1 account | Keys used by Setoff |
+|---|---|---|
+| Operator | creates the rollup, relays and orders sealed posts, publishes statements | ML-DSA-87 (registered L1 key): epoch openings, statements |
+| Submitter | bonded batch submitter (`MsgBondRollupSubmitter`) | hybrid L1 signing only |
+| Watchtower | a member of every epoch, without positions | ML-DSA-87: payment attestations, alerts; ML-KEM-1024 to receive epoch keys |
+| Member | a clearing participant | ML-DSA-87: obligations and co-signatures; ML-KEM-1024: epoch keys; ML-DSA-44 qledger key: settlement transfers |
+
+Every ML-DSA-87 key is the account's **registered** L1 PQC key (`MsgRegisterPQCKeyV2` with proof of possession), so
+the EVM precompile `pqcKeyStatus(address)` returns it and `pqcVerify` checks signatures on chain. A `qor1…` address
+and its `0x…` EVM address are the same 20 bytes.
+
+Every ML-KEM-1024 key is registered with `MsgRegisterKEMKey`; senders read it from
+`GET /qorechain/pqc/v1/kem/{address}`.
+
+## 2. Encoding
+
+- Integers are big-endian. `u8`, `u32`, `u64` as named.
+- `addr` is a 20-byte account address.
+- `str8` is `u8 length | bytes` (UTF-8).
+- `H(x)` is SHA-256.
+- Signatures are ML-DSA-87 (FIPS 204, empty context) over the exact message bytes, 4,627 bytes long.
+
+## 3. Inbox posts
+
+Every Setoff post is `"STF1" | kind u8 | body`. Anything else in the inbox is either a `qledger-v1` transaction
+(executed by the ledger) or ignored. `qledger-v1` itself ignores Setoff posts, so both share one inbox and one order.
+
+| Kind | Name | Poster | Body |
+|---|---|---|---|
+| 1 | `EPOCH_OPEN` | operator | `opening | sig` |
+| 2 | `EPOCH_KEY` | operator | `epoch u64 | addr member | envelope` (QoreSeal `sealEpochKey` to that one member) |
+| 3 | `SEALED` | operator (relay) | a QoreSeal `sealBatch` blob, context `"setoff/" + rollupId`, holding one `obligation` |
+| 4 | `STATEMENT` | operator | `statement | sig` |
+| 5 | `COSIGN` | member | `addr member | H(statement) | sig` |
+| 6 | `PAID` | watchtower | `paid | sig` |
+| 7 | `ALERT` | watchtower | `alert | sig` |
+
+One post per member is used for epoch keys because a `qledger-v1` post is at most 6 KiB and an ML-KEM-1024 entry
+costs 1,632 bytes per recipient.
+
+The operator relays every sealed obligation, so the chain shows **who posted** (always the operator), the time and
+the size, and nothing about who owes whom or how much.
+
+### 3.1 Epoch opening
+
+```
+opening = "SETOFF/v1/open" | str8 chainId | str8 rollupId | epoch u64 | settleBy u64
+          | n u8 | n * (addr member | accountId[32])
+```
+
+`accountId` is the member's `qledger-v1` account (`SHA-256("qledger/v1/account" | scheme | publicKey)`), where it
+receives settlement. `settleBy` is a unix time in seconds: debtors must have paid in a finalized batch by then. The
+watchtower is listed as a member with an all-zero `accountId`.
+
+### 3.2 Obligation (sealed)
+
+```
+obligation = "SETOFF/v1/oblig" | str8 chainId | str8 rollupId | epoch u64 | seq u64
+             | addr debtor | addr creditor | amount u64 (uqor) | str8 memo | sig(debtor)
+```
+
+The debtor signs everything before `sig`. `seq` is unique per debtor and epoch. The operator orders obligations by
+their inbox position; an obligation whose epoch is not the current one, whose parties are not both members, or whose
+`(debtor, seq)` was already seen is void.
+
+### 3.3 Netting
+
+For one epoch, each member's net is the sum of what it is owed minus the sum of what it owes, over the valid
+obligations of that epoch posted before the statement. The **payment plan** is derived deterministically:
+
+1. Debtors (net < 0) sorted by address ascending, creditors (net > 0) sorted by address ascending.
+2. Repeatedly pay `min(debt, credit)` from the first debtor still owing to the first creditor still owed.
+
+This gives at most `members − 1` payments for any number of obligations.
+
+### 3.4 Statement
+
+```
+statement = "SETOFF/v1/stmt" | str8 chainId | str8 rollupId | epoch u64 | settleBy u64
+            | obligationsHash[32] | count u32
+            | n u8 | n * (addr debtor | addr creditor | amount u64)
+```
+
+`obligationsHash` is `H(H(o_1) | H(o_2) | … )` over the valid obligations in inbox order (`H` of the empty string
+when there are none); `count` is their number. Any member can recompute both from the inbox and its epoch key.
+
+### 3.5 Co-signature
+
+```
+cosign = "SETOFF/v1/cosign" | H(statement)
+```
+
+A member co-signs only after it has recomputed the statement itself. A co-signature is the member's agreement to pay
+its part of the plan.
+
+### 3.6 Payment attestation
+
+```
+paid = "SETOFF/v1/paid" | H(statement) | index u8 | batchIndex u64
+```
+
+Signed by the watchtower once payment `index` of the plan appears as a `qledger-v1` transfer (debtor's account to the
+creditor's account, at least the amount) in finalized batch `batchIndex`.
+
+### 3.7 Alert
+
+```
+alert = "SETOFF/v1/alert" | str8 rollupId | epoch u64 | code u8 | H(evidence)
+```
+
+Codes: 1 statement does not match the obligations, 2 equivocation, 3 missing epoch key, 4 ledger fraud.
+
+## 4. Settlement on the ledger
+
+Each debtor posts one `qledger-v1` transfer per payment of the plan, from its account to the creditor's account. The
+rollup's batches are submitted by a bonded submitter and are checked by anyone during the challenge window. A batch
+with a wrong state root or withdrawals root is challenged with `MsgChallengeBatch` and rejected by the chain.
+
+## 5. ClearingCourt (EVM)
+
+The `ClearingCourt` contract holds margin in QOR and settles disputes using only ML-DSA-87 signatures checked with
+`pqcVerify` against keys read with `pqcKeyStatus` (registered and possession proven). It never sees an obligation.
+
+- `depositMargin()` / `requestWithdrawal(amount)` / `withdrawMargin()`: margin leaves after `withdrawalDelay` and only
+  when no claim against the member is open.
+- `bondOperator()`: the operator's bond, slashable for equivocation.
+- `claim(statement, operatorSig, debtorCosig, index)`: by the creditor of payment `index`, after `settleBy`. Opens a
+  claim that can be executed after `disputeWindow`.
+- `disprove(claimId, paid, watchtowerSig)`: the debtor (or anyone) shows the watchtower's attestation for that payment
+  and the claim is cancelled.
+- `execute(claimId)`: pays the creditor from the debtor's margin, up to the amount.
+- `slashEquivocation(statementA, sigA, statementB, sigB)`: two different statements signed by the operator for the
+  same chain, rollup and epoch: the operator's bond goes to the caller.
+
+## 6. What is public, what is private
+
+| Public | Private to the epoch's members |
+|---|---|
+| that the operator posted N sealed posts, their sizes and times | who owes whom, amounts, memos, obligation count per member |
+| members of each epoch, their margin | which members traded with each other |
+| the net payment plan and the settlement transfers | gross volume |
+| statements, co-signatures, attestations | |
+
+A removed member keeps the keys of the epochs it belonged to and cannot open later ones.
