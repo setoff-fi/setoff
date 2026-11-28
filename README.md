@@ -229,7 +229,7 @@ payment attestation, alert); see [`docs/PROTOCOL.md`](docs/PROTOCOL.md).
 
 QoreChain kits, used as published: [`@qorechain/sdk`](https://www.npmjs.com/package/@qorechain/sdk),
 [`@qorechain/rdk`](https://www.npmjs.com/package/@qorechain/rdk),
-[`@qorechain/qoreseal`](https://www.npmjs.com/package/@qorechain/qoreseal), 
+[`@qorechain/qoreseal`](https://www.npmjs.com/package/@qorechain/qoreseal), `@qorechain/qoresign` (both signatures of every evidence transaction re-verified locally),
 `@qorechain/qorescan`, `@qorechain/mcp`. Also `@noble/hashes`, `viem`, `@cosmjs`, React and Vite, Foundry.
 
 All code was written during the fest, from 28 November 2026; how it was built is in [`AI_USAGE.md`](AI_USAGE.md).
