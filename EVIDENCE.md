@@ -39,3 +39,4 @@ Re-check it yourself without any key: `cd ops && npm run verify`. Every claim is
 | [`evidence/failover.md`](evidence/failover.md) | standby submitter while the operator is down |
 | [`evidence/confidential-epoch.md`](evidence/confidential-epoch.md) | a confidential epoch |
 | [`evidence/operations.jsonl`](evidence/operations.jsonl) | operations daemon cycles (payment-provider scenario) |
+| [`evidence/watchtower-3.md`](evidence/watchtower-3.md) | a third watchtower with its own seed; the setup incident and its fix |
