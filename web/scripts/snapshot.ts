@@ -7,6 +7,7 @@ import { replay } from "@setoff/core";
 import { pqcKey, readInbox, readSnapshot, receiptFor, tamper, verifyReceipt } from "../src/chain.ts";
 import { CHAIN_ID, ROLES, ROLLUP_ID, WATCHTOWER } from "../src/config.ts";
 import { startRecording } from "../src/net.ts";
+import { readCourt } from "../src/court.ts";
 
 const responses = startRecording();
 const snap = await readSnapshot();
@@ -26,6 +27,9 @@ for (const b of snap.batches) {
     console.warn(`batch ${b.batchIndex}: no receipt (${(e as Error).message})`);
   }
 }
+// The ClearingCourt page's EVM reads (recorded by method and params).
+const court = await readCourt();
+console.log(`court: ${court.claims.length} claims, ${court.slashes.length} slash(es), ${court.logs.length} events`);
 const out = join(dirname(fileURLToPath(import.meta.url)), "..", "public", "snapshot.json");
 mkdirSync(dirname(out), { recursive: true });
 writeFileSync(out, JSON.stringify({ recordedAt: new Date().toISOString(), responses }));
