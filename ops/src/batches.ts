@@ -12,7 +12,6 @@
 //    and the batch's anchor is older than the retention window) does it read the batch's state root from the chain's
 //    own anchor for that height. Nothing is ever taken from the receipt or the archive on trust: the anchor's ML-DSA-87
 //    signature, the creator key and the chain binding are all still checked.
-// (Wicketgate hit the same pruning and handles it the same way, see qorechain-rdk PR #3.)
 //
 //   tsx src/batches.ts          archive batch records and receipts
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
