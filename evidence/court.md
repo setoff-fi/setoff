@@ -26,3 +26,13 @@ operator's statement and the debtor's ML-DSA-87 co-signature.
 
 Rejected by the court (simulated with `eth_call`, no transaction): a withdrawal of member-a's margin signed with
 member-c's ML-DSA-87 key → `BadMemberSignature`; member-a's own request replayed with nonce 0 → `BadNonce`.
+
+## Payment attestations and a disproved claim
+
+| Step | Transaction |
+|---|---|
+| Watchtower `PAID` (ML-DSA-87) for epoch 1 payment #0, batch 0 | `A8F6F177D1231D7F83141973327DF1F0DC622A0988E0AE8EAC33B4577B2961B6` |
+| Watchtower `PAID` for epoch 1 payment #1, batch 0 | `7C206971B5D640F2FE86724197D5BEE606A5C87C9BC2528A489530AF0E7CB016` |
+| Watchtower `PAID` for epoch 2 payment #1 (member-a's 7.5 QOR), batch 3 | `415BA61203A96FF8CD182F9305B1E94E263490815D57B4653CEACE49985D25AD` |
+| A claim against member-a for epoch 2 payment #1, which it **did** pay | `0x15cf6e1c665c5ff652bc7fbb1e3d9a10a5fccfbde9bb4c8cd5f507b6694da69c` |
+| `disprove` with the watchtower's attestation (checked with `pqcVerify`): the claim is cancelled, member-a's margin untouched | `0x71c20380da0325eaa33ccba75e24e7ea012cf8357c6dc4a923713f3c9f346b29` |
