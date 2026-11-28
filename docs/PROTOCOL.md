@@ -147,6 +147,23 @@ bondout  = "SETOFF/v1/bondout"  | str8 chainId | str8 rollupId | court addr | am
 cannot be replayed on another deployment. `nonce` must equal the court's `withdrawNonce(member)` (resp. `bondNonce()`)
 and is consumed by the request. Amounts here are in wei (18 decimals), unlike statement amounts (uqor).
 
+### 3.9 Finality attestation (AnchorRegistry)
+
+The `AnchorRegistry` is a public notary of the settlement anchors of **every** rollup on the network, not only
+`setoff-1`. Recording an anchor proves only that the rollup's creator signed it (the contract rebuilds the v2 anchor
+message and checks the creator's ML-DSA-87 signature with `pqcVerify`). Finality is attested separately: each watchtower
+of the registry signs, with its registered ML-DSA-87 key,
+
+```
+final = "SETOFF/v1/final" | str8 chainId | str8 layerId | creator addr (20) | height u64 | u8 len | stateRoot
+```
+
+after reading that the RDK batch at `height` (layer height = batch index for an RDK rollup) has status `finalized` with
+exactly `stateRoot`. A quorum of distinct watchtowers marks the entry final. Entries are keyed by `(layerId, creator,
+height)`; two different roots signed by the same creator for one key latch the entry as conflicted for good, and a
+conflicted entry is never final. The EVM cannot read which account created a rollup: a consumer checks the binding
+`layerId → creator` off chain (`/qorechain/rdk/v1/rollup/<id>`) before trusting an entry.
+
 ## 4. Settlement on the ledger
 
 Each debtor posts one `qledger-v1` transfer per payment of the plan, from its account to the creditor's account. The
