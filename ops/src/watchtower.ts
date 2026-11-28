@@ -22,6 +22,10 @@ import {
 import { CHAIN_ID, connectRole, rdk, getJson, type RoleAccount } from "./chain.ts";
 import { replayAs, ROLLUP_ID } from "./epoch.ts";
 import { log, sleep } from "./util.ts";
+import type { Role } from "./keys.ts";
+
+/** Which watchtower this process is (`WATCHTOWER_ROLE=watchtower-2` for the second one). */
+const ROLE = (process.env.WATCHTOWER_ROLE ?? "watchtower") as Role;
 
 interface RawBatch {
   batch_index: string;
@@ -87,19 +91,19 @@ async function checkLedger(wt: RoleAccount, all: RawBatch[]) {
   }
 }
 
-function alreadyAlerted(v: EpochView, code: number) {
-  return v.alerts.some((a) => a.valid && a.alert.code === code);
+function alreadyAlerted(v: EpochView, code: number, by: string) {
+  return v.alerts.some((a) => a.valid && a.by === by && a.alert.code === code);
 }
 
 /** 2. Private layer: check statements against the sealed obligations. */
 async function checkStatements(wt: RoleAccount, r: Replay) {
   for (const v of r.epochs.values()) {
-    if (v.equivocation && !alreadyAlerted(v, ALERT.equivocation)) {
+    if (v.equivocation && !alreadyAlerted(v, ALERT.equivocation, wt.address)) {
       const [a, b] = v.equivocation;
       const alert = encodeAlert({ rollupId: ROLLUP_ID, epoch: v.epoch, code: ALERT.equivocation, evidenceHash: sha256(concat(a.hash, b.hash)) });
       await postSigned(wt, KIND.alert, alert, `ALERT equivocation epoch ${v.epoch}`);
     }
-    if (v.matches === false && !alreadyAlerted(v, ALERT.statementMismatch)) {
+    if (v.matches === false && !alreadyAlerted(v, ALERT.statementMismatch, wt.address)) {
       const alert = encodeAlert({ rollupId: ROLLUP_ID, epoch: v.epoch, code: ALERT.statementMismatch, evidenceHash: v.statements[0].hash });
       await postSigned(wt, KIND.alert, alert, `ALERT statement mismatch epoch ${v.epoch} (expected ${bytesToHex(v.expected!.hash).slice(0, 12)}…)`);
     }
@@ -122,7 +126,7 @@ async function attestPayments(wt: RoleAccount, r: Replay, all: RawBatch[]) {
     const accountOf = new Map(v.opening.members.map((m) => [m.member, m.accountId]));
     const used = new Set<bigint>();
     for (const [index, p] of st.statement.payments.entries()) {
-      if (v.paid.some((x) => x.valid && x.paid.index === index)) continue;
+      if (v.paid.some((x) => x.valid && x.by === wt.address && x.paid.index === index && equalBytes(x.paid.statementHash, st.hash))) continue;
       const from = accountOf.get(p.debtor), to = accountOf.get(p.creditor);
       if (!from || !to) continue;
       const hit = transfers.find(({ e, tx }) => !used.has(e.seq) && e.seq > st.seq && tx!.amount >= p.amount && equalBytes(tx!.to!, to) && equalBytes(qledgerAccountId(tx!.publicKey, tx!.scheme), from));
@@ -142,7 +146,7 @@ async function postSigned(wt: RoleAccount, kind: (typeof KIND)[keyof typeof KIND
 export async function round(wt: RoleAccount) {
   const all = await batches();
   await checkLedger(wt, all);
-  const r = await replayAs("watchtower");
+  const r = await replayAs(ROLE);
   await checkStatements(wt, r);
   await attestPayments(wt, r, all);
   const fin = all.filter((b) => b.status === "finalized").length;
@@ -150,7 +154,7 @@ export async function round(wt: RoleAccount) {
 }
 
 if (import.meta.url === `file://${process.argv[1]}`) {
-  const wt = await connectRole("watchtower");
+  const wt = await connectRole(ROLE);
   log(`watchtower ${wt.address} on ${CHAIN_ID}/${ROLLUP_ID}`);
   if (process.argv.includes("--loop")) {
     for (;;) {
