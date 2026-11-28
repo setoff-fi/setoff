@@ -11,7 +11,7 @@ import {
 } from "@qorechain/rdk";
 import { TxBody, TxRaw } from "cosmjs-types/cosmos/tx/v1beta1/tx";
 import { bytesToHex } from "@setoff/core";
-import { readInboxAnyWrapping } from "./inbox2.ts";
+import { readInboxAnyWrapping, readInboxFrom } from "./inbox2.ts";
 import { CHAIN_ID, client, connectRole, getJson, rdk } from "./chain.ts";
 import { log, sleep } from "./util.ts";
 
@@ -32,12 +32,12 @@ class RollupCache {
     return { chainId: CHAIN_ID, rollupId: this.id };
   }
   async extendTo(end: number) {
-    while (this.entries.length < end) {
-      const to = Math.min(end, this.entries.length + 64);
-      const more = await fetchQledgerEntries(rdk.rest, { ...this.env, from: this.entries.length, to, accFrom: this.acc });
-      this.acc = qledgerAccumulate({ ...this.env, from: this.entries.length, accFrom: this.acc, entries: more });
-      this.entries = this.entries.concat(more);
-    }
+    if (this.entries.length >= end) return;
+    // The second reader, incremental: only transactions since the last known height, posts found even when wrapped in
+    // another message, the whole range checked against the chain's head accumulator (ops/src/inbox2.ts).
+    const { entries } = await readInboxFrom(this.id, this.entries, this.acc);
+    this.acc = qledgerAccumulate({ ...this.env, from: this.entries.length, accFrom: this.acc, entries: entries.slice(this.entries.length) });
+    this.entries = entries;
   }
   /** true = fraud (with the proof), false = honest. Throws when undecidable. */
   judge(claim: { inboxStart: number; inboxEnd: number; dataHash: string | Uint8Array; prevStateRoot: string | Uint8Array; stateRoot: string | Uint8Array; withdrawalsRoot: string | Uint8Array }) {
@@ -126,6 +126,14 @@ async function watch() {
   const seen = new Set<string>();
   for (const r of await qledgerRollups()) caches.set(r.rollup_id, new RollupCache(r.rollup_id));
   log(`fleet: watching the mempool for ${caches.size} qledger-v1 rollups`);
+  // Preload every inbox (the largest takes minutes to read once), so the first forged batch is judged in milliseconds.
+  void (async () => {
+    for (const c of caches.values()) {
+      const head = Number((await rdk.rest.getInbox(c.id).catch(() => undefined))?.headSequence ?? 0);
+      await c.extendTo(head).catch((e) => log(`${c.id}: preload failed (${(e as Error).message.slice(0, 80)})`));
+      log(`${c.id}: ${c.entries.length} inbox entries preloaded`);
+    }
+  })();
   for (;;) {
     try {
       const j = (await (await fetch(`${client.network.endpoints.rpc}/unconfirmed_txs?limit=100`)).json()) as { result?: { txs?: string[] | null } };

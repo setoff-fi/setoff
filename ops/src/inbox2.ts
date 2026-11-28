@@ -48,12 +48,22 @@ const attrs = (a: Attr[]) => Object.fromEntries(a.map((x) => [x.key, x.value]));
 
 /** The whole inbox of `rollupId` up to its head, read in one pass and checked against the chain's accumulator. */
 export async function readInboxAnyWrapping(rollupId: string): Promise<{ entries: QledgerEntry[]; wrapped: number }> {
+  return readInboxFrom(rollupId, [], EMPTY_INBOX_ACC);
+}
+
+/**
+ * The entries after `have` (already checked), up to the head: only transactions from the last known height on are
+ * searched, and the extended accumulator must equal the chain's head accumulator.
+ */
+export async function readInboxFrom(rollupId: string, have: QledgerEntry[], accHave: Uint8Array | string): Promise<{ entries: QledgerEntry[]; wrapped: number }> {
+  const minHeight = have.length ? Number(have[have.length - 1].height) : 0;
+  const since = minHeight ? ` AND tx.height>=${minHeight}` : "";
   // The head first: an active rollup keeps posting while we read, so entries past this head are ignored.
   const inbox = await rdk.rest.getInbox(rollupId);
   const head = Number(inbox.headSequence);
   const bySeq = new Map<number, QledgerEntry>();
   let wrapped = 0;
-  for (const tx of await search(`rdk_data_posted.rollup_id='${rollupId}'`)) {
+  for (const tx of await search(`rdk_data_posted.rollup_id='${rollupId}'${since}`)) {
     const topLevel = new Set(
       (((tx.tx as { body?: { messages?: { "@type": string; data?: string }[] } })?.body?.messages) ?? [])
         .filter((m) => m["@type"] === "/qorechain.rdk.v1.MsgPostRollupData" && m.data)
@@ -70,7 +80,7 @@ export async function readInboxAnyWrapping(rollupId: string): Promise<{ entries:
       bySeq.set(Number(a.sequence), { height: BigInt(tx.height), poster: a.poster, payload: Uint8Array.from(Buffer.from(hit, "base64")) });
     }
   }
-  for (const tx of await search(`rdk_rollup_deposit.rollup_id='${rollupId}'`)) {
+  for (const tx of await search(`rdk_rollup_deposit.rollup_id='${rollupId}'${since}`)) {
     for (const ev of tx.events ?? []) {
       if (ev.type !== "rdk_rollup_deposit") continue;
       const a = attrs(ev.attributes);
@@ -80,14 +90,15 @@ export async function readInboxAnyWrapping(rollupId: string): Promise<{ entries:
       bySeq.set(Number(a.sequence), { height: BigInt(tx.height), poster: `deposit:${a.depositor}`, payload: Uint8Array.from(payload) });
     }
   }
-  const entries: QledgerEntry[] = [];
-  for (let s = 1; s <= head; s++) {
+  const fresh: QledgerEntry[] = [];
+  for (let s = have.length + 1; s <= head; s++) {
     const e = bySeq.get(s);
     if (!e) throw new Error(`entry ${s} of ${rollupId} is not in the node's transaction index`);
-    entries.push(e);
+    fresh.push(e);
   }
+  const entries = have.concat(fresh);
   const env = { chainId: CHAIN_ID, rollupId };
-  const acc = Buffer.from(qledgerAccumulate({ ...env, from: 0, accFrom: EMPTY_INBOX_ACC, entries })).toString("hex");
+  const acc = Buffer.from(qledgerAccumulate({ ...env, from: have.length, accFrom: accHave, entries: fresh })).toString("hex");
   if (acc !== inbox.headAcc.replace(/^0x/, "").toLowerCase()) throw new Error(`${rollupId}: entries do not match the chain's inbox accumulator`);
   return { entries, wrapped };
 }
