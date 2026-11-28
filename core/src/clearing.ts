@@ -4,7 +4,7 @@
 import type { EpochKey, SealKeyPair } from "@qorechain/qoreseal";
 import { bytesToHex, equalBytes, sha256 } from "./bytes.ts";
 import {
-  cosignMessage, decodeAlert, decodeOpening, decodePaid, decodeStatement, encodeStatement, statementHash,
+  MAX_EPOCH_GROSS_UQOR, MAX_OBLIGATION_UQOR, cosignMessage, decodeAlert, decodeOpeningLoose, decodePaid, legacyCosignMessage, decodeStatement, encodeStatement, statementHash,
   verify, verifyObligation, type Alert, type Opening, type Paid, type SignedObligation, type Statement,
 } from "./messages.ts";
 import { obligationsHash, nets, paymentPlan } from "./netting.ts";
@@ -30,9 +30,11 @@ export interface ReplayContext {
   reader?: { address: string; keys: SealKeyPair };
   /** Epoch keys the reader already holds (e.g. the operator's own). */
   knownKeys?: EpochKey[];
+  /** The ClearingCourt co-signatures name (§3.5). Without it, only co-signatures of the legacy form are read. */
+  court?: string;
 }
 
-export type ObligationStatus = "valid" | "bad-signature" | "wrong-scope" | "not-members" | "duplicate-seq" | "self";
+export type ObligationStatus = "valid" | "bad-signature" | "wrong-scope" | "not-members" | "duplicate-seq" | "self" | "overflow";
 
 export interface SeenObligation {
   seq: bigint; // inbox position
@@ -65,9 +67,16 @@ export interface EpochView {
   /** The statement equal to the one the obligations imply, if the operator published it (members co-sign this one). */
   agreed?: SeenStatement;
   equivocation?: [SeenStatement, SeenStatement];
-  cosigns: Map<string, { seq: bigint; valid: boolean; statementHash: string; sig: Uint8Array }>;
+  /** `form` is "court" for a co-signature naming `ctx.court`, "legacy" for the pre-v4 form. */
+  cosigns: Map<string, { seq: bigint; valid: boolean; statementHash: string; sig: Uint8Array; form: "court" | "legacy" }>;
   paid: { seq: bigint; paid: Paid; valid: boolean; message: Uint8Array; sig: Uint8Array; by: string }[];
   alerts: { seq: bigint; alert: Alert; valid: boolean; by: string }[];
+  /** The operator signed more than one opening for this epoch (only the first counts). */
+  duplicateOpening?: boolean;
+  /** An opening listing a member twice was signed for this epoch; it was ignored. */
+  rejectedOpening?: boolean;
+  /** The statement could not be recomputed (should not happen with the amount caps); `expected` is unset. */
+  statementError?: string;
 }
 
 export interface Replay {
@@ -108,6 +117,7 @@ export async function replay(ctx: ReplayContext, entries: InboxEntry[]): Promise
   const watchtowers = new Set(ctx.watchtowers ?? [ctx.watchtower]);
   let current: bigint | undefined;
   const seenSeq = new Map<bigint, Set<string>>(); // epoch -> "debtor/seq"
+  const grossOf = new Map<bigint, bigint>(); // epoch -> gross of valid obligations so far
 
   for (const e of entries) {
     const p = parsePost(e.payload);
@@ -121,10 +131,18 @@ export async function replay(ctx: ReplayContext, entries: InboxEntry[]): Promise
           if (e.poster !== ctx.operator || !operatorKey) break;
           const { message, sig } = splitSigned(p.body);
           if (!verify(operatorKey, message, sig)) break;
-          const o = decodeOpening(message);
+          const { opening: o, duplicateMembers } = decodeOpeningLoose(message);
           if (o.chainId !== ctx.chainId || o.rollupId !== ctx.rollupId) break;
           const v = ep(o.epoch);
-          if (v.opening) break; // first opening wins
+          if (duplicateMembers) {
+            // A member listed twice could get two settlement accounts: the opening is void.
+            v.rejectedOpening = true;
+            break;
+          }
+          if (v.opening) {
+            v.duplicateOpening = true; // first opening wins
+            break;
+          }
           v.opening = o;
           v.openingSeq = e.seq;
           v.members = o.members.map((m) => m.member);
@@ -164,6 +182,11 @@ export async function replay(ctx: ReplayContext, entries: InboxEntry[]): Promise
             const dk = await pk(o.debtor);
             if (!dk || !verifyObligation(o, dk)) status = "bad-signature";
           }
+          if (status === "valid") {
+            const gross = (grossOf.get(opened.epoch) ?? 0n) + o.amount;
+            if (o.amount > MAX_OBLIGATION_UQOR || gross > MAX_EPOCH_GROSS_UQOR) status = "overflow";
+            else grossOf.set(opened.epoch, gross);
+          }
           if (status === "valid") seen.add(key);
           // An obligation counts only if posted before the epoch's first statement.
           if (v.statements.length > 0 && status === "valid") status = "wrong-scope";
@@ -187,10 +210,12 @@ export async function replay(ctx: ReplayContext, entries: InboxEntry[]): Promise
           const c = parseCosignBody(p.body);
           if (c.member !== e.poster) break;
           const mk = await pk(c.member);
-          const valid = !!mk && verify(mk, cosignMessage(c.statementHash), c.sig);
+          const courtValid = !!mk && !!ctx.court && verify(mk, cosignMessage(c.statementHash, ctx.court), c.sig);
+          const valid = courtValid || (!!mk && verify(mk, legacyCosignMessage(c.statementHash), c.sig));
+          const form = courtValid ? "court" : "legacy";
           for (const v of epochs.values()) {
             if (v.statements.some((s) => equalBytes(s.hash, c.statementHash))) {
-              if (!v.cosigns.has(c.member) || valid) v.cosigns.set(c.member, { seq: e.seq, valid, statementHash: bytesToHex(c.statementHash), sig: c.sig });
+              if (!v.cosigns.has(c.member) || valid) v.cosigns.set(c.member, { seq: e.seq, valid, statementHash: bytesToHex(c.statementHash), sig: c.sig, form });
             }
           }
           break;
@@ -209,7 +234,7 @@ export async function replay(ctx: ReplayContext, entries: InboxEntry[]): Promise
           if (!wk) break;
           const { message, sig } = splitSigned(p.body);
           const alert = decodeAlert(message);
-          if (alert.rollupId !== ctx.rollupId) break;
+          if (alert.chainId !== ctx.chainId || alert.rollupId !== ctx.rollupId) break;
           ep(alert.epoch).alerts.push({ seq: e.seq, alert, valid: verify(wk, message, sig), by: e.poster });
           break;
         }
@@ -224,11 +249,18 @@ export async function replay(ctx: ReplayContext, entries: InboxEntry[]): Promise
   for (const v of epochs.values()) {
     if (!v.opening || !v.readable) continue;
     const valid = v.obligations.filter((o) => o.status === "valid").map((o) => o.obligation);
-    const st: Statement = {
-      chainId: ctx.chainId, rollupId: ctx.rollupId, epoch: v.epoch, settleBy: v.opening.settleBy,
-      obligationsHash: obligationsHash(valid), count: valid.length, payments: paymentPlan(nets(valid)),
-    };
-    const bytes = encodeStatement(st);
+    let bytes: Uint8Array, st: Statement;
+    try {
+      // One epoch that cannot be encoded must not stop the replay of the others.
+      st = {
+        chainId: ctx.chainId, rollupId: ctx.rollupId, epoch: v.epoch, settleBy: v.opening.settleBy,
+        obligationsHash: obligationsHash(valid), count: valid.length, payments: paymentPlan(nets(valid)),
+      };
+      bytes = encodeStatement(st);
+    } catch (err) {
+      v.statementError = (err as Error).message;
+      continue;
+    }
     v.expected = { statement: st, bytes, hash: sha256(bytes) };
     const first = v.statements[0];
     if (first) v.matches = equalBytes(first.hash, v.expected.hash);
