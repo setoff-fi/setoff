@@ -9,6 +9,7 @@ members (`@setoff/core`), in the browser.
 | Two views | every inbox entry side by side: what the chain shows, and what a member reads with its QoreSeal key |
 | Epochs | openings, netting (obligations → payments), statements, co-signatures, watchtower attestations and alerts |
 | Batches and receipts | batches and ML-DSA-87 anchors; verify a settlement receipt in the browser, then flip one byte and watch it fail |
+| Court | the ClearingCourt on the EVM lane: bond, margin per member, pending ML-DSA-87-signed withdrawals, the equivocation slash, every claim and its outcome |
 | Trust | public vs. private, threats and what stops them, known limits, evidence |
 
 ## Data
@@ -21,6 +22,10 @@ anything is shown. The public testnet REST sends no CORS headers, so every read 
 - `VITE_REST=https://your-cors-proxy npm run build`: a live static build through any CORS-enabled proxy.
 - `npm run build` without `VITE_REST`: a static build that reads `public/snapshot.json`, recorded from the chain by
   `npm run snapshot`. Receipt verification replays the recorded chain answers.
+
+The Court page reads the EVM JSON-RPC (`https://evm-testnet.qore.host`, no CORS either) the same way: dev and preview
+forward `/evm`, `VITE_EVM` points a live build at a CORS-enabled proxy, and the snapshot records each call by method
+and params.
 
 ## Member view
 
