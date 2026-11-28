@@ -96,7 +96,14 @@ contract EquivocationTest is Base {
         vm.prank(mallory);
         court.slashEquivocation(a, sigA, b, sigB);
         vm.prank(carol);
-        vm.expectRevert(ClearingCourt.NoBond.selector);
+        vm.expectRevert(abi.encodeWithSelector(ClearingCourt.AlreadySlashed.selector, uint64(4)));
+        court.slashEquivocation(a, sigA, b, sigB);
+        // v5: a new bond cannot be slashed again with the same epoch's evidence.
+        vm.deal(operator, 100 ether);
+        vm.prank(operator);
+        court.bondOperator{value: 10 ether}();
+        vm.prank(carol);
+        vm.expectRevert(abi.encodeWithSelector(ClearingCourt.AlreadySlashed.selector, uint64(4)));
         court.slashEquivocation(a, sigA, b, sigB);
     }
 

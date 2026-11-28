@@ -71,7 +71,7 @@ abstract contract Base is Test {
         register(bob);
         register(carol);
         register(mallory);
-        court = new ClearingCourt(CHAIN, ROLLUP, operator, watchtowerSet(), 2, DISPUTE, DELAY, CLAIM_WINDOW);
+        court = new ClearingCourt(CHAIN, ROLLUP, operator, watchtowerSet(), 2, DISPUTE, DELAY, CLAIM_WINDOW, 0);
         vm.deal(operator, 1_000 ether);
         vm.deal(alice, 1_000 ether);
         vm.deal(bob, 1_000 ether);

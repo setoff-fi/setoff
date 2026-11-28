@@ -88,10 +88,20 @@ contract V4Test is Base {
         uint64 until = court.lock(stmt, opSig, co, 0);
         assertEq(until, settleBy + CLAIM_WINDOW);
         assertEq(court.lockedUntil(alice), until);
+        // v5: the lock freezes only the payment's 5 QOR; the other 5 leave after the delay.
+        assertEq(court.lockedAmountOf(alice), 5 ether);
+        vm.warp(block.timestamp + DELAY);
+        court.withdrawMargin(alice);
+        assertEq(court.marginOf(alice), 5 ether);
+        requestWithdrawalFor(alice, 5 ether);
         vm.warp(block.timestamp + DELAY);
         vm.expectRevert(abi.encodeWithSelector(ClearingCourt.MarginIsLocked.selector, until));
         court.withdrawMargin(alice);
+        bytes32 id = court.claimIdOf(sha256(stmt), 0);
+        vm.expectRevert(abi.encodeWithSelector(ClearingCourt.LockActive.selector, until));
+        court.release(id);
         vm.warp(uint256(until) + 1);
+        court.release(id);
         court.withdrawMargin(alice);
         assertEq(court.marginOf(alice), 0);
     }

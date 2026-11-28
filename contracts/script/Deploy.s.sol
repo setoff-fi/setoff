@@ -21,7 +21,7 @@ contract Deploy is Script {
         uint64 claimWindow = uint64(vm.envUint("CLAIM_WINDOW"));
 
         vm.startBroadcast();
-        court = new ClearingCourt(chainId, rollupId, operator, watchtowers, quorum, disputeWindow, withdrawalDelay, claimWindow);
+        court = new ClearingCourt(chainId, rollupId, operator, watchtowers, quorum, disputeWindow, withdrawalDelay, claimWindow, uint64(vm.envOr("FIRST_EPOCH", uint256(0))));
         vm.stopBroadcast();
 
         console2.log("ClearingCourt", address(court));

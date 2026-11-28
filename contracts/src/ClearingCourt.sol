@@ -32,6 +32,13 @@ contract ClearingCourt {
         Executed
     }
 
+    struct Lock {
+        address debtor;
+        uint256 amountWei;
+        uint64 until;
+        bool released;
+    }
+
     struct Claim {
         bytes32 statementHash;
         uint8 index;
@@ -64,6 +71,9 @@ contract ClearingCourt {
     uint64 public immutable withdrawalDelay;
     /// @notice A payment can be claimed only in (settleBy, settleBy + claimWindow].
     uint64 public immutable claimWindow;
+    /// @notice The first epoch this court accepts (v5). Statements of earlier epochs, signed before the court existed,
+    ///         can neither be claimed nor slash its bond: old evidence cannot be replayed against a new bond.
+    uint64 public immutable firstEpoch;
 
     uint256 public bond;
     uint256 public totalMargin;
@@ -78,6 +88,13 @@ contract ClearingCourt {
     mapping(address => bytes32) public keyHashOf;
     /// @notice Margin cannot leave before this time (set by `lock`).
     mapping(address => uint64) public lockedUntil;
+    /// @notice Margin locked by co-signed payments that may still be claimed (v5): only this much is frozen, the rest
+    ///         of the margin can leave.
+    mapping(address => uint256) public lockedAmountOf;
+    /// @dev Per payment (claim id): the amount it locks and until when. Released with `release`.
+    mapping(bytes32 => Lock) public lockOf;
+    /// @notice Epochs whose equivocation was already slashed (v5): an epoch's evidence slashes once.
+    mapping(uint64 => bool) public equivocationSlashed;
     /// @notice Executed claims credited to creditors, paid out by `withdrawOwed`.
     mapping(address => uint256) public owed;
     uint256 public totalOwed;
@@ -141,6 +158,10 @@ contract ClearingCourt {
     error ClaimWindowClosed(uint64 deadline);
     error MarginIsLocked(uint64 until);
     error NothingOwed();
+    error EpochBeforeCourt(uint64 epoch, uint64 firstEpoch);
+    error AlreadySlashed(uint64 epoch);
+    error LockActive(uint64 until);
+    error NoLock(bytes32 claimId);
 
     modifier nonReentrant() {
         if (locked != 1) revert Reentrancy();
@@ -157,7 +178,8 @@ contract ClearingCourt {
         uint8 quorum_,
         uint64 disputeWindow_,
         uint64 withdrawalDelay_,
-        uint64 claimWindow_
+        uint64 claimWindow_,
+        uint64 firstEpoch_
     ) {
         chainId = bytes(chainId_);
         rollupId = bytes(rollupId_);
@@ -179,6 +201,7 @@ contract ClearingCourt {
         disputeWindow = disputeWindow_;
         withdrawalDelay = withdrawalDelay_;
         claimWindow = claimWindow_;
+        firstEpoch = firstEpoch_;
     }
 
     receive() external payable {
@@ -219,9 +242,12 @@ contract ClearingCourt {
         if (block.timestamp < w.readyAt) revert WithdrawalNotReady(w.readyAt);
         uint256 open = openClaimsOf[member];
         if (open != 0) revert OpenClaims(open);
-        uint64 until = lockedUntil[member];
-        if (block.timestamp <= until) revert MarginIsLocked(until);
-        uint256 amount = w.amount < marginOf[member] ? w.amount : marginOf[member];
+        // v5: only the margin locked by co-signed payments stays; the rest of the request is paid.
+        uint256 m = marginOf[member];
+        uint256 lockedAmt = lockedAmountOf[member];
+        uint256 free = m > lockedAmt ? m - lockedAmt : 0;
+        uint256 amount = w.amount < free ? w.amount : free;
+        if (amount == 0) revert MarginIsLocked(lockedUntil[member]);
         delete pendingWithdrawalOf[member];
         marginOf[member] -= amount;
         totalMargin -= amount;
@@ -279,11 +305,13 @@ contract ClearingCourt {
         bytes32 hashA = sha256(statementA);
         bytes32 hashB = sha256(statementB);
         if (a.epoch != b.epoch || hashA == hashB) revert NotEquivocation();
+        if (equivocationSlashed[a.epoch]) revert AlreadySlashed(a.epoch);
         uint256 amount = bond;
         if (amount == 0) revert NoBond();
         bytes memory key = _pinnedKey(operator);
         if (!Pqc.verify(key, sigA, statementA) || !Pqc.verify(key, sigB, statementB)) revert BadOperatorSignature();
         bond = 0;
+        equivocationSlashed[a.epoch] = true;
         delete pendingBondWithdrawal;
         uint256 reward = (amount * REPORTER_SHARE_PERCENT) / 100;
         emit EquivocationSlashed(a.epoch, hashA, hashB, msg.sender, amount);
@@ -304,8 +332,25 @@ contract ClearingCourt {
             _checkPayment(statement, operatorSig, debtorCosig, index);
         until = st.settleBy + claimWindow;
         if (block.timestamp > until) revert ClaimWindowClosed(until);
+        bytes32 id = claimIdOf(statementHash, index);
+        if (lockOf[id].until == 0) {
+            uint256 amountWei = uint256(pay.amount) * UQOR_TO_WEI;
+            lockOf[id] = Lock(pay.debtor, amountWei, until, false);
+            lockedAmountOf[pay.debtor] += amountWei;
+        }
         if (until > lockedUntil[pay.debtor]) lockedUntil[pay.debtor] = until;
         emit MarginLocked(pay.debtor, statementHash, index, until);
+    }
+
+    /// @notice Releases a payment's lock once its claim window has closed with no claim open, or once its claim was
+    ///         cancelled or executed. Anyone may call it.
+    function release(bytes32 claimId) external {
+        Lock storage l = lockOf[claimId];
+        if (l.until == 0 || l.released) revert NoLock(claimId);
+        ClaimStatus s = claims[claimId].status;
+        if (s == ClaimStatus.Open || (s == ClaimStatus.None && block.timestamp <= l.until)) revert LockActive(l.until);
+        l.released = true;
+        lockedAmountOf[l.debtor] -= l.amountWei;
     }
 
     /// @notice Opens a claim for payment `index` on the debtor's margin, in (settleBy, settleBy + claimWindow].
@@ -369,6 +414,11 @@ contract ClearingCourt {
         Claim storage c = claims[claimId];
         if (c.status != ClaimStatus.Open) revert ClaimNotOpen(claimId);
         if (block.timestamp < c.unlockAt) revert DisputeWindowOpen(c.unlockAt);
+        Lock storage l = lockOf[claimId];
+        if (l.until != 0 && !l.released) {
+            l.released = true;
+            lockedAmountOf[c.debtor] -= l.amountWei;
+        }
         uint256 available = marginOf[c.debtor];
         uint256 pay = c.amountWei < available ? c.amountWei : available;
         c.status = ClaimStatus.Executed;
@@ -454,6 +504,7 @@ contract ClearingCourt {
     function _checkScope(SetoffCodec.Statement memory st) private view {
         if (keccak256(st.chainId) != chainIdHash) revert WrongChain();
         if (keccak256(st.rollupId) != rollupIdHash) revert WrongRollup();
+        if (st.epoch < firstEpoch) revert EpochBeforeCourt(st.epoch, firstEpoch);
     }
 
     function _send(address to, uint256 amount) private {
