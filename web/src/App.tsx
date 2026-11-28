@@ -16,7 +16,7 @@ import { dataSource, snapshotTime } from "./net.ts";
 
 const ROUTES = [
   { path: "/", label: "Overview", page: Overview },
-  { path: "/demo", label: "Live demo", page: Demo },
+  { path: "/demo", label: "Demo", page: Demo },
   { path: "/inbox", label: "Two views", page: Inbox },
   { path: "/epochs", label: "Epochs", page: Epochs },
   { path: "/batches", label: "Batches and receipts", page: Batches },

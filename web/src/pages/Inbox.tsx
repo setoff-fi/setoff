@@ -170,11 +170,26 @@ function chainCell(e: ChainEntry, epochs: Map<bigint, EpochView>) {
   return <p className="muted">{kind}</p>;
 }
 
+/** The inbox range of the newest epoch this reader can open: from its opening to the next epoch's opening. */
+export function latestReadableRange(member: { epochs: Map<bigint, EpochView> } | undefined): { epoch: bigint; from: bigint; to?: bigint } | undefined {
+  if (!member) return undefined;
+  const opened = [...member.epochs.values()].filter((v) => v.openingSeq !== undefined).sort((a, b) => (a.epoch < b.epoch ? -1 : 1));
+  const readable = opened.filter((v) => v.readable);
+  const last = readable[readable.length - 1];
+  if (!last) return undefined;
+  const next = opened.find((v) => v.epoch > last.epoch);
+  return { epoch: last.epoch, from: last.openingSeq!, to: next?.openingSeq };
+}
+
 export function Inbox() {
   const { entries, outsider, member, memberError, reader, error, loading, refresh } = useChain();
+  const [all, setAll] = useState(false);
   if (loading && !entries) return <Loading what="the inbox" />;
   if (!entries || !outsider) return <ErrorNote message={error ?? "Nothing to show yet."} onRetry={refresh} />;
   const readable = member && [...member.epochs.values()].some((v) => v.readable);
+  // With a member key, open on the newest epoch that key reads (older epochs it was not a member of are noise).
+  const range = reader && !all ? latestReadableRange(member) : undefined;
+  const shown = range ? entries.filter((e) => e.seq >= range.from && (range.to === undefined || e.seq < range.to)) : entries;
 
   return (
     <>
@@ -190,14 +205,23 @@ export function Inbox() {
       {reader && member && !readable && (
         <p className="note">This key does not open any epoch yet: it was not a member of the epochs on chain so far.</p>
       )}
-      <Section title={`${entries.length} entries`}>
+      <Section
+        title={range ? `Epoch ${String(range.epoch)}: ${shown.length} of ${entries.length} entries` : `${entries.length} entries`}
+        aside={
+          reader && member ? (
+            <button type="button" className="ghost" onClick={() => setAll((a) => !a)}>
+              {range ? "Show every entry" : "Only the newest epoch this key opens"}
+            </button>
+          ) : undefined
+        }
+      >
         <div className="views" role="table" aria-label="Inbox entries, public view and member view">
           <div className="views-head" role="row">
             <span role="columnheader">#</span>
             <span role="columnheader">What the chain sees</span>
             <span role="columnheader">What a member sees</span>
           </div>
-          {entries.map((e) => (
+          {shown.map((e) => (
             <div className="views-row" role="row" key={String(e.seq)}>
               <span className="seq" role="cell">{String(e.seq)}</span>
               <div role="cell" className="view-chain">
