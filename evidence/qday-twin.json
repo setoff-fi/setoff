@@ -1,0 +1,13 @@
+{
+  "twin": "0x7ba919F04EF73aC1541Fcc83DF6E7D5084f437cB",
+  "court": "0xCed7212d62f89582f2C13C8cc0c0C8c0EB19a5Ab",
+  "member": "0x640CbAB49871e23fa47b06CD140D0be0a0DFB88C",
+  "deposit": "0xcb0399d3d612ce1da65fb24380ba16c7c59bd257c47ec9643996b6354f718eb6",
+  "exposingTx": "0xb2ce5b92635de9344aac24e196ab5e7fba0c1bd7aecabd48e37f6e50461091f2",
+  "recoverySeconds": 36.148,
+  "drainTx": "0xe053e12d1c1fae41a19a5aa2f14ab84099ef958f8130b5c7f5c7d144bada1022",
+  "drained": "4",
+  "attacker": "0x254cfe4f68a03111a9eed7925e49de9fa3e0a0cf",
+  "courtResult": "BadSignatureLength()",
+  "nativeResult": "Broadcasting transaction failed with code 20 (codespace: pqc). Log: account qor1hzlg85ctzu07v874mwjr0qmgtwtfzqxjz9q4ts has a registered PQC key and must include the hybrid signature extension (hybrid mode: required): hybrid PQC signature required"
+}

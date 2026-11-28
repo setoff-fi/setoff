@@ -67,5 +67,10 @@
     "watchtowers": 2,
     "quorum": 2,
     "note": "public, owner-less notary of the ML-DSA-87 anchors of every rollup on qorechain-diana, with watchtower-quorum finality and a conflict latch"
+  },
+  "classicalTwin": {
+    "address": "0x7ba919F04EF73aC1541Fcc83DF6E7D5084f437cB",
+    "deployTx": "0x665b0f2da4aabf30064e1e71790111f3f5e93b1837c03f584369a765c109b76b",
+    "note": "DEMO ONLY: a classical (ecrecover) twin of the margin withdrawal for the Q-Day demo; not part of Setoff"
   }
 }
