@@ -1,0 +1,295 @@
+{
+  "bomFormat": "CycloneDX",
+  "specVersion": "1.6",
+  "serialNumber": "urn:uuid:c2361bb2-ee77-56f2-9a95-32260c424dba",
+  "version": 1,
+  "metadata": {
+    "timestamp": "2026-11-28T16:00:00Z",
+    "component": {
+      "type": "application",
+      "name": "Setoff",
+      "version": "1.0.0",
+      "description": "Private clearing on the QoreChain qledger-v1 rollup setoff-1 (qorechain-diana)"
+    },
+    "properties": [
+      {
+        "name": "setoff:note",
+        "value": "Hand-written inventory of the cryptography Setoff uses; check it with `npm run cbom:report` (QoreScan)."
+      }
+    ]
+  },
+  "components": [
+    {
+      "type": "cryptographic-asset",
+      "bom-ref": "crypto/ml-dsa-87",
+      "name": "ML-DSA-87",
+      "cryptoProperties": {
+        "assetType": "algorithm",
+        "algorithmProperties": {
+          "primitive": "signature",
+          "parameterSetIdentifier": "87",
+          "executionEnvironment": "software-plain-ram",
+          "implementationPlatform": "generic",
+          "cryptoFunctions": [
+            "sign",
+            "verify"
+          ],
+          "nistQuantumSecurityLevel": 5
+        },
+        "oid": "2.16.840.1.101.3.4.3.19"
+      },
+      "properties": [
+        {
+          "name": "setoff:usage",
+          "value": "epoch openings, statements, obligations, co-signatures, payment attestations, alerts (docs/PROTOCOL.md \u00a73)"
+        },
+        {
+          "name": "setoff:usage",
+          "value": "batch anchors (settlement receipts)"
+        },
+        {
+          "name": "setoff:usage",
+          "value": "hybrid native transactions (with secp256k1)"
+        },
+        {
+          "name": "setoff:usage",
+          "value": "ClearingCourt: pqcVerify/pqcKeyStatus precompiles 0x0a01/0x0a02"
+        },
+        {
+          "name": "setoff:quantum-safe",
+          "value": "true"
+        }
+      ]
+    },
+    {
+      "type": "cryptographic-asset",
+      "bom-ref": "crypto/ml-dsa-44",
+      "name": "ML-DSA-44",
+      "cryptoProperties": {
+        "assetType": "algorithm",
+        "algorithmProperties": {
+          "primitive": "signature",
+          "parameterSetIdentifier": "44",
+          "executionEnvironment": "software-plain-ram",
+          "implementationPlatform": "generic",
+          "cryptoFunctions": [
+            "sign",
+            "verify"
+          ],
+          "nistQuantumSecurityLevel": 2
+        },
+        "oid": "2.16.840.1.101.3.4.3.17"
+      },
+      "properties": [
+        {
+          "name": "setoff:usage",
+          "value": "qledger-v1 account keys: settlement transfers and withdrawals"
+        },
+        {
+          "name": "setoff:quantum-safe",
+          "value": "true"
+        }
+      ]
+    },
+    {
+      "type": "cryptographic-asset",
+      "bom-ref": "crypto/ml-kem-1024",
+      "name": "ML-KEM-1024",
+      "cryptoProperties": {
+        "assetType": "algorithm",
+        "algorithmProperties": {
+          "primitive": "kem",
+          "parameterSetIdentifier": "1024",
+          "executionEnvironment": "software-plain-ram",
+          "implementationPlatform": "generic",
+          "cryptoFunctions": [
+            "encapsulate",
+            "decapsulate"
+          ],
+          "nistQuantumSecurityLevel": 5
+        },
+        "oid": "2.16.840.1.101.3.4.4.3"
+      },
+      "properties": [
+        {
+          "name": "setoff:usage",
+          "value": "epoch keys sealed to each member's registered key (QoreSeal mlkem mode)"
+        },
+        {
+          "name": "setoff:quantum-safe",
+          "value": "true"
+        }
+      ]
+    },
+    {
+      "type": "cryptographic-asset",
+      "bom-ref": "crypto/aes-256-gcm",
+      "name": "AES-256-GCM",
+      "cryptoProperties": {
+        "assetType": "algorithm",
+        "algorithmProperties": {
+          "primitive": "ae",
+          "parameterSetIdentifier": "256",
+          "executionEnvironment": "software-plain-ram",
+          "implementationPlatform": "generic",
+          "cryptoFunctions": [
+            "encrypt",
+            "decrypt"
+          ],
+          "nistQuantumSecurityLevel": 1
+        }
+      },
+      "properties": [
+        {
+          "name": "setoff:usage",
+          "value": "QoreSeal envelope payloads and sealed obligations (epoch key)"
+        },
+        {
+          "name": "setoff:quantum-safe",
+          "value": "true"
+        }
+      ]
+    },
+    {
+      "type": "cryptographic-asset",
+      "bom-ref": "crypto/sha-256",
+      "name": "SHA-256",
+      "cryptoProperties": {
+        "assetType": "algorithm",
+        "algorithmProperties": {
+          "primitive": "hash",
+          "parameterSetIdentifier": "256",
+          "executionEnvironment": "software-plain-ram",
+          "implementationPlatform": "generic",
+          "cryptoFunctions": [
+            "digest"
+          ],
+          "nistQuantumSecurityLevel": 1
+        }
+      },
+      "properties": [
+        {
+          "name": "setoff:usage",
+          "value": "statement hashes, obligations hash, qledger-v1 state tree and accounts, inbox accumulator"
+        },
+        {
+          "name": "setoff:quantum-safe",
+          "value": "true"
+        }
+      ]
+    },
+    {
+      "type": "cryptographic-asset",
+      "bom-ref": "crypto/sha3-256",
+      "name": "SHA3-256",
+      "cryptoProperties": {
+        "assetType": "algorithm",
+        "algorithmProperties": {
+          "primitive": "hash",
+          "parameterSetIdentifier": "256",
+          "executionEnvironment": "software-plain-ram",
+          "implementationPlatform": "generic",
+          "cryptoFunctions": [
+            "digest"
+          ],
+          "nistQuantumSecurityLevel": 2
+        }
+      },
+      "properties": [
+        {
+          "name": "setoff:usage",
+          "value": "QoreSeal sealed-batch commitments, KEM combiner"
+        },
+        {
+          "name": "setoff:quantum-safe",
+          "value": "true"
+        }
+      ]
+    },
+    {
+      "type": "cryptographic-asset",
+      "bom-ref": "crypto/shake-256",
+      "name": "SHAKE-256",
+      "cryptoProperties": {
+        "assetType": "algorithm",
+        "algorithmProperties": {
+          "primitive": "xof",
+          "parameterSetIdentifier": "256",
+          "executionEnvironment": "software-plain-ram",
+          "implementationPlatform": "generic",
+          "cryptoFunctions": [
+            "digest"
+          ],
+          "nistQuantumSecurityLevel": 2
+        }
+      },
+      "properties": [
+        {
+          "name": "setoff:usage",
+          "value": "rollup withdrawal tree leaves and nodes"
+        },
+        {
+          "name": "setoff:quantum-safe",
+          "value": "true"
+        }
+      ]
+    },
+    {
+      "type": "cryptographic-asset",
+      "bom-ref": "crypto/hkdf-sha-256",
+      "name": "HKDF-SHA-256",
+      "cryptoProperties": {
+        "assetType": "algorithm",
+        "algorithmProperties": {
+          "primitive": "kdf",
+          "parameterSetIdentifier": "256",
+          "executionEnvironment": "software-plain-ram",
+          "implementationPlatform": "generic",
+          "cryptoFunctions": [
+            "keyderive"
+          ],
+          "nistQuantumSecurityLevel": 1
+        }
+      },
+      "properties": [
+        {
+          "name": "setoff:usage",
+          "value": "QoreSeal key-encryption keys bound to chain id and purpose"
+        },
+        {
+          "name": "setoff:quantum-safe",
+          "value": "true"
+        }
+      ]
+    },
+    {
+      "type": "cryptographic-asset",
+      "bom-ref": "crypto/secp256k1",
+      "name": "ECDSA secp256k1",
+      "cryptoProperties": {
+        "assetType": "algorithm",
+        "algorithmProperties": {
+          "primitive": "signature",
+          "parameterSetIdentifier": "secp256k1",
+          "executionEnvironment": "software-plain-ram",
+          "implementationPlatform": "generic",
+          "cryptoFunctions": [
+            "sign",
+            "verify"
+          ],
+          "nistQuantumSecurityLevel": 0
+        }
+      },
+      "properties": [
+        {
+          "name": "setoff:usage",
+          "value": "classical half of hybrid native transactions; EVM relayer transactions (never authorizes margin)"
+        },
+        {
+          "name": "setoff:quantum-safe",
+          "value": "false"
+        }
+      ]
+    }
+  ]
+}
