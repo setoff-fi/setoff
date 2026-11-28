@@ -172,7 +172,7 @@ export function Trust() {
         </ul>
       </Section>
 
-      <Section title="Drills on the testnet" aside={<span className="muted">Every attack we ran against Setoff on qorechain-diana, and what stopped it</span>}>
+      <Section title="Drills on the testnet" id="drills" aside={<span className="muted">Every attack we ran against Setoff on qorechain-diana, and what stopped it</span>}>
         <ul className="drills">
           {DRILLS.map((d) => (
             <li key={d.title} className="drill">

@@ -313,7 +313,7 @@ export function Court() {
             <p className="note">{live.info.summary}</p>
             <Facts c={live.state} />
           </Section>
-          <Section title="Margin">
+          <Section title="Margin" id="margin">
             <Margins c={live.state} now={now} />
           </Section>
           <Section title="Claims" aside={<span className="muted">A creditor's claim on an unpaid net: the operator's statement plus the debtor's co-signature</span>}>

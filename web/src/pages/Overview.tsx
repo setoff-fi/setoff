@@ -5,6 +5,7 @@ import { Netting, useNettingPicture } from "../Netting.tsx";
 import { bytesLabel, qor, relative } from "../format.ts";
 import { entryKind, epochNumbers, epochTimeline, latestEpoch, totals } from "../model.ts";
 import { Amount, ErrorNote, Loading, SealedStrip, Section, TxLink, Who } from "../ui.tsx";
+import { TourButton } from "../Tour.tsx";
 
 export function Overview() {
   const { snapshot, entries, outsider, error, loading, refresh } = useChain();
@@ -35,8 +36,9 @@ export function Overview() {
             enforceable.
           </p>
           <p className="hero-links">
-            <a className="button" href="#verify">Verify it yourself in 60 s</a>
-            <a href="#/inbox">See the inbox through both eyes</a>
+            <a className="button" href="#/demo">Watch one clearing cycle ▸</a>
+            <TourButton label="Judge tour: the six requirements" />
+            <a href="#verify">Verify it yourself in 60 s</a>
           </p>
           <ul className="hero-proof">
             <li><strong>591 ms</strong> to catch a forged batch from the mempool</li>
@@ -214,7 +216,7 @@ export function Overview() {
           )}
         </Section>
       )}
-      <Section title="Attacked on testnet, on purpose" aside={<a href="#/trust">Every drill, with its transactions →</a>}>
+      <Section title="Attacked on testnet, on purpose" id="drill" aside={<a href="#/trust">Every drill, with its transactions →</a>}>
         <div className="race">
           <div className="race-copy">
             <p className="kicker seal">Fraud drill 3 · 28 Nov 2026</p>

@@ -1,18 +1,22 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { ChainProvider, useChain } from "./data.tsx";
 import { relative } from "./format.ts";
 import { Batches } from "./pages/Batches.tsx";
 import { Court } from "./pages/Court.tsx";
+import { Demo } from "./pages/Demo.tsx";
 import { Epochs } from "./pages/Epochs.tsx";
 import { Inbox } from "./pages/Inbox.tsx";
 import { Network } from "./pages/Network.tsx";
 import { Overview } from "./pages/Overview.tsx";
 import { Trust } from "./pages/Trust.tsx";
 import { REPO } from "./config.ts";
+import { Tour, TourButton } from "./Tour.tsx";
+import { routePath } from "./tour.ts";
 import { dataSource, snapshotTime } from "./net.ts";
 
 const ROUTES = [
   { path: "/", label: "Overview", page: Overview },
+  { path: "/demo", label: "Live demo", page: Demo },
   { path: "/inbox", label: "Two views", page: Inbox },
   { path: "/epochs", label: "Epochs", page: Epochs },
   { path: "/batches", label: "Batches and receipts", page: Batches },
@@ -39,15 +43,24 @@ function Masthead({ route }: { route: string }) {
   const { snapshot, updatedAt, error } = useChain();
   const [, force] = useState(0);
   const [recordedAt, setRecordedAt] = useState<string>();
+  const head = useRef<HTMLElement>(null);
   useEffect(() => {
     void snapshotTime().then(setRecordedAt).catch(() => undefined);
+  }, []);
+  // Sticky elements below the masthead (the demo's player) need its height.
+  useEffect(() => {
+    const el = head.current;
+    if (!el || typeof ResizeObserver === "undefined") return;
+    const ro = new ResizeObserver(() => document.documentElement.style.setProperty("--mast-h", `${el.offsetHeight}px`));
+    ro.observe(el);
+    return () => ro.disconnect();
   }, []);
   useEffect(() => {
     const id = setInterval(() => force((x) => x + 1), 5000);
     return () => clearInterval(id);
   }, []);
   return (
-    <header className="masthead">
+    <header className="masthead" ref={head}>
       <div className="masthead-inner">
         <a href="#/" className="wordmark" aria-label="Setoff, overview">
           <img className="mark-logo" src={`${import.meta.env.BASE_URL}brand/setoff-mark-ink.svg`} alt="" aria-hidden="true" />
@@ -82,6 +95,9 @@ function Masthead({ route }: { route: string }) {
               </a>
             </li>
           ))}
+          <li className="nav-tour">
+            <TourButton className="tour-start ghost" label="Judge tour, 6 steps" />
+          </li>
         </ul>
       </nav>
     </header>
@@ -89,7 +105,8 @@ function Masthead({ route }: { route: string }) {
 }
 
 export function App() {
-  const route = useRoute();
+  const full = useRoute();
+  const route = routePath(full);
   const Page = (ROUTES.find((r) => r.path === route) ?? ROUTES[0]).page;
   return (
     <ChainProvider>
@@ -98,8 +115,9 @@ export function App() {
       </a>
       <Masthead route={route} />
       <main id="main" tabIndex={-1}>
-        <Page />
+        <Page key={full} />
       </main>
+      <Tour />
       <footer className="footer">
         <p>
           Setoff runs on the QoreChain testnet. Built for Build Before Q-Day, Protocol Builders.{" "}
