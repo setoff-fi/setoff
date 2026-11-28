@@ -107,5 +107,9 @@
     "address": "0x0fcb82042b2faa232cfe66c269dd62844cb44ded",
     "deployTx": "0x47fe2ec557d9c0340e2128be6586175fad4102f398ec83ef6201ef11fdfba88f",
     "note": "records setoff-1 anchors after pqcKeyStatus + pqcVerify; two signed roots for one height latch it as conflicted"
+  },
+  "watchtower4": {
+    "address": "qor1l9mfl5mqtz7auf55lu4t4e0aa9j9r8yszyw86h",
+    "note": "fourth watchtower with its own seed; member of every epoch from cycle 23; for the next court's quorum"
   }
 }

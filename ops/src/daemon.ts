@@ -134,6 +134,7 @@ async function runCycle() {
   cli(["src/watchtower.ts"]);
   cli(["src/watchtower.ts"], { WATCHTOWER_ROLE: "watchtower-2" });
   cli(["src/watchtower.ts"], { WATCHTOWER_ROLE: "watchtower-3" });
+  cli(["src/watchtower.ts"], { WATCHTOWER_ROLE: "watchtower-4" });
   record.anchors = txs(cli(["src/anchors.ts"]));
   if (v?.agreed) {
     const gross = v.obligations.filter((o) => o.status === "valid").reduce((s, o) => s + Number(o.obligation.amount), 0) / 1e6;

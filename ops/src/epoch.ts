@@ -69,7 +69,7 @@ function saveKeys(keys: EpochKey[]) {
   writeFileSync(KEYS_FILE, JSON.stringify({ version: 2, sealedTo: "operator ML-KEM-1024", envelopes }), { mode: 0o600 });
 }
 
-export const WATCHTOWERS: Role[] = ["watchtower", "watchtower-2", "watchtower-3"];
+export const WATCHTOWERS: Role[] = ["watchtower", "watchtower-2", "watchtower-3", "watchtower-4"];
 
 async function addresses() {
   const r = async (role: Role) => (await roleKeys(role)).address;

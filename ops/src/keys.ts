@@ -31,6 +31,7 @@ export const ROLES = [
   "watchtower-3", // a third watchtower with its OWN seed (~/.config/setoff/watchtower-3.mnemonic), not derived from the
                   // shared one: member of every new epoch, checks statements and payments, signs alerts. Not in the
                   // court's quorum set, which is fixed at deployment.
+  "watchtower-4", // a fourth watchtower with its own seed (~/.config/setoff/watchtower-4.mnemonic), for the next court
 ] as const;
 export type Role = (typeof ROLES)[number];
 
