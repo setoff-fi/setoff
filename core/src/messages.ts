@@ -43,7 +43,8 @@ export function encodeOpening(o: Opening): Uint8Array {
   );
 }
 
-export function decodeOpening(b: Uint8Array): Opening {
+/** Decodes an opening and reports whether it lists a member twice (such an opening is void, see replay). */
+export function decodeOpeningLoose(b: Uint8Array): { opening: Opening; duplicateMembers: boolean } {
   const r = new Reader(b);
   r.expect(TAG.open, "opening");
   const chainId = r.str8(), rollupId = r.str8(), epoch = r.u64(), settleBy = r.u64();
@@ -51,7 +52,15 @@ export function decodeOpening(b: Uint8Array): Opening {
   const members: OpeningMember[] = [];
   for (let i = 0; i < n; i++) members.push({ member: r.addr(), accountId: r.bytes(32).slice() });
   r.done("opening");
-  return { chainId, rollupId, epoch, settleBy, members };
+  const duplicateMembers = new Set(members.map((m) => m.member)).size !== members.length;
+  return { opening: { chainId, rollupId, epoch, settleBy, members }, duplicateMembers };
+}
+
+/** Decodes an opening; throws if it lists a member twice. */
+export function decodeOpening(b: Uint8Array): Opening {
+  const { opening, duplicateMembers } = decodeOpeningLoose(b);
+  if (duplicateMembers) throw new Error("opening lists a member twice");
+  return opening;
 }
 
 // ---------- obligation ----------
@@ -71,8 +80,14 @@ export interface SignedObligation extends Obligation {
   bytes: Uint8Array;
 }
 
+/** Largest obligation amount (10^9 QOR in uqor): far below u64, so a statement can never overflow. */
+export const MAX_OBLIGATION_UQOR = 10n ** 15n;
+/** Largest gross volume of valid obligations in one epoch. */
+export const MAX_EPOCH_GROSS_UQOR = 2n ** 63n - 1n;
+
 export function obligationBody(o: Obligation): Uint8Array {
   if (o.amount <= 0n) throw new RangeError("amount must be positive");
+  if (o.amount > MAX_OBLIGATION_UQOR) throw new RangeError("amount above MAX_OBLIGATION_UQOR");
   return concat(
     TAG.oblig, str8(o.chainId), str8(o.rollupId), u64(o.epoch), u64(o.seq),
     addr(o.debtor), addr(o.creditor), u64(o.amount), str8(o.memo),
@@ -146,7 +161,13 @@ export function statementHash(statementBytes: Uint8Array): Uint8Array {
 
 // ---------- co-signature, payment attestation, alert ----------
 
-export function cosignMessage(stmtHash: Uint8Array): Uint8Array {
+/** `"SETOFF/v1/cosign" | court (20) | H(statement)` (§3.5): a co-signature counts in that court only. */
+export function cosignMessage(stmtHash: Uint8Array, court: string): Uint8Array {
+  return concat(TAG.cosign, addr(court), stmtHash);
+}
+
+/** The co-signature of protocol v1 before court v4 (`"SETOFF/v1/cosign" | H(statement)`), still read for epochs 1–5. */
+export function legacyCosignMessage(stmtHash: Uint8Array): Uint8Array {
   return concat(TAG.cosign, stmtHash);
 }
 
@@ -171,6 +192,8 @@ export function decodePaid(b: Uint8Array): Paid {
 export const ALERT = { statementMismatch: 1, equivocation: 2, missingEpochKey: 3, ledgerFraud: 4 } as const;
 
 export interface Alert {
+  /** Required by encodeAlert; optional in the type only until every caller passes it. */
+  chainId?: string;
   rollupId: string;
   epoch: bigint;
   code: number;
@@ -178,13 +201,14 @@ export interface Alert {
 }
 
 export function encodeAlert(a: Alert): Uint8Array {
-  return concat(TAG.alert, str8(a.rollupId), u64(a.epoch), u8(a.code), a.evidenceHash);
+  if (!a.chainId) throw new Error("an alert names its chain (chainId)");
+  return concat(TAG.alert, str8(a.chainId), str8(a.rollupId), u64(a.epoch), u8(a.code), a.evidenceHash);
 }
 
 export function decodeAlert(b: Uint8Array): Alert {
   const r = new Reader(b);
   r.expect(TAG.alert, "alert");
-  const a = { rollupId: r.str8(), epoch: r.u64(), code: r.u8(), evidenceHash: r.bytes(32).slice() };
+  const a = { chainId: r.str8(), rollupId: r.str8(), epoch: r.u64(), code: r.u8(), evidenceHash: r.bytes(32).slice() };
   r.done("alert");
   return a;
 }

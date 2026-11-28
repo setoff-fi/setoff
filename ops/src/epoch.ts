@@ -20,6 +20,10 @@ import {
   signObligation, signedBody, statementHash, bytesToHex, encodeStatement, type Opening, type Replay,
 } from "@setoff/core";
 import { CHAIN_ID, connectRole, rdk, type RoleAccount } from "./chain.ts";
+
+/** The ClearingCourt that co-signatures name (§3.5): COURT=0x… to co-sign for another one. */
+export const COURT: string =
+  process.env.COURT ?? JSON.parse(readFileSync(new URL("../../deployments/qorechain-diana.json", import.meta.url), "utf8")).clearingCourt;
 import { roleKeys, type Role } from "./keys.ts";
 import { pqcKey, readInbox, ledgerAt } from "./inbox.ts";
 import { submitNextBatch } from "./sequencer.ts";
@@ -56,6 +60,7 @@ export async function replayAs(role?: Role): Promise<Replay> {
       chainId: CHAIN_ID, rollupId: ROLLUP_ID, operator, watchtower, watchtowers, pqcKey,
       reader: reader ? { address: reader.address, keys: reader.seal } : undefined,
       knownKeys: role === "operator" ? loadKeys() : undefined,
+      court: COURT,
     },
     await readInbox(ROLLUP_ID),
   );
@@ -141,8 +146,13 @@ async function cosign(role: Role) {
   const good = v.statements.find((s) => bytesToHex(s.hash) === bytesToHex(v.expected!.hash));
   if (!good) throw new Error(`no statement matches the obligations ${role} can read: refusing to co-sign`);
   const acc = await connectRole(role);
+  // The opening must list this member once, with its own qledger account: otherwise its credits would go elsewhere.
+  const mine = v.opening!.members.filter((m) => m.member === acc.address);
+  if (mine.length !== 1 || bytesToHex(mine[0].accountId) !== bytesToHex(acc.keys.qledger.accountId)) {
+    throw new Error(`the opening of epoch ${epoch} does not list ${role}'s own settlement account: refusing to co-sign`);
+  }
   const h = good.hash;
-  await postAs(acc, cosignPost(acc.address, h, sign(acc.pqcKeypair.secretKey, cosignMessage(h))), `COSIGN ${epoch} (${bytesToHex(h).slice(0, 12)}…)`);
+  await postAs(acc, cosignPost(acc.address, h, sign(acc.pqcKeypair.secretKey, cosignMessage(h, COURT))), `COSIGN ${epoch} for court ${COURT.slice(0, 10)}… (${bytesToHex(h).slice(0, 12)}…)`);
 }
 
 async function deposit(role: Role, qor: string) {

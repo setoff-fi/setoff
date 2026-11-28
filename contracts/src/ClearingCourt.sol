@@ -12,11 +12,18 @@ import {SetoffCodec} from "./SetoffCodec.sol";
 ///      members' and operator's withdrawal requests. Members are native (coin-type 118) accounts that cannot send
 ///      EVM transactions, so no action depends on `msg.sender`: any relayer submits, and money only ever leaves to
 ///      the member's or operator's own address (the same 20 bytes as its `qor1` address).
+///      v4 (after the 28 Nov red-team round): keys are pinned on first use (a later key rotation cannot void a
+///      claim or a slash), a debtor's margin can be locked until its claim window closes, claims expire, the
+///      co-signature names this court, an equivocation slash burns 90%, and creditors pull their payouts.
 contract ClearingCourt {
     using SetoffCodec for bytes;
 
     /// @notice uqor (6 decimals, statement amounts) to wei (18 decimals, EVM value).
     uint256 public constant UQOR_TO_WEI = 1e12;
+    /// @notice Where 90% of a slashed bond goes, so an operator gains nothing by reporting its own equivocation.
+    address public constant BURN = 0x000000000000000000000000000000000000dEaD;
+    /// @notice The reporter's share of a slashed bond, in percent.
+    uint256 public constant REPORTER_SHARE_PERCENT = 10;
 
     enum ClaimStatus {
         None,
@@ -55,6 +62,8 @@ contract ClearingCourt {
     uint8 public immutable quorum;
     uint64 public immutable disputeWindow;
     uint64 public immutable withdrawalDelay;
+    /// @notice A payment can be claimed only in (settleBy, settleBy + claimWindow].
+    uint64 public immutable claimWindow;
 
     uint256 public bond;
     uint256 public totalMargin;
@@ -65,6 +74,13 @@ contract ClearingCourt {
     uint64 public bondNonce;
     PendingWithdrawal public pendingBondWithdrawal;
     mapping(bytes32 => Claim) private claims;
+    /// @notice keccak256 of the ML-DSA-87 key each account signs with here, pinned on first use.
+    mapping(address => bytes32) public keyHashOf;
+    /// @notice Margin cannot leave before this time (set by `lock`).
+    mapping(address => uint64) public lockedUntil;
+    /// @notice Executed claims credited to creditors, paid out by `withdrawOwed`.
+    mapping(address => uint256) public owed;
+    uint256 public totalOwed;
 
     uint256 private locked = 1;
 
@@ -87,6 +103,9 @@ contract ClearingCourt {
     );
     event ClaimDisproved(bytes32 indexed claimId, uint64 batchIndex, address by);
     event ClaimExecuted(bytes32 indexed claimId, address indexed creditor, uint256 paidWei, uint256 shortfallWei);
+    event KeyPinned(address indexed account, bytes32 keyHash);
+    event MarginLocked(address indexed debtor, bytes32 indexed statementHash, uint8 index, uint64 until);
+    event OwedWithdrawn(address indexed creditor, uint256 amount);
 
     error WrongChain();
     error WrongRollup();
@@ -118,6 +137,10 @@ contract ClearingCourt {
     error TransferFailed();
     error Reentrancy();
     error DirectTransfer();
+    error KeyChanged(address account);
+    error ClaimWindowClosed(uint64 deadline);
+    error MarginIsLocked(uint64 until);
+    error NothingOwed();
 
     modifier nonReentrant() {
         if (locked != 1) revert Reentrancy();
@@ -133,13 +156,15 @@ contract ClearingCourt {
         address[] memory watchtowers_,
         uint8 quorum_,
         uint64 disputeWindow_,
-        uint64 withdrawalDelay_
+        uint64 withdrawalDelay_,
+        uint64 claimWindow_
     ) {
         chainId = bytes(chainId_);
         rollupId = bytes(rollupId_);
         chainIdHash = keccak256(bytes(chainId_));
         rollupIdHash = keccak256(bytes(rollupId_));
         operator = operator_;
+        _pin(operator_);
         uint256 n = watchtowers_.length;
         if (n == 0 || n > MAX_WATCHTOWERS) revert BadWatchtowerSet();
         for (uint256 i = 0; i < n; i++) {
@@ -147,11 +172,13 @@ contract ClearingCourt {
             if (w == address(0) || isWatchtower[w]) revert BadWatchtowerSet();
             isWatchtower[w] = true;
             watchtowerList.push(w);
+            _pin(w);
         }
         if (quorum_ == 0 || quorum_ > n) revert BadQuorum();
         quorum = quorum_;
         disputeWindow = disputeWindow_;
         withdrawalDelay = withdrawalDelay_;
+        claimWindow = claimWindow_;
     }
 
     receive() external payable {
@@ -163,6 +190,7 @@ contract ClearingCourt {
     /// @notice Adds `msg.value` to `member`'s margin. Anyone may fund it.
     function depositMargin(address member) external payable {
         if (msg.value == 0) revert ZeroAmount();
+        if (keyHashOf[member] == bytes32(0)) _pin(member);
         marginOf[member] += msg.value;
         totalMargin += msg.value;
         emit MarginDeposited(member, msg.sender, msg.value, marginOf[member]);
@@ -176,7 +204,7 @@ contract ClearingCourt {
         uint64 expected = withdrawNonce[member];
         if (nonce != expected) revert BadNonce(expected);
         bytes memory message = SetoffCodec.withdrawMessage(chainId, rollupId, address(this), member, amountWei, nonce);
-        if (!Pqc.verifyBy(member, sig, message)) revert BadMemberSignature();
+        if (!_verifyPinned(member, sig, message)) revert BadMemberSignature();
         withdrawNonce[member] = expected + 1;
         uint64 readyAt = uint64(block.timestamp) + withdrawalDelay;
         pendingWithdrawalOf[member] = PendingWithdrawal(amountWei, readyAt);
@@ -191,6 +219,8 @@ contract ClearingCourt {
         if (block.timestamp < w.readyAt) revert WithdrawalNotReady(w.readyAt);
         uint256 open = openClaimsOf[member];
         if (open != 0) revert OpenClaims(open);
+        uint64 until = lockedUntil[member];
+        if (block.timestamp <= until) revert MarginIsLocked(until);
         uint256 amount = w.amount < marginOf[member] ? w.amount : marginOf[member];
         delete pendingWithdrawalOf[member];
         marginOf[member] -= amount;
@@ -217,7 +247,7 @@ contract ClearingCourt {
         uint64 expected = bondNonce;
         if (nonce != expected) revert BadNonce(expected);
         bytes memory message = SetoffCodec.bondOutMessage(chainId, rollupId, address(this), amountWei, nonce);
-        if (!Pqc.verifyBy(operator, sig, message)) revert BadOperatorSignature();
+        if (!_verifyPinned(operator, sig, message)) revert BadOperatorSignature();
         bondNonce = expected + 1;
         uint64 readyAt = uint64(block.timestamp) + withdrawalDelay;
         pendingBondWithdrawal = PendingWithdrawal(amountWei, readyAt);
@@ -236,7 +266,8 @@ contract ClearingCourt {
         if (amount != 0) _send(operator, amount);
     }
 
-    /// @notice Two different statements signed by the operator for the same chain, rollup and epoch.
+    /// @notice Two different statements signed by the operator for the same chain, rollup and epoch. The reporter
+    ///         gets 10% of the bond and 90% is burned, so the operator gains nothing by reporting itself.
     function slashEquivocation(bytes calldata statementA, bytes calldata sigA, bytes calldata statementB, bytes calldata sigB)
         external
         nonReentrant
@@ -250,34 +281,47 @@ contract ClearingCourt {
         if (a.epoch != b.epoch || hashA == hashB) revert NotEquivocation();
         uint256 amount = bond;
         if (amount == 0) revert NoBond();
-        bytes memory key = Pqc.keyOf(operator);
+        bytes memory key = _pinnedKey(operator);
         if (!Pqc.verify(key, sigA, statementA) || !Pqc.verify(key, sigB, statementB)) revert BadOperatorSignature();
         bond = 0;
         delete pendingBondWithdrawal;
+        uint256 reward = (amount * REPORTER_SHARE_PERCENT) / 100;
         emit EquivocationSlashed(a.epoch, hashA, hashB, msg.sender, amount);
-        _send(msg.sender, amount);
+        _send(msg.sender, reward);
+        _send(BURN, amount - reward);
     }
 
     // ---------------------------------------------------------------- claims
 
-    /// @notice Opens a claim for payment `index` on the debtor's margin after `settleBy`. Anyone may submit it
-    ///         (members cannot send EVM transactions); the payout always goes to the payment's creditor.
+    /// @notice Locks the debtor's margin until the payment's claim window closes, so it cannot leave before a
+    ///         creditor is able to claim. Anyone may call it once the debtor has co-signed (creditors or the
+    ///         watchtowers do it right after the co-signatures).
+    function lock(bytes calldata statement, bytes calldata operatorSig, bytes calldata debtorCosig, uint8 index)
+        external
+        returns (uint64 until)
+    {
+        (SetoffCodec.Statement memory st, SetoffCodec.Payment memory pay, bytes32 statementHash) =
+            _checkPayment(statement, operatorSig, debtorCosig, index);
+        until = st.settleBy + claimWindow;
+        if (block.timestamp > until) revert ClaimWindowClosed(until);
+        if (until > lockedUntil[pay.debtor]) lockedUntil[pay.debtor] = until;
+        emit MarginLocked(pay.debtor, statementHash, index, until);
+    }
+
+    /// @notice Opens a claim for payment `index` on the debtor's margin, in (settleBy, settleBy + claimWindow].
+    ///         Anyone may submit it (members cannot send EVM transactions); the payout is credited to the creditor.
     function claim(bytes calldata statement, bytes calldata operatorSig, bytes calldata debtorCosig, uint8 index)
         external
         returns (bytes32 claimId)
     {
-        SetoffCodec.Statement memory st = SetoffCodec.parseStatement(statement);
-        _checkScope(st);
-        if (index >= st.payments.length) revert IndexOutOfRange();
-        SetoffCodec.Payment memory pay = st.payments[index];
+        (SetoffCodec.Statement memory st, SetoffCodec.Payment memory pay, bytes32 statementHash) =
+            _checkPayment(statement, operatorSig, debtorCosig, index);
         if (block.timestamp <= st.settleBy) revert TooEarly(st.settleBy);
+        uint64 deadline = st.settleBy + claimWindow;
+        if (block.timestamp > deadline) revert ClaimWindowClosed(deadline);
 
-        bytes32 statementHash = sha256(statement);
         claimId = claimIdOf(statementHash, index);
         if (claims[claimId].status != ClaimStatus.None) revert ClaimExists(claimId);
-
-        if (!Pqc.verifyBy(operator, operatorSig, statement)) revert BadOperatorSignature();
-        if (!Pqc.verifyBy(pay.debtor, debtorCosig, SetoffCodec.cosignMessage(statementHash))) revert BadCosignature();
 
         uint64 unlockAt = uint64(block.timestamp) + disputeWindow;
         uint256 amountWei = uint256(pay.amount) * UQOR_TO_WEI;
@@ -312,15 +356,16 @@ contract ClearingCourt {
             for (uint256 j = 0; j < i; j++) {
                 if (signers[j] == s) revert DuplicateSigner(s);
             }
-            if (!Pqc.verifyBy(s, sigs[i], paid)) revert BadAttestation(s);
+            if (!_verifyPinned(s, sigs[i], paid)) revert BadAttestation(s);
         }
         c.status = ClaimStatus.Cancelled;
         openClaimsOf[c.debtor] -= 1;
         emit ClaimDisproved(claimId, pd.batchIndex, msg.sender);
     }
 
-    /// @notice Pays an undisputed claim from the debtor's margin, up to the amount.
-    function execute(bytes32 claimId) external nonReentrant {
+    /// @notice Settles an undisputed claim from the debtor's margin, up to the amount, crediting the creditor's
+    ///         `owed` balance (pulled with `withdrawOwed`, so a creditor that cannot receive never blocks it).
+    function execute(bytes32 claimId) external {
         Claim storage c = claims[claimId];
         if (c.status != ClaimStatus.Open) revert ClaimNotOpen(claimId);
         if (block.timestamp < c.unlockAt) revert DisputeWindowOpen(c.unlockAt);
@@ -331,8 +376,19 @@ contract ClearingCourt {
         openClaimsOf[c.debtor] -= 1;
         marginOf[c.debtor] = available - pay;
         totalMargin -= pay;
+        owed[c.creditor] += pay;
+        totalOwed += pay;
         emit ClaimExecuted(claimId, c.creditor, pay, c.amountWei - pay);
-        if (pay != 0) _send(c.creditor, pay);
+    }
+
+    /// @notice Pays `creditor` everything executed claims credited to it. Anyone may trigger it.
+    function withdrawOwed(address creditor) external nonReentrant {
+        uint256 amount = owed[creditor];
+        if (amount == 0) revert NothingOwed();
+        owed[creditor] = 0;
+        totalOwed -= amount;
+        emit OwedWithdrawn(creditor, amount);
+        _send(creditor, amount);
     }
 
     // ---------------------------------------------------------------- views
@@ -351,6 +407,49 @@ contract ClearingCourt {
     }
 
     // ---------------------------------------------------------------- internal
+
+    /// @dev Parses `statement`, checks its scope and payment `index`, the operator's signature and the debtor's
+    ///      co-signature for this court, all against pinned keys.
+    function _checkPayment(bytes calldata statement, bytes calldata operatorSig, bytes calldata debtorCosig, uint8 index)
+        private
+        returns (SetoffCodec.Statement memory st, SetoffCodec.Payment memory pay, bytes32 statementHash)
+    {
+        st = SetoffCodec.parseStatement(statement);
+        _checkScope(st);
+        if (index >= st.payments.length) revert IndexOutOfRange();
+        pay = st.payments[index];
+        statementHash = sha256(statement);
+        if (!_verifyPinned(operator, operatorSig, statement)) revert BadOperatorSignature();
+        if (!_verifyPinned(pay.debtor, debtorCosig, SetoffCodec.cosignMessage(address(this), statementHash))) {
+            revert BadCosignature();
+        }
+    }
+
+    /// @dev Pins `account`'s current registered key.
+    function _pin(address account) private {
+        bytes32 h = keccak256(Pqc.keyOf(account));
+        keyHashOf[account] = h;
+        emit KeyPinned(account, h);
+    }
+
+    /// @dev The account's registered key, which must equal the pinned one; pins it on first use. A key rotated
+    ///      after pinning is refused: rotating cannot void a co-signature, a claim or a slash. Re-pinning is not
+    ///      possible in this version.
+    function _pinnedKey(address account) private returns (bytes memory key) {
+        key = Pqc.keyOf(account);
+        bytes32 h = keccak256(key);
+        bytes32 pinned = keyHashOf[account];
+        if (pinned == bytes32(0)) {
+            keyHashOf[account] = h;
+            emit KeyPinned(account, h);
+        } else if (pinned != h) {
+            revert KeyChanged(account);
+        }
+    }
+
+    function _verifyPinned(address account, bytes memory sig, bytes memory message) private returns (bool) {
+        return Pqc.verify(_pinnedKey(account), sig, message);
+    }
 
     function _checkScope(SetoffCodec.Statement memory st) private view {
         if (keccak256(st.chainId) != chainIdHash) revert WrongChain();

@@ -55,11 +55,10 @@ contract PqcTest is Base {
     }
 
     function test_unregisteredKeyRejected() public {
+        // v4 pins the operator's key at construction, so a court cannot even be built around an unregistered one.
         address stranger = makeAddr("stranger");
-        ClearingCourt other = new ClearingCourt(CHAIN, ROLLUP, stranger, one(watchtower), 1, DISPUTE, DELAY);
-        vm.prank(bob);
         vm.expectRevert(abi.encodeWithSelector(Pqc.KeyNotRegistered.selector, stranger));
-        other.claim(stmt, opSig, co, 0);
+        new ClearingCourt(CHAIN, ROLLUP, stranger, one(watchtower), 1, DISPUTE, DELAY, CLAIM_WINDOW);
     }
 
     function test_shortSignatureRejected() public {

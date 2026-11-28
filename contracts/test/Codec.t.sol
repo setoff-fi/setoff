@@ -53,7 +53,8 @@ contract CodecTest is Test {
 
     function test_cosignAndPaidVectors() public view {
         bytes32 hsh = bytes32(uint256(0x1234));
-        assertEq(SetoffCodec.cosignMessage(hsh), abi.encodePacked("SETOFF/v1/cosign", hsh));
+        address courtAddr = address(0x1234567890AbcdEF1234567890aBcdef12345678);
+        assertEq(SetoffCodec.cosignMessage(courtAddr, hsh), abi.encodePacked("SETOFF/v1/cosign", courtAddr, hsh));
         bytes memory paid = abi.encodePacked("SETOFF/v1/paid", hsh, hex"02", hex"0000000000000011");
         SetoffCodec.Paid memory pd = codec.parsePaid(paid);
         assertEq(pd.statementHash, hsh);

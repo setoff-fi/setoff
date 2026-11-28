@@ -5,13 +5,14 @@ import { generateSealKeys, recipientOf } from "@qorechain/qoreseal";
 import {
   addr, bytesToHex, concat, sha256, str8, u64,
   encodeOpening, decodeOpening, signObligation, decodeObligation, verifyObligation,
-  encodeStatement, decodeStatement, statementHash, cosignMessage, encodePaid, decodePaid, encodeAlert, decodeAlert, sign, verify,
+  encodeStatement, decodeStatement, statementHash, cosignMessage, legacyCosignMessage, MAX_OBLIGATION_UQOR, encodePaid, decodePaid, encodeAlert, decodeAlert, sign, verify,
   nets, paymentPlan, obligationsHash, nettingSavings,
   KIND, post, parsePost, signedBody, epochKeyPost, sealedObligationPost, cosignPost, MAX_POST,
   replay, buildStatement, type InboxEntry, type Obligation,
 } from "../src/index.ts";
 
 const chainId = "qorechain-diana";
+const COURT = "0x1b7aad7641a6417006fb50d74eddaf2978726bc1";
 const rollupId = "setoff-test";
 const a20 = (n: number) => hexToBech32(n.toString(16).padStart(40, "0"), "qor");
 
@@ -103,10 +104,11 @@ test("statement, cosign, paid and alert encodings round-trip", () => {
   const b = encodeStatement(s);
   assert.deepEqual(decodeStatement(b), s);
   assert.equal(bytesToHex(obligationsHash([])), bytesToHex(sha256(new Uint8Array())));
-  assert.equal(cosignMessage(statementHash(b)).length, 16 + 32);
+  assert.equal(cosignMessage(statementHash(b), COURT).length, 16 + 20 + 32);
+  assert.equal(legacyCosignMessage(statementHash(b)).length, 16 + 32);
   const paid = { statementHash: statementHash(b), index: 0, batchIndex: 12n };
   assert.deepEqual(decodePaid(encodePaid(paid)), paid);
-  const alert = { rollupId, epoch: 2n, code: 1, evidenceHash: sha256(b) };
+  const alert = { chainId, rollupId, epoch: 2n, code: 1, evidenceHash: sha256(b) };
   assert.deepEqual(decodeAlert(encodeAlert(alert)), alert);
 });
 
@@ -145,10 +147,11 @@ test("replay: members read their epoch, outsiders see only ciphertext, statement
   add(op.address, sealedObligationPost({ rollupId, epochKey, index: 2, obligation: forged }));
   add(A.address, new Uint8Array([9, 9, 9])); // a qledger transfer or anything else
   add(op.address, post(KIND.statement, signedBody(stmtBytes, sign(op.pqc.secretKey, stmtBytes))));
-  add(A.address, cosignPost(A.address, stmtHash, sign(A.pqc.secretKey, cosignMessage(stmtHash))));
-  add(B.address, cosignPost(B.address, stmtHash, sign(C.pqc.secretKey, cosignMessage(stmtHash)))); // wrong key
+  add(A.address, cosignPost(A.address, stmtHash, sign(A.pqc.secretKey, cosignMessage(stmtHash, COURT))));
+  add(B.address, cosignPost(B.address, stmtHash, sign(C.pqc.secretKey, cosignMessage(stmtHash, COURT)))); // wrong key
+  add(C.address, cosignPost(C.address, stmtHash, sign(C.pqc.secretKey, legacyCosignMessage(stmtHash)))); // pre-v4 form
 
-  const ctxFor = (who: typeof A) => ({ chainId, rollupId, operator: op.address, watchtower: wt.address, pqcKey: async (a: string) => keysOf.get(a), reader: { address: who.address, keys: who.seal } });
+  const ctxFor = (who: typeof A) => ({ chainId, rollupId, operator: op.address, watchtower: wt.address, court: COURT, pqcKey: async (a: string) => keysOf.get(a), reader: { address: who.address, keys: who.seal } });
 
   const asA = await replay(ctxFor(A), entries);
   const e1 = asA.epochs.get(1n)!;
@@ -158,6 +161,8 @@ test("replay: members read their epoch, outsiders see only ciphertext, statement
   assert.equal(e1.expected!.statement.payments.length, 2);
   assert.equal(e1.cosigns.get(A.address)?.valid, true);
   assert.equal(e1.cosigns.get(B.address)?.valid, false);
+  assert.equal(e1.cosigns.get(A.address)?.form, "court");
+  assert.equal(e1.cosigns.get(C.address)?.form, "legacy");
   assert.equal(asA.other.length, 1);
 
   const asOutsider = await replay(ctxFor(outsider), entries);
@@ -216,4 +221,50 @@ test("replay: attestations count from every listed watchtower and from no one el
   const r = await replay({ chainId, rollupId, operator: op.address, watchtower: w1.address, watchtowers: [w1.address, w2.address], pqcKey: async (a) => keysOf.get(a) }, entries);
   const e = r.epochs.get(1n)!;
   assert.deepEqual(e.paid.map((p) => [p.by, p.valid]), [[w1.address, true], [w2.address, true]]);
+});
+
+
+test("an opening that lists a member twice is void, and a second opening is flagged", async () => {
+  const op = party(10), wt = party(11), A = party(1), B = party(2);
+  const keysOf = new Map([op, wt, A, B].map((p) => [p.address, p.pqc.publicKey]));
+  const dup = { chainId, rollupId, epoch: 1n, settleBy: 10n, members: [A, B, B].map((p) => ({ member: p.address, accountId: p.accountId })) };
+  const good = { chainId, rollupId, epoch: 2n, settleBy: 10n, members: [A, B].map((p) => ({ member: p.address, accountId: p.accountId })) };
+  const again = { ...good, settleBy: 99n };
+  assert.throws(() => decodeOpening(encodeOpening(dup)), /twice/);
+  const entries: InboxEntry[] = [];
+  const add = (poster: string, payload: Uint8Array) => entries.push({ seq: BigInt(entries.length), height: 1n, poster, payload });
+  for (const o of [dup, good, again]) {
+    const b = encodeOpening(o);
+    add(op.address, post(KIND.open, signedBody(b, sign(op.pqc.secretKey, b))));
+  }
+  const r = await replay({ chainId, rollupId, operator: op.address, watchtower: wt.address, pqcKey: async (a) => keysOf.get(a) }, entries);
+  assert.equal(r.epochs.get(1n)!.opening, undefined);
+  assert.equal(r.epochs.get(1n)!.rejectedOpening, true);
+  assert.equal(r.epochs.get(2n)!.opening!.settleBy, 10n);
+  assert.equal(r.epochs.get(2n)!.duplicateOpening, true);
+});
+
+test("amounts are capped: an oversized obligation cannot be signed, and one that is posted counts as overflow", async () => {
+  const op = party(10), wt = party(11), A = party(1), B = party(2);
+  const keysOf = new Map([op, wt, A, B].map((p) => [p.address, p.pqc.publicKey]));
+  const base = { chainId, rollupId, epoch: 1n, debtor: A.address, creditor: B.address, memo: "" };
+  assert.throws(() => signObligation({ ...base, seq: 1n, amount: MAX_OBLIGATION_UQOR + 1n }, A.pqc.secretKey), /MAX_OBLIGATION/);
+  // A hand-made obligation of 2^63 uqor (what a malicious member could sign without the client check).
+  const huge = (seq: bigint) => {
+    const body = concat(new TextEncoder().encode("SETOFF/v1/oblig"), str8(chainId), str8(rollupId), u64(1n), u64(seq), addr(A.address), addr(B.address), u64(2n ** 63n), str8(""));
+    return decodeObligation(concat(body, sign(A.pqc.secretKey, body)));
+  };
+  const small = signObligation({ ...base, seq: 3n, amount: 5n }, A.pqc.secretKey);
+  const opening = { chainId, rollupId, epoch: 1n, settleBy: 10n, members: [A, B].map((p) => ({ member: p.address, accountId: p.accountId })) };
+  const ob = encodeOpening(opening);
+  const epochKey = { epoch: 1n, key: new Uint8Array(32).fill(5) };
+  const entries: InboxEntry[] = [];
+  const add = (poster: string, payload: Uint8Array) => entries.push({ seq: BigInt(entries.length), height: 1n, poster, payload });
+  add(op.address, post(KIND.open, signedBody(ob, sign(op.pqc.secretKey, ob))));
+  add(op.address, epochKeyPost({ chainId, rollupId, epochKey, member: A.address, recipient: recipientOf(A.seal) }));
+  for (const [i, o] of [huge(1n), huge(2n), small].entries()) add(op.address, sealedObligationPost({ rollupId, epochKey, index: i, obligation: o }));
+  const r = await replay({ chainId, rollupId, operator: op.address, watchtower: wt.address, pqcKey: async (a) => keysOf.get(a), reader: { address: A.address, keys: A.seal } }, entries);
+  const e = r.epochs.get(1n)!;
+  assert.deepEqual(e.obligations.map((o) => o.status), ["overflow", "overflow", "valid"]);
+  assert.equal(e.expected!.statement.payments[0].amount, 5n);
 });

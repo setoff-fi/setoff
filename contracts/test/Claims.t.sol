@@ -38,12 +38,14 @@ contract ClaimsTest is Base {
         vm.warp(block.timestamp + DISPUTE);
         uint256 before = bob.balance;
         court.execute(id);
+        assertEq(court.owed(bob), 5 ether);
+        court.withdrawOwed(bob);
         assertEq(bob.balance - before, 5 ether);
         assertEq(court.marginOf(alice), 5 ether);
         assertEq(court.openClaimsOf(alice), 0);
         assertEq(uint8(court.getClaim(id).status), uint8(ClearingCourt.ClaimStatus.Executed));
         assertEq(court.getClaim(id).paidWei, 5 ether);
-        assertEq(address(court).balance, court.totalMargin() + court.bond());
+        assertEq(address(court).balance, court.totalMargin() + court.bond() + court.totalOwed());
     }
 
     function test_executeBeforeDisputeWindowReverts() public {
@@ -69,6 +71,7 @@ contract ClaimsTest is Base {
         vm.expectEmit(true, true, false, true);
         emit ClearingCourt.ClaimExecuted(id, bob, 0.5 ether, 1.5 ether);
         court.execute(id);
+        court.withdrawOwed(bob);
         assertEq(bob.balance - before, 0.5 ether);
         assertEq(court.marginOf(carol), 0);
     }
@@ -128,6 +131,7 @@ contract ClaimsTest is Base {
         uint256 malloryBefore = mallory.balance;
         vm.prank(mallory);
         court.execute(id);
+        court.withdrawOwed(bob);
         assertEq(bob.balance - bobBefore, 5 ether);
         assertEq(mallory.balance, malloryBefore);
     }

@@ -18,21 +18,24 @@ relayer submits every call, the authorization is an ML-DSA-87 signature, and mon
 operator's own address.
 
 1. Anyone funds `depositMargin(member)` and `bondOperator()`.
-2. After an epoch's `settleBy`, anyone submits for an unpaid payment
-   `claim(statement, operatorSig, debtorCosig, index)`; the payout goes to that payment's creditor. The court checks the chain id and rollup id, the operator's
-   signature over the statement and the debtor's signature over `"SETOFF/v1/cosign" | sha256(statement)`.
+2. Right after the co-signatures, anyone can call `lock(statement, operatorSig, debtorCosig, index)` so the
+   debtor's margin cannot leave before the claim window closes. In `(settleBy, settleBy + claimWindow]`, anyone submits
+   for an unpaid payment `claim(statement, operatorSig, debtorCosig, index)`; the payout goes to that payment's
+   creditor. The court checks the chain id and rollup id, the operator's signature over the statement and the debtor's
+   signature over `"SETOFF/v1/cosign" | court | sha256(statement)`, against keys pinned on first use (v4: a key
+   rotated afterwards is refused with `KeyChanged`).
 3. During `disputeWindow`, anyone can cancel the claim with `disprove(claimId, paid, signers, sigs)`: at least `quorum`
    distinct watchtowers of the set fixed at deployment (1 to 8) each attest that the payment appeared in a finalized
    `qledger-v1` batch, by signing the same `paid` bytes. An outside signer, a repeated signer or any bad signature
    reverts.
-4. After the window, `execute(claimId)` pays the creditor from the debtor's margin, up to the amount (uqor × 10¹²
-   wei).
+4. After the window, `execute(claimId)` credits the creditor from the debtor's margin, up to the amount (uqor ×
+   10¹² wei); `withdrawOwed(creditor)` pays it out (pull payment, so a creditor that rejects transfers blocks nothing).
 5. `requestWithdrawal(member, amountWei, nonce, sig)`, signed by the member over `SETOFF/v1/withdraw`
    (docs/PROTOCOL.md §3.8), then `withdrawMargin(member)` after `withdrawalDelay`, refused while a claim against the
-   member is open. Margin stays claimable during the delay. The operator's bond leaves the same way with
+   member is open or its margin is locked. Margin stays claimable during the delay. The operator's bond leaves the same way with
    `requestBondWithdrawal(amountWei, nonce, sig)` over `SETOFF/v1/bondout` and `withdrawBond()`.
 6. `slashEquivocation(a, sigA, b, sigB)`: two different statements signed by the operator for the same chain, rollup
-   and epoch send the whole bond to the caller.
+   and epoch slash the whole bond: 10% to the caller, 90% burned (`0x…dEaD`), so self-reporting does not pay.
 
 ## Build and test
 

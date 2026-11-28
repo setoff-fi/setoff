@@ -17,6 +17,9 @@ export const ROLES: Record<string, string> = {
 };
 
 export const WATCHTOWER = "qor1mkd5kf4u0lp7enlzm3wm3s77uwn53rgkzwe9lv";
+export const WATCHTOWERS = [WATCHTOWER, "qor1m6cfrk2uvqdayyndaqdquzp80wp8vnmlxx0lhj"];
+/** The ClearingCourt co-signatures name (deployments/qorechain-diana.json `clearingCourt`). */
+export const COSIGN_COURT = "0x1b7aad7641a6417006fb50d74eddaf2978726bc1";
 
 export const explorerTx = (hash: string) => `https://explore.qore.network/tx/${hash}`;
 export const explorerAddress = (a: string) => `https://explore.qore.network/address/${a}`;

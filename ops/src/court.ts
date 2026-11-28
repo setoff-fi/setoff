@@ -7,7 +7,9 @@
 //   tsx src/court.ts slash <epoch>                      two different statements for one epoch: take the bond
 //   tsx src/court.ts claim <epoch> <index>              open a claim for an unpaid payment of the agreed statement
 //   tsx src/court.ts disprove <epoch> <index>           cancel a claim with the watchtower's PAID attestation
-//   tsx src/court.ts execute <epoch> <index>            pay the creditor from the debtor's margin after the dispute window
+//   tsx src/court.ts lock <epoch> <index>               lock the debtor's margin until the payment's claim window closes
+//   tsx src/court.ts execute <epoch> <index>            credit the creditor from the debtor's margin after the dispute window
+//   tsx src/court.ts collect <member>                   pay a creditor what executed claims credited to it (v4 pull payment)
 import { readFileSync } from "node:fs";
 import { createPublicClient, createWalletClient, defineChain, http, formatEther, parseEther, type Hex } from "viem";
 import { privateKeyToAccount } from "viem/accounts";
@@ -75,17 +77,19 @@ else if (cmd === "slash") {
   if (!v?.equivocation) throw new Error(`no equivocation in epoch ${x}`);
   const [a, b] = v.equivocation;
   await send("slashEquivocation", [hx(a.bytes), hx(a.sig), hx(b.bytes), hx(b.sig)]);
-} else if (cmd === "claim" || cmd === "disprove" || cmd === "execute") {
+} else if (cmd === "claim" || cmd === "lock" || cmd === "disprove" || cmd === "execute") {
   const { v, st } = await agreed(BigInt(x));
   const index = Number(y);
   const p = st.statement.payments[index];
   if (!p) throw new Error(`no payment #${index}`);
   const claimId = (await pub.readContract({ address: COURT, abi: clearingCourtAbi, functionName: "claimIdOf", args: [hx(st.hash), index] })) as Hex;
-  if (cmd === "claim") {
+  if (cmd === "claim" || cmd === "lock") {
+    // v4 accepts only a co-signature that names this court (§3.5).
     const cos = v.cosigns.get(p.debtor);
     if (!cos?.valid || cos.statementHash !== bytesToHex(st.hash)) throw new Error("the debtor has not co-signed this statement");
-    log(`claim: epoch ${x} payment #${index}, ${p.debtor.slice(0, 12)} owes ${p.creditor.slice(0, 12)} ${Number(p.amount) / 1e6} QOR (claim ${claimId.slice(0, 12)}…)`);
-    await send("claim", [hx(st.bytes), hx(st.sig), hx(cos.sig), index]);
+    if (cos.form !== "court") throw new Error("the debtor's co-signature predates court v4 (it does not name a court)");
+    log(`${cmd}: epoch ${x} payment #${index}, ${p.debtor.slice(0, 12)} owes ${p.creditor.slice(0, 12)} ${Number(p.amount) / 1e6} QOR (claim ${claimId.slice(0, 12)}…)`);
+    await send(cmd, [hx(st.bytes), hx(st.sig), hx(cos.sig), index]);
   } else if (cmd === "disprove") {
     // One attestation per distinct watchtower, all over the same `paid` bytes; the court needs `quorum` of them.
     const quorum = Number(await pub.readContract({ address: COURT, abi: clearingCourtAbi, functionName: "quorum" }));
@@ -96,6 +100,8 @@ else if (cmd === "slash") {
     log(`disprove with ${chosen.length} attestations (${chosen.map((q) => q.by.slice(0, 12)).join(", ")}), quorum ${quorum}`);
     await send("disprove", [claimId, hx(chosen[0].message), chosen.map((q) => evmAddress(q.by)), chosen.map((q) => hx(q.sig))]);
   } else await send("execute", [claimId]);
+} else if (cmd === "collect") {
+  await send("withdrawOwed", [evmAddress((await roleKeys(x as Role)).address)]);
 } else if (cmd === "withdraw-request") {
   // The member signs the request with its ML-DSA-87 key; the relayer only carries it.
   const m = await connectRole(x as Role);
