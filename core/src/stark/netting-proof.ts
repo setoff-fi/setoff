@@ -48,9 +48,14 @@ export function nettingCommitment(opening: Opening, obligations: Pick<SignedObli
   return saltedSponge(starkSalt(epochKey), vals);
 }
 
-/** "SETOFF/v1/netproof" | H(statement) | C (32 bytes): what the operator signs to stand behind a commitment. */
-export function netproofMessage(statementHash: Uint8Array, commitment: bigint): Uint8Array {
-  return concat(NETPROOF_TAG, statementHash, feBytes(commitment));
+/**
+ * "SETOFF/v1/netproof" | H(statement) | C (32 bytes) | imageId (32 bytes): what the operator signs to stand behind a
+ * commitment. `imageId` is the RISC Zero guest (prover/IMAGE_ID, §3.12) whose receipt shows, off chain, that C commits
+ * to the debtor-signed obligations behind `obligationsHash`; NettingVerifier pins it at deployment.
+ */
+export function netproofMessage(statementHash: Uint8Array, commitment: bigint, imageId: Uint8Array): Uint8Array {
+  if (statementHash.length !== 32 || imageId.length !== 32) throw new RangeError("netproof: 32-byte hashes expected");
+  return concat(NETPROOF_TAG, statementHash, feBytes(commitment), imageId);
 }
 
 const ZERO20 = new Uint8Array(20);

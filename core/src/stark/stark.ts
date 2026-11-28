@@ -1,6 +1,6 @@
 // A hash-based zero-knowledge STARK for the netting AIR (air.ts): DEEP-ALI + FRI over the Stark252 field, Keccak-256
-// Merkle commitments and Fiat–Shamir. No elliptic curve, no pairing, no trusted setup. NettingVerifier.sol verifies
-// exactly these proofs; `verify` below is its line-by-line TypeScript mirror.
+// Merkle commitments and Fiat–Shamir. No elliptic curve, no pairing, no trusted setup. contracts/src/NettingStark.sol
+// verifies exactly these proofs; `verify` below is its line-by-line TypeScript mirror.
 //
 // Protocol (all challenges from the transcript in merkle.ts, seeded with the public inputs):
 //   1. commit the trace LDE (40 columns, degree < 2048, on 3·⟨ω_32768⟩)                         → α
@@ -28,8 +28,8 @@ export const LOG_LDE = LOG_FRI_BOUND + LOG_BLOWUP; // 32768 points
 export const LDE = 1 << LOG_LDE;
 export const FRI_LAYERS = 7;
 export const LOG_REMAINDER = LOG_FRI_BOUND - FRI_LAYERS; // remainder degree < 32
-export const QUERIES = 28;
-export const GRINDING_BITS = 20;
+export const QUERIES = 36;
+export const GRINDING_BITS = 22;
 export const SHIFT = 3n;
 export const SEED_TAG = new TextEncoder().encode("SETOFF/v1/stark-netting");
 /** Conjectured security (ethSTARK conjecture): QUERIES · log2(blowup) + grinding, capped by the field (≈ 2^251). */

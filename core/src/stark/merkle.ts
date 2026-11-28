@@ -1,4 +1,4 @@
-// Keccak-256 Merkle trees and the Fiat–Shamir transcript, both exactly as NettingVerifier.sol recomputes them.
+// Keccak-256 Merkle trees and the Fiat–Shamir transcript, both exactly as contracts/src/NettingStark.sol recomputes them.
 //   leaf = keccak256(e_0 ‖ e_1 ‖ …) over 32-byte big-endian field elements; node = keccak256(left ‖ right).
 import { keccak_256 } from "@noble/hashes/sha3";
 import { bytesToBig, feBytes } from "./field.ts";

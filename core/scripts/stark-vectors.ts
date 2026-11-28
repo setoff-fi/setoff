@@ -3,10 +3,15 @@
 //   npx tsx scripts/stark-vectors.ts
 import { writeFileSync } from "node:fs";
 import { bytesToHex, encodeStatement, hexToBytes, paymentPlan, qorAddress, sha256, type Opening, type SignedObligation } from "../src/index.ts";
-import { nettingCommitment, proofWords, proveEpoch, verifyEpochProof, evmMember, CONJECTURED_SECURITY_BITS } from "../src/stark/netting-proof.ts";
+import { nettingCommitment, netproofMessage, proofWords, proveEpoch, verifyEpochProof, evmMember, CONJECTURED_SECURITY_BITS } from "../src/stark/netting-proof.ts";
+
+import { keccak_256 } from "@noble/hashes/sha3";
+import { privateKeyToAddress } from "viem/accounts";
 
 const member = (b: number) => qorAddress(hexToBytes(b.toString(16).padStart(2, "0").repeat(20)));
-const [halden, corvid, tessel] = [0xc3, 0x1a, 0x7e].map(member);
+// Foundry's makeAddr(name): the address of private key keccak256(name), so the tests' court accepts this statement.
+const makeAddr = (name: string) => qorAddress(hexToBytes(privateKeyToAddress(`0x${bytesToHex(keccak_256(new TextEncoder().encode(name)))}`)));
+const [halden, corvid, tessel] = ["alice", "bob", "carol"].map(makeAddr);
 const opening: Opening = {
   chainId: "qorechain-diana", rollupId: "setoff-1", epoch: 99n, settleBy: 1_800_000_000n,
   members: [
@@ -31,6 +36,7 @@ const statementBytes = encodeStatement({
   obligationsHash: sha256(new Uint8Array(0)), count: obligations.length, payments: paymentPlan(net),
 });
 const epochKey = new Uint8Array(32).fill(9);
+const imageId = hexToBytes("f11b9e32782afecc9ab4d1771d4f3a38a2123565f0ba06ad654201d6a2a84c6e"); // prover/IMAGE_ID
 const t0 = Date.now();
 const ep = proveEpoch({ opening, obligations, statementBytes, epochKey, onStep: (s) => console.log(s, Date.now() - t0, "ms") });
 const ok = verifyEpochProof(ep);
@@ -47,8 +53,10 @@ const out = {
   nets: ep.pub.nets.map(String),
   count: ep.pub.count,
   commitment: hex(ep.pub.commitment),
+  imageId: "0x" + bytesToHex(imageId),
+  netproofMessage: "0x" + bytesToHex(netproofMessage(sha256(statementBytes), ep.pub.commitment, imageId)),
   proof: words.map(hex),
 };
 const path = new URL("../../contracts/test/vectors/stark.json", import.meta.url).pathname;
-writeFileSync(path, JSON.stringify(out, null, 1) + "\n");
+writeFileSync(path, JSON.stringify(out) + "\n");
 console.log(`wrote ${path}: ${words.length} words (${words.length * 32} bytes), verified in TypeScript`);
