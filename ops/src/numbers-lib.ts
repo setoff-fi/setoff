@@ -14,7 +14,7 @@ export const NUMBERS_FILE = `${ROOT}docs/numbers.json`;
 export const DOCS = ["README.md", "JUDGES.md", "EVIDENCE.md", "docs/METRICS.md", "LIMITS.md", "THREAT_MODEL.md", "AI_USAGE.md"];
 
 export interface RepoNumbers {
-  tests: { core: number; ops: number; web: number; contracts: number; total: number };
+  tests: { core: number; ops: number; web: number; contracts: number; tools: number; total: number };
   claims: { total: number; holding: number; checked: number; height: number; at: string };
   fleet: { reproduced: number; batches: number; rollups: number; otherReproduced: number; otherBatches: number; otherRollups: number; at: string };
 }
@@ -34,12 +34,13 @@ export interface Numbers { repo: RepoNumbers; chain: ChainNumbers }
 
 const read = (p: string) => readFileSync(`${ROOT}${p}`, "utf8");
 const files = (dir: string, re: RegExp) => (existsSync(`${ROOT}${dir}`) ? readdirSync(`${ROOT}${dir}`).filter((f) => re.test(f)).map((f) => `${dir}/${f}`) : []);
-/** Test cases declared in the files: `test(`/`it(` (node:test, vitest) or `function test…(`/`function invariant…(` (Foundry). */
+/** Test cases declared in the files: `test(`/`it(` (node:test, vitest), `function test…(`/`function invariant…(` (Foundry), `def test_…(` (Python unittest). */
 function countTests(paths: string[], re: RegExp): number {
   return paths.reduce((n, p) => n + (read(p).match(re) ?? []).length, 0);
 }
 const TS_TEST = /^\s*(?:test|it)(?:\.\w+)?\(/gm;
 const SOL_TEST = /function\s+(?:test|invariant)\w*\s*\(/g;
+const PY_TEST = /^\s*def test_\w*\(/gm;
 const int = (s: string) => Number(s.replace(/,/g, ""));
 
 /** Numbers derived from the repository alone (no network). */
@@ -49,6 +50,7 @@ export function repoNumbers(): RepoNumbers {
     ops: countTests(files("ops/test", /\.test\.ts$/), TS_TEST),
     web: countTests(files("web/test", /\.test\.tsx?$/), TS_TEST),
     contracts: countTests(files("contracts/test", /\.t\.sol$/), SOL_TEST),
+    tools: countTests(files("tools", /^test_.*\.py$/), PY_TEST),
   };
   const claimsTotal = (JSON.parse(read("evidence/claims.json")) as { claims: unknown[] }).claims.length;
   const proof = read("PROOF.md").match(/\*\*(\d+) of (\d+) claims re-checked against [\w-]+ at height ([\d,]+)\*\* \(([^)]+)\)/);
@@ -61,7 +63,7 @@ export function repoNumbers(): RepoNumbers {
   const withBatches = rows.filter((r) => r.batches > 0);
   const other = withBatches.filter((r) => r.id !== "setoff-1");
   return {
-    tests: { ...t, total: t.core + t.ops + t.web + t.contracts },
+    tests: { ...t, total: t.core + t.ops + t.web + t.contracts + t.tools },
     claims: { total: claimsTotal, holding: Number(proof[1]), checked: Number(proof[2]), height: int(proof[3]), at: proof[4] },
     fleet: {
       reproduced: Number(head[1]), batches: Number(head[2]), rollups: withBatches.length,
@@ -88,6 +90,7 @@ export function inlineValues(v: Numbers): Record<string, string> {
     "tests.ops": String(r.tests.ops),
     "tests.web": String(r.tests.web),
     "tests.contracts": String(r.tests.contracts),
+    "tests.tools": String(r.tests.tools),
     "tests.total": String(r.tests.total),
     "fleet.reproduced": `${n(r.fleet.reproduced)}/${n(r.fleet.batches)}`,
     "fleet.rollups": String(r.fleet.rollups),
@@ -126,7 +129,7 @@ export function block(v: Numbers): string {
     ["ClearingCourt v5", `bond ${qor(c.court.bondQor)}; margins ${margins} QOR; ${c.court.quorum}-of-${c.court.watchtowers} watchtowers; \`firstEpoch\` ${c.court.firstEpoch}`],
     ["Fleet audit", `${n(r.fleet.reproduced)}/${n(r.fleet.batches)} batches of ${r.fleet.rollups} qledger-v1 rollups reproduced (${n(r.fleet.otherBatches)} of ${r.fleet.otherRollups} other rollups), ${r.fleet.at} ([audit](${rel("evidence/fleet-audit.md")}))`],
     ["Claims", `${r.claims.holding}/${r.claims.checked} hold at height ${n(r.claims.height)}, ${r.claims.at} ([PROOF.md](${rel("PROOF.md")}))`],
-    ["Tests (declared in the test files)", `core ${r.tests.core}, ops ${r.tests.ops}, web ${r.tests.web}, contracts ${r.tests.contracts} (Foundry); ${r.tests.total} in all`],
+    ["Tests (declared in the test files)", `core ${r.tests.core}, ops ${r.tests.ops}, web ${r.tests.web}, contracts ${r.tests.contracts} (Foundry), tools ${r.tests.tools} (Python); ${r.tests.total} in all`],
   ];
   return [
     `Measured at native height ${n(c.nativeHeight)} (EVM block ${n(c.evmBlock)}), ${c.at}, by \`npm run docs:numbers\`; repo numbers re-counted by \`npm run docs:check\` in CI.`,
