@@ -14,7 +14,8 @@
     "court": "tsx src/court.ts",
     "settle": "tsx src/settle.ts",
     "timeline": "tsx src/timeline.ts",
-    "verify": "tsx src/verify.ts"
+    "verify": "tsx src/verify.ts",
+    "sentinel": "tsx src/sentinel.ts"
   },
   "dependencies": {
     "@cosmjs/crypto": "^0.39.0",
