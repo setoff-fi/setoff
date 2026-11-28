@@ -13,3 +13,11 @@ test("shared vectors: statement and payment attestation round-trip in core", () 
   assert.equal("0x" + bytesToHex(encodeStatement(s)), v.statement);
   assert.equal("0x" + bytesToHex(encodePaid(decodePaid(hexToBytes(v.paid)))), v.paid);
 });
+
+test("shared vectors: the AnchorRegistry finality message", async () => {
+  const { finalMessage } = await import("../src/index.ts");
+  const f = v.final;
+  const m = finalMessage({ chainId: f.chainId, layerId: f.layerId, creator: f.creator, height: BigInt(f.height), stateRoot: hexToBytes(f.stateRoot) });
+  assert.equal("0x" + bytesToHex(m), f.message);
+  assert.throws(() => finalMessage({ chainId: f.chainId, layerId: f.layerId, creator: f.creator, height: 1n, stateRoot: new Uint8Array(256) }));
+});
