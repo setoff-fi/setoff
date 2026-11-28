@@ -46,6 +46,36 @@ export const evmClient = createPublicClient({
   transport: custom({ request: ({ method, params }) => evmRpc(method, params) }),
 });
 
+/** The EVM node answers eth_getLogs over at most 10,000 blocks: long ranges are read in windows of this many blocks. */
+export const LOG_WINDOW = 10_000n;
+
+/** [from, to] windows (inclusive) covering from..to, each at most `size` blocks long. */
+export function logWindows(from: bigint, to: bigint, size = LOG_WINDOW): [bigint, bigint][] {
+  const out: [bigint, bigint][] = [];
+  for (let a = from; a <= to; a += size) out.push([a, a + size - 1n < to ? a + size - 1n : to]);
+  return out;
+}
+
+// One "latest block" per read of the page (per process for the snapshot recorder), so every window is keyed the same
+// way when the static build replays the recording.
+let latest: { at: number; value: Promise<bigint> } | undefined;
+export function latestBlock(): Promise<bigint> {
+  const ttl = typeof window === "undefined" ? Infinity : 15_000;
+  if (!latest || Date.now() - latest.at > ttl) {
+    const value = evmClient.getBlockNumber({ cacheTime: 0 });
+    latest = { at: Date.now(), value };
+    value.catch(() => (latest = undefined));
+  }
+  return latest.value;
+}
+
+/** Every event of a contract since `fromBlock`, read window by window. */
+export async function eventsSince<T>(fromBlock: bigint, read: (fromBlock: bigint, toBlock: bigint) => Promise<T[]>): Promise<T[]> {
+  const out: T[] = [];
+  for (const [a, b] of logWindows(fromBlock, await latestBlock())) out.push(...(await read(a, b)));
+  return out;
+}
+
 export interface MemberMargin {
   member: string; // qor1
   marginWei: bigint;
@@ -109,7 +139,7 @@ export async function readCourt(info: CourtInfo = COURTS[0], nowSec = Math.floor
       return row;
     }),
   );
-  const raw = await evmClient.getContractEvents({ address: info.address, abi: clearingCourtAbi, fromBlock: info.fromBlock, toBlock: "latest" });
+  const raw = await eventsSince(info.fromBlock, (fromBlock, toBlock) => evmClient.getContractEvents({ address: info.address, abi: clearingCourtAbi, fromBlock, toBlock }));
   const logs: CourtLog[] = raw.map((l) => ({
     eventName: l.eventName as string, args: (l.args ?? {}) as Record<string, unknown>, transactionHash: l.transactionHash ?? "", blockNumber: l.blockNumber ?? 0n,
   }));

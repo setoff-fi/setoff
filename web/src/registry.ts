@@ -1,7 +1,7 @@
 // The AnchorRegistry on the EVM lane: the ML-DSA-87 anchors of every rollup on qorechain-diana, recorded after an
 // on-chain pqcVerify, attested final by a quorum of watchtowers, or latched as conflicted.
 import type { Address, Hex } from "viem";
-import { evmClient } from "./court.ts";
+import { evmClient, eventsSince } from "./court.ts";
 import { anchorRegistryAbi } from "./registryAbi.ts";
 
 export const ANCHOR_REGISTRY: Address = "0x77c0b7128fe92b450cb0a87e98560749f549589d";
@@ -80,7 +80,7 @@ export async function readRegistry(): Promise<RegistryView> {
     read("recordedCount"),
     read("finalCount"),
     read("conflictCount"),
-    evmClient.getContractEvents({ address: ANCHOR_REGISTRY, abi: anchorRegistryAbi, fromBlock: REGISTRY_FROM_BLOCK, toBlock: "latest" }),
+    eventsSince(REGISTRY_FROM_BLOCK, (fromBlock, toBlock) => evmClient.getContractEvents({ address: ANCHOR_REGISTRY, abi: anchorRegistryAbi, fromBlock, toBlock })),
   ]);
   return { recorded: Number(recorded), final: Number(final), conflicts: Number(conflicts), ...foldRegistry(logs as unknown as Log[]) };
 }
