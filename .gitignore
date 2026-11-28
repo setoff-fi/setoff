@@ -1,0 +1,10 @@
+node_modules/
+dist/
+out/
+cache/
+.env
+.env.*
+!.env.example
+*.mnemonic
+secrets/
+.DS_Store
