@@ -85,6 +85,18 @@ async function chainNumbers(): Promise<ChainNumbers> {
   const w = await getJson<{ total: string }>(`/cosmos/tx/v1beta1/txs?query=${encodeURIComponent(`rdk_withdrawal_executed.rollup_id='${ROLLUP}'`)}&limit=1`);
   const withdrawalsExecuted = Number(w?.total ?? 0);
 
+  // NettingVerifier: statements whose netting a STARK proved on chain, and their epochs (NettingProven events).
+  const nv = dep.nettingVerifier.address as Hex;
+  const { nettingVerifierAbi } = await import("./abi/NettingVerifier.ts");
+  const nvFrom = (await evm.getTransactionReceipt({ hash: dep.nettingVerifier.deployTx })).blockNumber;
+  const provenEpochs: number[] = [];
+  for (let a = nvFrom; a <= BigInt(evmBlock); a += 10_000n) {
+    const b = a + 9_999n > BigInt(evmBlock) ? BigInt(evmBlock) : a + 9_999n;
+    for (const l of await evm.getContractEvents({ address: nv, abi: nettingVerifierAbi, eventName: "NettingProven", fromBlock: a, toBlock: b })) provenEpochs.push(Number((l.args as { epoch: bigint }).epoch));
+  }
+  const netting = { address: nv as string, proven: Number(await evm.readContract({ address: nv, abi: nettingVerifierAbi, functionName: "provenCount" })), epochs: provenEpochs.sort((x, y) => x - y) };
+  console.log("netting", netting);
+
   const court = dep.clearingCourt as Hex;
   const read = (functionName: string, args: unknown[] = []) => evm.readContract({ address: court, abi: clearingCourtAbi, functionName: functionName as "bond", args: args as [] });
   const marginQor: Record<string, number> = {};
@@ -102,7 +114,7 @@ async function chainNumbers(): Promise<ChainNumbers> {
 
   return {
     nativeHeight, evmBlock, at: `${tip!.block.header.time.slice(0, 16).replace("T", " ")} UTC`,
-    rollup, anchorVerifier, anchorRegistry, epochs, daemon, withdrawalsExecuted, court: courtNumbers,
+    rollup, anchorVerifier, anchorRegistry, epochs, daemon, withdrawalsExecuted, netting, court: courtNumbers,
   };
 }
 
