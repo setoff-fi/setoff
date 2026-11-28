@@ -12,6 +12,8 @@ struct V {
     lying: Vec<u8>,
     obligations: Vec<Vec<u8>>,
     keys: Vec<Vec<u8>>,
+    salt: Vec<u8>,
+    commitment: Vec<u8>,
     input: Vec<u8>,
     journal: Vec<u8>,
 }
@@ -20,11 +22,16 @@ fn vector() -> V {
     let j: serde_json::Value = serde_json::from_str(include_str!("../../../core/test/vectors/stark.json")).unwrap();
     let h = |k: &str| hex::decode(j[k].as_str().unwrap()).unwrap();
     let list = |k: &str| j[k].as_array().unwrap().iter().map(|x| hex::decode(x.as_str().unwrap()).unwrap()).collect();
-    V { opening: h("opening"), statement: h("statement"), lying: h("lyingStatement"), obligations: list("obligations"), keys: list("keys"), input: h("input"), journal: h("journal") }
+    V { opening: h("opening"), statement: h("statement"), lying: h("lyingStatement"), obligations: list("obligations"), keys: list("keys"), salt: h("salt"), commitment: h("commitment"), input: h("input"), journal: h("journal") }
 }
 
 fn run(opening: &[u8], statement: &[u8], obligations: &[Vec<u8>], keys: &[Vec<u8>]) -> Result<Vec<u8>, Error> {
+    run_salted(opening, statement, obligations, keys, &[])
+}
+
+fn run_salted(opening: &[u8], statement: &[u8], obligations: &[Vec<u8>], keys: &[Vec<u8>], salt: &[u8]) -> Result<Vec<u8>, Error> {
     let input = Input {
+        salt,
         opening,
         statement,
         obligations: obligations.iter().map(|o| o.as_slice()).collect(),
@@ -37,7 +44,7 @@ fn run(opening: &[u8], statement: &[u8], obligations: &[Vec<u8>], keys: &[Vec<u8
 #[test]
 fn input_encoding_matches_core() {
     let v = vector();
-    let i = Input { opening: &v.opening, statement: &v.statement, obligations: v.obligations.iter().map(|o| o.as_slice()).collect(), keys: v.keys.iter().map(|k| k.as_slice()).collect() };
+    let i = Input { opening: &v.opening, statement: &v.statement, obligations: v.obligations.iter().map(|o| o.as_slice()).collect(), keys: v.keys.iter().map(|k| k.as_slice()).collect(), salt: &v.salt };
     assert_eq!(encode_input(&i), v.input);
     let d = decode_input(&v.input).unwrap();
     assert_eq!(d.obligations.len(), 4);
@@ -50,10 +57,12 @@ fn input_encoding_matches_core() {
 #[test]
 fn honest_epoch_gives_the_journal_core_expects() {
     let v = vector();
-    let j = run(&v.opening, &v.statement, &v.obligations, &v.keys).unwrap();
+    let j = run_salted(&v.opening, &v.statement, &v.obligations, &v.keys, &v.salt).unwrap();
     assert_eq!(j, v.journal);
     let d = decode_journal(&j).unwrap();
-    assert_eq!(d.flags, FLAG_SIGNATURES);
+    assert_eq!(d.flags, FLAG_SIGNATURES | FLAG_COMMITMENT);
+    // The same Poseidon commitment core computes for the on-chain AIR.
+    assert_eq!(d.commitment.to_vec(), v.commitment);
     assert_eq!(d.statement_hash, sha(&v.statement));
     assert_eq!(d.opening_hash, sha(&v.opening));
 }
@@ -64,6 +73,7 @@ fn without_keys_the_journal_says_signatures_were_not_checked() {
     let j = decode_journal(&run(&v.opening, &v.statement, &v.obligations, &[]).unwrap()).unwrap();
     assert_eq!(j.flags, 0);
     assert_eq!(j.keys_hash, sha(b""));
+    assert_eq!(j.commitment, [0u8; 32]);
 }
 
 #[test]

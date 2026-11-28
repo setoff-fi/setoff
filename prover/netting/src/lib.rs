@@ -11,10 +11,14 @@
 //! * the statement is byte for byte the one these obligations imply: same scope and `settleBy` as the opening,
 //!   `obligationsHash = H(H(o_1) | … | H(o_n))`, `count = n` and the deterministic net payment plan.
 //!
-//! It returns the public journal: `"SETOFF/v1/stark" | version | flags | H(opening) | H(statement) | H(keys)`.
+//! It returns the public journal:
+//! `"SETOFF/v1/stark" | version | flags | H(opening) | H(statement) | H(keys) | C`, where `C` is the salted Poseidon
+//! commitment of the same obligations that the on-chain netting STARK takes as its public input (`poseidon.rs`).
 //! Nothing about any obligation is in it.
 #![no_std]
 extern crate alloc;
+
+pub mod poseidon;
 
 use alloc::vec::Vec;
 
@@ -22,10 +26,12 @@ pub type Hash = [u8; 32];
 pub type Addr = [u8; 20];
 
 pub const JOURNAL_TAG: &[u8] = b"SETOFF/v1/stark";
-pub const JOURNAL_VERSION: u8 = 1;
-pub const JOURNAL_LEN: usize = JOURNAL_TAG.len() + 2 + 3 * 32;
+pub const JOURNAL_VERSION: u8 = 2;
+pub const JOURNAL_LEN: usize = JOURNAL_TAG.len() + 2 + 4 * 32;
 /// Journal flag: every obligation's ML-DSA-87 signature was checked inside the proof.
 pub const FLAG_SIGNATURES: u8 = 1;
+/// Journal flag: `C` is the salted Poseidon commitment of the obligations (absent: no salt, or past 16 / 4 slots).
+pub const FLAG_COMMITMENT: u8 = 2;
 
 pub const SIG_LEN: usize = 4627;
 pub const PK_LEN: usize = 2592;
@@ -255,9 +261,12 @@ pub struct Input<'a> {
     pub obligations: Vec<&'a [u8]>,
     /// One ML-DSA-87 public key per party of the opening, in opening order; empty = signatures not checked.
     pub keys: Vec<&'a [u8]>,
+    /// The commitment salt (32 bytes, big-endian, reduced mod p), or empty for no commitment.
+    pub salt: &'a [u8],
 }
 
-/// `u32 len | opening | u32 len | statement | u32 n | n × (u32 len | obligation) | u32 k | k × key(2592)`.
+/// `u32 len | opening | u32 len | statement | u32 n | n × (u32 len | obligation) | u32 k | k × key(2592)
+///  | u32 len | salt (0 or 32 bytes)`.
 pub fn encode_input(i: &Input) -> Vec<u8> {
     let mut out = Vec::new();
     let mut put = |b: &[u8], out: &mut Vec<u8>| {
@@ -274,6 +283,7 @@ pub fn encode_input(i: &Input) -> Vec<u8> {
     for k in &i.keys {
         out.extend_from_slice(k);
     }
+    put(i.salt, &mut out);
     out
 }
 
@@ -292,8 +302,12 @@ pub fn decode_input(b: &[u8]) -> Result<Input<'_>, Error> {
     for _ in 0..k {
         keys.push(r.bytes(PK_LEN)?);
     }
+    let salt = { let n = r.u32()? as usize; r.bytes(n)? };
+    if !salt.is_empty() && salt.len() != 32 {
+        return Err(Error::Input);
+    }
     r.done()?;
-    Ok(Input { opening, statement, obligations, keys })
+    Ok(Input { opening, statement, obligations, keys, salt })
 }
 
 /// The ML-DSA-87 check the guest runs (pure ML-DSA, FIPS 204, empty context).
@@ -362,13 +376,22 @@ pub fn check(input: &Input, sha256: &dyn Fn(&[u8]) -> Hash, verify: Option<SigCh
             keys.extend_from_slice(k);
         }
     }
+    // The on-chain AIR's commitment: debtor and creditor as slots in the parties' (opening) order.
+    let commitment = if input.salt.is_empty() {
+        None
+    } else {
+        let slot = |a: &Addr| parties.iter().position(|p| p == a).unwrap();
+        let slotted: Vec<(usize, usize, u64)> = flows.iter().map(|(d, c, a)| (slot(d), slot(c), *a)).collect();
+        poseidon::commitment(poseidon::fe_from_be(input.salt), &slotted, parties.len(), sha256)
+    };
     let mut j = Vec::with_capacity(JOURNAL_LEN);
     j.extend_from_slice(JOURNAL_TAG);
     j.push(JOURNAL_VERSION);
-    j.push(if with_sigs { FLAG_SIGNATURES } else { 0 });
+    j.push(if with_sigs { FLAG_SIGNATURES } else { 0 } | if commitment.is_some() { FLAG_COMMITMENT } else { 0 });
     j.extend_from_slice(&sha256(input.opening));
     j.extend_from_slice(&sha256(input.statement));
     j.extend_from_slice(&sha256(&keys));
+    j.extend_from_slice(&commitment.map(|c| poseidon::fe_to_be(&c)).unwrap_or([0u8; 32]));
     Ok(j)
 }
 
@@ -380,6 +403,7 @@ pub struct Journal {
     pub opening_hash: Hash,
     pub statement_hash: Hash,
     pub keys_hash: Hash,
+    pub commitment: Hash,
 }
 
 pub fn decode_journal(b: &[u8]) -> Result<Journal, Error> {
@@ -390,8 +414,9 @@ pub fn decode_journal(b: &[u8]) -> Result<Journal, Error> {
     let opening_hash = r.bytes(32)?.try_into().unwrap();
     let statement_hash = r.bytes(32)?.try_into().unwrap();
     let keys_hash = r.bytes(32)?.try_into().unwrap();
+    let commitment = r.bytes(32)?.try_into().unwrap();
     r.done()?;
-    Ok(Journal { version, flags, opening_hash, statement_hash, keys_hash })
+    Ok(Journal { version, flags, opening_hash, statement_hash, keys_hash, commitment })
 }
 
 #[cfg(feature = "mldsa")]
