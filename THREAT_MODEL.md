@@ -1,6 +1,6 @@
 # Setoff threat model
 
-Scope: the `setoff-1` rollup on `qorechain-diana`, the operator, members, watchtower and observer, the
+Scope: the `setoff-1` rollup on `qorechain-diana`, the operator, members, watchtowers and observer, the
 `ClearingCourt` on the EVM lane and the relayer that submits to it. Byte formats: [`docs/PROTOCOL.md`](docs/PROTOCOL.md).
 
 ## Assets
@@ -26,11 +26,11 @@ Scope: the `setoff-1` rollup on `qorechain-diana`, the operator, members, watcht
 
 | Threat | Stopped by | Shown on testnet |
 |---|---|---|
-| **T1** A1 reads obligations from the chain | Obligations are sealed under a 256-bit epoch key; the key is sealed to each member with ML-KEM-1024 (QoreSeal `mlkem` mode, sealed to the key each member registered in the chain's KEM registry; since 28 Nov in QoreSeal's hybrid mode, ML-KEM-1024 + X25519, for every member that published an ML-DSA-87-signed seal card binding its X25519 key to its registered ML-KEM key (§3.11): the epoch key stays safe if either primitive holds; earlier epochs used ML-KEM-1024 alone). The operator relays every post, so the poster is always the operator. | `npm run verify` part 1: no obligation readable without a key ([member-removal](evidence/member-removal.md), [epoch 1](evidence/epoch-1.md)) |
+| **T1** A1 reads obligations from the chain | Obligations are sealed under a 256-bit epoch key; the key is sealed to each member with ML-KEM-1024 (QoreSeal `mlkem` mode, sealed to the key each member registered in the chain's KEM registry; since epoch 19 in QoreSeal's hybrid mode, ML-KEM-1024 + X25519, for every member that published an ML-DSA-87-signed seal card binding its X25519 key to its registered ML-KEM key (§3.11): the epoch key stays safe if either primitive holds; earlier epochs used ML-KEM-1024 alone). The operator relays every post, so the poster is always the operator. | `npm run verify` part 1: no obligation readable without a key ([member-removal](evidence/member-removal.md), [epoch 1](evidence/epoch-1.md)) |
 | **T2** A1 forges an obligation, a statement or a co-signature | Every one is ML-DSA-87 (FIPS 204) over domain-separated bytes, checked against the signer's **registered** L1 key with proof of possession | `verify` part 2; forged obligation rejected in `core` tests |
 | **T3** A3 publishes a wrong batch (theft) | `qledger-v1` fraud proofs: anyone re-executes the public inbox; the chain rejects the batch, rolls back the inbox and slashes the submitter | [fraud drill 1](evidence/fraud-drill-1.md): 25.5 QOR theft rejected in the next block, bond slashed |
 | **T4** A2 publishes a statement that misstates the obligations | Members co-sign only a statement equal to the one they recompute; the watchtower posts a signed ALERT. A statement nobody co-signed cannot be claimed in the court. | [statement drill](evidence/statement-drill.md): all three refused, ALERT posted |
-| **T5** A2 publishes two statements for one epoch | `ClearingCourt.slashEquivocation` slashes the operator's bond (court v4: 10% to the reporter, 90% burned, so self-reporting does not pay) | [statement drill](evidence/statement-drill.md): 300 QOR slashed with real `pqcVerify` |
+| **T5** A2 publishes two statements for one epoch | `ClearingCourt.slashEquivocation` slashes the operator's bond (courts v4 and v5: 10% to the reporter, 90% burned, so self-reporting does not pay; v5 slashes an epoch once) | [statement drill](evidence/statement-drill.md): 300 QOR slashed with real `pqcVerify` (v2); [court](evidence/court.md): epoch 17 on v5, 30 QOR to the reporter, 270 burned |
 | **T6** A4 does not pay its net | Creditor claims with the operator's statement + the debtor's co-signature; paid from the debtor's margin after the dispute window | [court](evidence/court.md) (epoch 2: member-b's unpaid 5 QOR) |
 | **T7** A creditor claims a payment that was made | The debtor (or anyone) disproves with PAID attestations from a quorum of watchtowers (2 of 3 in court v5; 2 of 2 in v3–v4); the dispute window (4,200 s) is longer than the challenge window (3,600 s), so the payment is final in time | [court](evidence/court.md) (epoch 2: claim against member-a disproved) |
 | **T8** A5 reads later epochs | A fresh random epoch key per membership change, sealed only to current members | [member removal](evidence/member-removal.md) |
@@ -38,14 +38,14 @@ Scope: the `setoff-1` rollup on `qorechain-diana`, the operator, members, watcht
 | **T10** A6 moves margin or bond | The court authorizes only ML-DSA-87 signatures (`requestWithdrawal`, `requestBondWithdrawal` with nonces); payouts go only to the member's or operator's own address; the relayer's EVM window is scoped to the court | contract tests; [court](evidence/court.md) |
 | **T11** A7 (stolen ECDSA key) | Native transactions are hybrid-signed (secp256k1 + ML-DSA-87); the court and every Setoff message check only ML-DSA-87; settlement transfers are ML-DSA-44 | by construction |
 | **T12** Inactive precompile returns empty data | `Pqc.sol` fails closed on empty or short return data; keys must be registered, ML-DSA-87, 2,592 bytes, possession proven | contract tests (`Pqc.t.sol`) |
-| **T14** A2 publishes a wrong net plan for a confidential epoch and outsiders cannot tell | A STARK (RISC Zero succinct receipt, hash-based) proves the plan is the netting of debtor-signed, well-formed obligations folding to the statement's `obligationsHash`; anyone verifies it with no key (CLI, browser WASM). Off chain only; does not cover censorship or the link to the sealed posts (LIMITS §3) | [stark-netting](evidence/stark-netting.md) |
 | **T13** Settlement receipt forged | `verifySettlementReceipt` re-reads every field from chain state; a tampered receipt fails | [`evidence/receipts/`](evidence/receipts) (`.tampered.json`) |
+| **T14** A2 publishes a wrong net plan for a confidential epoch and outsiders cannot tell | Work in progress, for the epochs listed in the evidence: a STARK (RISC Zero succinct receipt, hash-based) proves the plan is the netting of debtor-signed, well-formed obligations folding to the statement's `obligationsHash`; anyone verifies it with no key (CLI, browser WASM). Off chain only; does not cover censorship or the link to the sealed posts (LIMITS §3) | [stark-netting](evidence/stark-netting.md) |
 
 ## Residual risks
 
 See [`LIMITS.md`](LIMITS.md). The main ones: the operator sees all obligations; payment attestations are trusted
 once a quorum of watchtowers signs them; the operator can censor an obligation (members notice, but cannot force inclusion of a
-sealed post); one operator and three watchtowers (quorum 2 of 3 in ClearingCourt v5; 2 of 2 in v3 and v4) in this deployment, all run by us (only watchtower-3 has its own seed).
+sealed post); one operator and four watchtowers in this deployment (three in ClearingCourt v5 with a quorum of 2; 2 of 2 in v3 and v4), all run by us: watchtower-3 and watchtower-4 have their own seeds, the other two derive from the shared testnet seed, and watchtower-4 is not in v5's set.
 
 ## Red-team round (28 Nov 2026)
 
