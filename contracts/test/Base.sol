@@ -52,6 +52,8 @@ abstract contract Base is Test {
     ClearingCourt internal court;
     address internal operator = makeAddr("operator");
     address internal watchtower = makeAddr("watchtower");
+    address internal watchtower2 = makeAddr("watchtower2");
+    address internal watchtower3 = makeAddr("watchtower3");
     address internal alice = makeAddr("alice");
     address internal bob = makeAddr("bob");
     address internal carol = makeAddr("carol");
@@ -62,16 +64,45 @@ abstract contract Base is Test {
         vm.etch(VERIFY, address(new MockVerify()).code);
         register(operator);
         register(watchtower);
+        register(watchtower2);
+        register(watchtower3);
         register(alice);
         register(bob);
         register(carol);
         register(mallory);
-        court = new ClearingCourt(CHAIN, ROLLUP, operator, watchtower, DISPUTE, DELAY);
+        court = new ClearingCourt(CHAIN, ROLLUP, operator, watchtowerSet(), 2, DISPUTE, DELAY);
         vm.deal(operator, 1_000 ether);
         vm.deal(alice, 1_000 ether);
         vm.deal(bob, 1_000 ether);
         vm.deal(carol, 1_000 ether);
         vm.deal(mallory, 1_000 ether);
+    }
+
+    /// The default court binds three watchtowers with a quorum of two.
+    function watchtowerSet() internal view returns (address[] memory ws) {
+        ws = new address[](3);
+        ws[0] = watchtower;
+        ws[1] = watchtower2;
+        ws[2] = watchtower3;
+    }
+
+    function one(address a) internal pure returns (address[] memory xs) {
+        xs = new address[](1);
+        xs[0] = a;
+    }
+
+    function two(address a, address b) internal pure returns (address[] memory xs) {
+        xs = new address[](2);
+        xs[0] = a;
+        xs[1] = b;
+    }
+
+    /// Each listed watchtower signs the same `paid` bytes.
+    function attest(address[] memory signers, bytes memory paid) internal pure returns (bytes[] memory sigs) {
+        sigs = new bytes[](signers.length);
+        for (uint256 i = 0; i < signers.length; i++) {
+            sigs[i] = sign(signers[i], paid);
+        }
     }
 
     // ------------------------------------------------------------ keys and signatures
