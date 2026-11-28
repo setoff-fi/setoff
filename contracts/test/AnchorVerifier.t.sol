@@ -28,6 +28,9 @@ contract AnchorVerifierTest is Base {
     /// anchor, over which the operator's real ML-DSA-87 signature verifies (ops/src/anchor-vector.ts).
     function test_rebuildsTheRdkSignBytesOfARealAnchor() public {
         string memory json = vm.readFile("test/vectors/anchor.json");
+        // The constructor pins the creator's registered key; register one for the vector's creator first.
+        address vectorCreator = vm.parseJsonAddress(json, ".creatorEvm");
+        MockKeyStatus(KEY_STATUS).setKey(vectorCreator, pubkeyOf(vectorCreator), 1, true);
         AnchorVerifier real = new AnchorVerifier(
             vm.parseJsonString(json, ".chainId"), vm.parseJsonString(json, ".layerId"), vm.parseJsonAddress(json, ".creatorEvm")
         );
@@ -99,10 +102,9 @@ contract AnchorVerifierTest is Base {
 
     function test_unregisteredCreatorReverts() public {
         address nobodyAddr = makeAddr("nobody");
-        AnchorVerifier nobody = new AnchorVerifier(CHAIN, ROLLUP, nobodyAddr);
-        bytes memory sig = anchorSig(operator, 0, root, 20);
+        // The key is pinned at deployment, so a creator without a registered key cannot even get a verifier.
         vm.expectRevert(abi.encodeWithSelector(Pqc.KeyNotRegistered.selector, nobodyAddr));
-        nobody.verifyAnchor(0, root, "", 20, "", sig);
+        new AnchorVerifier(CHAIN, ROLLUP, nobodyAddr);
     }
 
     // ------------------------------------------------------------ recording
@@ -151,6 +153,15 @@ contract AnchorVerifierTest is Base {
         verifier.recordAnchor(5, other, "", 2, "", forged);
         assertEq(verifier.stateRootAt(5), root);
         assertEq(verifier.conflictCount(), 0);
+    }
+
+    function test_creatorKeyIsPinnedAtDeployment() public {
+        assertEq(verifier.creatorKeyHash(), keccak256(pubkeyOf(operator)));
+        bytes memory sig = anchorSig(operator, 6, root, 1);
+        // The creator rotates its registered key: the verifier refuses rather than trusting the new key.
+        MockKeyStatus(KEY_STATUS).setKey(operator, pubkeyOf(address(0xbeef)), 1, true);
+        vm.expectRevert(AnchorVerifier.KeyChanged.selector);
+        verifier.recordAnchor(6, root, "", 1, "", sig);
     }
 
     function test_recordRejectsABadSignature() public {

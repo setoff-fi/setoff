@@ -29,6 +29,9 @@ contract AnchorVerifier {
     string public chainId;
     string public layerId;
     address public immutable creator;
+    /// @notice keccak256 of the creator's registered ML-DSA-87 key, pinned at deployment: a key rotated afterwards is
+    ///         refused (`KeyChanged`), so a rotation cannot make a forged anchor verify or an honest one stop verifying.
+    bytes32 public immutable creatorKeyHash;
 
     mapping(uint64 => Anchor) internal anchors;
     uint64 public recordedCount;
@@ -42,11 +45,13 @@ contract AnchorVerifier {
     error Conflicted(uint64 layerHeight);
     error BadAnchorSignature(uint64 layerHeight);
     error NotRecorded(uint64 layerHeight);
+    error KeyChanged();
 
     constructor(string memory chainId_, string memory layerId_, address creator_) {
         chainId = chainId_;
         layerId = layerId_;
         creator = creator_;
+        creatorKeyHash = keccak256(Pqc.keyOf(creator_));
     }
 
     /// @notice The exact bytes the creator signs for an anchor of this layer.
@@ -81,9 +86,9 @@ contract AnchorVerifier {
         bytes memory compressedStateProof,
         bytes memory signature
     ) public view returns (bool) {
-        return Pqc.verifyBy(
-            creator, signature, signBytes(layerHeight, stateRoot, validatorSetHash, transactionCount, compressedStateProof)
-        );
+        bytes memory key = Pqc.keyOf(creator);
+        if (keccak256(key) != creatorKeyHash) revert KeyChanged();
+        return Pqc.verify(key, signature, signBytes(layerHeight, stateRoot, validatorSetHash, transactionCount, compressedStateProof));
     }
 
     /// @notice Verify an anchor and record its state root under its layer height. Anyone may record. A second anchor
@@ -117,7 +122,8 @@ contract AnchorVerifier {
         emit AnchorRecorded(layerHeight, stateRoot, transactionCount, msg.sender);
     }
 
-    /// @notice The recorded state root at `layerHeight` (a batch index for an RDK rollup).
+    /// @notice The recorded state root at `layerHeight` (a batch index for an RDK rollup). A recorded root is signed by
+    ///         the creator, not proven final: consumers that need finality read `AnchorRegistry.isFinal`.
     function stateRootAt(uint64 layerHeight) external view returns (bytes memory) {
         Anchor storage a = anchors[layerHeight];
         if (a.recordedAt == 0) revert NotRecorded(layerHeight);
