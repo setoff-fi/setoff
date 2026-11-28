@@ -159,9 +159,9 @@ async function close(mode?: string) {
   log(`epoch ${epoch}: ${valid.length} obligations → ${statement.payments.length} payments`, statement.payments.map((p) => `${p.debtor.slice(0, 10)}→${p.creditor.slice(0, 10)} ${Number(p.amount) / 1e6}`));
 }
 
-async function cosign(role: Role) {
+async function cosign(role: Role, epochArg?: string) {
   const r = await replayAs(role);
-  const epoch = latestEpoch(r)!;
+  const epoch = epochArg ? BigInt(epochArg) : latestEpoch(r)!;
   const v = r.epochs.get(epoch)!;
   if (!v.readable) throw new Error(`${role} cannot read epoch ${epoch}`);
   if (!v.statements.length) throw new Error("no statement yet");
@@ -185,9 +185,9 @@ async function deposit(role: Role, qor: string) {
   log(`${role} deposited ${qor} QOR to its qledger account ${res.transactionHash}`);
 }
 
-async function pay(role: Role) {
+async function pay(role: Role, epochArg?: string) {
   const r = await replayAs(role);
-  const epoch = latestEpoch(r)!;
+  const epoch = epochArg ? BigInt(epochArg) : latestEpoch(r)!;
   const v = r.epochs.get(epoch)!;
   const acc = await connectRole(role);
   const s = v.statements.find((x) => v.expected && bytesToHex(x.hash) === bytesToHex(v.expected.hash))?.statement;
@@ -243,9 +243,9 @@ const commands: Record<string, (...a: string[]) => Promise<unknown>> = {
   open: (s) => open(s ? Number(s) : undefined),
   oblige: (d, c, q, m) => oblige(d as Role, c as Role, q, m),
   close: (m) => close(m),
-  cosign: (m) => cosign(m as Role),
+  cosign: (m, e) => cosign(m as Role, e),
   deposit: (m, q) => deposit(m as Role, q),
-  pay: (m) => pay(m as Role),
+  pay: (m, e) => pay(m as Role, e),
   batch,
   status: (r) => status(r as Role | undefined),
 };

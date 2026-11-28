@@ -15,7 +15,8 @@
 //   tsx src/daemon.ts                 every 2 h (CYCLE_MINUTES)
 //   tsx src/daemon.ts --once
 import { execFileSync } from "node:child_process";
-import { appendFileSync } from "node:fs";
+import { appendFileSync, rmSync, writeFileSync } from "node:fs";
+import { homedir } from "node:os";
 import { randomBytes } from "node:crypto";
 import { ledgerAt } from "./inbox.ts";
 import { rdk } from "./chain.ts";
@@ -65,7 +66,19 @@ const cli = (args: string[], env: Record<string, string> = {}) => {
 };
 const txs = (out: string) => [...out.matchAll(/\b([0-9A-F]{64}|0x[0-9a-f]{64})\b/g)].map((m) => m[1]);
 
+// While a cycle runs, ~/.config/setoff/cycle.lock exists, so another tool using the operator (a live demo run) can wait.
+const LOCK = `${homedir()}/.config/setoff/cycle.lock`;
+
 async function cycle() {
+  writeFileSync(LOCK, String(process.pid));
+  try {
+    await runCycle();
+  } finally {
+    rmSync(LOCK, { force: true });
+  }
+}
+
+async function runCycle() {
   const t0 = Date.now();
   const record: Record<string, unknown> = { startedAt: new Date().toISOString() };
   // 1. Ledger balances.
@@ -89,14 +102,14 @@ async function cycle() {
   for (const o of obls) cli(["src/epoch.ts", "oblige", o.debtor, o.creditor, o.amount, o.memo]);
   const closed = cli(["src/epoch.ts", "close"]);
   record.statement = txs(closed);
-  for (const m of ["member-a", "member-b", "member-c"]) cli(["src/epoch.ts", "cosign", m]);
+  for (const m of ["member-a", "member-b", "member-c"]) cli(["src/epoch.ts", "cosign", m, String(next)]);
   // 3. Lock every payment's debtor margin in the court, then pay.
   const r1 = await replayAs("watchtower");
   const v = r1.epochs.get(BigInt(next));
   const plan = v?.agreed?.statement.payments ?? [];
   for (let i = 0; i < plan.length; i++) cli(["src/court.ts", "lock", String(next), String(i)]);
   const debtors = new Set(plan.map((p) => p.debtor));
-  for (const m of ["member-a", "member-b", "member-c"] as Role[]) if (debtors.has((await roleKeys(m)).address)) cli(["src/epoch.ts", "pay", m]);
+  for (const m of ["member-a", "member-b", "member-c"] as Role[]) if (debtors.has((await roleKeys(m)).address)) cli(["src/epoch.ts", "pay", m, String(next)]);
   record.batch = txs(cli(["src/epoch.ts", "batch"]));
   // 4. A withdrawal to L1 (rotating member), paying finalized withdrawals, watchtowers, anchors.
   const w = (["member-a", "member-b", "member-c"] as Role[])[next % 3];
