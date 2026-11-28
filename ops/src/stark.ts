@@ -121,8 +121,33 @@ export interface StarkVerdict {
   valid: boolean;
 }
 
-/** Verifies the STARK with the Rust verifier (the WASM verifier in web/ runs the same RISC Zero code). */
-function verifyStark(file: string): StarkVerdict["stark"] {
+const WASM_DIR = join(root, "web", "src", "stark-wasm");
+
+/**
+ * The WASM verifier (the one the web app runs), in Node: no Rust needed. The receipt must be a succinct STARK receipt
+ * of the pinned image whose journal is the bundle's.
+ */
+async function verifyStarkWasm(bundle: StarkBundle): Promise<StarkVerdict["stark"]> {
+  const verifier = "setoff-stark-wasm (risc0-zkvm verifier compiled to WebAssembly, succinct STARK)";
+  try {
+    const m = await import(join(WASM_DIR, "setoff_stark_wasm.js"));
+    m.initSync({ module: readFileSync(join(WASM_DIR, "setoff_stark_wasm_bg.wasm")) });
+    const receipt = new Uint8Array(Buffer.from(bundle.receipt, "base64"));
+    if (m.receiptSha256(receipt) !== bundle.receiptSha256) throw new Error("receiptSha256 does not match the receipt");
+    if (m.imageId() !== bundle.imageId) throw new Error(`bundle names image ${bundle.imageId}, the verifier pins ${m.imageId()}`);
+    const t = performance.now();
+    const journal = m.verify(receipt) as string;
+    const verifyMs = performance.now() - t;
+    if (journal !== bundle.journal) throw new Error("the bundle's journal is not the receipt's journal");
+    return { valid: true, verifier, verifyMs };
+  } catch (e) {
+    return { valid: false, verifier, error: e instanceof Error ? e.message : String(e) };
+  }
+}
+
+/** Verifies the STARK with the Rust CLI if built (STARK_VERIFIER=wasm to use the WASM verifier instead). */
+async function verifyStark(file: string, bundle: StarkBundle): Promise<StarkVerdict["stark"]> {
+  if (process.env.STARK_VERIFIER === "wasm" || !existsSync(BIN)) return verifyStarkWasm(bundle);
   try {
     const out = JSON.parse(execFileSync(bin(), ["verify", file], { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }));
     return { valid: out.valid === true, verifier: "setoff-stark (risc0-zkvm, succinct STARK)", verifyMs: out.verifyMs };
@@ -135,7 +160,7 @@ function verifyStark(file: string): StarkVerdict["stark"] {
 /** Anyone: the STARK, then the journal against the public inbox and the PQC registry. */
 export async function verifyBundle(file: string): Promise<StarkVerdict> {
   const bundle = JSON.parse(readFileSync(file, "utf8")) as StarkBundle;
-  const stark = verifyStark(file);
+  const stark = await verifyStark(file, bundle);
   const journal = decodeStarkJournal(hexToBytes(bundle.journal));
   // Addresses come from the public deployment file: the verifier needs no seed and no key.
   const dep = JSON.parse(readFileSync(join(root, "deployments", "qorechain-diana.json"), "utf8"));
