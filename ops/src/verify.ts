@@ -10,7 +10,8 @@
 import { readFileSync, readdirSync } from "node:fs";
 import { TOOLS, toolContext } from "@qorechain/mcp";
 import { sealKeysFromSeed } from "@qorechain/qoreseal";
-import { EMPTY_INBOX_ACC, QledgerLedger, buildSettlementReceipt, executeQledger, fetchQledgerEntries, verifySettlementReceipt } from "@qorechain/rdk";
+import { QledgerLedger, buildSettlementReceipt, executeQledger } from "@qorechain/rdk";
+import { allBatches, anchorFor, loadReceipt, verifyReceiptPruneSafe } from "./batches.ts";
 import { evmAddress, bytesToHex, equalBytes, hexToBytes, nettingSavings, replay } from "@setoff/core";
 import { CHAIN_ID, getJson, rdk } from "./chain.ts";
 import { createPublicClient, http, formatEther } from "viem";
@@ -60,21 +61,35 @@ for (const v of inside.epochs.values()) {
 
 console.log("\n3. Batches re-executed from the inbox");
 const env = { chainId: CHAIN_ID, rollupId: ROLLUP_ID };
-const page = await getJson<{ batches: { batch_index: string; status: string; inbox_start: string; inbox_end: string; state_root: string }[] }>(`/qorechain/rdk/v1/batches/${ROLLUP_ID}`);
-const batches = page?.batches ?? [];
-const qe = await fetchQledgerEntries(rdk.rest, { ...env, from: 0, to: Math.max(0, ...batches.map((b) => Number(b.inbox_end))), accFrom: EMPTY_INBOX_ACC });
+// `--simulate-pruning 0,2` treats those batches as pruned by the chain, to exercise the path judges will hit after
+// ~7 days (finalized batch records are deleted; anchors and the inbox accumulator stay).
+const simulated = new Set((process.argv[process.argv.indexOf("--simulate-pruning") + 1] ?? "").split(",").filter((x) => process.argv.includes("--simulate-pruning") && x !== "").map(Number));
+const batches = (await allBatches(ROLLUP_ID)).map((b) => (simulated.has(b.batchIndex) ? { ...b, onChain: false } : b));
+const { entries: inboxEntries, source: inboxSource } = await readInboxOrArchive(ROLLUP_ID);
+console.log(`  inbox: ${inboxSource}`);
+const qe = inboxEntries.map((e) => ({ height: e.height, poster: e.poster, payload: e.payload }));
 for (const b of batches) {
   const l = new QledgerLedger();
-  executeQledger(env, l, qe.slice(0, Number(b.inbox_start)));
-  const r = executeQledger(env, l, qe.slice(Number(b.inbox_start), Number(b.inbox_end)));
-  ok(bytesToHex(r.stateRoot) === b.state_root, `batch ${b.batch_index} (${b.status}): state root ${b.state_root.slice(0, 12)}… reproduced`);
+  executeQledger(env, l, qe.slice(0, b.inboxStart));
+  const root = bytesToHex(executeQledger(env, l, qe.slice(b.inboxStart, b.inboxEnd)).stateRoot);
+  if (b.onChain) ok(root === b.stateRoot, `batch ${b.batchIndex} (${b.status}): state root ${b.stateRoot.slice(0, 12)}… reproduced`);
+  else {
+    const a = await anchorFor(ROLLUP_ID, b.batchIndex);
+    ok(!!a && root === a.stateRoot, `batch ${b.batchIndex} (record pruned): state root ${root.slice(0, 12)}… reproduced from the archived range and equal to the chain's ML-DSA-87 anchor`);
+  }
 }
 
 console.log("\n4. Settlement receipts (ML-DSA-87 anchors, checked against chain state)");
 for (const b of batches.filter((x) => x.status === "finalized")) {
-  const rc = await buildSettlementReceipt(rdk, ROLLUP_ID, Number(b.batch_index));
-  const res = await verifySettlementReceipt(rc, { client: rdk });
-  ok(res.valid, `batch ${b.batch_index}: receipt valid (${Object.entries(res.checks).filter(([, v]) => v).length}/${Object.keys(res.checks).length} checks)`);
+  if (!(await anchorFor(ROLLUP_ID, b.batchIndex))) {
+    console.log(`  - batch ${b.batchIndex}: no anchor, so no receipt (submitted by the standby while the operator was down; evidence/failover.md, qorechain-rdk#4)`);
+    continue;
+  }
+  const rc = b.onChain && !simulated.has(b.batchIndex) ? await buildSettlementReceipt(rdk, ROLLUP_ID, b.batchIndex) : loadReceipt(ROLLUP_ID, b.batchIndex);
+  if (!rc) { ok(false, `batch ${b.batchIndex}: record pruned and no archived receipt`); continue; }
+  const res = await verifyReceiptPruneSafe(rc, { assumePruned: simulated.has(b.batchIndex) });
+  const n = `${Object.entries(res.checks).filter(([, v]) => v).length}/${Object.keys(res.checks).length} checks`;
+  ok(res.valid, `batch ${b.batchIndex}: receipt valid (${n})${res.pruned ? ", record pruned: state root from the chain's anchor" : ""}`);
 }
 
 console.log("\n5. ClearingCourt (EVM, read only)");
@@ -85,8 +100,21 @@ const rid = String(await read("rollupId"));
 ok((rid.startsWith("0x") ? Buffer.from(rid.slice(2), "hex").toString() : rid) === ROLLUP_ID, `court ${court} is bound to ${ROLLUP_ID}`);
 ok(Number(await read("disputeWindow")) > 3600, `dispute window ${await read("disputeWindow")} s is longer than the 3,600 s challenge window`);
 console.log(`  operator bond ${formatEther((await read("bond")) as bigint)} QOR, total margin ${formatEther((await read("totalMargin")) as bigint)} QOR`);
-const slashes = await evm.getContractEvents({ address: (dep.clearingCourtV2?.address ?? court) as `0x${string}`, abi: clearingCourtAbi, eventName: "EquivocationSlashed" as never, fromBlock: 10916509n }).catch(() => []);
-ok(slashes.length > 0, `${slashes.length} equivocation slash(es) recorded on chain (court v2)`);
+// The equivocation slashes, read from their transactions' logs (a wide event query can exceed the RPC's block range).
+{
+  const { decodeEventLog } = await import("viem");
+  const slashTxs = ["0x276fc5cd3d9ee62858d519d14043f3c94bdc6b5e62c46363b59b5d82051ad1e3", "0xeec5c85fe912ad3e7596127f961c15d1db7e40e23f229529e6b3fe13d8e384c4"] as const;
+  let n = 0;
+  for (const h of slashTxs) {
+    const rc = await evm.getTransactionReceipt({ hash: h }).catch(() => undefined);
+    for (const l of rc?.logs ?? []) {
+      try {
+        if (decodeEventLog({ abi: clearingCourtAbi, data: l.data, topics: l.topics }).eventName === "EquivocationSlashed") n++;
+      } catch { /* another event */ }
+    }
+  }
+  ok(n === slashTxs.length, `${n} equivocation slash(es) on chain, each an EquivocationSlashed event (court v2 and v4)`);
+}
 for (const [name, a] of Object.entries(dep.members as Record<string, string>)) {
   const e = evmAddress(a);
   console.log(`  ${name}: margin ${formatEther((await read("marginOf", [e])) as bigint)} QOR, open claims ${await read("openClaimsOf", [e])}`);
@@ -108,7 +136,13 @@ console.log("\n6. Every native transaction in evidence/ is hybrid-signed (QoreCh
   let hybrid = 0, enrollments = 0;
   const notHybrid: string[] = [];
   for (const h of hashes) {
-    const r = (await tool.handler({ target: h, network: "testnet" } as never, mcp).catch(() => undefined)) as { transaction_status?: { tier?: string; verification?: { verified?: boolean } } } | undefined;
+    type Status = { transaction_status?: { tier?: string; verification?: { verified?: boolean } } };
+    // A rate-limited or failed lookup is retried, never counted as "not hybrid".
+    let r: Status | undefined;
+    for (let attempt = 0; attempt < 5 && !r?.transaction_status; attempt++) {
+      if (attempt) await new Promise((res) => setTimeout(res, 1500 * attempt));
+      r = (await tool.handler({ target: h, network: "testnet" } as never, mcp).catch(() => undefined)) as Status | undefined;
+    }
     if (r?.transaction_status?.tier === "pqc" && r.transaction_status.verification?.verified) hybrid++;
     else if (r?.transaction_status?.tier === "enrollment") enrollments++; // the PQC key registration itself
     else notHybrid.push(`${h.slice(0, 12)}… (${r?.transaction_status?.tier ?? "not found"})`);

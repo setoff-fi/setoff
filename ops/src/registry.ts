@@ -115,7 +115,26 @@ async function final() {
   log(`${count} anchors marked final in ${REGISTRY}`);
 }
 
+/** Exactly what the registry holds, read back from the contract for every active rollup's latest anchors. */
+async function stats() {
+  const recorded = new Map<string, number>(), finals = new Map<string, number>();
+  for (const r of await rollups()) {
+    const creator = evmAddress(r.creator);
+    for (const a of await latestAnchors(r.rollup_id)) {
+      const e = await entry(r.rollup_id, creator, BigInt(a.layer_height));
+      if (e.recordedAt !== 0n) recorded.set(r.rollup_id, (recorded.get(r.rollup_id) ?? 0) + 1);
+      if (e.isFinal) finals.set(r.rollup_id, (finals.get(r.rollup_id) ?? 0) + 1);
+    }
+  }
+  const total = (m: Map<string, number>) => [...m.values()].reduce((x, y) => x + y, 0);
+  const [rc, fc] = await Promise.all(["recordedCount", "finalCount"].map((f) => pub.readContract({ address: REGISTRY!, abi: anchorRegistryAbi, functionName: f as "recordedCount" })));
+  log(`registry ${REGISTRY}: ${rc} anchors recorded (contract counter), ${fc} final`);
+  log(`latest anchors of active rollups: ${total(recorded)} recorded across ${recorded.size} rollups, ${total(finals)} final across ${finals.size} rollups`);
+  for (const [id, n] of [...recorded].sort()) log(`  ${id.padEnd(22)} recorded ${n}, final ${finals.get(id) ?? 0}`);
+}
+
 const cmd = process.argv[2];
-if (cmd === "record") await record();
+if (cmd === "stats") await stats();
+else if (cmd === "record") await record();
 else if (cmd === "final") await final();
 else console.error("usage: registry.ts record|final [--dry-run]");

@@ -100,3 +100,12 @@ The creditor claimed both; the paid one was disproved by both watchtowers, the u
 | Execute after the dispute window: 3.5 QOR from member-c's margin to the creditor (credited as `owed`) | `0x50af1ff17f5288954899e66ea19e530a02cf40f8f9b00b9260b0162058f4bc0b` |
 | The creditor collects (`withdrawOwed`, pull payment) | `0x4376c4996d0f6bf7c2bb9c7eacae58b83600d303557159b353cef615f19972cf` |
 | Epoch 5's claim against member-a (unfunded transfer), executed on v4: margin 40 → 33 QOR | `0x5b57d3e29e22e86833da261722f50a18120b128a6c61d12c739c78ddd992be77` |
+
+## Court v3's bond recovered before anyone else took it
+
+Court v3 pays the whole bond to whoever reports an equivocation, and its statements do not name the court, so epoch 2's
+public statements could slash v3's 300 QOR bond for anyone. We reported it ourselves first:
+`slashEquivocation` on v3 → `0x81253a358f11af465bb2f13ff0ad696ce128953e434b2cdbd54ea918b10c2c58` (300 QOR back to our
+relayer, bond 0). The v4 slash (`0xeec5c85f…`) is the same epoch-2 evidence replayed, not a new equivocation: an
+operator key that has signed two statements for one epoch can be slashed in any court that holds its bond and accepts
+that epoch. Court v5 binds statements to epochs it opened after its deployment.

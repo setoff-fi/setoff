@@ -51,5 +51,10 @@ bug.
     use that court and needs a new one.
 
 17. **Demo epochs are readable by anyone, on purpose.** The observer's seal seed is published so that judges can open
-    epochs 2–6. Confidential epochs (1 and 7, `OBSERVERS=`) leave it out and stay private to their members and the
-    watchtowers ([`evidence/confidential-epoch.md`](evidence/confidential-epoch.md)).
+    the demo epochs (2–6, 8, and every even daemon cycle from 10). Confidential epochs (1, 7, and every odd daemon
+    cycle from 11, `OBSERVERS=`) leave it out and stay private to their members and the watchtowers
+    ([`evidence/confidential-epoch.md`](evidence/confidential-epoch.md)). **Epoch 9 is not confidential any more:**
+    the first version of the operations daemon logged its obligations in `evidence/operations.jsonl` and drew amounts
+    from a public seeded generator, so they could be rebuilt from the code. The log now keeps only counts and the net
+    plan for confidential epochs (the line was redacted, but it remains in the git history), and amounts come from
+    `crypto.randomBytes`.

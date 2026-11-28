@@ -16,6 +16,7 @@
 //   tsx src/daemon.ts --once
 import { execFileSync } from "node:child_process";
 import { appendFileSync } from "node:fs";
+import { randomBytes } from "node:crypto";
 import { ledgerAt } from "./inbox.ts";
 import { rdk } from "./chain.ts";
 import { replayAs, ROLLUP_ID } from "./epoch.ts";
@@ -26,11 +27,9 @@ export const PERSONAS: Record<string, string> = { "member-a": "Halden Pay", "mem
 const OUT = new URL("../../evidence/operations.jsonl", import.meta.url).pathname;
 const CYCLE_MS = Number(process.env.CYCLE_MINUTES ?? 120) * 60_000;
 
-// Deterministic pseudo-random numbers per epoch, so a cycle can be replayed and audited.
-function rng(seed: number) {
-  let s = seed >>> 0 || 1;
-  return () => ((s = (s * 1664525 + 1013904223) >>> 0) / 2 ** 32);
-}
+// Amounts and flows come from a cryptographic random source: a confidential epoch's obligations must not be
+// recomputable from this code (an earlier version used a public seeded generator; see LIMITS §17).
+const rng = () => () => randomBytes(4).readUInt32BE(0) / 2 ** 32;
 
 type Flow = [Role, Role, string, [number, number]];
 const FLOWS: Flow[] = [
@@ -45,7 +44,7 @@ const FLOWS: Flow[] = [
 ];
 
 function obligations(epoch: number) {
-  const r = rng(epoch * 7919);
+  const r = rng();
   const n = 5 + Math.floor(r() * 4);
   const picks = [...FLOWS].sort(() => r() - 0.5).slice(0, n);
   return picks.map(([d, c, what, [lo, hi]]) => {
@@ -85,7 +84,8 @@ async function cycle() {
   const opened = cli(["src/epoch.ts", "open", String(Number(process.env.SETTLE_SECONDS ?? 900))], confidential ? { OBSERVERS: "" } : {});
   record.open = txs(opened);
   const obls = obligations(next);
-  record.obligations = obls.map((o) => ({ from: PERSONAS[o.debtor], to: PERSONAS[o.creditor], qor: Number(o.amount), memo: o.memo }));
+  // A confidential epoch's obligations are logged as a count only: the log is public, the obligations are not.
+  record.obligations = confidential ? { count: obls.length } : obls.map((o) => ({ from: PERSONAS[o.debtor], to: PERSONAS[o.creditor], qor: Number(o.amount), memo: o.memo }));
   for (const o of obls) cli(["src/epoch.ts", "oblige", o.debtor, o.creditor, o.amount, o.memo]);
   const closed = cli(["src/epoch.ts", "close"]);
   record.statement = txs(closed);
@@ -110,11 +110,12 @@ async function cycle() {
   if (v?.agreed) {
     const gross = v.obligations.filter((o) => o.status === "valid").reduce((s, o) => s + Number(o.obligation.amount), 0) / 1e6;
     const settled = plan.reduce((s, p) => s + Number(p.amount), 0) / 1e6;
-    record.netting = { obligations: obls.length, grossQor: gross, payments: plan.length, settledQor: settled };
+    // The net plan is public on the ledger; the gross is not, for a confidential epoch.
+    record.netting = confidential ? { obligations: obls.length, payments: plan.length, settledQor: settled } : { obligations: obls.length, grossQor: gross, payments: plan.length, settledQor: settled };
   }
   record.minutes = Math.round((Date.now() - t0) / 600) / 100;
   appendFileSync(OUT, JSON.stringify(record) + "\n");
-  log(`cycle ${next} done in ${record.minutes} min (${confidential ? "confidential" : "demo"} epoch)`, record.netting ?? "");
+  log(`cycle ${next} done in ${record.minutes} min (${confidential ? "confidential" : "demo"} epoch)`, confidential ? "" : record.netting ?? "");
 }
 
 if (process.argv.includes("--once")) await cycle();
