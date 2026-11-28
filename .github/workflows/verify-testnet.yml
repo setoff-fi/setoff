@@ -1,0 +1,21 @@
+name: verify-testnet
+# Re-checks the live deployment on qorechain-diana with no key: inbox replays (outsider and observer), batch
+# re-execution, settlement receipts, the ClearingCourt and the post-quantum signature of every evidence transaction.
+on:
+  schedule:
+    - cron: "17 */6 * * *"
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run verify --workspace ops
