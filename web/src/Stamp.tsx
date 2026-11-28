@@ -51,7 +51,9 @@ export function ReceiptStamp({ batchIndex, compact }: { batchIndex: number; comp
   const [receipt, setReceipt] = useState<SettlementReceipt>();
   const [shown, setShown] = useState<Shown>();
   const [busy, setBusy] = useState(false);
+  const [tally, setTally] = useState<{ tried: string[]; refused: string[] }>({ tried: [], refused: [] });
   const timer = useRef<ReturnType<typeof setInterval>>();
+  const zone = useRef<HTMLDivElement>(null);
   const reduced = typeof window !== "undefined" && window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
 
   useEffect(() => () => clearInterval(timer.current), []);
@@ -86,6 +88,10 @@ export function ReceiptStamp({ batchIndex, compact }: { batchIndex: number; comp
         const [from, to] = around(String(r[field]), String(f.receipt[field]));
         const t1 = performance.now();
         const result = await verifyReceipt(f.receipt);
+        setTally((t) => ({
+          tried: t.tried.includes(id) ? t.tried : [...t.tried, id],
+          refused: result.valid || t.refused.includes(id) ? t.refused : [...t.refused, id],
+        }));
         reveal({ id, label: f.label, result, ms: performance.now() - t1, revealed: 0, change: { field, from, to } });
       }
     } catch (e) {
@@ -96,10 +102,21 @@ export function ReceiptStamp({ batchIndex, compact }: { batchIndex: number; comp
   };
 
   const forgeries = receipt ? receiptForgeries(receipt, NOT_THE_CREATOR) : [];
+  const tryAll = async () => {
+    for (const f of forgeries) {
+      await run(f.id);
+      await new Promise((r) => setTimeout(r, reduced ? 300 : STEP_MS * RECEIPT_CHECKS.length + 700));
+    }
+  };
   const done = shown?.result && shown.revealed >= RECEIPT_CHECKS.length;
   const valid = shown?.result?.valid;
   const failed = shown?.result ? new Set(failedChecks(shown.result)) : new Set<CheckKey>();
   const passed = shown?.result ? RECEIPT_CHECKS.length - failed.size : 0;
+  const firstFailed = RECEIPT_CHECKS.find(([k]) => failed.has(k))?.[0];
+  // On narrow screens the stamp sits below the checks: bring it into view when it lands.
+  useEffect(() => {
+    if (done && window.innerWidth < 900) zone.current?.scrollIntoView({ block: "nearest", behavior: reduced ? "auto" : "smooth" });
+  }, [done, shown?.id, reduced]);
   const where = dataSource() === "snapshot" ? "against the recorded chain responses shipped with this page" : "against qorechain-diana, live";
 
   return (
@@ -120,7 +137,10 @@ export function ReceiptStamp({ batchIndex, compact }: { batchIndex: number; comp
             return (
               <li key={k} className={`sc ${state}`}>
                 <span className="sc-mark" aria-hidden="true" />
-                <span className="sc-label">{label}</span>
+                <span className="sc-label">
+                  {label}
+                  {state === "bad" && k === firstFailed && <span className="caught">caught</span>}
+                </span>
                 <span className="sc-why">{why}</span>
                 <span className="sr-only">{state === "ok" ? "passed" : state === "bad" ? "failed" : state === "checking" ? "checking" : ""}</span>
               </li>
@@ -136,22 +156,30 @@ export function ReceiptStamp({ batchIndex, compact }: { batchIndex: number; comp
             <div className="forge-chips" role="group" aria-label="Forge a copy">
               <span className="muted">Forge a copy:</span>
               {forgeries.map((f) => (
-                <button key={f.id} type="button" className={`chip ${shown?.id === f.id ? "on" : ""}`} onClick={() => void run(f.id)} disabled={busy} title={f.label}>
+                <button key={f.id} type="button" className={`chip ${shown?.id === f.id ? "on" : ""} ${tally.refused.includes(f.id) ? "done" : ""}`} onClick={() => void run(f.id)} disabled={busy} title={f.label}>
                   {f.change}
                 </button>
               ))}
+              <button type="button" className="ghost all" onClick={() => void tryAll()} disabled={busy}>
+                Try all five
+              </button>
             </div>
+          )}
+          {tally.tried.length > 0 && (
+            <p className="forge-tally" aria-live="polite">
+              <strong>{tally.tried.length}</strong> of 5 forgeries tried, <strong>{tally.refused.length}</strong> refused
+            </p>
           )}
         </div>
       </div>
-      <div className="stamp-zone" aria-live="polite">
+      <div className="stamp-zone" aria-live="polite" ref={zone}>
         {done ? (
           <div key={`${shown!.id}-${String(valid)}`} className={`stamp ${valid ? "verified" : "refused"}`} role="img" aria-label={valid ? `Verified, ${passed} of 6 checks` : `Refused, ${failed.size} of 6 checks failed`}>
             <span className="stamp-ring">
               <span className="stamp-top">{valid ? "setoff-1 · ML-DSA-87" : "forged copy"}</span>
               <strong>{valid ? "Verified" : "Refused"}</strong>
               <span className="stamp-count">{passed} / 6 checks</span>
-              <span className="stamp-bottom">{shown?.ms !== undefined ? `${(shown.ms / 1000).toFixed(2)} s in this browser` : ""}</span>
+              <span className="stamp-bottom">{shown?.ms !== undefined ? `${shown.ms < 1000 ? `${Math.max(1, Math.round(shown.ms))} ms` : `${(shown.ms / 1000).toFixed(2)} s`} in this browser` : ""}</span>
             </span>
           </div>
         ) : (

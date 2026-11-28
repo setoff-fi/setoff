@@ -23,13 +23,12 @@ type Live = { state: "off" } | { state: "confirm" } | { state: "running"; starte
 function useRecordedRun() {
   const [run, setRun] = useState<RecordedRun>();
   const [error, setError] = useState<string>();
-  const load = useCallback(() => {
+  const load = useCallback(() =>
     fetch(`${import.meta.env.BASE_URL}demo/last-run.json`, { cache: "no-store" })
       .then((r) => (r.ok ? (r.json() as Promise<RecordedRun>) : Promise.reject(new Error(`no recorded run (${r.status})`))))
       .then(setRun)
-      .catch((e: Error) => setError(e.message));
-  }, []);
-  useEffect(load, [load]);
+      .catch((e: Error) => setError(e.message)), []);
+  useEffect(() => void load(), [load]);
   return { run, error, reload: load };
 }
 
@@ -137,7 +136,17 @@ function rowText(row: DemoRow): { who: string; what: string } {
 
 function ChainCell({ row, c }: { row: DemoRow; c: Ctx }) {
   if (row.kind === "keys") {
-    return <Chips posts={row.posts} t={c.t} render={(p) => <>{p.what.type === "key" ? roleName(p.what.to) : ""} <span className="muted">{bytesLabel(p.bytes)}</span></>} />;
+    return (
+      <Chips
+        posts={row.posts}
+        t={c.t}
+        render={(p) => (
+          <span title={p.what.type === "key" && p.what.registryKey ? `Sealed to the ML-KEM-1024 key ${p.what.registryKey}… registered on chain` : undefined}>
+            {p.what.type === "key" ? roleName(p.what.to) : ""} <span className="muted">{bytesLabel(p.bytes)}</span>
+          </span>
+        )}
+      />
+    );
   }
   if (row.kind === "cosigns") {
     return <Chips posts={row.posts} t={c.t} render={(p) => <>{roleName(p.actor)} <code>{p.what.type === "cosign" ? p.what.hashPrefix.slice(0, 8) : ""}…</code></>} />;
@@ -191,9 +200,22 @@ function MemberCell({ row, c }: { row: DemoRow; c: Ctx }) {
     return <p className="muted">Recomputing the plan…</p>;
   }
   if (row.kind === "keys") {
-    return <p className="muted">Each envelope opens with one member's ML-KEM-1024 key only. This page opens the observer's, published on purpose.</p>;
+    const fromRegistry = row.posts.some((p) => p.what.type === "key" && p.what.registryKey);
+    return (
+      <p className="muted">
+        Each envelope opens with one member's ML-KEM-1024 key only{fromRegistry ? ", the key it registered on chain" : ""}. This page opens the
+        observer's, published on purpose.
+      </p>
+    );
   }
-  if (row.kind === "cosigns") return <span className="check ok">The same plan hash this member computed</span>;
+  if (row.kind === "cosigns") {
+    const court = row.posts.find((p) => p.what.type === "cosign" && p.what.court)?.what;
+    return (
+      <span className="check ok">
+        The same plan hash this member computed{court && court.type === "cosign" ? `, signed for the ClearingCourt ${court.court}…` : ""}
+      </span>
+    );
+  }
   return <p className="muted">Public: the same for everyone</p>;
 }
 
@@ -257,7 +279,7 @@ export function Demo() {
   useEffect(() => {
     if (!running || posts === 0) return;
     const now = Date.now();
-    if (now - lastRefresh.current < 4000) return;
+    if (now - lastRefresh.current < 8000) return;
     lastRefresh.current = now;
     refresh();
   }, [running, posts, refresh]);
@@ -281,7 +303,8 @@ export function Demo() {
         setLive({ state: "off" });
         setT(Number.MAX_SAFE_INTEGER);
         refresh();
-        reload();
+        // The run just saved is the recorded run now: show it as one (scrubbable, from the file).
+        void reload().then(() => setLiveLines(undefined));
       } else {
         const tail = got.filter((l) => !/^\d\d:\d\d:\d\d/.test(l.trim())).slice(-2).join(" ");
         setLive({ state: "failed", message: `The run stopped (exit ${code ?? "?"}). ${tail}`.trim() });
@@ -521,7 +544,7 @@ export function Demo() {
           {!runner?.available && (
             <>
               With a clone, keys and a funded operator, <code>npm run dev</code> in <code>web/</code> adds a button here that runs
-              a fresh epoch on qorechain-diana (about 90 seconds) and streams it into this page.
+              a fresh epoch on qorechain-diana (about two minutes) and streams it into this page.
             </>
           )}
         </p>
@@ -543,7 +566,7 @@ export function Demo() {
                 <span className="muted">About 20 transactions with the operator's and members' local testnet keys; one run at a time.</span>
               </>
             )}
-            {live.state === "running" && <span className="live-badge"><span className="pulse" aria-hidden="true" /> Running on the testnet, {mmss(elapsed)} (about 1:30)</span>}
+            {live.state === "running" && <span className="live-badge"><span className="pulse" aria-hidden="true" /> Running on the testnet, {mmss(elapsed)} (about 2:00)</span>}
             {live.state === "failed" && (
               <>
                 <span className="check bad">{live.message}</span>

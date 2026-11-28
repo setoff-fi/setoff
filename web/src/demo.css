@@ -124,6 +124,11 @@
 .chip { font-size: 0.8rem; padding: 4px 10px; background: transparent; color: var(--seal); border-color: rgba(126, 29, 42, 0.45); font-weight: 500; }
 .chip:hover { background: var(--seal); border-color: var(--seal); color: #fff; }
 .chip.on { background: var(--seal); color: #fff; border-color: var(--seal); }
+.chip.done:not(.on)::after { content: " ✕"; font-weight: 700; }
+.forge-chips .all { font-size: 0.8rem; padding: 4px 10px; }
+.forge-tally { font-size: 0.86rem; color: var(--seal); }
+.forge-tally strong { font-size: 1.05rem; }
+.caught { font-family: var(--mono); font-size: 0.62rem; letter-spacing: 0.1em; text-transform: uppercase; color: #fff; background: var(--seal); padding: 1px 5px; margin-left: 8px; vertical-align: 2px; animation: pop .3s both; }
 .stamp-zone { display: grid; place-items: center; align-content: center; gap: 10px; min-height: 250px; border-left: 1px dashed var(--rule); padding-left: 20px; }
 .stamp { width: 214px; height: 214px; display: grid; place-items: center; transform: rotate(-9deg); animation: stampin .5s cubic-bezier(.2,1.5,.4,1) both; mix-blend-mode: multiply; }
 .stamp.verified { color: var(--open); }
