@@ -103,6 +103,7 @@ export function ReceiptStamp({ batchIndex, compact, autoVerify }: { batchIndex: 
 
   // A deep link (#/batches?batch=0&verify=1) shows the verdict without a click.
   const auto = useRef(autoVerify);
+  const fromDeepLink = useRef(!!autoVerify);
   useEffect(() => {
     if (!auto.current) return;
     auto.current = false;
@@ -124,7 +125,11 @@ export function ReceiptStamp({ batchIndex, compact, autoVerify }: { batchIndex: 
   const firstFailed = RECEIPT_CHECKS.find(([k]) => failed.has(k))?.[0];
   // On narrow screens the stamp sits below the checks: bring it into view when it lands.
   useEffect(() => {
-    if (done && window.innerWidth < 900) zone.current?.scrollIntoView({ block: "nearest", behavior: reduced ? "auto" : "smooth" });
+    if (done && fromDeepLink.current) {
+      // Opened from a deep link: bring the verdict itself on screen, wherever the batch sits in the list.
+      fromDeepLink.current = false;
+      zone.current?.scrollIntoView({ block: "center", behavior: reduced ? "auto" : "smooth" });
+    } else if (done && window.innerWidth < 900) zone.current?.scrollIntoView({ block: "nearest", behavior: reduced ? "auto" : "smooth" });
   }, [done, shown?.id, reduced]);
   const where = dataSource() === "snapshot" ? "against the recorded chain responses shipped with this page" : "against qorechain-diana, live";
 
