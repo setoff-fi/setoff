@@ -188,6 +188,7 @@ test("replay: a statement that misstates the obligations is caught, equivocation
   const e = r.epochs.get(1n)!;
   assert.equal(e.matches, false);
   assert.ok(e.equivocation);
+  assert.equal(bytesToHex(e.agreed!.hash), bytesToHex(statementHash(honest.bytes)));
 });
 
 test("replay: posts not from the operator cannot open epochs or inject obligations", async () => {
