@@ -25,7 +25,7 @@ async function qledgerRollups(): Promise<RawRollup[]> {
   return (j?.rollups ?? []).filter((r) => r.execution_vm === "qledger-v1" && r.status === "active");
 }
 
-class RollupCache {
+export class RollupCache {
   entries: QledgerEntry[] = [];
   /** The inbox position the chain has consumed (the next batch starts here), kept current from block events. */
   consumed?: number;
@@ -50,10 +50,20 @@ class RollupCache {
     this.entries = entries;
   }
   /** true = fraud (with the proof), false = honest. Throws when undecidable. */
+  /** The ledger and accumulator after the first `at` entries, kept so judging the next batch replays only new entries. */
+  private prefix = { at: 0, ledger: new QledgerLedger(), acc: EMPTY_INBOX_ACC as Uint8Array | string };
+  private stateAt(at: number) {
+    if (at < this.prefix.at) this.prefix = { at: 0, ledger: new QledgerLedger(), acc: EMPTY_INBOX_ACC };
+    const more = this.entries.slice(this.prefix.at, at);
+    if (more.length) {
+      executeQledger(this.env, this.prefix.ledger, more);
+      this.prefix.acc = qledgerAccumulate({ ...this.env, from: this.prefix.at, accFrom: this.prefix.acc, entries: more });
+      this.prefix.at = at;
+    }
+    return { ledger: this.prefix.ledger.clone(), acc: this.prefix.acc };
+  }
   judge(claim: { inboxStart: number; inboxEnd: number; dataHash: string | Uint8Array; prevStateRoot: string | Uint8Array; stateRoot: string | Uint8Array; withdrawalsRoot: string | Uint8Array }) {
-    const parent = new QledgerLedger();
-    executeQledger(this.env, parent, this.entries.slice(0, claim.inboxStart));
-    const accFrom = qledgerAccumulate({ ...this.env, from: 0, accFrom: EMPTY_INBOX_ACC, entries: this.entries.slice(0, claim.inboxStart) });
+    const { ledger: parent, acc: accFrom } = this.stateAt(claim.inboxStart);
     const { proof, honest } = buildQledgerFraudProof(this.env, parent, accFrom, this.entries.slice(claim.inboxStart, claim.inboxEnd));
     return { fraud: checkQledgerFraud(this.env, claim, proof), proof, honest };
   }
