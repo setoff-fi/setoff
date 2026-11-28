@@ -7,7 +7,8 @@
 // 3. Re-executes every batch from the inbox and compares the published roots.
 // 4. Builds and verifies the ML-DSA-87 settlement receipt of every finalized batch against live chain state.
 // 5. Reads the ClearingCourt.
-import { readFileSync } from "node:fs";
+import { readFileSync, readdirSync } from "node:fs";
+import { TOOLS, toolContext } from "@qorechain/mcp";
 import { sealKeysFromSeed } from "@qorechain/qoreseal";
 import { EMPTY_INBOX_ACC, QledgerLedger, buildSettlementReceipt, executeQledger, fetchQledgerEntries, verifySettlementReceipt } from "@qorechain/rdk";
 import { evmAddress, bytesToHex, equalBytes, hexToBytes, nettingSavings, replay } from "@setoff/core";
@@ -89,6 +90,24 @@ ok(slashes.length > 0, `${slashes.length} equivocation slash(es) recorded on cha
 for (const [name, a] of Object.entries(dep.members as Record<string, string>)) {
   const e = evmAddress(a);
   console.log(`  ${name}: margin ${formatEther((await read("marginOf", [e])) as bigint)} QOR, open claims ${await read("openClaimsOf", [e])}`);
+}
+
+console.log("\n6. Every native transaction in evidence/ is hybrid-signed (QoreChain MCP get_pq_status)");
+{
+  const dir = new URL("../../evidence/", import.meta.url).pathname;
+  const hashes = [...new Set(readdirSync(dir).filter((f) => f.endsWith(".md")).flatMap((f) => readFileSync(dir + f, "utf8").match(/\b[0-9A-F]{64}\b/g) ?? []))];
+  const tool = TOOLS.find((x) => x.name === "get_pq_status")!;
+  const mcp = toolContext();
+  let hybrid = 0, enrollments = 0;
+  const notHybrid: string[] = [];
+  for (const h of hashes) {
+    const r = (await tool.handler({ target: h, network: "testnet" } as never, mcp).catch(() => undefined)) as { transaction_status?: { tier?: string; verification?: { verified?: boolean } } } | undefined;
+    if (r?.transaction_status?.tier === "pqc" && r.transaction_status.verification?.verified) hybrid++;
+    else if (r?.transaction_status?.tier === "enrollment") enrollments++; // the PQC key registration itself
+    else notHybrid.push(`${h.slice(0, 12)}… (${r?.transaction_status?.tier ?? "not found"})`);
+  }
+  ok(notHybrid.length === 0, `${hybrid}/${hashes.length} transactions carry a verified ML-DSA-87 signature; ${enrollments} is a PQC key enrollment (the one classical transaction the chain allows)`);
+  for (const n of notHybrid) console.log(`    ${n}`);
 }
 
 console.log(`\n${failures === 0 ? "all checks passed" : `${failures} check(s) failed`}`);
