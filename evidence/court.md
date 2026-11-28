@@ -65,3 +65,20 @@ pays the reporter 10% and burns 90%; creditors are paid by pull.
 | member-a margin 40 QOR (key pinned) | `0x153b47a01e71f25daabadd379b21f09ea4ba1b28e5f92e9f5484683a314c2deb` |
 | member-b margin 40 QOR (key pinned) | `0x5600cfb65f1d93fe3b024db0d8d2bb107ba0b966fe5a9fd3a57ab94407002a24` |
 | member-c margin 40 QOR (key pinned) | `0x24e14db003b8a2f77388b0838a73a7828b11dce154af27c1ee571aa506da5f43` |
+
+## Court v4: the equivocation slash burns 90%
+
+Epoch 2's two operator statements are public in the inbox and the operator's key is pinned in v4, so the same evidence
+slashes the operator's bond in v4 too: an operator caught signing two statements for one epoch can be slashed in any
+court that holds its bond.
+
+| Step | Transaction |
+|---|---|
+| `slashEquivocation` on v4 with epoch 2's two statements (ML-DSA-87, checked with `pqcVerify` against the pinned key): 300 QOR bond → 30 QOR to the reporter, 270 QOR to `0x…dEaD` | `0xeec5c85fe912ad3e7596127f961c15d1db7e40e23f229529e6b3fe13d8e384c4` |
+
+## Epoch 5 on court v3: a transfer that never executed is not a payment
+
+member-a posted a 7 QOR qledger transfer for epoch 5 that its ledger account could not fund; the ledger skipped it.
+Both watchtowers, which count only transfers that executed (red-team fix C1), refused to attest it, so no disproof
+exists and the creditor's claim stands; it is executed from member-a's margin after the dispute window. watchtower-2
+alone then signed a false PAID for member-c's unpaid payment: the court refused it with `QuorumNotMet`.
