@@ -1,10 +1,14 @@
+import { PERSONAS } from "../config.ts";
 import { useChain } from "../data.tsx";
+import { fleetTotals } from "../fleet.ts";
+import { Netting, useNettingPicture } from "../Netting.tsx";
 import { bytesLabel, qor, relative } from "../format.ts";
 import { entryKind, epochNumbers, epochTimeline, latestEpoch, totals } from "../model.ts";
 import { Amount, ErrorNote, Loading, SealedStrip, Section, TxLink, Who } from "../ui.tsx";
 
 export function Overview() {
   const { snapshot, entries, outsider, error, loading, refresh } = useChain();
+  const pic = useNettingPicture();
   if (loading && !snapshot) return <Loading what="setoff-1" />;
   if (!snapshot || !entries || !outsider) return <ErrorNote message={error ?? "Nothing to show yet."} onRetry={refresh} />;
 
@@ -22,49 +26,79 @@ export function Overview() {
     <>
       <section className="hero" aria-labelledby="hero-h">
         <div className="hero-copy">
-          <h1 id="hero-h">Members clear all day in sealed posts. Only net positions settle.</h1>
+          <p className="kicker">Private clearing on a QoreChain rollup</p>
+          <h1 id="hero-h">Three payment firms owe each other all day. Only the difference settles.</h1>
           <p className="lede">
-            Setoff is a private clearing house on a QoreChain rollup. Every obligation between members is sealed with
-            ML-KEM-1024 to the members of the epoch. At the close, only the net payments reach the ledger, a
-            qledger-v1 rollup protected by fraud proofs and ML-DSA-87 anchors.
+            Halden Pay, Corvid Remit and Tessel Wallet post every obligation sealed with ML-KEM-1024, so the chain learns
+            nothing about who paid whom. At the close, the members co-sign the netted plan with ML-DSA-87 and only the
+            net transfers reach a fraud-proof qledger-v1 rollup. A court with margin and slashing makes every promise
+            enforceable.
           </p>
           <p className="hero-links">
-            <a className="button" href="#/inbox">Compare the two views of the inbox</a>
-            <a href="#/epochs">Read the epochs</a>
+            <a className="button" href="#verify">Verify it yourself in 60 s</a>
+            <a href="#/inbox">See the inbox through both eyes</a>
           </p>
+          <ul className="hero-proof">
+            <li><strong>591 ms</strong> to catch a forged batch from the mempool</li>
+            <li><strong>{fleetTotals().reproduced}/{fleetTotals().checked}</strong> batches of the whole network re-executed</li>
+            <li><strong>0 bytes</strong> of any obligation readable on chain</li>
+          </ul>
         </div>
-        {epoch && n && (
-          <figure className="ticket" aria-label={`Epoch ${epoch.epoch} as the chain shows it`}>
-            <figcaption>
-              <span>Epoch {String(epoch.epoch)}, as anyone sees it</span>
-              <span className="muted">{epochSealed.length} sealed posts</span>
-            </figcaption>
-            <ol className="ticket-rows">
-              {epochSealed.map((e) => (
-                <li key={String(e.seq)}>
-                  <span className="seq">{String(e.seq)}</span>
-                  <SealedStrip size={e.size} />
-                  <span className="size">{bytesLabel(e.size)}</span>
-                </li>
-              ))}
-            </ol>
-            <div className="ticket-foot">
-              <div>
-                <span className="muted">Obligations</span>
-                <strong>{n.obligations}</strong>
-              </div>
-              <div>
-                <span className="muted">Payments after netting</span>
-                <strong>{n.payments}</strong>
-              </div>
-              <div>
-                <span className="muted">Moved on the ledger</span>
-                <strong>{qor(n.settled)} QOR</strong>
-              </div>
-            </div>
-          </figure>
+        {pic ? (
+          <Netting pic={pic} />
+        ) : (
+          <div className="nd nd-wait" aria-hidden="true">
+            <span className="skeleton-card" />
+          </div>
         )}
       </section>
+
+      <section className="personas" aria-label="The members">
+        {PERSONAS.map((p) => (
+          <article key={p.address} className="persona">
+            <span className="persona-badge" aria-hidden="true">{p.short}</span>
+            <div>
+              <h3>{p.name}</h3>
+              <p className="muted">{p.role}</p>
+            </div>
+          </article>
+        ))}
+        <p className="persona-note">
+          Fictional members, real testnet accounts: a daemon makes them trade every two hours, and every post they make
+          is on qorechain-diana.
+        </p>
+      </section>
+
+      <Section title="Verify it yourself in 60 seconds" id="verify">
+        <ol className="verify-steps">
+          <li>
+            <span className="vs-num">1</span>
+            <h3>Read what the chain sees</h3>
+            <p>Every obligation is an unreadable sealed post. Open the inbox and compare with what a member sees.</p>
+            <a href="#/inbox">Two views of the inbox →</a>
+          </li>
+          <li>
+            <span className="vs-num">2</span>
+            <h3>Check a batch in this browser</h3>
+            <p>Rebuild a settlement receipt from the chain and verify its ML-DSA-87 anchor, then change one byte.</p>
+            <a href="#/batches">Batches and receipts →</a>
+          </li>
+          <li>
+            <span className="vs-num">3</span>
+            <h3>Ask the EVM to check it</h3>
+            <p>The AnchorVerifier calls the pqcVerify precompile on every anchor; a flipped state root reads false.</p>
+            <a href="#/batches">On-chain anchor check →</a>
+          </li>
+          <li>
+            <span className="vs-num">4</span>
+            <h3>Run the keyless verifier</h3>
+            <p>
+              No key, no funds: <code>npm run verify -w ops</code> re-reads every claim from the public RPC.
+            </p>
+            <a href="#/trust">What was attacked, and how →</a>
+          </li>
+        </ol>
+      </Section>
 
       <Section title="The rollup right now" aside={<span className="muted">Block {snapshot.height.toLocaleString()}, refreshed every 20 seconds</span>}>
         <dl className="facts">
@@ -113,6 +147,36 @@ export function Overview() {
         </dl>
       </Section>
 
+      {epoch && n && (
+        <Section title={`Epoch ${epoch.epoch}, as anyone sees it`} aside={<span className="muted">{epochSealed.length} sealed posts, no names, no amounts</span>}>
+          <figure className="ticket">
+            <ol className="ticket-rows">
+              {epochSealed.map((e) => (
+                <li key={String(e.seq)}>
+                  <span className="seq">{String(e.seq)}</span>
+                  <SealedStrip size={e.size} />
+                  <span className="size">{bytesLabel(e.size)}</span>
+                </li>
+              ))}
+            </ol>
+            <div className="ticket-foot">
+              <div>
+                <span className="muted">Obligations</span>
+                <strong>{n.obligations}</strong>
+              </div>
+              <div>
+                <span className="muted">Payments after netting</span>
+                <strong>{n.payments}</strong>
+              </div>
+              <div>
+                <span className="muted">Moved on the ledger</span>
+                <strong>{qor(n.settled)} QOR</strong>
+              </div>
+            </div>
+          </figure>
+        </Section>
+      )}
+
       {epoch && (
         <Section title={`Follow epoch ${epoch.epoch} from opening to finality`}>
           <ol className="timeline">
@@ -150,6 +214,25 @@ export function Overview() {
           )}
         </Section>
       )}
+      <Section title="Attacked on testnet, on purpose" aside={<a href="#/trust">Every drill, with its transactions →</a>}>
+        <div className="race">
+          <div className="race-copy">
+            <p className="kicker seal">Fraud drill 3 · 28 Nov 2026</p>
+            <h3>A forged batch tried to move Tessel Wallet's 43.5 QOR. It never reached a block unchallenged.</h3>
+            <p className="muted">
+              Drills 1 and 2 were caught by other watchers on the network. For drill 3 the Setoff sentinel read the
+              mempool: it re-executed the batch before its block committed and its fraud proof was upheld in the next
+              block. The submitter lost its 1,000 QOR bond, half of it paid to our watchtower.
+            </p>
+          </div>
+          <ol className="race-track" aria-label="Drill 3, second by second">
+            <li><time>16:45:33</time><span>Sentinel watching the mempool, 73 inbox entries cached</span></li>
+            <li><time>16:45:59</time><span>MsgSubmitBatch for setoff-1 batch 8 seen in the mempool</span></li>
+            <li className="hit"><time>+591 ms</time><span>State root wrong: fraud proof sent before the block commits</span></li>
+            <li className="win"><time>next block</time><span>QoreChain re-executes, rejects batch 8, slashes 1,000 QOR</span></li>
+          </ol>
+        </div>
+      </Section>
     </>
   );
 }
