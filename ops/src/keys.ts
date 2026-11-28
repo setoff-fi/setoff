@@ -1,49 +1,68 @@
-// Setoff testnet accounts.
+// Setoff testnet roles.
 //
-// One fresh BIP-39 mnemonic, kept outside the repo in ~/.config/setoff/testnet.mnemonic (mode 600).
-// Accounts are derived on the Cosmos path m/44'/118'/0'/0/<index> with the `qor` prefix.
-// Run `npm run keys` to create the mnemonic (first run only) and print the addresses.
-import { mkdirSync, existsSync, readFileSync, writeFileSync, chmodSync } from "node:fs";
+// One BIP-39 mnemonic, kept outside the repo in ~/.config/setoff/testnet.mnemonic (mode 600), derives for each role:
+// - the L1 account m/44'/118'/0'/0/<index> (`qor1…`), whose ML-DSA-87 key is registered on chain;
+// - its QoreSeal key pair (ML-KEM-1024) at seal index <index>, registered in the chain's KEM registry;
+// - its qledger-v1 account key (ML-DSA-44) from SHA-256("setoff/qledger/v1/" | index | mnemonic).
+// Run `npm run keys` to create the mnemonic (first run only) and print the roles.
+import { mkdirSync, existsSync, readFileSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
-import { Bip39, Random, stringToPath } from "@cosmjs/crypto";
-import { DirectSecp256k1HdWallet } from "@cosmjs/proto-signing";
+import { createHash } from "node:crypto";
+import { generateMnemonic, deriveNativeAccount } from "@qorechain/sdk";
+import { qledgerKeypairFromSeed } from "@qorechain/rdk";
+import { deriveSealKeys, type SealKeyPair } from "@qorechain/qoreseal";
 
 export const ROLES = [
-  "operator",    // creates the rollup, sequences, signs epoch statements
-  "submitter",   // bonded batch submitter
-  "watchtower",  // member watchtower: re-executes, challenges, attests payments
+  "operator",   // creates the rollup, relays sealed posts, submits and anchors batches, signs statements
+  "spare",      // reserved
+  "watchtower", // member of every epoch: re-executes, challenges, attests payments
   "member-a",
   "member-b",
   "member-c",
-  "rogue",       // second bonded submitter for the fraud drill
+  "rogue",      // second bonded submitter, used only for the fraud drill
 ] as const;
 export type Role = (typeof ROLES)[number];
 
 const DIR = join(homedir(), ".config", "setoff");
-const FILE = join(DIR, "testnet.mnemonic");
 
-export function loadMnemonic(): string {
-  if (!existsSync(FILE)) {
-    mkdirSync(DIR, { recursive: true, mode: 0o700 });
-    const mnemonic = Bip39.encode(Random.getBytes(32)).toString();
-    writeFileSync(FILE, mnemonic + "\n", { mode: 0o600 });
-    chmodSync(FILE, 0o600);
-    console.error(`created ${FILE}`);
-  }
-  return readFileSync(FILE, "utf8").trim();
+export function mnemonicFile(name = "testnet"): string {
+  return join(DIR, `${name}.mnemonic`);
 }
 
-export async function addresses(): Promise<Record<Role, string>> {
-  const wallet = await DirectSecp256k1HdWallet.fromMnemonic(loadMnemonic(), {
-    prefix: "qor",
-    hdPaths: ROLES.map((_, i) => stringToPath(`m/44'/118'/0'/0/${i}`)),
-  });
-  const accounts = await wallet.getAccounts();
-  return Object.fromEntries(ROLES.map((r, i) => [r, accounts[i].address])) as Record<Role, string>;
+export function loadMnemonic(name = "testnet"): string {
+  const file = mnemonicFile(name);
+  if (!existsSync(file)) {
+    mkdirSync(DIR, { recursive: true, mode: 0o700 });
+    writeFileSync(file, generateMnemonic() + "\n", { mode: 0o600 });
+    console.error(`created ${file}`);
+  }
+  return readFileSync(file, "utf8").trim();
+}
+
+export function roleIndex(role: Role): number {
+  return ROLES.indexOf(role);
+}
+
+export interface RoleKeys {
+  role: Role;
+  index: number;
+  address: string;
+  seal: SealKeyPair;
+  qledger: { publicKey: Uint8Array; secretKey: Uint8Array; accountId: Uint8Array };
+}
+
+export async function roleKeys(role: Role, mnemonic = loadMnemonic()): Promise<RoleKeys> {
+  const index = roleIndex(role);
+  const acc = await deriveNativeAccount(mnemonic, { accountIndex: index });
+  const seal = deriveSealKeys({ mnemonic, index });
+  const qseed = createHash("sha256").update(`setoff/qledger/v1/${index}/`).update(mnemonic).digest();
+  return { role, index, address: acc.address, seal, qledger: qledgerKeypairFromSeed(qseed) };
 }
 
 if (import.meta.url === `file://${process.argv[1]}`) {
-  const all = await addresses();
-  for (const [role, addr] of Object.entries(all)) console.log(`${role.padEnd(11)} ${addr}`);
+  for (const role of ROLES) {
+    const k = await roleKeys(role);
+    console.log(`${role.padEnd(10)} ${k.address}  qledger ${Buffer.from(k.qledger.accountId).toString("hex").slice(0, 16)}…`);
+  }
 }
