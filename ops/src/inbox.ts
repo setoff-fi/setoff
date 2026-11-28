@@ -23,16 +23,21 @@ export async function ledgerAt(rollupId: string, consumed: number): Promise<Qled
 }
 
 const pqcCache = new Map<string, Uint8Array | undefined>();
-/** An account's registered ML-DSA-87 public key (only if its possession was proven). */
+/**
+ * An account's registered ML-DSA-87 public key (only if its possession was proven). A definite answer is cached; a
+ * transport or rate-limit failure throws instead, so a replay never mistakes "could not ask" for "no key" (L13).
+ */
 export async function pqcKey(address: string): Promise<Uint8Array | undefined> {
   if (pqcCache.has(address)) return pqcCache.get(address);
   const res = await fetch(`${REST}/qorechain/pqc/v1/account/${address}`);
-  let key: Uint8Array | undefined;
-  if (res.ok) {
-    const j = (await res.json()) as { account?: { public_key?: string; algorithm_id?: string | number; possession_proven?: string | boolean } };
-    const a = j.account;
-    if (a?.public_key && String(a.algorithm_id) === "1" && String(a.possession_proven).toLowerCase() === "true") key = base64ToBytesSafe(a.public_key);
+  if (res.status === 404) {
+    pqcCache.set(address, undefined);
+    return undefined;
   }
+  if (!res.ok) throw new Error(`PQC key lookup for ${address} failed: HTTP ${res.status}`);
+  const j = (await res.json()) as { found?: boolean; account?: { public_key?: string; algorithm_id?: string | number; possession_proven?: string | boolean } };
+  const a = j.account;
+  const key = a?.public_key && String(a.algorithm_id) === "1" && String(a.possession_proven).toLowerCase() === "true" ? base64ToBytesSafe(a.public_key) : undefined;
   pqcCache.set(address, key);
   return key;
 }
