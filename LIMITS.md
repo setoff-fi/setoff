@@ -9,9 +9,10 @@ bug.
    flows, counterparties and memos are not.
 3. **The chain does not check netting.** `qledger-v1` fraud proofs cover the ledger only. Netting is checked by every
    member before it co-signs and by the watchtower; a statement nobody co-signed has no effect in the court.
-4. **The court trusts the watchtower's payment attestation.** An EVM contract cannot read the rollup's ledger, so it
-   accepts the watchtower's ML-DSA-87 attestation that a payment is in a finalized batch. A dishonest watchtower could
-   cancel a valid claim. Several watchtowers with a quorum would reduce this; this deployment has one.
+4. **The court trusts a quorum of watchtowers for payment attestations.** An EVM contract cannot read the rollup's
+   ledger, so a claim is cancelled with ML-DSA-87 attestations from `quorum` distinct watchtowers that the payment is in
+   a finalized batch. This deployment runs two independent watchtowers with a quorum of two: a single dishonest
+   watchtower can no longer cancel a valid claim, but two colluding ones could. (The first court, v2, trusted one.)
 5. **Censorship of obligations.** The operator could refuse to relay an obligation. The debtor and creditor both know
    it is missing and can refuse to co-sign, but the protocol cannot force its inclusion. (Direct posting by members is
    possible on a based rollup but would reveal the poster.)
@@ -21,7 +22,7 @@ bug.
    member's ML-DSA-87 signature.
 8. **Who caught the forged batch.** In fraud drill 1 an outside watcher challenged in the next block, before ours; we
    record it as it happened.
-9. **Single operator, single watchtower, testnet parameters.** Challenge window 3,600 s (the mainnet default is 7
+9. **Single operator, two watchtowers, testnet parameters.** Challenge window 3,600 s (the mainnet default is 7
    days); dispute window 4,200 s; no operator failover.
 10. **Epoch keys are kept by the operator** in a local file (`~/.config/setoff/<rollup>.epoch-keys.json`), not in an
     HSM.

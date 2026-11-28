@@ -32,7 +32,7 @@ Scope: the `setoff-1` rollup on `qorechain-diana`, the operator, members, watcht
 | **T4** A2 publishes a statement that misstates the obligations | Members co-sign only a statement equal to the one they recompute; the watchtower posts a signed ALERT. A statement nobody co-signed cannot be claimed in the court. | [statement drill](evidence/statement-drill.md): all three refused, ALERT posted |
 | **T5** A2 publishes two statements for one epoch | `ClearingCourt.slashEquivocation` takes the operator's whole bond | [statement drill](evidence/statement-drill.md): 300 QOR slashed with real `pqcVerify` |
 | **T6** A4 does not pay its net | Creditor claims with the operator's statement + the debtor's co-signature; paid from the debtor's margin after the dispute window | [court](evidence/court.md) (epoch 2: member-b's unpaid 5 QOR) |
-| **T7** A creditor claims a payment that was made | The debtor (or anyone) disproves with the watchtower's PAID attestation; the dispute window (4,200 s) is longer than the challenge window (3,600 s), so the payment is final in time | [court](evidence/court.md) (epoch 2: claim against member-a disproved) |
+| **T7** A creditor claims a payment that was made | The debtor (or anyone) disproves with PAID attestations from a quorum of watchtowers (2 of 2 here); the dispute window (4,200 s) is longer than the challenge window (3,600 s), so the payment is final in time | [court](evidence/court.md) (epoch 2: claim against member-a disproved) |
 | **T8** A5 reads later epochs | A fresh random epoch key per membership change, sealed only to current members | [member removal](evidence/member-removal.md) |
 | **T9** A2 replays or reuses obligations | `(debtor, seq)` unique per epoch; obligations bind chain id, rollup id and epoch; posts after the statement do not count | `core` tests |
 | **T10** A6 moves margin or bond | The court authorizes only ML-DSA-87 signatures (`requestWithdrawal`, `requestBondWithdrawal` with nonces); payouts go only to the member's or operator's own address; the relayer's EVM window is scoped to the court | contract tests; [court](evidence/court.md) |
@@ -42,6 +42,6 @@ Scope: the `setoff-1` rollup on `qorechain-diana`, the operator, members, watcht
 
 ## Residual risks
 
-See [`LIMITS.md`](LIMITS.md). The main ones: the operator sees all obligations; the watchtower's payment attestation
-is trusted by the court; the operator can censor an obligation (members notice, but cannot force inclusion of a
+See [`LIMITS.md`](LIMITS.md). The main ones: the operator sees all obligations; payment attestations are trusted
+once a quorum of watchtowers signs them; the operator can censor an obligation (members notice, but cannot force inclusion of a
 sealed post); one operator and one watchtower in this deployment.
