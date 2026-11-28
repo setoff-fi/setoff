@@ -1,0 +1,53 @@
+# Setoff contracts
+
+`ClearingCourt` holds the members' margin and the operator's bond for one Setoff rollup, and settles disputes using
+only ML-DSA-87 signatures (docs/PROTOCOL.md §5). It never sees an obligation: it reads the public net payment plan
+of a statement, the operator's signature over it, the debtor's co-signature and the watchtower's payment attestation.
+
+| File | What it does |
+|---|---|
+| `src/Pqc.sol` | Calls QoreChain's precompiles `pqcKeyStatus` (`0x…0a02`) and `pqcVerify` (`0x…0a01`). A key counts only when it is registered, ML-DSA-87 (algorithm 1), 2,592 bytes long and proven by proof of possession. An inactive precompile returns success with empty data, so every call checks the return length and fails closed. |
+| `src/SetoffCodec.sol` | Parses and builds statements (§3.4), co-signature messages (§3.5) and payment attestations (§3.6), byte for byte. |
+| `src/ClearingCourt.sol` | Margin with a withdrawal delay, the operator bond, claims, disproofs, execution and equivocation slashing. |
+| `script/Deploy.s.sol` | Deployment from environment variables. |
+
+## Flows
+
+1. Members `depositMargin()`; the operator `bondOperator()`.
+2. After an epoch's `settleBy`, the creditor of an unpaid payment calls
+   `claim(statement, operatorSig, debtorCosig, index)`. The court checks the chain id and rollup id, the operator's
+   signature over the statement and the debtor's signature over `"SETOFF/v1/cosign" | sha256(statement)`.
+3. During `disputeWindow`, anyone can cancel the claim with `disprove(claimId, paid, watchtowerSig)`: the watchtower's
+   attestation that the payment appeared in a finalized `qledger-v1` batch.
+4. After the window, `execute(claimId)` pays the creditor from the debtor's margin, up to the amount (uqor × 10¹²
+   wei).
+5. `requestWithdrawal(amount)` then `withdrawMargin()` after `withdrawalDelay`, refused while a claim against the
+   member is open. Margin stays claimable during the delay.
+6. `slashEquivocation(a, sigA, b, sigB)`: two different statements signed by the operator for the same chain, rollup
+   and epoch send the whole bond to the caller.
+
+## Build and test
+
+```bash
+cd contracts
+git clone --depth 1 https://github.com/foundry-rs/forge-std lib/forge-std   # once; lib/ is not committed
+forge build
+forge test
+```
+
+The tests replace the two precompiles with mocks through `vm.etch`: a key registry the test fills, and a verifier
+that accepts a "signature" whose first 32 bytes are `keccak256(pubkey, message)`. They cover byte vectors and fuzzed
+round trips of the codec, claims and disputes, margin and withdrawal locks, equivocation, fail-closed behaviour when
+a precompile is inactive or a key is unusable, and invariants (the court's balance always equals total margin plus
+bond).
+
+## Deploy
+
+```bash
+CHAIN_ID_STR=qorechain-diana ROLLUP_ID=setoff-1 \
+OPERATOR=0x… WATCHTOWER=0x… DISPUTE_WINDOW=3600 WITHDRAWAL_DELAY=86400 \
+forge script script/Deploy.s.sol --rpc-url diana --broadcast
+```
+
+The sender needs a registered ML-DSA-87 key and an open EVM window on QoreChain that allows contract creation (a
+window scoped to `allowed_targets` refuses it).
