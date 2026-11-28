@@ -48,7 +48,7 @@ function saveKeys(keys: EpochKey[]) {
   writeFileSync(KEYS_FILE, JSON.stringify(keys.map((k) => ({ epoch: String(k.epoch), key: Buffer.from(k.key).toString("hex") }))), { mode: 0o600 });
 }
 
-export const WATCHTOWERS: Role[] = ["watchtower", "watchtower-2"];
+export const WATCHTOWERS: Role[] = ["watchtower", "watchtower-2", "watchtower-3"];
 
 async function addresses() {
   const r = async (role: Role) => (await roleKeys(role)).address;

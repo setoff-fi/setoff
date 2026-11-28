@@ -94,8 +94,12 @@ else if (cmd === "slash") {
     // One attestation per distinct watchtower, all over the same `paid` bytes; the court needs `quorum` of them.
     const quorum = Number(await pub.readContract({ address: COURT, abi: clearingCourtAbi, functionName: "quorum" }));
     const atts = v.paid.filter((q) => q.valid && q.paid.index === index && equalBytes(q.paid.statementHash, st.hash));
-    const byWatchtower = new Map(atts.map((q) => [q.by, q] as const));
-    const chosen = [...byWatchtower.values()].filter((q) => equalBytes(q.message, atts[0].message)).slice(0, quorum);
+    // Only the court's own watchtower set counts (fixed at deployment); other watchtowers' attestations are ignored.
+    const inCourt = async (a: string) => (await pub.readContract({ address: COURT, abi: clearingCourtAbi, functionName: "isWatchtower", args: [evmAddress(a) as Hex] })) as boolean;
+    const counted: typeof atts = [];
+    for (const q of atts) if (await inCourt(q.by)) counted.push(q);
+    const byWatchtower = new Map(counted.map((q) => [q.by, q] as const));
+    const chosen = [...byWatchtower.values()].filter((q) => equalBytes(q.message, counted[0]?.message ?? new Uint8Array())).slice(0, quorum);
     if (chosen.length < quorum) throw new Error(`${chosen.length} watchtower attestation(s) for payment #${index}, quorum is ${quorum}`);
     log(`disprove with ${chosen.length} attestations (${chosen.map((q) => q.by.slice(0, 12)).join(", ")}), quorum ${quorum}`);
     await send("disprove", [claimId, hx(chosen[0].message), chosen.map((q) => evmAddress(q.by)), chosen.map((q) => hx(q.sig))]);

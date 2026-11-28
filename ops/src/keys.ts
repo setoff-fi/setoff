@@ -28,6 +28,9 @@ export const ROLES = [
   "rogue",      // second bonded submitter, used only for the fraud drill
   "watchtower-2", // a second watchtower key (payment attestations need a quorum in the court); own seed possible
   "standby",    // a standby batch submitter with its own bond: keeps the rollup moving when the operator is down
+  "watchtower-3", // a third watchtower with its OWN seed (~/.config/setoff/watchtower-3.mnemonic), not derived from the
+                  // shared one: member of every new epoch, checks statements and payments, signs alerts. Not in the
+                  // court's quorum set, which is fixed at deployment.
 ] as const;
 export type Role = (typeof ROLES)[number];
 
@@ -66,7 +69,7 @@ export interface RoleKeys {
 }
 
 /** The seed a role derives from: its own seed if one is configured, else the shared testnet seed. */
-function roleSeed(role: Role): { mnemonic: string; index: number } {
+export function roleSeed(role: Role): { mnemonic: string; index: number } {
   const env = process.env[`SETOFF_MNEMONIC_${role.toUpperCase().replace(/-/g, "_")}`];
   if (env) return { mnemonic: env.trim(), index: 0 };
   if (existsSync(mnemonicFile(role))) return { mnemonic: readFileSync(mnemonicFile(role), "utf8").trim(), index: 0 };

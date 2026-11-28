@@ -13,8 +13,12 @@ bug.
    ledger, so a claim is cancelled with ML-DSA-87 attestations from `quorum` distinct watchtowers that the payment is in
    a finalized batch. This deployment has two watchtower keys and a quorum of two: a single dishonest key cannot
    cancel a valid claim (shown on chain: `QuorumNotMet`), but two colluding ones could. (The first court, v2, trusted
-   one.) **Both watchtowers, like every role in this testnet deployment, are run by us and derived from one seed on one
-   machine** (`ops/src/keys.ts`), so the quorum demonstrates the mechanism, not independence. Real independence means
+   one.) **Both court watchtowers, like every other role in this testnet deployment, are run by us and derived from one
+   seed on one machine** (`ops/src/keys.ts`), so the quorum demonstrates the mechanism, not independence. A third
+   watchtower, `watchtower-3` (`qor1hy8yxz6e…eldr`), has its **own seed**, not derived from the shared one, and is a
+   member of every epoch from cycle 10: it checks statements and payments and signs alerts on its own key
+   ([evidence](evidence/watchtower-3.md)). It is still run by us, on the same machine, and it is not in the court's
+   quorum set, which is fixed at deployment. Real independence means
    separate operators with their own seeds; a role takes its own seed from `~/.config/setoff/<role>.mnemonic` with no
    other change, and the court's watchtower set is fixed at deployment. Anyone can still check every watchtower verdict
    without a key (`npm run verify`).

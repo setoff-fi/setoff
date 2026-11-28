@@ -28,7 +28,7 @@ const ok = (cond: boolean, what: string) => {
 const { entries, source } = await readInboxOrArchive(ROLLUP_ID);
 console.log(`setoff-1: ${entries.length} inbox entries, source: ${source}\n`);
 
-const base = { chainId: CHAIN_ID, rollupId: ROLLUP_ID, operator: dep.operator, watchtower: dep.watchtower, watchtowers: dep.watchtowers, court: dep.clearingCourt, pqcKey };
+const base = { chainId: CHAIN_ID, rollupId: ROLLUP_ID, operator: dep.operator, watchtower: dep.watchtower, watchtowers: [...(dep.watchtowers ?? []), ...(dep.watchtower3 ? [dep.watchtower3.address] : [])], court: dep.clearingCourt, pqcKey };
 console.log("1. As an outsider (no key)");
 const outside = await replay(base, entries);
 for (const v of outside.epochs.values()) {

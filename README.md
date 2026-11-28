@@ -172,8 +172,8 @@ bytecode is checked against the source in CI.
 
 Stated plainly in [`LIMITS.md`](LIMITS.md). The main ones: the chain does not check netting (the members and the
 watchtowers do); the court trusts a quorum of watchtowers for payment attestations, and **in this testnet deployment
-both watchtowers, like every role, are run by us from one seed**, so the quorum shows the mechanism, not independent
-operators; a creditor recovers at most the debtor's margin; the operator can censor an obligation, but not silently.
+both court watchtowers, like every role, are run by us from one seed**, so the quorum shows the mechanism, not
+independent operators (a third watchtower has its own seed, but it is still ours and outside the court's quorum); a creditor recovers at most the debtor's margin; the operator can censor an obligation, but not silently.
 
 ## Repository
 

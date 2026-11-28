@@ -12,6 +12,7 @@ const TARGET_QOR: Partial<Record<Role, number>> = {
   observer: 20,
   watchtower: 200,
   "watchtower-2": 200,
+  "watchtower-3": 120,
   "member-a": 300,
   "member-b": 300,
   "member-c": 300,
