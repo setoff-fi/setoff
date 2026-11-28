@@ -26,6 +26,12 @@ import { loadMnemonic, roleKeys, type Role } from "./keys.ts";
 import { replayAs, ROLLUP_ID } from "./epoch.ts";
 import { log } from "./util.ts";
 
+import { hasMnemonic } from "./keys.ts";
+
+if (!hasMnemonic()) {
+  console.log("redteam: the testnet seed is not available (set SETOFF_MNEMONIC); skipping");
+  process.exit(0);
+}
 const root = new URL("../../", import.meta.url).pathname;
 const dep = JSON.parse(readFileSync(`${root}deployments/qorechain-diana.json`, "utf8"));
 const COURT = dep.clearingCourt as Hex;

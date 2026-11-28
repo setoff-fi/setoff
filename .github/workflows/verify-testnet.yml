@@ -20,7 +20,11 @@ jobs:
       - run: npm ci
       - run: npm run verify --workspace ops
       - run: npm run proof:check --workspace ops
+      # The red-team replay signs its attack payloads with the roles' own testnet keys: it runs only when the
+      # SETOFF_MNEMONIC secret is set, and is skipped otherwise.
       - run: npm run redteam --workspace ops
+        env:
+          SETOFF_MNEMONIC: ${{ secrets.SETOFF_MNEMONIC }}
   independent-check:
     # A second implementation that shares no code with the TypeScript one: pure-Python FIPS 204 (dilithium-py).
     runs-on: ubuntu-latest
