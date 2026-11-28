@@ -85,8 +85,8 @@ const rid = String(await read("rollupId"));
 ok((rid.startsWith("0x") ? Buffer.from(rid.slice(2), "hex").toString() : rid) === ROLLUP_ID, `court ${court} is bound to ${ROLLUP_ID}`);
 ok(Number(await read("disputeWindow")) > 3600, `dispute window ${await read("disputeWindow")} s is longer than the 3,600 s challenge window`);
 console.log(`  operator bond ${formatEther((await read("bond")) as bigint)} QOR, total margin ${formatEther((await read("totalMargin")) as bigint)} QOR`);
-const slashes = await evm.getContractEvents({ address: court, abi: clearingCourtAbi, eventName: "EquivocationSlashed" as never, fromBlock: 10916509n }).catch(() => []);
-ok(slashes.length > 0, `${slashes.length} equivocation slash(es) recorded on chain`);
+const slashes = await evm.getContractEvents({ address: (dep.clearingCourtV2?.address ?? court) as `0x${string}`, abi: clearingCourtAbi, eventName: "EquivocationSlashed" as never, fromBlock: 10916509n }).catch(() => []);
+ok(slashes.length > 0, `${slashes.length} equivocation slash(es) recorded on chain (court v2)`);
 for (const [name, a] of Object.entries(dep.members as Record<string, string>)) {
   const e = evmAddress(a);
   console.log(`  ${name}: margin ${formatEther((await read("marginOf", [e])) as bigint)} QOR, open claims ${await read("openClaimsOf", [e])}`);

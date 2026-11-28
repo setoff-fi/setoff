@@ -20,7 +20,8 @@ import { roleKeys, type Role } from "./keys.ts";
 import { log } from "./util.ts";
 
 const deployment = JSON.parse(readFileSync(new URL("../../deployments/qorechain-diana.json", import.meta.url), "utf8")) as { clearingCourt: Hex; evmChainId: number };
-export const COURT = deployment.clearingCourt;
+/** COURT=0x… targets another court (e.g. the v2 one that still holds epoch 2's margin). */
+export const COURT = (process.env.COURT as Hex | undefined) ?? deployment.clearingCourt;
 const chain = defineChain({ id: deployment.evmChainId, name: "QoreChain Diana", nativeCurrency: { name: "QOR", symbol: "QOR", decimals: 18 }, rpcUrls: { default: { http: [EVM_RPC] } } });
 export const pub = createPublicClient({ chain, transport: http(EVM_RPC) });
 
@@ -86,9 +87,14 @@ else if (cmd === "slash") {
     log(`claim: epoch ${x} payment #${index}, ${p.debtor.slice(0, 12)} owes ${p.creditor.slice(0, 12)} ${Number(p.amount) / 1e6} QOR (claim ${claimId.slice(0, 12)}…)`);
     await send("claim", [hx(st.bytes), hx(st.sig), hx(cos.sig), index]);
   } else if (cmd === "disprove") {
-    const paid = v.paid.find((q) => q.valid && q.paid.index === index && equalBytes(q.paid.statementHash, st.hash));
-    if (!paid) throw new Error(`no watchtower attestation for payment #${index} yet`);
-    await send("disprove", [claimId, hx(paid.message), hx(paid.sig)]);
+    // One attestation per distinct watchtower, all over the same `paid` bytes; the court needs `quorum` of them.
+    const quorum = Number(await pub.readContract({ address: COURT, abi: clearingCourtAbi, functionName: "quorum" }));
+    const atts = v.paid.filter((q) => q.valid && q.paid.index === index && equalBytes(q.paid.statementHash, st.hash));
+    const byWatchtower = new Map(atts.map((q) => [q.by, q] as const));
+    const chosen = [...byWatchtower.values()].filter((q) => equalBytes(q.message, atts[0].message)).slice(0, quorum);
+    if (chosen.length < quorum) throw new Error(`${chosen.length} watchtower attestation(s) for payment #${index}, quorum is ${quorum}`);
+    log(`disprove with ${chosen.length} attestations (${chosen.map((q) => q.by.slice(0, 12)).join(", ")}), quorum ${quorum}`);
+    await send("disprove", [claimId, hx(chosen[0].message), chosen.map((q) => evmAddress(q.by)), chosen.map((q) => hx(q.sig))]);
   } else await send("execute", [claimId]);
 } else if (cmd === "withdraw-request") {
   // The member signs the request with its ML-DSA-87 key; the relayer only carries it.
