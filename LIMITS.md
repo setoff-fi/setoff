@@ -36,7 +36,8 @@ bug.
    anchors only from the rollup creator. Challenge window 3,600 s (the mainnet default is 7
    days); dispute window 4,200 s; no operator failover.
 10. **Epoch keys are kept by the operator** in a local file (`~/.config/setoff/<rollup>.epoch-keys.json`), not in an
-    HSM.
+    HSM. Since 28 Nov each key at rest is sealed to the operator's own ML-KEM-1024 key (one QoreSeal envelope per
+    epoch), so the file alone opens nothing; whoever holds the operator's seed still does.
 11. **Testnet only.** The EVM precompiles are active on `qorechain-diana` only.
 12. **Payment timing against the dispute window.** The dispute window (4,200 s) leaves 600 s after the rollup's
     3,600 s challenge window for a debtor's batch to be submitted, the watchtowers to attest and the disproof to land.

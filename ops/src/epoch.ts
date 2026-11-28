@@ -13,7 +13,7 @@ import { randomBytes } from "node:crypto";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
-import { validateMlkemPublicKey, type EpochKey, type SealRecipient } from "@qorechain/qoreseal";
+import { deriveSealKeys, openEpochKey, recipientOf, sealEpochKey, validateMlkemPublicKey, type EpochKey, type SealRecipient } from "@qorechain/qoreseal";
 import { createHash } from "node:crypto";
 import { signQledgerTx, encodeQledgerTx } from "@qorechain/rdk";
 import {
@@ -29,7 +29,7 @@ export const COURT: string = process.env.COURT ?? DEPLOYMENT.clearingCourt;
 export const EARLIER_COURTS: string[] = ["clearingCourtV5", "clearingCourtV4", "clearingCourtV3", "clearingCourtV2"]
   .map((k) => DEPLOYMENT[k]?.address as string | undefined)
   .filter((a): a is string => !!a && a.toLowerCase() !== COURT.toLowerCase());
-import { roleKeys, type Role } from "./keys.ts";
+import { loadMnemonic, roleIndex, roleKeys, type Role } from "./keys.ts";
 import { pqcKey, readInbox, ledgerAt } from "./inbox.ts";
 import { submitNextBatch } from "./sequencer.ts";
 import { log } from "./util.ts";
@@ -44,12 +44,28 @@ const QOR = 1_000_000n;
 
 // The operator's epoch keys never leave this machine (they open every sealed post of the epoch).
 const KEYS_FILE = join(homedir(), ".config", "setoff", `${ROLLUP_ID}.epoch-keys.json`);
+// The operator's epoch keys at rest are sealed to the operator's own ML-KEM-1024 key (QoreSeal, one envelope per
+// epoch), so the file alone does not open any epoch. A plaintext file from an earlier version is read once and
+// rewritten sealed.
+const STORE_PURPOSE = `setoff-operator-key-store:${ROLLUP_ID}`;
+function operatorSeal() {
+  return deriveSealKeys({ mnemonic: loadMnemonic(), index: roleIndex("operator") });
+}
 function loadKeys(): EpochKey[] {
   if (!existsSync(KEYS_FILE)) return [];
-  return (JSON.parse(readFileSync(KEYS_FILE, "utf8")) as { epoch: string; key: string }[]).map((k) => ({ epoch: BigInt(k.epoch), key: Buffer.from(k.key, "hex") }));
+  const raw = JSON.parse(readFileSync(KEYS_FILE, "utf8")) as { version?: number; envelopes?: string[] } | { epoch: string; key: string }[];
+  if (Array.isArray(raw)) {
+    const keys = raw.map((k) => ({ epoch: BigInt(k.epoch), key: Buffer.from(k.key, "hex") }));
+    saveKeys(keys); // migrate to the sealed form
+    return keys;
+  }
+  const keys = operatorSeal();
+  return (raw.envelopes ?? []).map((e) => openEpochKey({ chainId: CHAIN_ID, purpose: STORE_PURPOSE, envelope: Buffer.from(e, "base64"), keys }));
 }
 function saveKeys(keys: EpochKey[]) {
-  writeFileSync(KEYS_FILE, JSON.stringify(keys.map((k) => ({ epoch: String(k.epoch), key: Buffer.from(k.key).toString("hex") }))), { mode: 0o600 });
+  const recipient = recipientOf(operatorSeal());
+  const envelopes = keys.map((epochKey) => Buffer.from(sealEpochKey({ chainId: CHAIN_ID, purpose: STORE_PURPOSE, epochKey, recipients: [recipient], mode: "mlkem" })).toString("base64"));
+  writeFileSync(KEYS_FILE, JSON.stringify({ version: 2, sealedTo: "operator ML-KEM-1024", envelopes }), { mode: 0o600 });
 }
 
 export const WATCHTOWERS: Role[] = ["watchtower", "watchtower-2", "watchtower-3"];
