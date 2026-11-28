@@ -21,7 +21,8 @@
     "metrics": "tsx src/metrics.ts",
     "mcp": "tsx src/mcp.ts",
     "anchor:vector": "tsx src/anchor-vector.ts",
-    "anchor:check": "tsx src/anchor-check.ts"
+    "anchor:check": "tsx src/anchor-check.ts",
+    "test": "node --import tsx --test test/*.test.ts"
   },
   "dependencies": {
     "@cosmjs/crypto": "^0.39.0",
