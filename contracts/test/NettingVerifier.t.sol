@@ -66,8 +66,39 @@ contract NettingVerifierTest is Base {
         assertEq(epoch, 99);
         assertEq(n, count);
         assertEq(nv.provenCount(), 1);
+        bytes memory sig = opSig();
         vm.expectRevert(abi.encodeWithSelector(NettingVerifier.AlreadyProven.selector, h));
-        nv.prove(statement, members, nets, commitment, opSig(), proof);
+        nv.prove(statement, members, nets, commitment, sig, proof);
+    }
+
+    /// The on-chain path: the proof uploaded in chunks of 1500 words, then proven from storage.
+    function test_proveStagedRecordsTheStatementAndKeepsTheProof() public {
+        bytes32 id = statementHash;
+        for (uint256 i = 0; i < proof.length; i += 1500) {
+            uint256 end = i + 1500 > proof.length ? proof.length : i + 1500;
+            uint256[] memory chunk = new uint256[](end - i);
+            for (uint256 j = i; j < end; j++) chunk[j - i] = proof[j];
+            nv.stage(id, chunk);
+        }
+        assertEq(nv.stagedLength(address(this), id), proof.length);
+        bytes memory sig = opSig();
+        uint256 g = gasleft();
+        nv.proveStaged(statement, members, nets, commitment, sig, id);
+        emit log_named_uint("proveStaged() gas", g - gasleft());
+        (bool ok,,,,) = nv.proven(statementHash);
+        assertTrue(ok);
+        assertTrue(stark(nv.stagedProof(address(this), id)));
+        uint256[] memory more = new uint256[](1);
+        vm.expectRevert(NettingVerifier.StagedFull.selector);
+        nv.stage(id, more);
+    }
+
+    function test_proveStagedRefusesAnotherUploadersChunks() public {
+        vm.prank(mallory);
+        nv.stage(statementHash, proof);
+        bytes memory sig = opSig();
+        vm.expectRevert(NettingVerifier.InvalidProof.selector); // the caller's own slot is empty
+        nv.proveStaged(statement, members, nets, commitment, sig, statementHash);
     }
 
     // ------------------------------------------------------------ tampered proofs
@@ -162,8 +193,9 @@ contract NettingVerifierTest is Base {
 
     function test_refusesAnotherScope() public {
         NettingVerifier other = new NettingVerifier(CHAIN, "setoff-2", operator);
+        bytes memory sig = opSig();
         vm.expectRevert(NettingVerifier.WrongScope.selector);
-        other.prove(statement, members, nets, commitment, opSig(), proof);
+        other.prove(statement, members, nets, commitment, sig, proof);
     }
 
     function test_refusesARotatedOperatorKey() public {
