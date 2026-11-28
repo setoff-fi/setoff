@@ -1,0 +1,235 @@
+{
+  "when": "2026-11-28T18:01:40.494Z",
+  "court": "0xCed7212d62f89582f2C13C8cc0c0C8c0EB19a5Ab",
+  "anchorVerifier": "0xfeb1da6d66e5298eb188034341a0d051b4e19988",
+  "pass": 25,
+  "fail": 0,
+  "skipped": 0,
+  "rows": [
+    {
+      "group": "Claims and locks",
+      "attack": "Statement signed by a member instead of the operator",
+      "expected": "BadOperatorSignature",
+      "observed": "BadOperatorSignature",
+      "control": "same claim with the operator's real signature and the debtor's co-signature for this court",
+      "controlObserved": "accepted",
+      "result": "PASS"
+    },
+    {
+      "group": "Claims and locks",
+      "attack": "Debtor's co-signature made for another court (v3)",
+      "expected": "BadCosignature",
+      "observed": "BadCosignature",
+      "control": "same claim with the operator's real signature and the debtor's co-signature for this court",
+      "controlObserved": "accepted",
+      "result": "PASS"
+    },
+    {
+      "group": "Claims and locks",
+      "attack": "Legacy co-signature (no court address)",
+      "expected": "BadCosignature",
+      "observed": "BadCosignature",
+      "control": "same claim with the operator's real signature and the debtor's co-signature for this court",
+      "controlObserved": "accepted",
+      "result": "PASS"
+    },
+    {
+      "group": "Claims and locks",
+      "attack": "Co-signature by another member than the debtor",
+      "expected": "BadCosignature",
+      "observed": "BadCosignature",
+      "control": "same claim with the operator's real signature and the debtor's co-signature for this court",
+      "controlObserved": "accepted",
+      "result": "PASS"
+    },
+    {
+      "group": "Claims and locks",
+      "attack": "Co-signature made with the debtor's secp256k1 key (a stolen classical key)",
+      "expected": "BadSignatureLength",
+      "observed": "BadSignatureLength",
+      "control": "same claim with the operator's real signature and the debtor's co-signature for this court",
+      "controlObserved": "accepted",
+      "result": "PASS"
+    },
+    {
+      "group": "Claims and locks",
+      "attack": "Payment index outside the plan",
+      "expected": "IndexOutOfRange",
+      "observed": "IndexOutOfRange",
+      "control": "same claim with the operator's real signature and the debtor's co-signature for this court",
+      "controlObserved": "accepted",
+      "result": "PASS"
+    },
+    {
+      "group": "Claims and locks",
+      "attack": "Claim before settleBy",
+      "expected": "TooEarly",
+      "observed": "TooEarly",
+      "control": "same synthetic statement with settleBy one minute ago",
+      "controlObserved": "accepted",
+      "result": "PASS"
+    },
+    {
+      "group": "Claims and locks",
+      "attack": "Claim after the 24 h claim window",
+      "expected": "ClaimWindowClosed",
+      "observed": "ClaimWindowClosed",
+      "control": "same synthetic statement with settleBy one minute ago",
+      "controlObserved": "accepted",
+      "result": "PASS"
+    },
+    {
+      "group": "Claims and locks",
+      "attack": "Statement for another rollup",
+      "expected": "WrongRollup",
+      "observed": "WrongRollup",
+      "control": "same synthetic statement with settleBy one minute ago",
+      "controlObserved": "accepted",
+      "result": "PASS"
+    },
+    {
+      "group": "Claims and locks",
+      "attack": "Statement for another chain (mainnet id)",
+      "expected": "WrongChain",
+      "observed": "WrongChain",
+      "control": "same synthetic statement with settleBy one minute ago",
+      "controlObserved": "accepted",
+      "result": "PASS"
+    },
+    {
+      "group": "Claims and locks",
+      "attack": "Lock the debtor's margin with a co-signature for another court",
+      "expected": "BadCosignature",
+      "observed": "BadCosignature",
+      "control": "lock with the co-signature for this court",
+      "controlObserved": "accepted",
+      "result": "PASS"
+    },
+    {
+      "group": "Disproofs (watchtower quorum)",
+      "attack": "One watchtower alone (quorum is 2)",
+      "expected": "QuorumNotMet",
+      "observed": "QuorumNotMet",
+      "control": "not replayable under a state override (no precompiles); covered by contracts/test/Quorum.t.sol",
+      "controlObserved": "—",
+      "result": "PASS"
+    },
+    {
+      "group": "Disproofs (watchtower quorum)",
+      "attack": "An attester that is not a watchtower (member-b signs the attestation)",
+      "expected": "NotWatchtower",
+      "observed": "NotWatchtower",
+      "control": "not replayable under a state override (no precompiles); covered by contracts/test/Quorum.t.sol",
+      "controlObserved": "—",
+      "result": "PASS"
+    },
+    {
+      "group": "Disproofs (watchtower quorum)",
+      "attack": "Attestation for another payment of the statement",
+      "expected": "AttestationMismatch",
+      "observed": "AttestationMismatch",
+      "control": "not replayable under a state override (no precompiles); covered by contracts/test/Quorum.t.sol",
+      "controlObserved": "—",
+      "result": "PASS"
+    },
+    {
+      "group": "Disproofs (watchtower quorum)",
+      "attack": "Disproof of a claim that is not open (no override)",
+      "expected": "ClaimNotOpen",
+      "observed": "ClaimNotOpen",
+      "control": "—",
+      "controlObserved": "—",
+      "result": "PASS"
+    },
+    {
+      "group": "Margin and bond",
+      "attack": "Member-a's margin withdrawal signed with member-b's ML-DSA-87 key",
+      "expected": "BadMemberSignature",
+      "observed": "BadMemberSignature",
+      "control": "member-a's own ML-DSA-87 signature with the current nonce",
+      "controlObserved": "accepted",
+      "result": "PASS"
+    },
+    {
+      "group": "Margin and bond",
+      "attack": "Withdrawal replayed with a stale or future nonce",
+      "expected": "BadNonce",
+      "observed": "BadNonce",
+      "control": "member-a's own ML-DSA-87 signature with the current nonce",
+      "controlObserved": "accepted",
+      "result": "PASS"
+    },
+    {
+      "group": "Margin and bond",
+      "attack": "Withdrawal signed with member-a's secp256k1 key",
+      "expected": "BadSignatureLength",
+      "observed": "BadSignatureLength",
+      "control": "member-a's own ML-DSA-87 signature with the current nonce",
+      "controlObserved": "accepted",
+      "result": "PASS"
+    },
+    {
+      "group": "Margin and bond",
+      "attack": "Operator bond withdrawal signed by a watchtower",
+      "expected": "BadOperatorSignature",
+      "observed": "BadOperatorSignature",
+      "control": "signed by the operator",
+      "controlObserved": "accepted",
+      "result": "PASS"
+    },
+    {
+      "group": "Equivocation",
+      "attack": "The same statement submitted twice",
+      "expected": "NotEquivocation",
+      "observed": "NotEquivocation",
+      "control": "—",
+      "controlObserved": "—",
+      "result": "PASS"
+    },
+    {
+      "group": "Equivocation",
+      "attack": "Two statements of different epochs (4 and 5)",
+      "expected": "NotEquivocation",
+      "observed": "NotEquivocation",
+      "control": "—",
+      "controlObserved": "—",
+      "result": "PASS"
+    },
+    {
+      "group": "Equivocation",
+      "attack": "A second epoch-5 statement whose signature is not the operator's",
+      "expected": "BadOperatorSignature",
+      "observed": "BadOperatorSignature",
+      "control": "—",
+      "controlObserved": "—",
+      "result": "PASS"
+    },
+    {
+      "group": "AnchorVerifier",
+      "attack": "Anchor 0 with one state-root byte flipped",
+      "expected": "false",
+      "observed": "false",
+      "control": "the real anchor",
+      "controlObserved": "accepted",
+      "result": "PASS"
+    },
+    {
+      "group": "AnchorVerifier",
+      "attack": "Anchor signed by another registered key (a watchtower), not the rollup creator",
+      "expected": "false",
+      "observed": "false",
+      "control": "the real anchor",
+      "controlObserved": "accepted",
+      "result": "PASS"
+    },
+    {
+      "group": "AnchorVerifier",
+      "attack": "Recording anchor 0 a second time",
+      "expected": "AlreadyRecorded",
+      "observed": "AlreadyRecorded",
+      "control": "—",
+      "controlObserved": "—",
+      "result": "PASS"
+    }
+  ]
+}
