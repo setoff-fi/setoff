@@ -13,6 +13,43 @@ export async function readInbox(rollupId: string, to?: number): Promise<InboxEnt
   return entries.map((e: QledgerEntry, i: number) => ({ seq: BigInt(i + 1), height: BigInt(e.height), poster: e.poster, payload: e.payload }));
 }
 
+/** Every batch of a rollup with its inbox range and data hash (the range commitment the chain stores). */
+export async function chainBatches(rollupId: string): Promise<import("./archive.ts").BatchRange[]> {
+  const out: import("./archive.ts").BatchRange[] = [];
+  let start = 0;
+  for (;;) {
+    const res = await fetch(`${REST}/qorechain/rdk/v1/batches/${rollupId}?start_index=${start}`);
+    if (!res.ok) throw new Error(`batches: HTTP ${res.status}`);
+    const page = (await res.json()) as { batches: { batch_index: string; inbox_start: string; inbox_end: string; data_hash: string }[]; next_index: string };
+    if (!page.batches?.length) break;
+    for (const b of page.batches) out.push({ batchIndex: Number(b.batch_index), inboxStart: Number(b.inbox_start), inboxEnd: Number(b.inbox_end), dataHash: b.data_hash });
+    const next = Number(page.next_index);
+    if (!next || next <= start) break;
+    start = next;
+  }
+  return out;
+}
+
+/**
+ * The inbox from the chain, or, when the chain can no longer serve the posts (pruned or unavailable), from the archive
+ * in evidence/inbox/ after checking it against every batch's data hash and the head accumulator. Says which was used.
+ */
+export async function readInboxOrArchive(rollupId: string): Promise<{ entries: InboxEntry[]; source: string }> {
+  try {
+    return { entries: await readInbox(rollupId), source: "chain (posts re-read and checked against the inbox accumulator)" };
+  } catch (e) {
+    const { loadArchive, verifyArchive } = await import("./archive.ts");
+    const archived = loadArchive(rollupId);
+    if (!archived) throw e;
+    const inbox = await rdk.rest.getInbox(rollupId);
+    const r = verifyArchive({ chainId: CHAIN_ID, rollupId }, archived, await chainBatches(rollupId), { sequence: inbox.headSequence, acc: inbox.headAcc });
+    return {
+      entries: archived,
+      source: `archive evidence/inbox/${rollupId}.jsonl (${archived.length} entries; chain posts unavailable: ${(e as Error).message.slice(0, 60)}; checked against ${r.batches} batch data hashes${r.head ? " and the head accumulator" : ""})`,
+    };
+  }
+}
+
 /** The qledger-v1 state after the first `consumed` inbox entries (the parent state of the next batch). */
 export async function ledgerAt(rollupId: string, consumed: number): Promise<QledgerLedger> {
   const ledger = new QledgerLedger();

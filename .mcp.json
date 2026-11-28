@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "setoff": {
+      "command": "npx",
+      "args": ["tsx", "ops/src/mcp.ts"]
+    }
+  }
+}

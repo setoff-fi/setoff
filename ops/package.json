@@ -25,6 +25,9 @@
     "test": "node --import tsx --test test/*.test.ts",
     "anchors": "tsx src/anchors.ts",
     "timeline2": "tsx src/timeline2.ts",
+    "proof": "tsx src/proof.ts",
+    "proof:check": "tsx src/proof.ts --check",
+    "archive": "tsx src/archive.ts",
     "fleet": "tsx src/fleet.ts",
     "timeline3": "tsx src/timeline3.ts"
   },

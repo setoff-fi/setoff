@@ -44,7 +44,7 @@ Scope: the `setoff-1` rollup on `qorechain-diana`, the operator, members, watcht
 
 See [`LIMITS.md`](LIMITS.md). The main ones: the operator sees all obligations; payment attestations are trusted
 once a quorum of watchtowers signs them; the operator can censor an obligation (members notice, but cannot force inclusion of a
-sealed post); one operator and two watchtowers in this deployment.
+sealed post); one operator and two watchtowers (quorum 2 in ClearingCourt v3 and v4) in this deployment.
 
 ## Red-team round (28 Nov 2026)
 
