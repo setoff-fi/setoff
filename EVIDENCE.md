@@ -40,3 +40,4 @@ Re-check it yourself without any key: `cd ops && npm run verify`. Every claim is
 | [`evidence/confidential-epoch.md`](evidence/confidential-epoch.md) | a confidential epoch |
 | [`evidence/operations.jsonl`](evidence/operations.jsonl) | operations daemon cycles (payment-provider scenario) |
 | [`evidence/watchtower-3.md`](evidence/watchtower-3.md) | a third watchtower with its own seed; the setup incident and its fix |
+| [`evidence/disclosure.md`](evidence/disclosure.md) | one obligation of confidential epoch 11 disclosed to an auditor, checked against the chain; the others stay sealed |

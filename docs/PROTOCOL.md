@@ -224,3 +224,16 @@ cannot re-pin in this version.
 | statements, co-signatures, attestations | |
 
 A removed member keeps the keys of the epochs it belonged to and cannot open later ones.
+
+### 3.10 Selective disclosure
+
+```
+disclosure = { statement, operatorSig, obligation, index, leaves[] }        (JSON, hex fields)
+valid  ⇔ pqcVerify(operator, statement, operatorSig)
+       ∧ pqcVerify(debtor(obligation), obligation body, obligation sig)
+       ∧ leaves[index] = SHA-256(obligation) ∧ |leaves| = statement.count
+       ∧ SHA-256(leaves[0] | … | leaves[n-1]) = statement.obligationsHash
+       ∧ obligation.(chainId, rollupId, epoch) = statement.(chainId, rollupId, epoch)
+```
+
+A checker also confirms on chain that the operator posted this statement and that the debtors co-signed it.

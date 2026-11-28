@@ -291,3 +291,29 @@ test("amounts are capped: an oversized obligation cannot be signed, and one that
   assert.deepEqual(e.obligations.map((o) => o.status), ["overflow", "overflow", "valid"]);
   assert.equal(e.expected!.statement.payments[0].amount, 5n);
 });
+
+test("selective disclosure: one obligation proven part of the co-signed statement, the others stay hidden", async () => {
+  const { buildStatement, makeDisclosure, verifyDisclosure } = await import("../src/index.ts");
+  const op = party(10), A = party(1), B = party(2), C = party(3);
+  const opening = { chainId, rollupId, epoch: 3n, settleBy: 2_000_000_000n, members: [A, B, C].map((p) => ({ member: p.address, accountId: p.accountId })) };
+  const obls = [
+    signObligation({ chainId, rollupId, epoch: 3n, seq: 1n, debtor: A.address, creditor: B.address, amount: 100n, memo: "card top-ups" }, A.pqc.secretKey),
+    signObligation({ chainId, rollupId, epoch: 3n, seq: 1n, debtor: B.address, creditor: C.address, amount: 60n, memo: "payouts" }, B.pqc.secretKey),
+    signObligation({ chainId, rollupId, epoch: 3n, seq: 1n, debtor: C.address, creditor: A.address, amount: 30n, memo: "fees" }, C.pqc.secretKey),
+  ];
+  const { statement, bytes } = buildStatement({ chainId, rollupId, opening, obligations: obls });
+  const st = { bytes, sig: sign(op.pqc.secretKey, bytes), statement };
+  const keys = { operator: op.pqc.publicKey, debtor: (a: string) => [A, B, C].find((p) => p.address === a)?.pqc.publicKey };
+  const d = makeDisclosure({ statement: st, obligations: obls, index: 1 });
+  const ok = verifyDisclosure(d, keys);
+  assert.ok(ok.valid, JSON.stringify(ok.checks));
+  assert.equal(ok.obligation?.memo, "payouts");
+  // The bundle carries no other obligation: only their hashes.
+  assert.ok(!JSON.stringify(d).includes(bytesToHex(obls[0].bytes)) && !JSON.stringify(d).includes(bytesToHex(obls[2].bytes)));
+  // Swap in another obligation, change a leaf, or claim another position: each fails.
+  assert.equal(verifyDisclosure({ ...d, obligation: bytesToHex(obls[2].bytes) }, keys).checks.leafMatches, false);
+  const leaves = [...d.leaves]; leaves[0] = leaves[0].replace(/^./, (c) => (c === "0" ? "1" : "0"));
+  assert.equal(verifyDisclosure({ ...d, leaves }, keys).checks.commitmentMatches, false);
+  assert.equal(verifyDisclosure({ ...d, index: 0 }, keys).valid, false);
+  assert.equal(verifyDisclosure({ ...d, operatorSig: bytesToHex(sign(A.pqc.secretKey, bytes)) }, keys).checks.operatorSignature, false);
+});

@@ -141,6 +141,8 @@ Every outcome is a transaction, including the races we lost.
 - **Upstream.** [qorechain-docs#1](https://github.com/qorechain/qorechain-docs/pull/1): Foundry cannot simulate the PQC
   precompiles, and how to deploy and test anyway. [qorechain-rdk#4](https://github.com/qorechain/qorechain-rdk/issues/4):
   failover loses settlement receipts, and a proposal to delegate anchor signing.
+- **Selective disclosure.** A member can hand an auditor one obligation of a confidential epoch, provably part of the
+  co-signed statement, while the others stay sealed: `npm run disclose -- check …` ([evidence](evidence/disclosure.md)).
 - **An MCP server** ([`.mcp.json`](.mcp.json)) so an AI agent can read epochs, open them as the observer and verify
   receipts: `claude mcp add setoff -- npx tsx ops/src/mcp.ts`.
 
