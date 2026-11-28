@@ -15,7 +15,7 @@ import { evmAddress, bytesToHex, equalBytes, hexToBytes, nettingSavings, replay 
 import { CHAIN_ID, getJson, rdk } from "./chain.ts";
 import { createPublicClient, http, formatEther } from "viem";
 import { clearingCourtAbi } from "./abi/ClearingCourt.ts";
-import { pqcKey, readInbox } from "./inbox.ts";
+import { pqcKey, readInboxOrArchive } from "./inbox.ts";
 
 const dep = JSON.parse(readFileSync(new URL("../../deployments/qorechain-diana.json", import.meta.url), "utf8"));
 const ROLLUP_ID: string = dep.rollupId;
@@ -25,8 +25,8 @@ const ok = (cond: boolean, what: string) => {
   if (!cond) failures++;
 };
 
-const entries = await readInbox(ROLLUP_ID);
-console.log(`setoff-1: ${entries.length} inbox entries (verified against the chain's accumulator)\n`);
+const { entries, source } = await readInboxOrArchive(ROLLUP_ID);
+console.log(`setoff-1: ${entries.length} inbox entries, source: ${source}\n`);
 
 const base = { chainId: CHAIN_ID, rollupId: ROLLUP_ID, operator: dep.operator, watchtower: dep.watchtower, watchtowers: dep.watchtowers, court: dep.clearingCourt, pqcKey };
 console.log("1. As an outsider (no key)");
