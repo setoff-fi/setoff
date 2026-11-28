@@ -745,6 +745,26 @@
     "function": "slashEquivocation(bytes,bytes,bytes,bytes)",
     "from": "0xf0bb13b306db54a66c6289a5b6c3189848875080"
    }
+  },
+  {
+   "id": "C53",
+   "requirement": "withdrawal",
+   "claim": "Corvid Remit (member-b) sends 1 QOR to its Osmosis testnet address over IBC channel-1 (credited ~15 s later)",
+   "lane": "native",
+   "tx": "BDEBCF251DAAC169A3CDCB32547C96D500B0EC7398DD6225C8BC63C01D2F0D2F",
+   "evidence": "ibc-exit.md",
+   "check": {
+    "type": "/ibc.applications.transfer.v1.MsgTransfer",
+    "signer": "qor1jud6h285leqqpy282c5l7su96xrcveuuvutpue",
+    "events": [
+     {
+      "type": "send_packet",
+      "attrs": {
+       "packet_src_channel": "channel-1"
+      }
+     }
+    ]
+   }
   }
  ]
 }

@@ -161,6 +161,10 @@ e("court", "Court v5: member-a's 40 QOR margin, its ML-DSA-87 key pinned on depo
 e("court", "Court v3's bond recovered by our own report before anyone else could take it (same epoch-2 evidence)",
   "0x81253a358f11af465bb2f13ff0ad696ce128953e434b2cdbd54ea918b10c2c58", "court.md", V3, "slashEquivocation(bytes,bytes,bytes,bytes)")
 
+n("withdrawal", "Corvid Remit (member-b) sends 1 QOR to its Osmosis testnet address over IBC channel-1 (credited ~15 s later)",
+  "BDEBCF251DAAC169A3CDCB32547C96D500B0EC7398DD6225C8BC63C01D2F0D2F", "ibc-exit.md", "/ibc.applications.transfer.v1.MsgTransfer", B,
+  events=[{"type": "send_packet", "attrs": {"packet_src_channel": "channel-1"}}])
+
 out = [{"id": f"C{i + 1}", **c} for i, c in enumerate(claims)]
 with open("evidence/claims.json", "w") as f:
     json.dump({"chainId": "qorechain-diana", "rollupId": "setoff-1", "claims": out}, f, indent=1)

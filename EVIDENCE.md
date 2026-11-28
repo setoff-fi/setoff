@@ -26,7 +26,7 @@ Re-check it yourself without any key: `cd ops && npm run verify`. Every claim is
 | [`evidence/member-removal.md`](evidence/member-removal.md) | removed member cannot read the new epoch |
 | [`evidence/pqc-precompile-probe.md`](evidence/pqc-precompile-probe.md) | `pqcVerify` / `pqcKeyStatus` probe, relayer and observer |
 | [`evidence/court.md`](evidence/court.md) | ClearingCourt v2 (slash, claim executed, claim disproved, signed withdrawal), v3 (two watchtowers, quorum 2; epoch 5 claims) and v4 (after the red-team round: pinned keys, lock, claim deadline) |
-| [`PROOF.md`](PROOF.md), [`evidence/claims.json`](evidence/claims.json) | 52 numbered claims re-checked against the chain |
+| [`PROOF.md`](PROOF.md), [`evidence/claims.json`](evidence/claims.json) | 53 numbered claims re-checked against the chain |
 | [`evidence/inbox/setoff-1.jsonl`](evidence/inbox/setoff-1.jsonl) | the inbox archive, checked against every batch's data hash and the head accumulator; `verify` falls back to it if the chain prunes posts |
 | [`evidence/withdrawal.md`](evidence/withdrawal.md) | 10 QOR withdrawn to L1 |
 | [`evidence/epoch-4-demo.md`](evidence/epoch-4-demo.md) | a full epoch in one command |
@@ -41,3 +41,4 @@ Re-check it yourself without any key: `cd ops && npm run verify`. Every claim is
 | [`evidence/operations.jsonl`](evidence/operations.jsonl) | operations daemon cycles (payment-provider scenario) |
 | [`evidence/watchtower-3.md`](evidence/watchtower-3.md) | a third watchtower with its own seed; the setup incident and its fix |
 | [`evidence/disclosure.md`](evidence/disclosure.md) | one obligation of confidential epoch 11 disclosed to an auditor, checked against the chain; the others stay sealed |
+| [`evidence/ibc-exit.md`](evidence/ibc-exit.md) | a member's settled QOR leaves QoreChain over IBC to Osmosis testnet |
