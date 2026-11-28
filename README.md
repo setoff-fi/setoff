@@ -46,6 +46,15 @@ re-read from the chain by `npm run proof:check`: 43 of 43 at the last run, and e
 - **Attacked on testnet, in public.** Forged batches (3), a false statement, an equivocation, a default, a false
   claim, forged and replayed withdrawals: every outcome is in [`evidence/`](evidence), including the races we lost.
 
+### A public good: AnchorRegistry
+
+[`AnchorRegistry`](contracts/src/AnchorRegistry.sol) notarises on the EVM lane the post-quantum settlement anchors of
+**every** rollup on qorechain-diana, not only ours. Anyone can record an anchor: the contract rebuilds the v2 anchor
+message and checks the rollup creator's ML-DSA-87 signature with `pqcVerify`. A quorum of watchtowers then attests, with
+ML-DSA-87, that the batch actually **finalized** with that root, so a contract on any team's side can tell "signed" from
+"final"; a creator that signed two roots for one height is latched as conflicted forever. `npm run registry -- record`
+and `npm run registry -- final` keep it filled ([`docs/PROTOCOL.md`](docs/PROTOCOL.md) §3.9).
+
 | | |
 |---|---|
 | Rollup | [`setoff-1`](https://api-testnet.qore.host/qorechain/rdk/v1/rollup/setoff-1): custom profile, optimistic, `qledger-v1`, based sequencing, 10,000 QOR stake |

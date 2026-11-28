@@ -235,6 +235,18 @@ function u256(v: bigint): Uint8Array {
   return out;
 }
 
+export const FINAL_TAG = enc.encode("SETOFF/v1/final");
+
+/**
+ * What each watchtower signs (ML-DSA-87) for the AnchorRegistry (docs/PROTOCOL.md §3.9): the RDK batch at `height` of
+ * rollup `layerId`, created by `creator`, finalized with `stateRoot`.
+ * "SETOFF/v1/final" | str8 chainId | str8 layerId | creator (20) | u64 height | u8 len | stateRoot.
+ */
+export function finalMessage(a: { chainId: string; layerId: string; creator: string; height: bigint; stateRoot: Uint8Array }): Uint8Array {
+  if (a.stateRoot.length > 255) throw new RangeError("state root longer than 255 bytes");
+  return concat(FINAL_TAG, str8(a.chainId), str8(a.layerId), addr(a.creator), u64(a.height), u8(a.stateRoot.length), a.stateRoot);
+}
+
 export const WITHDRAW_TAG = enc.encode("SETOFF/v1/withdraw");
 export const BONDOUT_TAG = enc.encode("SETOFF/v1/bondout");
 

@@ -30,6 +30,7 @@
     "archive": "tsx src/archive.ts",
     "fleet": "tsx src/fleet.ts",
     "timeline3": "tsx src/timeline3.ts",
+    "registry": "tsx src/registry.ts",
     "daemon": "tsx src/daemon.ts",
     "failover": "tsx src/failover.ts"
   },
