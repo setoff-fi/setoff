@@ -8,6 +8,7 @@ import {
   verify, verifyObligation, decodeCard, type SealCard, type Alert, type Opening, type Paid, type SignedObligation, type Statement,
 } from "./messages.ts";
 import { obligationsHash, nets, paymentPlan } from "./netting.ts";
+import { decodeProofCommitment, type ProofCommitment } from "./stark.ts";
 import { KIND, openEpochKeyPost, openSealedObligation, parseCosignBody, parseEpochKeyBody, parsePost, splitSigned } from "./posts.ts";
 
 export interface InboxEntry {
@@ -72,6 +73,8 @@ export interface EpochView {
   /** `form` is "court" for a co-signature naming `ctx.court`, "legacy" for the pre-v4 form. */
   cosigns: Map<string, { seq: bigint; valid: boolean; statementHash: string; sig: Uint8Array; form: "court" | "legacy"; court?: string }>;
   paid: { seq: bigint; paid: Paid; valid: boolean; message: Uint8Array; sig: Uint8Array; by: string }[];
+  /** STARK commitments the operator posted for this epoch (kind 9, §3.12), signature checked. */
+  proofs: { seq: bigint; proof: ProofCommitment }[];
   alerts: { seq: bigint; alert: Alert; valid: boolean; by: string }[];
   /** The operator signed more than one opening for this epoch (only the first counts). */
   duplicateOpening?: boolean;
@@ -99,7 +102,7 @@ function isParty(v: EpochView, member: string): boolean {
 function newEpoch(epoch: bigint): EpochView {
   return {
     epoch, members: [], readable: false, sealedPosts: [], unreadableSealed: [], obligations: [], statements: [],
-    cosigns: new Map(), paid: [], alerts: [],
+    cosigns: new Map(), paid: [], alerts: [], proofs: [],
   };
 }
 
@@ -241,6 +244,14 @@ export async function replay(ctx: ReplayContext, entries: InboxEntry[]): Promise
           if (card.member !== e.poster || card.chainId !== ctx.chainId || card.rollupId !== ctx.rollupId) break;
           const mk = await pk(card.member);
           if (mk && verify(mk, message, sig)) cards.set(card.member, { seq: e.seq, card });
+          break;
+        }
+        case KIND.proof: {
+          if (e.poster !== ctx.operator || !operatorKey) break;
+          const { message, sig } = splitSigned(p.body);
+          const proof = decodeProofCommitment(message);
+          if (proof.chainId !== ctx.chainId || proof.rollupId !== ctx.rollupId || !verify(operatorKey, message, sig)) break;
+          ep(proof.epoch).proofs.push({ seq: e.seq, proof });
           break;
         }
         case KIND.alert: {

@@ -4,7 +4,7 @@ import { Reader, addr, concat, enc, equalBytes, u64, u8 } from "./bytes.ts";
 import { SIG_LEN, decodeObligation, type SignedObligation } from "./messages.ts";
 
 export const MAGIC = enc.encode("STF1");
-export const KIND = { open: 1, epochKey: 2, sealed: 3, statement: 4, cosign: 5, paid: 6, alert: 7, card: 8 } as const;
+export const KIND = { open: 1, epochKey: 2, sealed: 3, statement: 4, cosign: 5, paid: 6, alert: 7, card: 8, proof: 9 } as const;
 export type Kind = (typeof KIND)[keyof typeof KIND];
 
 /** qledger-v1 accepts posts of at most 6 KiB. */
