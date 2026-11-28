@@ -77,7 +77,7 @@ contract CourtHandler is Test {
             SetoffCodec.Statement(bytes("qorechain-diana"), bytes("setoff-1"), nextEpoch++, settleBy, bytes32(0), 1, pays)
         );
         bytes memory opSig = base.signFor(operator, stmt);
-        bytes memory co = base.signFor(debtor, SetoffCodec.cosignMessage(sha256(stmt)));
+        bytes memory co = base.signFor(debtor, SetoffCodec.cosignMessage(address(court), sha256(stmt)));
         vm.warp(block.timestamp + 1);
         vm.prank(creditor);
         openIds.push(court.claim(stmt, opSig, co, 0));
@@ -107,7 +107,7 @@ contract InvariantTest is Base {
     }
 
     function invariant_balanceCoversMarginAndBond() public view {
-        assertEq(address(court).balance, court.totalMargin() + court.bond());
+        assertEq(address(court).balance, court.totalMargin() + court.bond() + court.totalOwed());
     }
 
     function invariant_totalMarginIsSumOfMembers() public view {

@@ -65,9 +65,11 @@ contract EquivocationTest is Base {
         bytes memory sigA = sign(operator, a);
         bytes memory sigB = sign(operator, b);
         uint256 before = mallory.balance;
+        uint256 burnBefore = court.BURN().balance;
         vm.prank(mallory);
         court.slashEquivocation(a, sigA, b, sigB);
-        assertEq(mallory.balance - before, 50 ether);
+        assertEq(mallory.balance - before, 5 ether, "reporter gets 10%");
+        assertEq(court.BURN().balance - burnBefore, 45 ether, "90% burned");
         assertEq(court.bond(), 0);
         vm.warp(block.timestamp + DELAY);
         vm.expectRevert(ClearingCourt.NoPendingWithdrawal.selector);
@@ -79,9 +81,11 @@ contract EquivocationTest is Base {
         bytes memory sigA = sign(operator, a);
         bytes memory sigB = sign(operator, b);
         uint256 before = mallory.balance;
+        uint256 burnBefore = court.BURN().balance;
         vm.prank(mallory);
         court.slashEquivocation(a, sigA, b, sigB);
-        assertEq(mallory.balance - before, 50 ether);
+        assertEq(mallory.balance - before, 5 ether, "reporter gets 10%");
+        assertEq(court.BURN().balance - burnBefore, 45 ether, "90% burned");
         assertEq(court.bond(), 0);
         assertEq(address(court).balance, court.totalMargin());
     }

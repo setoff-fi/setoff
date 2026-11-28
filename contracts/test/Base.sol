@@ -45,6 +45,7 @@ abstract contract Base is Test {
     string internal constant ROLLUP = "setoff-1";
     uint64 internal constant DISPUTE = 1 hours;
     uint64 internal constant DELAY = 1 days;
+    uint64 internal constant CLAIM_WINDOW = 3 days;
 
     address internal constant VERIFY = 0x0000000000000000000000000000000000000a01;
     address internal constant KEY_STATUS = 0x0000000000000000000000000000000000000a02;
@@ -70,7 +71,7 @@ abstract contract Base is Test {
         register(bob);
         register(carol);
         register(mallory);
-        court = new ClearingCourt(CHAIN, ROLLUP, operator, watchtowerSet(), 2, DISPUTE, DELAY);
+        court = new ClearingCourt(CHAIN, ROLLUP, operator, watchtowerSet(), 2, DISPUTE, DELAY, CLAIM_WINDOW);
         vm.deal(operator, 1_000 ether);
         vm.deal(alice, 1_000 ether);
         vm.deal(bob, 1_000 ether);
@@ -165,8 +166,8 @@ abstract contract Base is Test {
         );
     }
 
-    function cosign(address who, bytes memory statement) internal pure returns (bytes memory) {
-        return sign(who, SetoffCodec.cosignMessage(sha256(statement)));
+    function cosign(address who, bytes memory statement) internal view returns (bytes memory) {
+        return sign(who, SetoffCodec.cosignMessage(address(court), sha256(statement)));
     }
 
     function paidFor(bytes memory statement, uint8 index, uint64 batchIndex) internal pure returns (bytes memory) {
