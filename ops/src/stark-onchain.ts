@@ -29,8 +29,16 @@ const dep = JSON.parse(readFileSync(`${root}deployments/qorechain-diana.json`, "
 const abi = nettingVerifierAbi;
 const chain = defineChain({ id: 9800, name: "qorechain-diana", nativeCurrency: { name: "QOR", symbol: "QOR", decimals: 18 }, rpcUrls: { default: { http: [EVM_RPC] } } });
 const pub = createPublicClient({ chain, transport: http(EVM_RPC) });
-/** Words per staging transaction: the public RPC refuses request bodies past ~128 KB (≈ 64 KB of calldata). */
-const CHUNK = 1500;
+/** Words per staging transaction: the public RPC refuses request bodies past ~128 KB (≈ 64 KB of calldata) and a
+ *  transaction may ask for at most 30M gas (1200 words ≈ 28M). */
+const CHUNK = 1200;
+/**
+ * The RPC caps eth_call / eth_estimateGas at 5M gas, below what staging (≈ 22.7k gas per new storage word) and
+ * proveStaged need, so those are sent unsimulated with explicit limits; the chain charges at least half the limit, so
+ * the limits are kept close to the measured costs.
+ */
+const stageGas = (words: number) => BigInt(23_000 * words + 400_000);
+const PROVE_GAS = 30_000_000n;
 /** In the tampered run: trace value 12 of the first query (NettingStark.Q0 + 12). */
 const TAMPERED_WORD = 123 + 12;
 
@@ -82,9 +90,10 @@ const out: Record<string, unknown> = {
 async function sender() {
   const acc = await relayerAccount();
   const wallet = createWalletClient({ chain, transport: http(EVM_RPC), account: privateKeyToAccount(acc.privateKey as Hex) });
-  const send = async (address: Hex, a: readonly unknown[], functionName: string, contract: readonly unknown[] = abi) => {
-    const { request } = await pub.simulateContract({ address, abi: contract as never, functionName: functionName as never, args: a as never, account: wallet.account });
-    const hash = await wallet.writeContract(request);
+  const send = async (address: Hex, a: readonly unknown[], functionName: string, contract: readonly unknown[] = abi, gas?: bigint) => {
+    const hash = gas
+      ? await wallet.writeContract({ address, abi: contract as never, functionName: functionName as never, args: a as never, gas, chain, account: wallet.account } as never)
+      : await wallet.writeContract((await pub.simulateContract({ address, abi: contract as never, functionName: functionName as never, args: a as never, account: wallet.account })).request);
     const rc = await pub.waitForTransactionReceipt({ hash });
     if (rc.status !== "success") throw new Error(`${functionName} reverted ${hash}`);
     return { tx: hash, gasUsed: String(rc.gasUsed), block: String(rc.blockNumber) };
@@ -112,7 +121,8 @@ if (!dry) {
     const already = Number((await pub.readContract({ address, abi, functionName: "stagedLength", args: [acc.evm as Hex, key] })) as bigint);
     const txs = [];
     for (let i = already; i < ws.length; i += CHUNK) {
-      const s = await send(address, [key, ws.slice(i, i + CHUNK)], "stage");
+      const chunk = ws.slice(i, i + CHUNK);
+      const s = await send(address, [key, chunk], "stage", abi, stageGas(chunk.length));
       log(`  staged words ${i}..${Math.min(i + CHUNK, ws.length)} ${s.tx} (gas ${s.gasUsed})`);
       txs.push(s);
     }
@@ -122,7 +132,7 @@ if (!dry) {
   const recBefore = (await pub.readContract({ address, abi, functionName: "proven", args: [id] })) as readonly [boolean, bigint, bigint, number, bigint];
   if (recBefore[0]) throw new Error(`epoch ${epoch} is already proven on chain`);
   const stages = await stageAll(id, words);
-  const p = await send(address, proveArgs(id), "proveStaged");
+  const p = await send(address, proveArgs(id), "proveStaged", abi, PROVE_GAS);
   log(`NettingVerifier.proveStaged ${p.tx} block ${p.block} gas ${p.gasUsed}`);
   const rec = (await pub.readContract({ address, abi, functionName: "proven", args: [id] })) as readonly [boolean, bigint, bigint, number, bigint];
   if (!rec[0] || rec[1] !== ep.pub.commitment) throw new Error("not recorded as proven");
@@ -137,7 +147,7 @@ if (!dry) {
     bad[TAMPERED_WORD] ^= 1n;
     const badId = hx(sha256(concat(new TextEncoder().encode("tampered"), statementHash)));
     const badStages = await stageAll(badId, bad);
-    const t = await expectRevert(address, proveArgs(badId), "proveStaged", abi, 60_000_000n);
+    const t = await expectRevert(address, proveArgs(badId), "proveStaged", abi, PROVE_GAS);
     log(`tampered proof (word ${TAMPERED_WORD} flipped): proveStaged reverted ${t.tx} gas ${t.gasUsed}`);
     out.tampered = { word: TAMPERED_WORD, what: "trace value of column 12 at the first query", id: badId, stageTxs: badStages, ...t };
   }
