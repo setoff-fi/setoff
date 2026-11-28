@@ -9,7 +9,7 @@
 //
 //   tsx src/redteam.ts      → evidence/redteam.md, evidence/redteam.json; exits 1 on any unexpected outcome
 import { readFileSync, writeFileSync } from "node:fs";
-import { BaseError, ContractFunctionRevertedError, parseEther, keccak256, type Hex } from "viem";
+import { BaseError, ContractFunctionRevertedError, encodeAbiParameters, parseEther, keccak256, type Hex } from "viem";
 import { privateKeyToAccount } from "viem/accounts";
 import { secp256k1 } from "@noble/curves/secp256k1.js";
 import { deriveNativeAccount, derivePqcCanonical } from "@qorechain/sdk";
@@ -49,9 +49,10 @@ const [operator, w1, w2, A, B, C] = await Promise.all((["operator", "watchtower"
 
 // ---------------------------------------------------------------- outcome of one simulated call
 type Outcome = { ok: true } | { ok: false; error: string };
-async function simulate(address: Hex, abi: unknown, functionName: string, args: unknown[]): Promise<Outcome> {
+type Override = { address: Hex; stateDiff: { slot: Hex; value: Hex }[] }[];
+async function simulate(address: Hex, abi: unknown, functionName: string, args: unknown[], stateOverride?: Override): Promise<Outcome> {
   try {
-    await pub.simulateContract({ address, abi: abi as never, functionName: functionName as never, args: args as never, account: relayer });
+    await pub.simulateContract({ address, abi: abi as never, functionName: functionName as never, args: args as never, account: relayer, ...(stateOverride ? { stateOverride } : {}) });
     return { ok: true };
   } catch (e) {
     if (e instanceof BaseError) {
@@ -61,7 +62,7 @@ async function simulate(address: Hex, abi: unknown, functionName: string, args: 
     return { ok: false, error: (e as Error).message.split("\n")[0].slice(0, 80) };
   }
 }
-const court = (fn: string, args: unknown[]) => simulate(COURT, clearingCourtAbi, fn, args);
+const court = (fn: string, args: unknown[], o?: Override) => simulate(COURT, clearingCourtAbi, fn, args, o);
 
 interface Row { group: string; attack: string; expected: string; observed: string; control: string; controlObserved: string; result: "PASS" | "FAIL" | "SKIP" }
 const rows: Row[] = [];
@@ -125,24 +126,55 @@ await check(G1, "Statement for another rollup", "WrongRollup", () => court("clai
 await check(G1, "Statement for another chain (mainnet id)", "WrongChain", () => court("claim", [otherChain.bytes, otherChain.sig, otherChain.cosign, 0]), fineClaim);
 await check(G1, "Lock the debtor's margin with a co-signature for another court", "BadCosignature", () => court("lock", [S, OPSIG, cosign(d0, st5.hash, V3), i0]), { what: "lock with the co-signature for this court", run: () => court("lock", [S, OPSIG, cosign(d0, st5.hash), i0]) });
 
-// ---------------------------------------------------------------- disproofs (need an open claim on v4)
+// ---------------------------------------------------------------- disproofs
+// A disproof needs an open claim. Rather than opening one on chain, each call runs with a state override that places
+// an open claim for one payment in the court's storage (Claim at keccak256(claimId . 13), openClaimsOf at slot 8), so
+// the replay never changes state and keeps working as claims come and go. The payment is one that really executed on
+// the ledger in a finalized batch (default: epoch 4 payment #0, member-a's 6.5 QOR to member-c, inbox 69). The
+// watchtowers' attestation is taken from the inbox when both posted it, otherwise signed locally with their own keys
+// (a true statement about a final payment) and never posted.
 const G2 = "Disproofs (watchtower quorum)";
-const i1 = 1;
-const claimId = (await pub.readContract({ address: COURT, abi: clearingCourtAbi, functionName: "claimIdOf", args: [hx(st5.hash), i1] })) as Hex;
-const claimState = (await pub.readContract({ address: COURT, abi: clearingCourtAbi, functionName: "getClaim", args: [claimId] })) as { status: number };
-const posted = v5.paid.filter((p) => p.valid && p.paid.index === i1);
-const att1 = posted.find((p) => p.by === w1.address), att2 = posted.find((p) => p.by === w2.address);
-if (claimState.status !== 1) skip(G2, "All disproof attacks", "no open claim on court v4 for epoch 5 payment #1 at this time");
-else if (!att1 || !att2) skip(G2, "All disproof attacks", "the two watchtowers have not both attested epoch 5 payment #1 yet");
+const DE = BigInt(process.env.DISPROOF_EPOCH ?? "4"), DI = Number(process.env.DISPROOF_INDEX ?? "0");
+const vd = r.epochs.get(DE);
+const std = vd?.agreed;
+if (!vd || !std) skip(G2, "All disproof attacks", `epoch ${DE} has no agreed statement`);
 else {
-  const paid = hx(att1.message);
-  const good = { what: "both watchtowers' real attestations", run: () => court("disprove", [claimId, paid, [w1.evm, w2.evm], [hx(att1.sig), hx(att2.sig)]]) };
-  await check(G2, "One watchtower alone (quorum is 2)", "QuorumNotMet", () => court("disprove", [claimId, paid, [w2.evm], [hx(att2.sig)]]), good);
-  await check(G2, "Second attester is not a watchtower (member-b signs the attestation)", "NotWatchtower", () => court("disprove", [claimId, paid, [w1.evm, B.evm], [hx(att1.sig), hx(sign(B.pqc.secretKey, att1.message))]]), good);
-  await check(G2, "The same watchtower counted twice", "DuplicateSigner", () => court("disprove", [claimId, paid, [w1.evm, w1.evm], [hx(att1.sig), hx(att1.sig)]]), good);
-  const wrong = encodePaid({ statementHash: st5.hash, index: 0, batchIndex: 9n });
-  await check(G2, "Attestation for another payment of the statement", "AttestationMismatch", () => court("disprove", [claimId, hx(wrong), [w1.evm, w2.evm], [hx(sign(w1.pqc.secretKey, wrong)), hx(sign(w2.pqc.secretKey, wrong))]]), good);
-  await check(G2, "Watchtower-2's slot carries a signature over other bytes", "BadAttestation", () => court("disprove", [claimId, paid, [w1.evm, w2.evm], [hx(att1.sig), hx(sign(w2.pqc.secretKey, wrong))]]), good);
+  const p = std.statement.payments[DI];
+  const claimId = (await pub.readContract({ address: COURT, abi: clearingCourtAbi, functionName: "claimIdOf", args: [hx(std.hash), DI] })) as Hex;
+  const base = BigInt(keccak256(encodeAbiParameters([{ type: "bytes32" }, { type: "uint256" }], [claimId, 13n])));
+  const word = (x: bigint) => `0x${x.toString(16).padStart(64, "0")}` as Hex;
+  const debtor = BigInt(evmAddress(p.debtor)), creditor = BigInt(evmAddress(p.creditor));
+  const openClaimsSlot = keccak256(encodeAbiParameters([{ type: "address" }, { type: "uint256" }], [evmAddress(p.debtor), 8n]));
+  const override: Override = [{
+    address: COURT,
+    stateDiff: [
+      { slot: word(base), value: hx(std.hash) },
+      { slot: word(base + 1n), value: word(BigInt(DI) | (std.statement.epoch << 8n) | (debtor << 72n)) },
+      { slot: word(base + 2n), value: word(creditor) },
+      { slot: word(base + 3n), value: word(p.amount * 10n ** 12n) },
+      { slot: word(base + 4n), value: word(BigInt(now + 3600) | (1n << 64n)) }, // unlockAt, status = Open
+      { slot: openClaimsSlot, value: word(1n) },
+    ],
+  }];
+  const same = (h: Uint8Array) => h.every((b, k) => b === std.hash[k]);
+  const posted = vd.paid.filter((x) => x.valid && x.paid.index === DI && same(x.paid.statementHash));
+  const att = (w: typeof w1) => posted.find((x) => x.by === w.address);
+  const batch = BigInt(process.env.DISPROOF_BATCH ?? String(att(w1)?.paid.batchIndex ?? att(w2)?.paid.batchIndex ?? 7n));
+  const paid = att(w1)?.message ?? encodePaid({ statementHash: std.hash, index: DI, batchIndex: batch });
+  const sigOf = (w: typeof w1) => hx(att(w)?.sig ?? sign(w.pqc.secretKey, paid));
+  const d = (signers: Hex[], sigs: Hex[], msg: Uint8Array = paid) => court("disprove", [claimId, hx(msg), signers, sigs], override);
+  // The node runs an eth_call with a state override without QoreChain's precompiles (pqcVerify answers
+  // PrecompileUnavailable), so only attacks refused before any signature check can be replayed this way: no honest
+  // control can run here. The rules that need pqcVerify (duplicate attester, a bad attestation signature) and the
+  // accepted 2-of-2 path are covered by contracts/test/Quorum.t.sol.
+  const viaFoundry = "not replayable under a state override (no precompiles); covered by contracts/test/Quorum.t.sol";
+  const wrong = encodePaid({ statementHash: std.hash, index: DI === 0 ? 1 : 0, batchIndex: batch });
+  const noControl = (attack: string, expected: string, run: () => Promise<Outcome>) =>
+    check(G2, attack, expected, run).then(() => { rows[rows.length - 1].control = viaFoundry; });
+  await noControl("One watchtower alone (quorum is 2)", "QuorumNotMet", () => d([w2.evm], [sigOf(w2)]));
+  await noControl("An attester that is not a watchtower (member-b signs the attestation)", "NotWatchtower", () => d([B.evm, w1.evm], [hx(sign(B.pqc.secretKey, paid)), sigOf(w1)]));
+  await noControl("Attestation for another payment of the statement", "AttestationMismatch", () => d([w1.evm, w2.evm], [hx(sign(w1.pqc.secretKey, wrong)), hx(sign(w2.pqc.secretKey, wrong))], wrong));
+  await check(G2, "Disproof of a claim that is not open (no override)", "ClaimNotOpen", () => court("disprove", [claimId, hx(paid), [w1.evm, w2.evm], [sigOf(w1), sigOf(w2)]]));
 }
 
 // ---------------------------------------------------------------- margin and bond
