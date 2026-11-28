@@ -1,0 +1,142 @@
+# Writes evidence/claims.json: every claim Setoff makes about testnet, with the transaction that proves it and the
+# facts ops/src/proof.ts re-checks. Run from the repo root: python3 ops/scripts/make-claims.py
+import json
+
+OP = "qor1svla8sel903wmht50367j4m6w8xxuy693ys9k5"
+WT = "qor1mkd5kf4u0lp7enlzm3wm3s77uwn53rgkzwe9lv"
+A = "qor1hzlg85ctzu07v874mwjr0qmgtwtfzqxjz9q4ts"
+B = "qor1jud6h285leqqpy282c5l7su96xrcveuuvutpue"
+C = "qor1rega5keerdjfqr7rguvf2e80nenp5k8m6ppp7f"
+ROGUE = "qor1y7w5khdt75u8cfp5ahhy7aavhxem5u8gqed6wc"
+RELAYER = "qor17za38vcxmd22vmrz3xjmdsccnpygw5yqtgyegr"
+RELAYER_EVM = "0xf0bb13b306db54a66c6289a5b6c3189848875080"
+V2 = "0xa0d0254976df3a71cd7b169b0719b157826b6366"
+V3 = "0x1b7aad7641a6417006fb50d74eddaf2978726bc1"
+V4 = "0xced7212d62f89582f2c13c8cc0c0c8c0eb19a5ab"
+AV = "0xfeb1da6d66e5298eb188034341a0d051b4e19988"
+RDK = "/qorechain.rdk.v1."
+PQC = "/qorechain.pqc.v1."
+
+claims = []
+
+
+def n(req, claim, tx, ev, typ, signer, kind=None, events=None, qledger=False):
+    check = {"type": typ if typ.startswith("/") else RDK + typ, "signer": signer}
+    if kind is not None:
+        check["stf1Kind"] = kind
+    if qledger:
+        check["qledgerTx"] = True
+    if events:
+        check["events"] = events
+    claims.append({"requirement": req, "claim": claim, "lane": "native", "tx": tx, "evidence": ev, "check": check})
+
+
+def e(req, claim, tx, ev, to, fn):
+    claims.append({"requirement": req, "claim": claim, "lane": "evm", "tx": tx, "evidence": ev,
+                   "check": {"to": to, "function": fn, "from": RELAYER_EVM}})
+
+
+n("other", "Rollup setoff-1 created: custom profile, optimistic, qledger-v1, based sequencing, 10,000 QOR stake",
+  "237C0A5AF144649CCC6D8F5730F71F7A44E7E694219B45EC0213BE5EBF69FFD1", "setup.md", "MsgCreateRollup", OP)
+n("ml-dsa-batches", "The operator bonds 1,000 QOR as batch submitter",
+  "91D4B66D187B93F299F6BF13E42ECB3963BBF0B777659BB045A868DE0266735D", "setup.md", "MsgBondRollupSubmitter", OP)
+n("ml-kem", "member-a registers its ML-KEM-1024 key in the chain's KEM registry",
+  "172103C2F0C91603B1B94D737ED590903409EBBE8CFF16E9981DADBC8DAFE9D3", "setup.md", PQC + "MsgRegisterKEMKey", A)
+n("netting", "Epoch 1 opened by the operator (ML-DSA-87 signed opening)",
+  "AE0574A622ABF41C22BFE6F56A0E9984EEE2C5ED8E86B3C51FE9978946DAA160", "epoch-1.md", "MsgPostRollupData", OP, kind=1)
+n("ml-kem", "Epoch 1 key sealed to member-a's registered ML-KEM-1024 key",
+  "F4D1CEAF15C4CDBB62B4D54BBF4272947CF0ABD9B1672ACD17D9E1188AB514B9", "epoch-1.md", "MsgPostRollupData", OP, kind=2)
+n("ml-kem", "A sealed obligation relayed by the operator: only the epoch's members can read it",
+  "3EEB1806A79CAC972644AB194E956D083BB980BBB43235A62D27BCEF1DABB5C3", "epoch-1.md", "MsgPostRollupData", OP, kind=3)
+n("netting", "Epoch 1 statement: 6 obligations (39.5 QOR) netted to 2 payments (7.25 QOR)",
+  "15E2364E47ADB619A903C9AB565D4DABEF687EB0D7E4BA8E73DCEFC4B83F73D2", "epoch-1.md", "MsgPostRollupData", OP, kind=4)
+n("netting", "member-a co-signs the epoch 1 statement after recomputing it (ML-DSA-87)",
+  "CE13E2AE790EA7DCEA290E712EF55736D87F8E11A88044DE5224364BE91DF96D", "epoch-1.md", "MsgPostRollupData", A, kind=5)
+n("netting", "member-a pays its 6.75 QOR net with a qledger-v1 transfer (ML-DSA-44)",
+  "D38CED72FD423212AA517F0BD6D67C13886CA83478BD553EEBD2B822D8E48680", "epoch-1.md", "MsgPostRollupData", A, qledger=True)
+n("ml-dsa-batches", "Batch 0 (20 entries) submitted with the operator's ML-DSA-87 anchor signature",
+  "561B7C12B59A944966231F5F7ADA6E7BD0A8F50A7913430F49290345AFEF51C6", "epoch-1.md", "MsgSubmitBatch", OP,
+  events=[{"type": "rdk_inbox_consumed"}])
+n("watchtower", "Drill 1: the rogue submits forged batch 1 (steals 25.5 QOR)",
+  "00329BE570EDD7324879072915C782CE4051B53FF98A9F14A3922E4F3278AA86", "fraud-drill-1.md", "MsgSubmitBatch", ROGUE)
+n("watchtower", "Drill 1: forged batch 1 rejected, rogue bond slashed (a network watcher's challenge)",
+  "0207397CCA0CBB662E9875CC0856D9ECD4D78F0096C23DCCE602C4E45843C50D", "fraud-drill-1.md", "MsgChallengeBatch",
+  "qor1ratyegj6gxuvdaqjzh7f7x2ufs5f5rgmpu79vw",
+  events=[{"type": "rdk_fraud_upheld", "attrs": {"rollup_id": "setoff-1", "batch_index": "1", "submitter": ROGUE}}])
+n("watchtower", "Drill 2: the rogue submits forged batch 6 (steals 36 QOR)",
+  "8BAD2C2E1B6215129B1EF7FA855596D2B0FBDA57A8EEAB4A29D81F407C622E5E", "fraud-drill-2.md", "MsgSubmitBatch", ROGUE)
+n("watchtower", "Drill 2: forged batch 6 rejected in the next block (a network watcher's challenge)",
+  "863D4B4083260CBB18D4F32AA82B63D9A03D75427AD78B524E7EDB3381BF6573", "fraud-drill-2.md", "MsgChallengeBatch",
+  "qor1v5npuskzymj2xsjk7hc5ft3w5c7mtwhyzv8fwp",
+  events=[{"type": "rdk_fraud_upheld", "attrs": {"rollup_id": "setoff-1", "batch_index": "6", "submitter": ROGUE}}])
+n("watchtower", "Drill 2 control: the sentinel judges honest batch 5 honest in 549 ms",
+  "E49743C813E56BF758EFEE309D5067F421E03D6ECF37A0230DA95A2A16A19E31", "fraud-drill-2.md", "MsgSubmitBatch", OP)
+n("watchtower", "Drill 3: the rogue submits forged batch 8 (steals 43.5 QOR)",
+  "9715461D9B5CF029A1A47D5737BEF96BDD72539350D5758AAACA092A940F81B4", "fraud-drill-3.md", "MsgSubmitBatch", ROGUE)
+n("watchtower", "Drill 3: our watchtower's challenge, judged from the mempool, upheld in the next block (500 QOR reward)",
+  "770E3EC1695F8AEEFC41D0009EDA193CFC3DFC491F80E561EDF926A1FFE79D95", "fraud-drill-3.md", "MsgChallengeBatch", WT,
+  events=[{"type": "rdk_fraud_upheld", "attrs": {"rollup_id": "setoff-1", "batch_index": "8", "submitter": ROGUE,
+                                                  "challenger": WT, "challenger_reward": "500000000uqor"}}])
+n("threat-model", "Statement drill: the operator publishes a statement that overstates a payment by 5 QOR",
+  "034283A28DDCDCC0F766E77359CE8F1D91D98A5BB2655FCECCFC30C9B99F7F99", "statement-drill.md", "MsgPostRollupData", OP, kind=4)
+n("watchtower", "The watchtower posts a signed ALERT: the statement does not match the sealed obligations",
+  "356B0918D2F68D0A333D1F5F979E56F09ED63D3C0FF79BEBC6D0C3F811041D39", "statement-drill.md", "MsgPostRollupData", WT, kind=7)
+n("netting", "The operator publishes the correct statement for epoch 2",
+  "9938E1B22DC4F70DC5850E7C0E4F8AB407066C0E16ADD02127627B2691274EBA", "statement-drill.md", "MsgPostRollupData", OP, kind=4)
+n("netting", "member-c co-signs only the correct statement",
+  "F32A74279A52A6B76C6DEA522BEBBDB05E79CECB9BC678E69EBBE60952800F95", "statement-drill.md", "MsgPostRollupData", C, kind=5)
+n("watchtower", "The watchtower posts a signed ALERT: two statements for epoch 2 (equivocation)",
+  "DB6DF923DFE0E7D7404C3407B76776338FD13F88AA31F8FEAEE0FAB4F322667B", "statement-drill.md", "MsgPostRollupData", WT, kind=7)
+e("court", "ClearingCourt v2 slashes the operator's 300 QOR bond for equivocation (both ML-DSA-87 signatures checked with pqcVerify)",
+  "0x276fc5cd3d9ee62858d519d14043f3c94bdc6b5e62c46363b59b5d82051ad1e3", "statement-drill.md", V2,
+  "slashEquivocation(bytes,bytes,bytes,bytes)")
+n("ml-kem", "Epoch 3 opened without member-c (member removal)",
+  "D38DDDE81EBDB78BC170D16DCA9AA4278FD805908CAD8A8E0769E2D50F519CB6", "member-removal.md", "MsgPostRollupData", OP, kind=1)
+n("ml-kem", "Epoch 3 key sealed to member-a (member-c gets none)",
+  "811A89C7F17D588F374CBB3D9CF312DC8369F87E249AD0C5B7BE436F50C4B5C8", "member-removal.md", "MsgPostRollupData", OP, kind=2)
+n("withdrawal", "member-b signs a 10 QOR qledger-v1 withdrawal to its own L1 address",
+  "89A2B7D846424683FB3F54BF2EFF5800EAD45DA2806DC4514976B9D497064705", "withdrawal.md", "MsgPostRollupData", B, qledger=True)
+n("withdrawal", "After finality, MsgExecuteWithdrawal pays 10 QOR to member-b on L1",
+  "4D7A9C0536C389DFF6A5BB56C93847813CFA3B8BBE52CAAD5C088DDF7094A4B1", "withdrawal.md", "MsgExecuteWithdrawal", OP,
+  events=[{"type": "rdk_withdrawal_executed"}])
+n("other", "The EVM relayer registers its ML-DSA-87 key with proof of possession",
+  "7EF377C75372C950A3E90CADF0686ABF197C40EC25A6B4E30243E6D7EF14F807", "pqc-precompile-probe.md",
+  PQC + "MsgRegisterPQCKeyV2", RELAYER)
+n("court", "The relayer's EVM window is scoped to the court (MsgOpenEVMWindow with allowed_targets)",
+  "EA499DE6BFC72A4ACB6E579F450A20C67494A7F585977E6C45744FFD67626D57", "court.md", PQC + "MsgOpenEVMWindow", RELAYER)
+e("court", "ClearingCourt v2 deployed (dispute window 4,200 s, longer than the 3,600 s challenge window)",
+  "0xe4439fc42a5633660c62527d2f78bcac095bdda932177f7b4ac36c01d67183d7", "court.md", None, None)
+e("court", "member-c claims member-b's unpaid 5 QOR (operator's statement + member-b's co-signature, ML-DSA-87)",
+  "0xffc5a5b01ec59760273f6ef2827b623d5d58cc8961a7180f9944b370ff05074f", "court.md", V2, "claim(bytes,bytes,bytes,uint8)")
+n("court", "The watchtower attests (signed PAID) member-a's epoch 2 payment in finalized batch 3",
+  "415BA61203A96FF8CD182F9305B1E94E263490815D57B4653CEACE49985D25AD", "court.md", "MsgPostRollupData", WT, kind=6)
+e("court", "A claim on member-a's paid debt is disproved with the watchtower's attestation",
+  "0x71c20380da0325eaa33ccba75e24e7ea012cf8357c6dc4a923713f3c9f346b29", "court.md", V2, "disprove(bytes32,bytes,bytes)")
+e("court", "member-b's unpaid 5 QOR is paid to member-c from member-b's margin",
+  "0xb1af371d267605c4c7e7e0cff942c8486e126f1f59317615efd2cfeb0aeb2cf6", "court.md", V2, "execute(bytes32)")
+e("court", "member-a requests a margin withdrawal signed with its ML-DSA-87 key (the relayer only carries it)",
+  "0x115929b7c2c01b344ee26f033159fa08b3d69076a137d03e1d2f01f62546e2f8", "court.md", V2,
+  "requestWithdrawal(address,uint256,uint64,bytes)")
+e("court", "ClearingCourt v3 deployed (two watchtowers, quorum 2)",
+  "0x6b40aaf2b4014b89718364b7700ce682aede54bcd19320f424458ce1f23e5c6e", "court.md", None, None)
+e("court", "Epoch 5 claim on court v3 against member-a, who paid (to be disproved by the quorum)",
+  "0x50bf1f1a06e2c057c2d40194b3e01835e3c724e9692d3db36f362a646b7a27b5", "court.md", V3, "claim(bytes,bytes,bytes,uint8)")
+e("court", "ClearingCourt v4 deployed after the red-team round (keys pinned at construction)",
+  "0x8e0d5e569973882563e75234fb2c3a47c0889d9852a261be9f608259421f49f1", "court.md", None, None)
+e("court", "member-a's margin on court v4 (its ML-DSA-87 key pinned on deposit)",
+  "0x153b47a01e71f25daabadd379b21f09ea4ba1b28e5f92e9f5484683a314c2deb", "court.md", V4, "depositMargin(address)")
+e("receipt", "AnchorVerifier deployed: Solidity check of setoff-1 anchors",
+  "0x7ca04a15bf2e83bea9aca5c6fd401000ce791b494d2db51b462c7d58e1f7bafe", "anchor-verifier.md", None, None)
+e("receipt", "Anchor of batch 0 verified with pqcVerify and recorded in Solidity",
+  "0x7ba16888fc38cd5948782b59f1cf74510fa5da0fec7d55987e0a842930c791ac", "anchor-verifier.md", AV,
+  "recordAnchor(uint64,bytes,bytes,uint64,bytes,bytes)")
+n("netting", "Epoch 4 (npm run demo): 5 obligations, 48.75 QOR gross, netted to 2 payments",
+  "5C347A905DF9901898AD892BCFA779027D4A490286FC3079F6BFA1C8DB4718CC", "epoch-4-demo.md", "MsgPostRollupData", OP, kind=4)
+n("ml-dsa-batches", "Batch 7 (epoch 4) submitted with the operator's ML-DSA-87 anchor",
+  "FA87DA1F170C172C32A3B5D991208AEE1C226BBF32629ED5724F5224AF31413E", "epoch-4-demo.md", "MsgSubmitBatch", OP)
+
+out = [{"id": f"C{i + 1}", **c} for i, c in enumerate(claims)]
+with open("evidence/claims.json", "w") as f:
+    json.dump({"chainId": "qorechain-diana", "rollupId": "setoff-1", "claims": out}, f, indent=1)
+    f.write("\n")
+print(len(out), "claims")
