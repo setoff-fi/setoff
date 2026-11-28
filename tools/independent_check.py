@@ -10,6 +10,10 @@ implementation `dilithium-py`:
   - every member co-signature (court-bound and legacy forms),
   - every watchtower payment attestation and alert,
   - the ML-DSA-87 anchor of every setoff-1 batch (v2 anchor sign bytes rebuilt from the documented layout).
+Then it re-executes qledger-v1 itself (tools/qledger.py, written from the VM's behaviour, no RDK code): every deposit and
+every transfer and withdrawal with its ML-DSA-44 signature, batch after batch, reproducing each batch's parent and state
+roots (256-deep sparse Merkle tree) and withdrawals root as the chain holds them, and checks the Merkle path carried by
+every MsgExecuteWithdrawal the chain paid against that root.
 It also decodes each statement and checks that its payment plan is a valid net settlement (no self-payment,
 positive amounts, at most members - 1 payments) and flags two different statements for one epoch.
 
@@ -28,6 +32,9 @@ import urllib.request
 from pathlib import Path
 
 from dilithium_py.ml_dsa import ML_DSA_87
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import qledger  # noqa: E402  (tools/qledger.py)
 
 REST = "https://api-testnet.qore.host"
 ROOT = Path(__file__).resolve().parent.parent
@@ -214,6 +221,65 @@ def chain_inbox():
     return entries, f"chain: {head} entries, accumulator recomputed in Python and equal to the chain's"
 
 
+def chain_batches():
+    out, key = [], None
+    while True:
+        params = {"pagination.limit": 100}
+        if key:
+            params["pagination.key"] = key
+        body = get_q(f"/qorechain/rdk/v1/batches/{ROLLUP}", params)
+        out += body.get("batches") or []
+        key = (body.get("pagination") or {}).get("next_key")
+        if not key:
+            return sorted(out, key=lambda b: int(b["batch_index"]))
+
+
+def reexecute(entries, check):
+    """Re-execute qledger-v1 (tools/qledger.py) over the inbox: every batch's state and withdrawals roots, and the Merkle
+    path of every withdrawal the chain paid."""
+    t0 = time.time()
+    ib = [{"poster": e["poster"], "payload": base64.b64decode(e["payload"])} for e in entries]
+    led, at, done, paid, st = qledger.Ledger(), 0, {}, 0, {}
+    batches = chain_batches()
+    for b in batches:
+        i, start, end = int(b["batch_index"]), int(b["inbox_start"]), int(b["inbox_end"])
+        if end > len(ib) or start < at:
+            print(f"  batch {i}: inbox {start}..{end} not available here, stopping")
+            break
+        qledger.execute(CHAIN, ROLLUP, led, ib[at:start], st)
+        check(led.root().hex() == b["prev_state_root"].lower(), f"batch {i} parent state root")
+        root, ws, wroot = qledger.execute(CHAIN, ROLLUP, led, ib[start:end], st)
+        at = end
+        check(root.hex() == b["state_root"].lower(), f"batch {i} state root")
+        stored = bytes.fromhex(b.get("withdrawals_root") or "")
+        check(qledger.withdrawals_root_matches(stored, wroot, b.get("withdrawals_root_reduced") is True), f"batch {i} withdrawals root")
+        for j, w in enumerate(ws):
+            check(qledger.verify_withdrawal_path(CHAIN, ROLLUP, w["index"], w["recipient"], w["amount"],
+                                                 qledger.withdrawal_proof(CHAIN, ROLLUP, ws, j), stored),
+                  f"batch {i} withdrawal {w['index']} path")
+        done[i] = (stored, {w["index"]: w for w in ws})
+    # Each MsgExecuteWithdrawal the chain accepted carries the Merkle path its submitter built: check it against the
+    # withdrawal and the root this re-execution produced.
+    for tx in search(f"rdk_withdrawal_executed.rollup_id='{ROLLUP}'"):
+        if int(tx.get("code") or 0):
+            continue
+        for m in tx["tx"]["body"]["messages"]:
+            if m["@type"] != "/qorechain.rdk.v1.MsgExecuteWithdrawal" or m["rollup_id"] != ROLLUP or int(m["batch_index"]) not in done:
+                continue
+            stored, ws = done[int(m["batch_index"])]
+            idx = int(m["withdrawal_index"])
+            w = ws.get(idx)
+            path = [base64.b64decode(x) for x in m.get("proof") or []]
+            check(w is not None and w["recipient"] == m["recipient"] and w["amount"] == int(m["amount"]) and m["denom"] == qledger.DENOM
+                  and qledger.verify_withdrawal_path(CHAIN, ROLLUP, idx, m["recipient"], int(m["amount"]), path, stored),
+                  f"paid withdrawal {idx} of batch {m['batch_index']} ({tx['txhash'][:10]})")
+            paid += 1
+    print(f"qledger-v1 re-executed in Python: {len(done)}/{len(batches)} batches ({st.get('deposit', 0)} deposits, "
+          f"{st.get('signed', 0)}/{st.get('tx', 0)} qledger transactions with a valid ML-DSA-44 signature), state and withdrawals "
+          f"roots checked; {paid} paid withdrawals' Merkle paths checked ({time.time() - t0:.1f}s)")
+    return len(done), paid
+
+
 def main():
     ok = fail = 0
 
@@ -292,7 +358,9 @@ def main():
             + struct.pack(">Q", int(a["transaction_count"])) + lp(base64.b64decode(a.get("compressed_state_proof") or ""))
         sig = base64.b64decode(a["pqc_aggregate_signature"])
         check(verify(operator, sb, sig), f"anchor {a['layer_height']}")
-    print(f"{ok} checks passed, {fail} failed ({len(anchors)} anchors, {sum(len(v) for v in statements.values())} statements)")
+    nb, nw = reexecute(entries, check)
+    print(f"{ok} checks passed, {fail} failed ({len(anchors)} anchors, {sum(len(v) for v in statements.values())} statements, "
+          f"{nb} batches re-executed, {nw} paid withdrawals)")
     sys.exit(1 if fail else 0)
 
 
