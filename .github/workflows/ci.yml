@@ -17,6 +17,7 @@ jobs:
       - run: npm ci
       - run: npm run typecheck
       - run: npm test --workspace core
+      - run: npm test --workspace ops
       - run: npm run test --workspace web --if-present
       - run: npm run build --workspace web
   contracts:
