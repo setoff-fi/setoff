@@ -309,11 +309,13 @@ def withdrawals_root_matches(stored, tree, reduced=False):
 
 # ---- execution --------------------------------------------------------------------------------------------------------
 
-def execute(chain_id, rollup_id, ledger, entries):
+def execute(chain_id, rollup_id, ledger, entries, stats=None):
     """Apply inbox entries [{"poster": str, "payload": bytes}] to `ledger` in place.
 
-    Returns (state root, withdrawals, withdrawals root). Invalid entries are skipped, as on the chain."""
+    Returns (state root, withdrawals, withdrawals root). Invalid entries are skipped, as on the chain. `stats`, when
+    given, counts "deposit" entries, well-formed "tx" entries and the "signed" ones whose ML-DSA-44 signature holds."""
     withdrawals = []
+    stats = {} if stats is None else stats
     for e in entries:
         payload = e["payload"]
         if e["poster"].startswith(DEPOSIT_PREFIX):
@@ -324,10 +326,15 @@ def execute(chain_id, rollup_id, ledger, entries):
             if bal > MAX_U64 - dep[1]:
                 continue
             ledger.set(dep[0], bal + dep[1], non)
+            stats["deposit"] = stats.get("deposit", 0) + 1
             continue
         tx = decode_tx(payload)
-        if tx is None or not verify_tx(tx, chain_id, rollup_id):
+        if tx is None:
             continue
+        stats["tx"] = stats.get("tx", 0) + 1
+        if not verify_tx(tx, chain_id, rollup_id):
+            continue
+        stats["signed"] = stats.get("signed", 0) + 1
         frm = account_id(tx["public_key"], tx["scheme"])
         balance, nonce = ledger.get(frm)
         amt = tx["amount"]
