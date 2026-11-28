@@ -15,7 +15,7 @@ import { deriveSealKeys, type SealKeyPair } from "@qorechain/qoreseal";
 
 export const ROLES = [
   "operator",   // creates the rollup, relays sealed posts, submits and anchors batches, signs statements
-  "spare",      // reserved
+  "observer",   // a member with no position whose QoreSeal key is published on purpose, so anyone can read the demo epochs
   "watchtower", // member of every epoch: re-executes, challenges, attests payments
   "member-a",
   "member-b",

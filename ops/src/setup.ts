@@ -9,6 +9,7 @@ import { connectRole, balanceQor, rdk, type RoleAccount } from "./chain.ts";
 export const ROLLUP_ID = process.env.ROLLUP_ID ?? "setoff-1";
 
 const TARGET_QOR: Partial<Record<Role, number>> = {
+  observer: 20,
   watchtower: 200,
   "member-a": 300,
   "member-b": 300,
@@ -43,7 +44,6 @@ async function main() {
   // 2. Register PQC keys (connectRole does it) and KEM keys for every role that receives epoch keys.
   const accounts: Partial<Record<Role, RoleAccount>> = { operator };
   for (const role of ROLES) {
-    if (role === "spare") continue;
     const acc = accounts[role] ?? (await connectRole(role));
     accounts[role] = acc;
     if (role !== "rogue") await ensureKemKey(acc);
