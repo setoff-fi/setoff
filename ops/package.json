@@ -15,7 +15,8 @@
     "settle": "tsx src/settle.ts",
     "timeline": "tsx src/timeline.ts",
     "verify": "tsx src/verify.ts",
-    "sentinel": "tsx src/sentinel.ts"
+    "sentinel": "tsx src/sentinel.ts",
+    "cbom:report": "qorescan report --framework finma --cbom ../docs/cbom.cdx.json"
   },
   "dependencies": {
     "@cosmjs/crypto": "^0.39.0",
@@ -28,6 +29,7 @@
     "@setoff/core": "*"
   },
   "devDependencies": {
+    "@qorechain/qorescan": "^0.1.0",
     "@types/node": "^26.6.11",
     "tsx": "^4.23.15",
     "typescript": "^7.0.2"
