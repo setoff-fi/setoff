@@ -38,7 +38,7 @@ moves it but post-quantum signatures checked with `pqcVerify`.
 <td width="25%" align="center"><h3>88%</h3>of the value never moves<br><sub>8 obligations, 20.33 QOR → 2 transfers, 2.49 QOR</sub></td>
 <td width="25%" align="center"><h3>591 ms</h3>to judge a forged batch from the mempool<br><sub>our challenge upheld in the next block</sub></td>
 <td width="25%" align="center"><h3>0 bytes</h3>of an obligation readable without an epoch key<br><sub>who owes whom, how much, why: sealed (demo epochs are opened on purpose)</sub></td>
-<td width="25%" align="center"><h3>16 rollups</h3>notarised on the EVM lane<br><sub>174 batches of 12 other rollups re-executed</sub></td>
+<td width="25%" align="center"><h3>16 rollups</h3>notarised on the EVM lane<br><sub>2,235 batches of 15 other rollups re-executed</sub></td>
 </tr>
 </table>
 
@@ -136,9 +136,10 @@ Every outcome is a transaction, including the races we lost.
   the contract rebuilds the v2 anchor bytes and checks the creator's ML-DSA-87 signature with `pqcVerify`. A
   watchtower quorum then attests that the batch **finalized**, so a contract can tell "signed" from "final"; a creator
   that signed two roots for one height is latched as conflicted. **41 anchors of 16 rollups recorded, 35 of them (14 rollups) attested final by our watchtowers.** Every record so far was sent by our relayer: the contract is open to anyone, no other team has used it yet.
-- **Our watchtower checks the rest of the network.** [174 of 174](evidence/fleet-audit.md) checked batches of 12 other
-  rollups re-executed and reproduced (three are not covered yet: `wicketgate-pay` wraps posts in authz `MsgExec`, and
-  two inboxes are longer than the audit reads); the mempool watch covers every qledger-v1 rollup.
+- **Our watchtower checks the rest of the network.** [2,235 of 2,235](evidence/fleet-audit.md) batches of the 15 other
+  qledger-v1 rollups with batches re-executed and reproduced, every one on the testnet, including a 21,858-entry inbox
+  and posts wrapped in authz `MsgExec` that the RDK's reader cannot see (our second reader, `ops/src/inbox2.ts`); the
+  mempool watch covers every qledger-v1 rollup.
 - **Upstream.** [qorechain-docs#1](https://github.com/qorechain/qorechain-docs/pull/1): Foundry cannot simulate the PQC
   precompiles, and how to deploy and test anyway. [qorechain-rdk#4](https://github.com/qorechain/qorechain-rdk/issues/4):
   failover loses settlement receipts, and a proposal to delegate anchor signing.

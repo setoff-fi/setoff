@@ -35,7 +35,7 @@ Re-check it yourself without any key: `cd ops && npm run verify`. Every claim is
 | [`evidence/fraud-drill-3.md`](evidence/fraud-drill-3.md) | our watchtower wins the fraud race from the mempool |
 | [`deployments/qorechain-diana.json`](deployments/qorechain-diana.json) | every address |
 | [`evidence/anchor-registry.md`](evidence/anchor-registry.md) | 41 anchors of 16 rollups recorded on chain, 35 attested final |
-| [`evidence/fleet-audit.md`](evidence/fleet-audit.md) | 174/174 checked batches of 12 other rollups reproduced (3 rollups not covered) |
+| [`evidence/fleet-audit.md`](evidence/fleet-audit.md) | 2,263/2,263 batches of every qledger-v1 rollup reproduced (2,235 of 15 other rollups), wrapped posts included |
 | [`evidence/failover.md`](evidence/failover.md) | standby submitter while the operator is down |
 | [`evidence/confidential-epoch.md`](evidence/confidential-epoch.md) | a confidential epoch |
 | [`evidence/operations.jsonl`](evidence/operations.jsonl) | operations daemon cycles (payment-provider scenario) |
