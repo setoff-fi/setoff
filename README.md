@@ -5,7 +5,7 @@
 <p align="center">
   <a href="https://github.com/setoff-fi/setoff/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/setoff-fi/setoff/actions/workflows/ci.yml/badge.svg"></a>
   <a href="https://github.com/setoff-fi/setoff/actions/workflows/verify-testnet.yml"><img alt="Live testnet check" src="https://github.com/setoff-fi/setoff/actions/workflows/verify-testnet.yml/badge.svg"></a>
-  <a href="PROOF.md"><img alt="claims proven on chain" src="https://img.shields.io/badge/claims_on_chain-57%2F57-1E5A43"></a>
+  <a href="PROOF.md"><img alt="claims proven on chain" src="https://img.shields.io/badge/claims_on_chain-58%2F58-1E5A43"></a>
   <img alt="ML-DSA-87" src="https://img.shields.io/badge/signatures-ML--DSA--87-12261F">
   <img alt="ML-KEM-1024" src="https://img.shields.io/badge/sealing-ML--KEM--1024-7E1D2A">
   <a href="LICENSE"><img alt="MIT" src="https://img.shields.io/badge/license-MIT-56645D"></a>
@@ -16,7 +16,7 @@
   <a href="#verify-it-yourself-in-60-seconds">Verify without a key</a> ·
   <a href="#the-six-requirements">The six requirements</a> ·
   <a href="#we-attacked-it-on-testnet">Attacks</a> ·
-  <a href="PROOF.md">57 claims</a> ·
+  <a href="PROOF.md">58 claims</a> ·
   <a href="THREAT_MODEL.md">Threat model</a> ·
   <a href="LIMITS.md">Limits</a>
 </p>
@@ -76,7 +76,7 @@ git clone https://github.com/setoff-fi/setoff && cd setoff && npm ci
 cd ops && npm run judge        # the six requirements, PASS/FAIL each, in about 10 s
 npm run verify       # outsider vs member view of the inbox, every batch re-executed, every receipt,
                                # the court, the anchors, and the PQ signature status of every evidence transaction
-npm run proof:check            # the 57 numbered claims of PROOF.md, re-read from the chain
+npm run proof:check            # the 58 numbered claims of PROOF.md, re-read from the chain
 (cd ../contracts && forge build) && npm run bytecode   # the deployed contracts are exactly the code in contracts/src
 cd .. && python3 -m venv .venv && .venv/bin/pip install dilithium-py==1.5.1 && .venv/bin/python tools/independent_check.py
                                # a second implementation, no shared code: every signature and anchor
@@ -168,7 +168,7 @@ cd web && npm run dev     # http://localhost:5199
 |---|---|
 | Rollup | `setoff-1`: custom profile, optimistic, `qledger-v1`, based sequencing, 10,000 QOR stake |
 | ClearingCourt v4 (active) | `0xCed7212d62f89582f2C13C8cc0c0C8c0EB19a5Ab`; earlier epochs on v3 `0x1b7aad76…6bc1` and v2 `0xa0d02549…6366` |
-| AnchorVerifier | `0x0fcb82042b2faa232cfe66c269dd62844cb44ded` |
+| AnchorVerifier | `0xfb59232790d3ed23117c59e61d3d10c8bce35984` (creator key pinned at deployment, conflict latch) |
 | AnchorRegistry | `0x77c0b7128fe92b450cb0a87e98560749f549589d` |
 | Operator | `qor1svla8sel903wmht50367j4m6w8xxuy693ys9k5` |
 | Watchtowers | `qor1mkd5kf4u0lp7enlzm3wm3s77uwn53rgkzwe9lv`, `qor1m6cfrk2uvqdayyndaqdquzp80wp8vnmlxx0lhj` |
@@ -193,7 +193,7 @@ independent operators (a third watchtower has its own seed, but it is still ours
 | [`web/`](web) | the app | 25 |
 | [`tools/`](tools) | the independent Python check | 86 live checks |
 | [`docs/`](docs) | [protocol](docs/PROTOCOL.md), [metrics](docs/METRICS.md), [CBOM](docs/cbom.cdx.json) | |
-| [`evidence/`](evidence) | every drill and deployment, [`claims.json`](evidence/claims.json), the checked inbox archive | 57 claims |
+| [`evidence/`](evidence) | every drill and deployment, [`claims.json`](evidence/claims.json), the checked inbox archive | 58 claims |
 
 <details>
 <summary><b>Run your own instance</b></summary>

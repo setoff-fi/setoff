@@ -46,9 +46,9 @@
     "qor1m6cfrk2uvqdayyndaqdquzp80wp8vnmlxx0lhj"
   ],
   "anchorVerifier": {
-    "address": "0x0fcb82042b2faa232cfe66c269dd62844cb44ded",
-    "deployTx": "0x47fe2ec557d9c0340e2128be6586175fad4102f398ec83ef6201ef11fdfba88f",
-    "note": "records setoff-1 anchors after pqcKeyStatus + pqcVerify; two signed roots for one height latch it as conflicted"
+    "address": "0xfb59232790d3ed23117c59e61d3d10c8bce35984",
+    "deployTx": "0x27cea846a4a4060c6476d74392cb517a6586ebbd94092fea0c704c764342ca74",
+    "note": "records setoff-1 anchors after pqcVerify against the creator key pinned at deployment; two signed roots for one height latch it as conflicted"
   },
   "clearingCourtV3": {
     "address": "0x1b7aad7641a6417006fb50d74eddaf2978726bc1",
@@ -102,5 +102,10 @@
       "member-b": "0x7982a9d76ca82d95f551e017c836d0c44213a73b35564c6fab8f468acaad6ce0",
       "member-c": "0xdc16b7991ec4b88ed43178b009bc727e32ce7cfe65836a7a1c7ef1a9faae0df4"
     }
+  },
+  "anchorVerifierV2": {
+    "address": "0x0fcb82042b2faa232cfe66c269dd62844cb44ded",
+    "deployTx": "0x47fe2ec557d9c0340e2128be6586175fad4102f398ec83ef6201ef11fdfba88f",
+    "note": "records setoff-1 anchors after pqcKeyStatus + pqcVerify; two signed roots for one height latch it as conflicted"
   }
 }

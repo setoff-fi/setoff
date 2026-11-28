@@ -177,6 +177,9 @@ n("withdrawal", "member-b executes the second withdrawal of batch 27 itself, wit
   "99BC69E6E3D982462A88E5E2732EE4492B8B456239CF652A5C91BF59B88931C1", "withdrawal.md", "MsgExecuteWithdrawal", B,
   events=[{"type": "rdk_withdrawal_executed", "attrs": {"batch_index": "27", "withdrawal_index": "9", "recipient": B}}])
 
+e("receipt", "AnchorVerifier with the creator's ML-DSA-87 key pinned at deployment (rotation refused), every anchor recorded again",
+  "0x27cea846a4a4060c6476d74392cb517a6586ebbd94092fea0c704c764342ca74", "anchor-verifier.md", None, None)
+
 out = [{"id": f"C{i + 1}", **c} for i, c in enumerate(claims)]
 with open("evidence/claims.json", "w") as f:
     json.dump({"chainId": "qorechain-diana", "rollupId": "setoff-1", "claims": out}, f, indent=1)

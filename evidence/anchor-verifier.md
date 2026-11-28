@@ -42,3 +42,17 @@ worked this way.
 | Deployed at `0x0fcb82042b2faa232cfe66c269dd62844cb44ded` (relayer window unscoped for one deploy, then scoped again) | `0x47fe2ec557d9c0340e2128be6586175fad4102f398ec83ef6201ef11fdfba88f` |
 | All 15 anchors of setoff-1 recorded again, each after `pqcKeyStatus` + `pqcVerify` (e.g. anchor 14) | `0x94285fa75db61b7f01c7efa3081a1d33a265defbf84b4137e37741a9ace8144d` |
 | Deployed bytecode equals `contracts/src/AnchorVerifier.sol` (`npm run bytecode -w ops`) | — |
+
+## Third deployment: the creator's key pinned
+
+The verifier now pins `keccak256` of the creator's registered ML-DSA-87 key at deployment, as the ClearingCourt does: if
+the creator rotates its key, `verifyAnchor` and `recordAnchor` revert `KeyChanged` instead of trusting the new key
+(test `test_creatorKeyIsPinnedAtDeployment`). A recorded root is signed by the creator, not proven final; contracts that
+need finality read `AnchorRegistry.isFinal`.
+
+| Step | Transaction |
+|---|---|
+| Deployed at `0xfb59232790d3ed23117c59e61d3d10c8bce35984`, `creatorKeyHash` = `0xf354b76d…0cdb` | `0x27cea846a4a4060c6476d74392cb517a6586ebbd94092fea0c704c764342ca74` |
+| Every anchor of setoff-1 recorded again after `pqcVerify` against the pinned key (31 at the time) | `npm run anchors` |
+| Deployed bytecode equals the source (`npm run bytecode`) | — |
+

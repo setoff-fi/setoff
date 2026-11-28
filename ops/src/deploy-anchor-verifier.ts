@@ -19,7 +19,7 @@ const pub = createPublicClient({ chain, transport: http(EVM_RPC) });
 const acc = await relayerAccount();
 const before = await fetchEvmWindow({ rest: REST, address: acc.cosmos });
 const scoped: string[] = (before as { allowedTargets?: string[] })?.allowedTargets ?? [];
-await openWindow(acc, { blocks: 60, maxTxs: 3, maxValueQor: 1 });
+await openWindow(acc, { blocks: 60, maxTxs: 2, maxValueQor: 20 });
 const wallet = createWalletClient({ chain, transport: http(EVM_RPC), account: privateKeyToAccount(acc.privateKey as Hex) });
 // The creator's EVM-form address (the same 20 bytes as its qor1 address), as the previous verifier used.
 const operatorEvm = (await pub.readContract({ address: dep.anchorVerifier.address, abi: art.abi, functionName: "creator" })) as Hex;
@@ -29,6 +29,6 @@ if (receipt.status !== "success" || !receipt.contractAddress) throw new Error(`d
 log(`AnchorVerifier (conflict latch) at ${receipt.contractAddress} ${hash}`);
 const targets = [...new Set([...scoped.filter((t) => t.toLowerCase() !== dep.anchorVerifier.address.toLowerCase()), receipt.contractAddress])];
 await openWindow(acc, { blocks: 17_000, maxTxs: 200, maxValueQor: 3_000, allowedTargets: targets });
-dep.anchorVerifierV1 = dep.anchorVerifier;
-dep.anchorVerifier = { address: receipt.contractAddress, deployTx: hash, note: "records setoff-1 anchors after pqcKeyStatus + pqcVerify; two signed roots for one height latch it as conflicted" };
+dep[dep.anchorVerifierV2 ? "anchorVerifierV3prev" : "anchorVerifierV2"] = dep.anchorVerifier;
+dep.anchorVerifier = { address: receipt.contractAddress, deployTx: hash, note: "records setoff-1 anchors after pqcVerify against the creator key pinned at deployment; two signed roots for one height latch it as conflicted" };
 writeFileSync(depFile, JSON.stringify(dep, null, 2) + "\n");

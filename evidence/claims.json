@@ -842,6 +842,19 @@
      }
     ]
    }
+  },
+  {
+   "id": "C58",
+   "requirement": "receipt",
+   "claim": "AnchorVerifier with the creator's ML-DSA-87 key pinned at deployment (rotation refused), every anchor recorded again",
+   "lane": "evm",
+   "tx": "0x27cea846a4a4060c6476d74392cb517a6586ebbd94092fea0c704c764342ca74",
+   "evidence": "anchor-verifier.md",
+   "check": {
+    "to": null,
+    "function": null,
+    "from": "0xf0bb13b306db54a66c6289a5b6c3189848875080"
+   }
   }
  ]
 }
