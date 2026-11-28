@@ -16,6 +16,8 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run typecheck
+      # The counts quoted in the docs (tests, claims, fleet audit) must match the repo: npm run docs:numbers regenerates them.
+      - run: npm run docs:check
       - run: npm test --workspace core
       - run: npm test --workspace ops
       - run: npm run test --workspace web --if-present
