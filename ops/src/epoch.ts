@@ -175,6 +175,15 @@ async function pay(role: Role) {
   // The nonce comes from the ledger including every transaction already in the inbox.
   const ledger = await ledgerAt(ROLLUP_ID, inbox.headSequence);
   let nonce = ledger.get(acc.keys.qledger.accountId).nonce;
+  // A transfer the account cannot fund is skipped by the ledger and proves nothing (the watchtowers will not attest
+  // it), so top the qledger account up first if the balance does not cover this member's payments.
+  const due = s.payments.filter((p) => p.debtor === acc.address).reduce((t, p) => t + p.amount, 0n);
+  const balance = ledger.get(acc.keys.qledger.accountId).balance;
+  if (balance < due) {
+    const topUp = due - balance + 1_000_000n;
+    const dep = await acc.rollup.depositToRollup({ rollupId: ROLLUP_ID, account: acc.keys.qledger.accountId, amount: topUp });
+    log(`${role}: balance ${Number(balance) / 1e6} QOR < ${Number(due) / 1e6} due, deposited ${Number(topUp) / 1e6} QOR first ${dep.transactionHash}`);
+  }
   const accountOf = new Map(v.opening!.members.map((m) => [m.member, m.accountId]));
   for (const [i, p] of s.payments.entries()) {
     if (p.debtor !== acc.address) continue;
