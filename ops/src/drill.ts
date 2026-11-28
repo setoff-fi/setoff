@@ -41,6 +41,7 @@ const sub = await rogue.rollup.submitBatch({ ...plan.input, stateRoot: forged.ro
 log(`rogue submitted forged batch ${plan.input.batchIndex}: ${sub.transactionHash} (code ${sub.code})`);
 
 // The watchtower reacts immediately.
-await round(wt);
+if (!process.env.SENTINEL) await round(wt);
+else await new Promise((r) => setTimeout(r, 8000));
 const after = await rdk.rest.getBatch(ROLLUP_ID, Number(plan.input.batchIndex)).catch(() => undefined);
 log(`batch ${plan.input.batchIndex} status now: ${after?.status ?? "gone (rejected and rolled back)"}`);
