@@ -87,9 +87,9 @@ library SetoffCodec {
         }
     }
 
-    /// @notice `"SETOFF/v1/cosign" | H(statement)`.
-    function cosignMessage(bytes32 statementHash) internal pure returns (bytes memory) {
-        return abi.encodePacked(COSIGN_PREFIX, statementHash);
+    /// @notice `"SETOFF/v1/cosign" | court (20) | H(statement)` (§3.5): a co-signature counts in one court only.
+    function cosignMessage(address court, bytes32 statementHash) internal pure returns (bytes memory) {
+        return abi.encodePacked(COSIGN_PREFIX, court, statementHash);
     }
 
     /// @notice `"SETOFF/v1/paid" | H(statement) | index u8 | batchIndex u64`.
