@@ -38,3 +38,7 @@ bug.
     claim on a paid payment, which the debtor must disprove; the claim deadline bounds when. (Red-team L16.)
 16. **No key re-pinning.** Court v4 pins each key on first use; a member that rotates its ML-DSA-87 key can no longer
     use that court and needs a new one.
+
+17. **Demo epochs are readable by anyone, on purpose.** The observer's seal seed is published so that judges can open
+    epochs 2–6. Confidential epochs (1 and 7, `OBSERVERS=`) leave it out and stay private to their members and the
+    watchtowers ([`evidence/confidential-epoch.md`](evidence/confidential-epoch.md)).

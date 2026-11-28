@@ -32,7 +32,9 @@ import { log } from "./util.ts";
 export const ROLLUP_ID = process.env.ROLLUP_ID ?? "setoff-1";
 // Trading members of the next epoch (override with MEMBERS=member-a,member-b to remove one) and non-trading readers.
 const MEMBERS = (process.env.MEMBERS?.split(",") ?? ["member-a", "member-b", "member-c"]) as Role[];
-const OBSERVERS: Role[] = ["observer"];
+// Non-trading readers. The observer's seal seed is published so anyone can open demo epochs; OBSERVERS= (empty)
+// opens a confidential epoch that only the trading members and the watchtowers can read.
+const OBSERVERS = (process.env.OBSERVERS === undefined ? ["observer"] : process.env.OBSERVERS.split(",").filter(Boolean)) as Role[];
 const QOR = 1_000_000n;
 
 // The operator's epoch keys never leave this machine (they open every sealed post of the epoch).
