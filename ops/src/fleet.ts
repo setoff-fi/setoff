@@ -31,7 +31,14 @@ class RollupCache {
   get env() {
     return { chainId: CHAIN_ID, rollupId: this.id };
   }
-  async extendTo(end: number) {
+  private queue: Promise<void> = Promise.resolve();
+  /** Serialized per rollup: the preload and mempool-triggered reads must not interleave on the same cache. */
+  extendTo(end: number): Promise<void> {
+    const run = this.queue.then(() => this.extendNow(end));
+    this.queue = run.catch(() => undefined);
+    return run;
+  }
+  private async extendNow(end: number) {
     if (this.entries.length >= end) return;
     // The second reader, incremental: only transactions since the last known height, posts found even when wrapped in
     // another message, the whole range checked against the chain's head accumulator (ops/src/inbox2.ts).
