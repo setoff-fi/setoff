@@ -5,7 +5,7 @@
 <p align="center">
   <a href="https://github.com/setoff-fi/setoff/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/setoff-fi/setoff/actions/workflows/ci.yml/badge.svg"></a>
   <a href="https://github.com/setoff-fi/setoff/actions/workflows/verify-testnet.yml"><img alt="Live testnet check" src="https://github.com/setoff-fi/setoff/actions/workflows/verify-testnet.yml/badge.svg"></a>
-  <a href="PROOF.md"><img alt="claims proven on chain" src="https://img.shields.io/badge/claims_on_chain-46%2F46-1E5A43"></a>
+  <a href="PROOF.md"><img alt="claims proven on chain" src="https://img.shields.io/badge/claims_on_chain-49%2F49-1E5A43"></a>
   <img alt="ML-DSA-87" src="https://img.shields.io/badge/signatures-ML--DSA--87-12261F">
   <img alt="ML-KEM-1024" src="https://img.shields.io/badge/sealing-ML--KEM--1024-7E1D2A">
   <a href="LICENSE"><img alt="MIT" src="https://img.shields.io/badge/license-MIT-56645D"></a>
@@ -16,7 +16,7 @@
   <a href="#verify-it-yourself-in-60-seconds">Verify without a key</a> ·
   <a href="#the-six-requirements">The six requirements</a> ·
   <a href="#we-attacked-it-on-testnet">Attacks</a> ·
-  <a href="PROOF.md">46 claims</a> ·
+  <a href="PROOF.md">49 claims</a> ·
   <a href="THREAT_MODEL.md">Threat model</a> ·
   <a href="LIMITS.md">Limits</a>
 </p>
@@ -75,7 +75,7 @@ No key and no account needed: everything is re-derived from the public chain.
 git clone https://github.com/setoff-fi/setoff && cd setoff && npm ci
 cd ops && npm run verify       # outsider vs member view of the inbox, every batch re-executed, every receipt,
                                # the court, the anchors, and the PQ signature status of every evidence transaction
-npm run proof:check            # the 46 numbered claims of PROOF.md, re-read from the chain
+npm run proof:check            # the 49 numbered claims of PROOF.md, re-read from the chain
 (cd ../contracts && forge build) && npm run bytecode   # the deployed contracts are exactly the code in contracts/src
 cd .. && pip install dilithium-py==1.5.1 && python tools/independent_check.py
                                # a second implementation, no shared code: every signature and anchor (86 checks)
@@ -185,7 +185,7 @@ operators; a creditor recovers at most the debtor's margin; the operator can cen
 | [`web/`](web) | the app | 25 |
 | [`tools/`](tools) | the independent Python check | 86 live checks |
 | [`docs/`](docs) | [protocol](docs/PROTOCOL.md), [metrics](docs/METRICS.md), [CBOM](docs/cbom.cdx.json) | |
-| [`evidence/`](evidence) | every drill and deployment, [`claims.json`](evidence/claims.json), the checked inbox archive | 46 claims |
+| [`evidence/`](evidence) | every drill and deployment, [`claims.json`](evidence/claims.json), the checked inbox archive | 49 claims |
 
 <details>
 <summary><b>Run your own instance</b></summary>
