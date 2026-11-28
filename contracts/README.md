@@ -2,7 +2,7 @@
 
 `ClearingCourt` holds the members' margin and the operator's bond for one Setoff rollup, and settles disputes using
 only ML-DSA-87 signatures (docs/PROTOCOL.md §5). It never sees an obligation: it reads the public net payment plan
-of a statement, the operator's signature over it, the debtor's co-signature and the watchtower's payment attestation.
+of a statement, the operator's signature over it, the debtor's co-signature and a quorum of watchtowers' payment attestations.
 
 | File | What it does |
 |---|---|
@@ -21,8 +21,10 @@ operator's own address.
 2. After an epoch's `settleBy`, anyone submits for an unpaid payment
    `claim(statement, operatorSig, debtorCosig, index)`; the payout goes to that payment's creditor. The court checks the chain id and rollup id, the operator's
    signature over the statement and the debtor's signature over `"SETOFF/v1/cosign" | sha256(statement)`.
-3. During `disputeWindow`, anyone can cancel the claim with `disprove(claimId, paid, watchtowerSig)`: the watchtower's
-   attestation that the payment appeared in a finalized `qledger-v1` batch.
+3. During `disputeWindow`, anyone can cancel the claim with `disprove(claimId, paid, signers, sigs)`: at least `quorum`
+   distinct watchtowers of the set fixed at deployment (1 to 8) each attest that the payment appeared in a finalized
+   `qledger-v1` batch, by signing the same `paid` bytes. An outside signer, a repeated signer or any bad signature
+   reverts.
 4. After the window, `execute(claimId)` pays the creditor from the debtor's margin, up to the amount (uqor × 10¹²
    wei).
 5. `requestWithdrawal(member, amountWei, nonce, sig)`, signed by the member over `SETOFF/v1/withdraw`
@@ -51,7 +53,7 @@ bond).
 
 ```bash
 CHAIN_ID_STR=qorechain-diana ROLLUP_ID=setoff-1 \
-OPERATOR=0x… WATCHTOWER=0x… DISPUTE_WINDOW=3600 WITHDRAWAL_DELAY=86400 \
+OPERATOR=0x… WATCHTOWERS=0x…,0x… QUORUM=2 DISPUTE_WINDOW=4200 WITHDRAWAL_DELAY=4200 \
 forge script script/Deploy.s.sol --rpc-url diana --broadcast
 ```
 

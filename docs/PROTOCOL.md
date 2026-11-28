@@ -112,7 +112,8 @@ paid = "SETOFF/v1/paid" | H(statement) | index u8 | batchIndex u64
 ```
 
 Signed by the watchtower once payment `index` of the plan appears as a `qledger-v1` transfer (debtor's account to the
-creditor's account, at least the amount) in finalized batch `batchIndex`.
+creditor's account, at least the amount) in finalized batch `batchIndex`. When a court binds several watchtowers, each
+one checks the ledger independently and signs these same bytes; the court needs `quorum` of them (§5).
 
 ### 3.7 Alert
 
@@ -152,6 +153,10 @@ The `ClearingCourt` contract holds margin in QOR and settles disputes using only
 No function depends on who sends the transaction: members are native accounts, so a relayer submits every action and
 money only ever leaves to the member's or the operator's own address (the same 20 bytes as its `qor1` address).
 
+The court binds the operator and a set of 1 to 8 watchtowers with a `quorum` (1 to the set size), fixed at
+deployment: `watchtowers()`, `quorum()`, `isWatchtower(address)`. No single watchtower can cancel a claim on its own
+unless the quorum is 1.
+
 - `depositMargin(member)`: anyone adds to `member`'s margin.
 - `requestWithdrawal(member, amountWei, nonce, sig)` with the member's `withdraw` signature (§3.8), then
   `withdrawMargin(member)`: margin leaves to `member` after `withdrawalDelay` and only when no claim against it is
@@ -161,8 +166,9 @@ money only ever leaves to the member's or the operator's own address (the same 2
   the bond returns to the operator after `withdrawalDelay`; it stays slashable in full until it has left.
 - `claim(statement, operatorSig, debtorCosig, index)`: anyone, after `settleBy`, for payment `index`; the payout goes
   to that payment's creditor. Opens a claim that can be executed after `disputeWindow`.
-- `disprove(claimId, paid, watchtowerSig)`: the debtor (or anyone) shows the watchtower's attestation for that payment
-  and the claim is cancelled.
+- `disprove(claimId, paid, signers, sigs)`: the debtor (or anyone) shows at least `quorum` attestations of that
+  payment (§3.6), one `paid` message signed by distinct watchtowers of the set; the claim is cancelled. A signer outside
+  the set, a repeated signer or any invalid signature reverts the whole call.
 - `execute(claimId)`: pays the creditor from the debtor's margin, up to the amount.
 - `slashEquivocation(statementA, sigA, statementB, sigB)`: two different statements signed by the operator for the
   same chain, rollup and epoch: the operator's bond goes to the caller.
