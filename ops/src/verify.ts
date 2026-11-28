@@ -10,8 +10,10 @@
 import { readFileSync } from "node:fs";
 import { sealKeysFromSeed } from "@qorechain/qoreseal";
 import { EMPTY_INBOX_ACC, QledgerLedger, buildSettlementReceipt, executeQledger, fetchQledgerEntries, verifySettlementReceipt } from "@qorechain/rdk";
-import { bytesToHex, equalBytes, hexToBytes, nettingSavings, replay } from "@setoff/core";
+import { evmAddress, bytesToHex, equalBytes, hexToBytes, nettingSavings, replay } from "@setoff/core";
 import { CHAIN_ID, getJson, rdk } from "./chain.ts";
+import { createPublicClient, http, formatEther } from "viem";
+import { clearingCourtAbi } from "./abi/ClearingCourt.ts";
 import { pqcKey, readInbox } from "./inbox.ts";
 
 const dep = JSON.parse(readFileSync(new URL("../../deployments/qorechain-diana.json", import.meta.url), "utf8"));
@@ -72,6 +74,21 @@ for (const b of batches.filter((x) => x.status === "finalized")) {
   const rc = await buildSettlementReceipt(rdk, ROLLUP_ID, Number(b.batch_index));
   const res = await verifySettlementReceipt(rc, { client: rdk });
   ok(res.valid, `batch ${b.batch_index}: receipt valid (${Object.entries(res.checks).filter(([, v]) => v).length}/${Object.keys(res.checks).length} checks)`);
+}
+
+console.log("\n5. ClearingCourt (EVM, read only)");
+const evm = createPublicClient({ transport: http("https://evm-testnet.qore.host") });
+const court = dep.clearingCourt as `0x${string}`;
+const read = (functionName: string, args: readonly unknown[] = []) => evm.readContract({ address: court, abi: clearingCourtAbi, functionName: functionName as never, args: args as never });
+const rid = String(await read("rollupId"));
+ok((rid.startsWith("0x") ? Buffer.from(rid.slice(2), "hex").toString() : rid) === ROLLUP_ID, `court ${court} is bound to ${ROLLUP_ID}`);
+ok(Number(await read("disputeWindow")) > 3600, `dispute window ${await read("disputeWindow")} s is longer than the 3,600 s challenge window`);
+console.log(`  operator bond ${formatEther((await read("bond")) as bigint)} QOR, total margin ${formatEther((await read("totalMargin")) as bigint)} QOR`);
+const slashes = await evm.getContractEvents({ address: court, abi: clearingCourtAbi, eventName: "EquivocationSlashed" as never, fromBlock: 10916509n }).catch(() => []);
+ok(slashes.length > 0, `${slashes.length} equivocation slash(es) recorded on chain`);
+for (const [name, a] of Object.entries(dep.members as Record<string, string>)) {
+  const e = evmAddress(a);
+  console.log(`  ${name}: margin ${formatEther((await read("marginOf", [e])) as bigint)} QOR, open claims ${await read("openClaimsOf", [e])}`);
 }
 
 console.log(`\n${failures === 0 ? "all checks passed" : `${failures} check(s) failed`}`);
