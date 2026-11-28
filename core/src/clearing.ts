@@ -61,8 +61,8 @@ export interface EpochView {
   /** The operator's (first valid) statement matches what the obligations imply. */
   matches?: boolean;
   equivocation?: [SeenStatement, SeenStatement];
-  cosigns: Map<string, { seq: bigint; valid: boolean; statementHash: string }>;
-  paid: { seq: bigint; paid: Paid; valid: boolean }[];
+  cosigns: Map<string, { seq: bigint; valid: boolean; statementHash: string; sig: Uint8Array }>;
+  paid: { seq: bigint; paid: Paid; valid: boolean; message: Uint8Array; sig: Uint8Array }[];
   alerts: { seq: bigint; alert: Alert; valid: boolean }[];
 }
 
@@ -186,7 +186,7 @@ export async function replay(ctx: ReplayContext, entries: InboxEntry[]): Promise
           const valid = !!mk && verify(mk, cosignMessage(c.statementHash), c.sig);
           for (const v of epochs.values()) {
             if (v.statements.some((s) => equalBytes(s.hash, c.statementHash))) {
-              if (!v.cosigns.has(c.member) || valid) v.cosigns.set(c.member, { seq: e.seq, valid, statementHash: bytesToHex(c.statementHash) });
+              if (!v.cosigns.has(c.member) || valid) v.cosigns.set(c.member, { seq: e.seq, valid, statementHash: bytesToHex(c.statementHash), sig: c.sig });
             }
           }
           break;
@@ -196,7 +196,7 @@ export async function replay(ctx: ReplayContext, entries: InboxEntry[]): Promise
           const { message, sig } = splitSigned(p.body);
           const paid = decodePaid(message);
           const valid = verify(watchtowerKey, message, sig);
-          for (const v of epochs.values()) if (v.statements.some((s) => equalBytes(s.hash, paid.statementHash))) v.paid.push({ seq: e.seq, paid, valid });
+          for (const v of epochs.values()) if (v.statements.some((s) => equalBytes(s.hash, paid.statementHash))) v.paid.push({ seq: e.seq, paid, valid, message: message.slice(), sig: sig.slice() });
           break;
         }
         case KIND.alert: {
