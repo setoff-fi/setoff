@@ -14,7 +14,7 @@ import {
 import { CHAIN_ID, connectRole, getJson, rdk } from "./chain.ts";
 import { ledgerAt } from "./inbox.ts";
 import { ROLLUP_ID } from "./epoch.ts";
-import type { Role } from "./keys.ts";
+import { roleKeys, type Role } from "./keys.ts";
 import { log } from "./util.ts";
 
 const RECEIPTS = new URL("../../evidence/receipts/", import.meta.url).pathname;
@@ -48,7 +48,12 @@ async function withdraw(role: Role, qor: string) {
 interface RawBatch { batch_index: string; status: string; inbox_start: string; inbox_end: string; withdrawals_root: string }
 
 async function execute() {
+  // Each withdrawal is executed by its recipient when the recipient is one of our members (it signs its own
+  // MsgExecuteWithdrawal with its hybrid key and the Merkle proof it rebuilt from the public inbox); otherwise by the
+  // operator, which anyone may stand in for.
   const op = await connectRole("operator");
+  const byAddress = new Map<string, Role>();
+  for (const m of ["member-a", "member-b", "member-c"] as Role[]) byAddress.set((await roleKeys(m)).address, m);
   const env = { chainId: CHAIN_ID, rollupId: ROLLUP_ID };
   const page = await getJson<{ batches: RawBatch[] }>(`/qorechain/rdk/v1/batches/${ROLLUP_ID}`);
   const final = (page?.batches ?? []).filter((b) => b.status === "finalized" && b.withdrawals_root);
@@ -61,12 +66,14 @@ async function execute() {
     const result = executeQledger(env, parent, entries.slice(Number(b.inbox_start), Number(b.inbox_end)));
     for (const [i, w] of result.withdrawals.entries()) {
       const proof = qledgerWithdrawalProof(CHAIN_ID, ROLLUP_ID, result.withdrawals, i);
+      const role = byAddress.get(w.recipient);
+      const sender = role ? await connectRole(role) : op;
       try {
-        const res = await op.rollup.executeWithdrawal({
+        const res = await sender.rollup.executeWithdrawal({
           rollupId: ROLLUP_ID, batchIndex: b.batch_index, withdrawalIndex: w.index, recipient: w.recipient,
           denom: "uqor", amount: w.amount, proof,
         });
-        log(`paid withdrawal ${w.index} of batch ${b.batch_index}: ${Number(w.amount) / 1e6} QOR to ${w.recipient} ${res.transactionHash} (code ${res.code})`);
+        log(`paid withdrawal ${w.index} of batch ${b.batch_index}: ${Number(w.amount) / 1e6} QOR to ${w.recipient}, executed by ${role ?? "operator"}, proof of ${proof.length} hash(es) over ${result.withdrawals.length} withdrawal(s) ${res.transactionHash} (code ${res.code})`);
       } catch (e) {
         log(`withdrawal ${w.index} of batch ${b.batch_index} not executed: ${(e as Error).message.slice(0, 160)}`);
       }

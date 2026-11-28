@@ -112,8 +112,10 @@ async function runCycle() {
   for (const m of ["member-a", "member-b", "member-c"] as Role[]) if (debtors.has((await roleKeys(m)).address)) cli(["src/epoch.ts", "pay", m, String(next)]);
   record.batch = txs(cli(["src/epoch.ts", "batch"]));
   // 4. A withdrawal to L1 (rotating member), paying finalized withdrawals, watchtowers, anchors.
-  const w = (["member-a", "member-b", "member-c"] as Role[])[next % 3];
-  record.withdrawal = { member: PERSONAS[w], txs: txs(cli(["src/settle.ts", "withdraw", w, (1 + (next % 3)).toFixed(2)])) };
+  // Two members withdraw each cycle, so every batch's withdrawals root is a Merkle tree with several leaves.
+  const ms = ["member-a", "member-b", "member-c"] as Role[];
+  const ws = [ms[next % 3], ms[(next + 1) % 3]];
+  record.withdrawals = ws.map((w, k) => ({ member: PERSONAS[w], txs: txs(cli(["src/settle.ts", "withdraw", w, (1 + k + (next % 3) * 0.25).toFixed(2)])) }));
   cli(["src/epoch.ts", "batch"]);
   record.withdrawalsPaid = txs(cli(["src/settle.ts", "execute"]));
   cli(["src/watchtower.ts"]);
