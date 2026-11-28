@@ -16,7 +16,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import {
-  KIND, bytesToHex, checkStarkJournal, decodeStarkJournal, encodeOpening, encodeProofCommitment, encodeStarkInput, hexToBytes,
+  KIND, STARK_FLAG_COMMITMENT, bytesToHex, checkStarkJournal, decodeStarkJournal, encodeOpening, encodeProofCommitment, encodeStarkInput, hexToBytes,
   post, replay, sha256, sign, signedBody, starkParties, type EpochView, type StarkBundle,
 } from "@setoff/core";
 import { CHAIN_ID, connectRole } from "./chain.ts";
@@ -24,6 +24,8 @@ import { pqcKey, readInboxOrArchive } from "./inbox.ts";
 import { COURT, EARLIER_COURTS, ROLLUP_ID, replayAs } from "./epoch.ts";
 import type { Role } from "./keys.ts";
 import { nettingCommitment, starkSalt } from "@setoff/core/stark";
+import { keccak_256 } from "@noble/hashes/sha3";
+import { EVM_RPC } from "./evm.ts";
 
 /** 32-byte big-endian encoding of a field element. */
 const fe32 = (x: bigint) => hexToBytes(x.toString(16).padStart(64, "0"));
@@ -132,6 +134,11 @@ export interface StarkVerdict {
   coSigned: string[];
   /** The operator's kind-9 commitment to exactly this receipt, journal and image, if posted. */
   committed: boolean;
+  /**
+   * The on-chain netting STARK (NettingVerifier, §3.13) for the same statement: whether it is recorded as proven, and
+   * whether its commitment is the one this receipt binds to the signed obligations. Undefined if no verifier is deployed.
+   */
+  onChain?: { verifier: string; proven: boolean; sameCommitment: boolean };
   valid: boolean;
 }
 
@@ -171,6 +178,21 @@ async function verifyStark(file: string, bundle: StarkBundle): Promise<StarkVerd
   }
 }
 
+/** `proven(bytes32)` of the NettingVerifier on the EVM lane (eth_call, no key). */
+async function onChainNetting(dep: Record<string, any>, statementHash: string, commitment: string | undefined): Promise<StarkVerdict["onChain"]> {
+  const verifier: string | undefined = process.env.NETTING_VERIFIER ?? dep.nettingVerifier?.address ?? (typeof dep.nettingVerifier === "string" ? dep.nettingVerifier : undefined);
+  if (!verifier) return undefined;
+  const selector = bytesToHex(keccak_256(new TextEncoder().encode("proven(bytes32)"))).slice(0, 8);
+  const res = await fetch(EVM_RPC, {
+    method: "POST", headers: { "content-type": "application/json" },
+    body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "eth_call", params: [{ to: verifier, data: `0x${selector}${statementHash}` }, "latest"] }),
+  });
+  const out = ((await res.json()) as { result?: string }).result ?? "0x";
+  const words = out.slice(2).match(/.{64}/g) ?? [];
+  const proven = BigInt(`0x${words[0] ?? "0"}`) === 1n;
+  return { verifier, proven, sameCommitment: proven && !!commitment && words[1] === commitment };
+}
+
 /** Anyone: the STARK, then the journal against the public inbox and the PQC registry. */
 export async function verifyBundle(file: string): Promise<StarkVerdict> {
   const bundle = JSON.parse(readFileSync(file, "utf8")) as StarkBundle;
@@ -196,7 +218,8 @@ export async function verifyBundle(file: string): Promise<StarkVerdict> {
   const jh = bytesToHex(sha256(hexToBytes(bundle.journal)));
   const committed = v.proofs.some(({ proof: p }) =>
     bytesToHex(p.statementHash) === want && bytesToHex(p.imageId) === bundle.imageId && bytesToHex(p.journalHash) === jh && bytesToHex(p.receiptHash) === bundle.receiptSha256);
-  return { stark, journal: j, epoch: v.epoch, statementHash: want, coSigned, committed, valid: stark.valid && j.ok };
+  const onChain = await onChainNetting(dep, want, journal.flags & STARK_FLAG_COMMITMENT ? bytesToHex(journal.commitment) : undefined);
+  return { stark, journal: j, epoch: v.epoch, statementHash: want, coSigned, committed, onChain, valid: stark.valid && j.ok };
 }
 
 async function verify(arg: string) {
@@ -206,6 +229,10 @@ async function verify(arg: string) {
   console.log(`  ${mark(r.stark.valid)} STARK valid (${r.stark.verifier}${r.stark.verifyMs ? `, ${r.stark.verifyMs.toFixed(0)} ms` : ""})${r.stark.error ? `: ${r.stark.error}` : ""}`);
   for (const [k, ok] of Object.entries(r.journal.checks)) console.log(`  ${mark(ok)} ${k}`);
   console.log(`  ${r.committed ? "✓" : "·"} ${r.committed ? "the operator committed this exact receipt on chain (post kind 9)" : "no on-chain commitment to this receipt yet (optional)"}`);
+  if (r.onChain) {
+    console.log(`  ${mark(r.onChain.proven)} netting STARK verified on chain by NettingVerifier ${r.onChain.verifier} (§3.13)`);
+    console.log(`  ${mark(r.onChain.sameCommitment)} its commitment is the one this receipt binds to the debtor-signed obligations`);
+  }
   if (r.epoch >= 0n) console.log(`  epoch ${r.epoch}, statement ${r.statementHash.slice(0, 16)}…, co-signed on chain by ${r.coSigned.length} member(s)`);
   console.log(r.valid ? `VALID: epoch ${r.epoch}'s net plan is the netting of its sealed obligations, each signed by its debtor` : "INVALID");
   process.exitCode = r.valid ? 0 : 1;
