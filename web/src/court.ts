@@ -1,40 +1,75 @@
-// Reads the ClearingCourt on the EVM lane (chain 9800) through the app's transport (proxy, snapshot or direct).
+// Reads the ClearingCourts on the EVM lane (chain 9800) through the app's transport (proxy, snapshot or direct).
+// v4 is the live court; v3 and v2 keep the history of epochs 1–5 (see deployments/qorechain-diana.json).
 import { createPublicClient, custom, type Address, type Hex } from "viem";
 import { evmAddress } from "@setoff/core";
 import { clearingCourtAbi } from "./courtAbi.ts";
 import { claimsFrom, qorOf, slashesFrom, type ClaimRow, type CourtLog, type Slash } from "./courtModel.ts";
 import { evmRpc } from "./net.ts";
 
-export const COURT: Address = "0xa0d0254976df3a71cd7b169b0719b157826b6366";
-/** The block the court was deployed in (tx 0xe4439fc4…): logs are read from here. */
-export const COURT_FROM_BLOCK = 10_916_509n;
+export type CourtVersion = "v4" | "v3" | "v2";
+
+export interface CourtInfo {
+  version: CourtVersion;
+  address: Address;
+  /** The block the court was deployed in: logs are read from here. */
+  fromBlock: bigint;
+  live: boolean;
+  summary: string;
+}
+
+export const COURTS: CourtInfo[] = [
+  {
+    version: "v4", address: "0xCed7212d62f89582f2C13C8cc0c0C8c0EB19a5Ab", fromBlock: 10_921_212n, live: true,
+    summary: "After the red-team round: keys pinned on first use, margin locked until the claim window ends, co-signatures that name the court, a 24 h claim window, an equivocation slash that pays the reporter 10% and burns 90%, creditors paid by pull.",
+  },
+  {
+    version: "v3", address: "0x1b7aad7641a6417006fb50d74eddaf2978726bc1", fromBlock: 10_920_456n, live: false,
+    summary: "Two watchtowers with a quorum of two. Holds epoch 5: a claim disproved by both watchtowers, and a lying watchtower whose lone attestation was refused.",
+  },
+  {
+    version: "v2", address: "0xa0d0254976df3a71cd7b169b0719b157826b6366", fromBlock: 10_916_509n, live: false,
+    summary: "One watchtower. Holds epochs 1–2: the equivocation slash, a claim paid from margin, a claim disproved, and a margin withdrawal signed with ML-DSA-87.",
+  },
+];
+
+export const COURT = COURTS[0].address;
 export const MEMBERS = [
   "qor1hzlg85ctzu07v874mwjr0qmgtwtfzqxjz9q4ts",
   "qor1jud6h285leqqpy282c5l7su96xrcveuuvutpue",
   "qor1rega5keerdjfqr7rguvf2e80nenp5k8m6ppp7f",
 ];
 
-const client = createPublicClient({
+/** v2's single-watchtower getter, absent from the v3/v4 ABI. */
+const v2Abi = [{ type: "function", name: "watchtower", inputs: [], outputs: [{ name: "", type: "address" }], stateMutability: "view" }] as const;
+
+export const evmClient = createPublicClient({
   transport: custom({ request: ({ method, params }) => evmRpc(method, params) }),
 });
-
-const read = <T,>(functionName: string, args: readonly unknown[] = []) =>
-  client.readContract({ address: COURT, abi: clearingCourtAbi, functionName: functionName as never, args: args as never }) as Promise<T>;
 
 export interface MemberMargin {
   member: string; // qor1
   marginWei: bigint;
   openClaims: bigint;
   pending: { amountWei: bigint; readyAt: number };
+  /** v4 only. */
+  keyHash?: string;
+  lockedUntil?: number;
+  owedWei?: bigint;
 }
 
 export interface CourtState {
+  info: CourtInfo;
   operator: string;
-  watchtower: string;
+  watchtowers: string[];
+  quorum: number;
   disputeWindow: number;
   withdrawalDelay: number;
+  claimWindow?: number;
+  reporterSharePercent?: number;
+  operatorKeyHash?: string;
   bondWei: bigint;
   totalMarginWei: bigint;
+  totalOwedWei?: bigint;
   members: MemberMargin[];
   claims: ClaimRow[];
   slashes: Slash[];
@@ -42,26 +77,59 @@ export interface CourtState {
   readAt: number;
 }
 
-export async function readCourt(nowSec = Math.floor(Date.now() / 1000)): Promise<CourtState> {
-  const [operator, watchtower, disputeWindow, withdrawalDelay, bondWei, totalMarginWei] = await Promise.all([
-    read<string>("operator"), read<string>("watchtower"), read<bigint>("disputeWindow"), read<bigint>("withdrawalDelay"),
-    read<bigint>("bond"), read<bigint>("totalMargin"),
+const ZERO_HASH = `0x${"0".repeat(64)}`;
+
+export async function readCourt(info: CourtInfo = COURTS[0], nowSec = Math.floor(Date.now() / 1000)): Promise<CourtState> {
+  const read = <T,>(functionName: string, args: readonly unknown[] = []) =>
+    evmClient.readContract({ address: info.address, abi: clearingCourtAbi, functionName: functionName as never, args: args as never }) as Promise<T>;
+  const v4 = info.version === "v4";
+  const [operator, disputeWindow, withdrawalDelay, bondWei, totalMarginWei] = await Promise.all([
+    read<string>("operator"), read<bigint>("disputeWindow"), read<bigint>("withdrawalDelay"), read<bigint>("bond"), read<bigint>("totalMargin"),
   ]);
+  let watchtowers: string[], quorum = 1;
+  if (info.version === "v2") {
+    watchtowers = [(await evmClient.readContract({ address: info.address, abi: v2Abi, functionName: "watchtower" })) as string];
+  } else {
+    [watchtowers, quorum] = await Promise.all([read<readonly string[]>("watchtowers").then((w) => [...w]), read<number>("quorum").then(Number)]);
+  }
+  const extra = v4
+    ? await Promise.all([read<bigint>("claimWindow"), read<bigint>("REPORTER_SHARE_PERCENT"), read<bigint>("totalOwed"), read<string>("keyHashOf", [operator])])
+    : undefined;
   const members = await Promise.all(
-    MEMBERS.map(async (m) => {
+    MEMBERS.map(async (m): Promise<MemberMargin> => {
       const a = evmAddress(m) as Hex;
       const [marginWei, openClaims, pending] = await Promise.all([
         read<bigint>("marginOf", [a]), read<bigint>("openClaimsOf", [a]), read<readonly [bigint, bigint]>("pendingWithdrawalOf", [a]),
       ]);
-      return { member: m, marginWei, openClaims, pending: { amountWei: pending[0], readyAt: Number(pending[1]) } };
+      const row: MemberMargin = { member: m, marginWei, openClaims, pending: { amountWei: pending[0], readyAt: Number(pending[1]) } };
+      if (v4) {
+        const [keyHash, lockedUntil, owedWei] = await Promise.all([read<string>("keyHashOf", [a]), read<bigint>("lockedUntil", [a]), read<bigint>("owed", [a])]);
+        Object.assign(row, { keyHash: keyHash === ZERO_HASH ? undefined : keyHash, lockedUntil: Number(lockedUntil), owedWei });
+      }
+      return row;
     }),
   );
-  const raw = await client.getContractEvents({ address: COURT, abi: clearingCourtAbi, fromBlock: COURT_FROM_BLOCK, toBlock: "latest" });
+  const raw = await evmClient.getContractEvents({ address: info.address, abi: clearingCourtAbi, fromBlock: info.fromBlock, toBlock: "latest" });
   const logs: CourtLog[] = raw.map((l) => ({
     eventName: l.eventName as string, args: (l.args ?? {}) as Record<string, unknown>, transactionHash: l.transactionHash ?? "", blockNumber: l.blockNumber ?? 0n,
   }));
   return {
-    operator: qorOf(operator), watchtower: qorOf(watchtower), disputeWindow: Number(disputeWindow), withdrawalDelay: Number(withdrawalDelay),
+    info, operator: qorOf(operator), watchtowers: watchtowers.map(qorOf), quorum, disputeWindow: Number(disputeWindow), withdrawalDelay: Number(withdrawalDelay),
+    claimWindow: extra ? Number(extra[0]) : undefined, reporterSharePercent: extra ? Number(extra[1]) : undefined,
+    totalOwedWei: extra?.[2], operatorKeyHash: extra && extra[3] !== ZERO_HASH ? extra[3] : undefined,
     bondWei, totalMarginWei, members, claims: claimsFrom(logs, Number(disputeWindow), nowSec), slashes: slashesFrom(logs), logs, readAt: nowSec,
   };
+}
+
+/** Every court, newest first; a court that does not answer is reported, not fatal. */
+export async function readCourts(nowSec = Math.floor(Date.now() / 1000)): Promise<{ info: CourtInfo; state?: CourtState; error?: string }[]> {
+  return Promise.all(
+    COURTS.map(async (info) => {
+      try {
+        return { info, state: await readCourt(info, nowSec) };
+      } catch (e) {
+        return { info, error: (e as Error).message };
+      }
+    }),
+  );
 }
