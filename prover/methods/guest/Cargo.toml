@@ -1,0 +1,16 @@
+[package]
+name = "setoff-netting-guest"
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+
+[dependencies]
+risc0-zkvm = { version = "3.1.0", default-features = false, features = ["std"] }
+setoff-netting = { path = "../../netting", features = ["mldsa"] }
+
+[profile.release]
+overflow-checks = true
+opt-level = 3
+lto = "thin"
+
+[workspace]
