@@ -116,8 +116,9 @@ async function attestPayments(wt: RoleAccount, r: Replay, all: RawBatch[]) {
     .map((e) => ({ e, tx: decodeQledgerTx(e.payload) }))
     .filter((x) => x.tx && x.tx.kind === 1 && finalizedUpTo.has(x.e.seq));
   for (const v of r.epochs.values()) {
-    const st = v.statements[0];
-    if (!st || !v.opening || v.equivocation || v.matches === false) continue;
+    // Attest only against the statement that matches the sealed obligations (never a misstated one).
+    const st = v.statements.find((s) => v.expected && equalBytes(s.hash, v.expected.hash));
+    if (!st || !v.opening) continue;
     const accountOf = new Map(v.opening.members.map((m) => [m.member, m.accountId]));
     const used = new Set<bigint>();
     for (const [index, p] of st.statement.payments.entries()) {
