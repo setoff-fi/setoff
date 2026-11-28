@@ -380,3 +380,11 @@ main > *:nth-child(3) { animation-delay: 120ms; }
 }
 .page-head h1 { line-height: 1.08; max-width: 26ch; }
 .gap { height: 18px; }
+
+/* The STARK stamp in the hero: the netting proven on chain. */
+.hero-accent { color: var(--seal); }
+.stark-stamp { display: inline-flex; flex-direction: column; gap: 2px; margin: 14px 0 4px; padding: 12px 16px; border: 2px solid var(--seal); color: var(--ink); text-decoration: none; transform: rotate(-1deg); background: rgba(126, 29, 42, 0.04); }
+.stark-stamp:hover { background: rgba(126, 29, 42, 0.09); }
+.stark-stamp-k { font-family: var(--mono); font-size: 0.72rem; letter-spacing: 0.12em; text-transform: uppercase; color: var(--seal); }
+.stark-stamp-big { font-weight: 700; font-size: 1.35rem; letter-spacing: -0.01em; color: var(--seal); }
+.stark-stamp-tx { font-family: var(--mono); font-size: 0.78rem; color: var(--mute); }
