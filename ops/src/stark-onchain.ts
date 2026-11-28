@@ -1,6 +1,8 @@
 // Proves an epoch's netting with the zero-knowledge STARK (docs/PROTOCOL.md §3.13) and verifies it on chain:
 //   npm run stark:onchain -- <epoch>            prove, stage the proof, NettingVerifier.proveStaged
 //   npm run stark:onchain -- <epoch> --dry      prove and verify locally only
+//   … --tamper   also stage the proof with one word flipped and send proveStaged, which must revert
+//   … --gate     also lock payment 0 through NettingGate (proven) and try the previous epoch (unproven: reverts)
 // The operator reads the epoch (it holds every epoch key), signs "SETOFF/v1/netproof" | H(statement) | C with its
 // ML-DSA-87 key (locally, no operator transaction), and the relayer submits. Nothing about the obligations is
 // written anywhere: the evidence file holds the public statement, the nets (public in the plan), the commitment and
@@ -10,12 +12,13 @@ import { homedir } from "node:os";
 import { createPublicClient, createWalletClient, defineChain, http, type Hex } from "viem";
 import { privateKeyToAccount } from "viem/accounts";
 import { deriveNativeAccount, derivePqcCanonical } from "@qorechain/sdk";
-import { bytesToHex, sha256, sign } from "@setoff/core";
+import { bytesToHex, concat, hexToBytes, sha256, sign } from "@setoff/core";
 import {
   CONJECTURED_SECURITY_BITS, GRINDING_BITS, QUERIES, LOG_BLOWUP, evmMember, nettingCommitment, netproofMessage, proofWords,
   proveEpoch, verifyEpochProof,
 } from "@setoff/core/stark";
 import { nettingVerifierAbi } from "./abi/NettingVerifier.ts";
+import { nettingGateAbi } from "./abi/NettingGate.ts";
 import { replayAs } from "./epoch.ts";
 import { EVM_RPC, relayerAccount } from "./evm.ts";
 import { roleSeed } from "./keys.ts";
@@ -28,6 +31,8 @@ const chain = defineChain({ id: 9800, name: "qorechain-diana", nativeCurrency: {
 const pub = createPublicClient({ chain, transport: http(EVM_RPC) });
 /** Words per staging transaction: the public RPC refuses request bodies past ~128 KB (≈ 64 KB of calldata). */
 const CHUNK = 1500;
+/** In the tampered run: trace value 12 of the first query (NettingStark.Q0 + 12). */
+const TAMPERED_WORD = 123 + 12;
 
 const epoch = BigInt(process.argv[2] ?? NaN);
 const dry = process.argv.includes("--dry");
@@ -73,41 +78,87 @@ const out: Record<string, unknown> = {
   security: { conjecturedBits: CONJECTURED_SECURITY_BITS, queries: QUERIES, blowup: 1 << LOG_BLOWUP, grindingBits: GRINDING_BITS, field: "Stark252 (p = 2^251 + 17·2^192 + 1)", hash: "Keccak-256" },
 };
 
-if (!dry) {
-  if (!dep.nettingVerifier?.address) throw new Error("no NettingVerifier in deployments (tsx src/deploy-netting-verifier.ts)");
-  const address = dep.nettingVerifier.address as Hex;
-  const { mnemonic, index } = roleSeed("operator");
-  const opAcc = await deriveNativeAccount(mnemonic, { accountIndex: index });
-  const opSig = sign(derivePqcCanonical(opAcc.address, mnemonic).secretKey, netproofMessage(statementHash, ep.pub.commitment));
+/** The relayer sends; `expectRevert` sends with a fixed gas limit (no simulation) and requires the revert. */
+async function sender() {
   const acc = await relayerAccount();
   const wallet = createWalletClient({ chain, transport: http(EVM_RPC), account: privateKeyToAccount(acc.privateKey as Hex) });
-  const id = hx(statementHash);
-  const send = async (functionName: string, a: readonly unknown[]) => {
-    const { request } = await pub.simulateContract({ address, abi, functionName: functionName as never, args: a as never, account: wallet.account });
+  const send = async (address: Hex, a: readonly unknown[], functionName: string, contract: readonly unknown[] = abi) => {
+    const { request } = await pub.simulateContract({ address, abi: contract as never, functionName: functionName as never, args: a as never, account: wallet.account });
     const hash = await wallet.writeContract(request);
     const rc = await pub.waitForTransactionReceipt({ hash });
     if (rc.status !== "success") throw new Error(`${functionName} reverted ${hash}`);
-    return { hash, gasUsed: rc.gasUsed, block: rc.blockNumber };
+    return { tx: hash, gasUsed: String(rc.gasUsed), block: String(rc.blockNumber) };
   };
-  const already = (await pub.readContract({ address, abi, functionName: "stagedLength", args: [acc.evm as Hex, id] })) as bigint;
-  const stages = [];
-  for (let i = Number(already); i < words.length; i += CHUNK) {
-    const s = await send("stage", [id, words.slice(i, i + CHUNK)]);
-    log(`  staged words ${i}..${Math.min(i + CHUNK, words.length)} ${s.hash} (gas ${s.gasUsed})`);
-    stages.push({ tx: s.hash, gasUsed: String(s.gasUsed) });
-  }
-  const p = await send("proveStaged", [args.statement, args.members, args.nets, args.commitment, hx(opSig), id]);
-  log(`NettingVerifier.proveStaged ${p.hash} block ${p.block} gas ${p.gasUsed}`);
-  const rec = (await pub.readContract({ address, abi, functionName: "proven", args: [id] })) as [boolean, bigint, bigint, number, bigint];
+  const expectRevert = async (address: Hex, a: readonly unknown[], functionName: string, contract: readonly unknown[], gas: bigint) => {
+    const hash = await wallet.writeContract({ address, abi: contract as never, functionName: functionName as never, args: a as never, gas, chain, account: wallet.account } as never);
+    const rc = await pub.waitForTransactionReceipt({ hash });
+    if (rc.status !== "reverted") throw new Error(`${functionName} did not revert ${hash}`);
+    return { tx: hash, gasUsed: String(rc.gasUsed), block: String(rc.blockNumber), status: "reverted" };
+  };
+  return { acc, send, expectRevert };
+}
+
+if (!dry) {
+  if (!dep.nettingVerifier?.address) throw new Error("no NettingVerifier in deployments (npm run stark:deploy)");
+  const address = dep.nettingVerifier.address as Hex;
+  const imageId = hexToBytes(readFileSync(`${root}prover/IMAGE_ID`, "utf8").trim());
+  const { mnemonic, index } = roleSeed("operator");
+  const opAcc = await deriveNativeAccount(mnemonic, { accountIndex: index });
+  const opSecret = derivePqcCanonical(opAcc.address, mnemonic).secretKey;
+  const opSig = sign(opSecret, netproofMessage(statementHash, ep.pub.commitment, imageId));
+  const { acc, send, expectRevert } = await sender();
+  const id = hx(statementHash);
+  const stageAll = async (key: Hex, ws: bigint[]) => {
+    const already = Number((await pub.readContract({ address, abi, functionName: "stagedLength", args: [acc.evm as Hex, key] })) as bigint);
+    const txs = [];
+    for (let i = already; i < ws.length; i += CHUNK) {
+      const s = await send(address, [key, ws.slice(i, i + CHUNK)], "stage");
+      log(`  staged words ${i}..${Math.min(i + CHUNK, ws.length)} ${s.tx} (gas ${s.gasUsed})`);
+      txs.push(s);
+    }
+    return txs;
+  };
+  const proveArgs = (key: Hex) => [args.statement, args.members, args.nets, args.commitment, hx(opSig), key] as const;
+  const recBefore = (await pub.readContract({ address, abi, functionName: "proven", args: [id] })) as readonly [boolean, bigint, bigint, number, bigint];
+  if (recBefore[0]) throw new Error(`epoch ${epoch} is already proven on chain`);
+  const stages = await stageAll(id, words);
+  const p = await send(address, proveArgs(id), "proveStaged");
+  log(`NettingVerifier.proveStaged ${p.tx} block ${p.block} gas ${p.gasUsed}`);
+  const rec = (await pub.readContract({ address, abi, functionName: "proven", args: [id] })) as readonly [boolean, bigint, bigint, number, bigint];
   if (!rec[0] || rec[1] !== ep.pub.commitment) throw new Error("not recorded as proven");
   Object.assign(out, {
-    verifier: address,
-    stageTxs: stages,
-    verifyTx: p.hash,
-    verifyBlock: String(p.block),
-    verifyGas: String(p.gasUsed),
+    verifier: address, imageId: hx(imageId), stageTxs: stages, verifyTx: p.tx, verifyBlock: p.block, verifyGas: p.gasUsed,
     operatorSignatureSha256: hx(sha256(opSig)),
   });
+
+  if (process.argv.includes("--tamper")) {
+    // The same proof with one trace value of the first query flipped, staged under its own id: the call must revert.
+    const bad = words.slice();
+    bad[TAMPERED_WORD] ^= 1n;
+    const badId = hx(sha256(concat(new TextEncoder().encode("tampered"), statementHash)));
+    const badStages = await stageAll(badId, bad);
+    const t = await expectRevert(address, proveArgs(badId), "proveStaged", abi, 60_000_000n);
+    log(`tampered proof (word ${TAMPERED_WORD} flipped): proveStaged reverted ${t.tx} gas ${t.gasUsed}`);
+    out.tampered = { word: TAMPERED_WORD, what: "trace value of column 12 at the first query", id: badId, stageTxs: badStages, ...t };
+  }
+
+  if (process.argv.includes("--gate")) {
+    if (!dep.nettingGate?.address) throw new Error("no NettingGate in deployments");
+    const gate = dep.nettingGate.address as Hex;
+    const cosigOf = (view: typeof v, i: number) => {
+      const debtor = view.agreed!.statement.payments[i].debtor;
+      const c = view.cosigns.get(debtor);
+      if (!c?.valid || c.form !== "court" || c.court?.toLowerCase() !== String(dep.nettingGate.court).toLowerCase()) throw new Error(`epoch ${view.epoch}: no co-signature of ${debtor} naming the gated court`);
+      return hx(c.sig);
+    };
+    const g = await send(gate, [args.statement, hx(st.sig), cosigOf(v, 0), 0], "lock", nettingGateAbi);
+    log(`NettingGate.lock (proven epoch ${epoch}, payment 0) ${g.tx} gas ${g.gasUsed}`);
+    const prev = r.epochs.get(epoch - 1n);
+    if (!prev?.agreed) throw new Error(`epoch ${epoch - 1n}: no agreed statement`);
+    const u = await expectRevert(gate, [hx(prev.agreed.bytes), hx(prev.agreed.sig), cosigOf(prev, 0), 0], "lock", nettingGateAbi, 2_000_000n);
+    log(`NettingGate.lock (unproven epoch ${epoch - 1n}) reverted ${u.tx}`);
+    out.gate = { address: gate, court: dep.nettingGate.court, provenLock: g, unprovenLock: { epoch: Number(epoch - 1n), statementHash: hx(prev.agreed.hash), ...u } };
+  }
 }
 
 mkdirSync(`${root}evidence/stark`, { recursive: true });
