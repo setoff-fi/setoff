@@ -26,7 +26,8 @@
     "anchors": "tsx src/anchors.ts",
     "timeline2": "tsx src/timeline2.ts",
     "proof": "tsx src/proof.ts",
-    "proof:check": "tsx src/proof.ts --check"
+    "proof:check": "tsx src/proof.ts --check",
+    "archive": "tsx src/archive.ts"
   },
   "dependencies": {
     "@cosmjs/crypto": "^0.39.0",
