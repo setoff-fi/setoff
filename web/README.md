@@ -1,0 +1,37 @@
+# Setoff web app
+
+A static React app that reads the `setoff-1` rollup on `qorechain-diana` and runs the same replay code as the
+members (`@setoff/core`), in the browser.
+
+| Page | What it shows |
+|---|---|
+| Overview | the latest epoch as anyone sees it, the rollup's state, and the epoch's path from opening to finality |
+| Two views | every inbox entry side by side: what the chain shows, and what a member reads with its QoreSeal key |
+| Epochs | openings, netting (obligations → payments), statements, co-signatures, watchtower attestations and alerts |
+| Batches and receipts | batches and ML-DSA-87 anchors; verify a settlement receipt in the browser, then flip one byte and watch it fail |
+| Trust | public vs. private, threats and what stops them, known limits, evidence |
+
+## Data
+
+The inbox is read from the chain's transaction index and checked against the rollup's inbox accumulator before
+anything is shown. The public testnet REST sends no CORS headers, so every read goes through `src/net.ts`:
+
+- `npm run dev` / `npm run preview`: Vite forwards `/rest` to `https://api-testnet.qore.host` (live, polled every
+  20 seconds while the tab is visible).
+- `VITE_REST=https://your-cors-proxy npm run build`: a live static build through any CORS-enabled proxy.
+- `npm run build` without `VITE_REST`: a static build that reads `public/snapshot.json`, recorded from the chain by
+  `npm run snapshot`. Receipt verification replays the recorded chain answers.
+
+## Member view
+
+The member view needs a member's address and QoreSeal seed (32 bytes, hex). The seed stays in the tab's memory.
+`src/demo-reader.ts` can publish one testnet member on purpose so anyone can open the member view.
+
+## Commands
+
+```bash
+npm run dev        # http://localhost:5199
+npm test           # vitest
+npm run snapshot   # refresh public/snapshot.json from the testnet
+npm run build      # web/dist (set SETOFF_BASE=/sub/path/ for a sub-path)
+```
