@@ -1,0 +1,72 @@
+{
+  "repo": {
+    "tests": {
+      "core": 30,
+      "ops": 6,
+      "web": 46,
+      "contracts": 158,
+      "total": 240
+    },
+    "claims": {
+      "total": 58,
+      "holding": 58,
+      "checked": 58,
+      "height": 10930978,
+      "at": "2026-11-28 21:02 UTC"
+    },
+    "fleet": {
+      "reproduced": 2263,
+      "batches": 2263,
+      "rollups": 16,
+      "otherReproduced": 2235,
+      "otherBatches": 2235,
+      "otherRollups": 15,
+      "at": "2026-11-28T20:01 UTC"
+    }
+  },
+  "chain": {
+    "nativeHeight": 10937645,
+    "evmBlock": 10937645,
+    "at": "2026-11-28 23:43 UTC",
+    "rollup": {
+      "batches": 42,
+      "finalized": 36,
+      "anchors": 41
+    },
+    "anchorVerifier": {
+      "address": "0xfb59232790d3ed23117c59e61d3d10c8bce35984",
+      "recorded": 41
+    },
+    "anchorRegistry": {
+      "recorded": 41,
+      "recordedRollups": 16,
+      "final": 35,
+      "finalRollups": 14
+    },
+    "epochs": {
+      "total": 23,
+      "demo": 14,
+      "confidential": 9,
+      "latest": 23
+    },
+    "daemon": {
+      "cycles": 13,
+      "firstEpoch": 8,
+      "lastEpoch": 22
+    },
+    "withdrawalsExecuted": 18,
+    "court": {
+      "address": "0x9f4ab698bc49af261aec930a070ab687a6d5d535",
+      "bondQor": 300,
+      "marginQor": {
+        "member-a": 40,
+        "member-b": 40,
+        "member-c": 40
+      },
+      "totalMarginQor": 120,
+      "watchtowers": 3,
+      "quorum": 2,
+      "firstEpoch": 13
+    }
+  }
+}
