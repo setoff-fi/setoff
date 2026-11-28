@@ -4,6 +4,9 @@ pragma solidity ^0.8.24;
 import {Base} from "./Base.sol";
 import {NettingVerifier} from "../src/NettingVerifier.sol";
 import {NettingStark} from "../src/NettingStark.sol";
+import {NettingGate, IClearingCourt, INettingVerifier} from "../src/NettingGate.sol";
+import {ClearingCourt} from "../src/ClearingCourt.sol";
+import {SetoffCodec} from "../src/SetoffCodec.sol";
 
 /// The netting STARK of test/vectors/stark.json (core/scripts/stark-vectors.ts): proved by the TypeScript prover,
 /// verified here by the Solidity verifier; every tampering must fail.
@@ -16,11 +19,15 @@ contract NettingVerifierTest is Base {
     uint256 internal count;
     uint256 internal commitment;
     uint256[] internal proof;
+    bytes32 internal imageId;
+    bytes internal tsNetproof;
 
     function setUp() public override {
         super.setUp();
-        nv = new NettingVerifier(CHAIN, ROLLUP, operator);
         string memory json = vm.readFile("test/vectors/stark.json");
+        imageId = vm.parseJsonBytes32(json, ".imageId");
+        tsNetproof = vm.parseJsonBytes(json, ".netproofMessage");
+        nv = new NettingVerifier(CHAIN, ROLLUP, operator, imageId);
         statement = vm.parseJsonBytes(json, ".statement");
         statementHash = vm.parseJsonBytes32(json, ".statementHash");
         address[] memory ms = vm.parseJsonAddressArray(json, ".members");
@@ -47,6 +54,12 @@ contract NettingVerifierTest is Base {
     function test_vectorShape() public view {
         assertEq(sha256(statement), statementHash);
         assertEq(proof.length, NettingStark.PROOF_WORDS);
+    }
+
+    /// The operator signs the same bytes in TypeScript (core) as the contract rebuilds.
+    function test_netproofMessageMatchesTheTypeScriptBytes() public view {
+        assertEq(nv.netproofMessage(statementHash, commitment), tsNetproof);
+        assertEq(nv.imageId(), imageId);
     }
 
     function test_verifiesTheProof() public {
@@ -192,7 +205,7 @@ contract NettingVerifierTest is Base {
     }
 
     function test_refusesAnotherScope() public {
-        NettingVerifier other = new NettingVerifier(CHAIN, "setoff-2", operator);
+        NettingVerifier other = new NettingVerifier(CHAIN, "setoff-2", operator, imageId);
         bytes memory sig = opSig();
         vm.expectRevert(NettingVerifier.WrongScope.selector);
         other.prove(statement, members, nets, commitment, sig, proof);
@@ -206,5 +219,24 @@ contract NettingVerifierTest is Base {
         assertTrue(ok);
         vm.expectRevert(NettingVerifier.KeyChanged.selector);
         nv.prove(statement, members, nets, commitment, sig, proof);
+    }
+
+    // ------------------------------------------------------------ the court consumes the proof
+
+    function test_gateLocksAndClaimsOnlyProvenStatements() public {
+        NettingGate gate = new NettingGate(IClearingCourt(address(court)), INettingVerifier(address(nv)));
+        SetoffCodec.Statement memory st = SetoffCodec.parseStatement(statement);
+        address debtor = st.payments[0].debtor;
+        bytes memory opStatementSig = sign(operator, statement);
+        bytes memory cosig = sign(debtor, SetoffCodec.cosignMessage(address(court), statementHash));
+        vm.expectRevert(abi.encodeWithSelector(NettingGate.NettingNotProven.selector, statementHash));
+        gate.lock(statement, opStatementSig, cosig, 0);
+        nv.prove(statement, members, nets, commitment, opSig(), proof);
+        uint64 until = gate.lock(statement, opStatementSig, cosig, 0);
+        assertEq(until, st.settleBy + CLAIM_WINDOW);
+        vm.warp(st.settleBy + 1);
+        bytes32 claimId = gate.claim(statement, opStatementSig, cosig, 0);
+        assertEq(claimId, court.claimIdOf(statementHash, 0));
+        assertEq(uint8(court.getClaim(claimId).status), uint8(ClearingCourt.ClaimStatus.Open));
     }
 }
