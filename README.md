@@ -52,7 +52,7 @@ on trust, and either way it is signed and encrypted with keys a quantum computer
 **Halden Pay** (a card acquirer), **Corvid Remit** (a remittance operator, Europe → West Africa) and **Tessel Wallet**
 (a consumer wallet). They owe each other for card top-ups, refunds, remittance payouts, FX conversions and
 chargebacks. With Setoff they record those flows as sealed obligations and settle only the net, once per cycle; the
-chain never learns the gross flows or who owed whom what (it does see the net transfers; see [what an outsider learns](THREAT_MODEL.md#what-an-outsider-learns)). A daemon has run a cycle every two hours on testnet since 28 Nov
+chain never learns the gross flows or who owed whom what (it does see the net transfers; see [what an outsider learns](THREAT_MODEL.md#what-an-outsider-learns)). A daemon runs a clearing cycle on testnet every two hours, started 28 Nov 17:27 UTC (7 cycles logged so far)
 ([`evidence/operations.jsonl`](evidence/operations.jsonl); 1 QOR stands for 1,000 EUR).
 
 <p align="center"><img src="docs/img/how.png" alt="How Setoff clears a cycle: oblige, seal, settle, watch, enforce" width="100%"></p>
