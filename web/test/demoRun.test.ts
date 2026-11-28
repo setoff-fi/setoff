@@ -49,6 +49,27 @@ describe("the epoch 4 demo log", () => {
   });
 });
 
+describe("the recorded run shipped with the app (epoch 12, keys from the KEM registry, co-signatures naming the court)", () => {
+  const run = JSON.parse(readFileSync(new URL("../public/demo/last-run.json", import.meta.url), "utf8")) as { recordedAt: string; lines: string[] };
+  const ev = parseDemoLog(run.lines);
+  const p = ev.filter((e): e is Extract<DemoEvent, { kind: "post" }> => e.kind === "post");
+
+  it("parses every line and completes", () => {
+    expect(ev.filter((e) => e.kind === "note")).toEqual([]);
+    expect(runFacts(ev)).toMatchObject({ complete: true });
+    expect(Date.parse(run.recordedAt)).toBeGreaterThan(0);
+  });
+
+  it("reads the registry key each epoch key was sealed to, and the court each co-signature names", () => {
+    const keys = p.filter((x) => x.what.type === "key");
+    expect(keys.length).toBeGreaterThanOrEqual(5);
+    for (const k of keys) expect(k.what).toMatchObject({ registryKey: expect.stringMatching(/^[0-9a-f]{12}$/) });
+    const cos = p.filter((x) => x.what.type === "cosign");
+    expect(cos).toHaveLength(3);
+    for (const c of cos) expect(c.what).toMatchObject({ court: "0xCed7212d", hashPrefix: expect.stringMatching(/^[0-9a-f]{12}$/) });
+  });
+});
+
 describe("the stage rows", () => {
   it("groups the keys and the co-signatures, one row per other post, then the batch", () => {
     const rows = demoRows(events);

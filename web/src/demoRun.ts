@@ -47,10 +47,10 @@ export type DemoEvent =
 
 export type PostWhat =
   | { type: "open"; epoch: number }
-  | { type: "key"; epoch: number; to: string }
+  | { type: "key"; epoch: number; to: string; registryKey?: string }
   | { type: "sealed"; debtor: string; creditor: string }
   | { type: "statement"; epoch: number }
-  | { type: "cosign"; epoch: number; hashPrefix: string }
+  | { type: "cosign"; epoch: number; hashPrefix: string; court?: string }
   | { type: "transfer"; index: number; qor: number; to: string }
   | { type: "other"; label: string };
 
@@ -63,10 +63,16 @@ function seconds(h: string, m: string, s: string) {
 function postWhat(label: string): PostWhat {
   let m: RegExpMatchArray | null;
   if ((m = label.match(/^EPOCH_OPEN (\d+)$/))) return { type: "open", epoch: Number(m[1]) };
-  if ((m = label.match(/^EPOCH_KEY (\d+) → (\S+)$/))) return { type: "key", epoch: Number(m[1]), to: m[2] };
+  // "EPOCH_KEY 12 → member-a (registry key dd110ac1a274)": sealed to the member's key in the on-chain KEM registry.
+  if ((m = label.match(/^EPOCH_KEY (\d+) → (\S+)(?: \(registry key ([0-9a-f]+)\))?$/))) {
+    return { type: "key", epoch: Number(m[1]), to: m[2], ...(m[3] ? { registryKey: m[3] } : {}) };
+  }
   if ((m = label.match(/^SEALED obligation \((\S+) owes (\S+)\)$/))) return { type: "sealed", debtor: m[1], creditor: m[2] };
   if ((m = label.match(/^STATEMENT (\d+)$/))) return { type: "statement", epoch: Number(m[1]) };
-  if ((m = label.match(/^COSIGN (\d+) \(([0-9a-f]+)…?\)$/))) return { type: "cosign", epoch: Number(m[1]), hashPrefix: m[2] };
+  // "COSIGN 12 for court 0xCed7212d… (921027540902…)": the co-signature names the ClearingCourt (court v4 form).
+  if ((m = label.match(/^COSIGN (\d+)(?: for court (\S+?)…?)? \(([0-9a-f]+)…?\)$/))) {
+    return { type: "cosign", epoch: Number(m[1]), hashPrefix: m[3], ...(m[2] ? { court: m[2] } : {}) };
+  }
   if ((m = label.match(/^qledger transfer #(\d+): ([\d.]+) QOR to (\S+?)…?$/))) return { type: "transfer", index: Number(m[1]), qor: Number(m[2]), to: m[3] };
   return { type: "other", label };
 }
