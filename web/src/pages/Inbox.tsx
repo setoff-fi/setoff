@@ -22,6 +22,7 @@ const STATUS_TEXT: Record<SeenObligation["status"], string> = {
   "not-members": "Not between members: ignored",
   "duplicate-seq": "Replayed obligation: ignored",
   self: "Debtor and creditor are the same: ignored",
+  overflow: "Amount above the protocol cap: ignored",
 };
 
 function ReaderPicker() {

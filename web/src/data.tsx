@@ -4,7 +4,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import { sealKeysFromSeed } from "@qorechain/qoreseal";
 import { replay, type Replay } from "@setoff/core";
 import { pqcKey, readInbox, readSnapshot, type ChainEntry, type Snapshot } from "./chain.ts";
-import { CHAIN_ID, POLL_MS, ROLLUP_ID, WATCHTOWER } from "./config.ts";
+import { CHAIN_ID, COSIGN_COURT, POLL_MS, ROLLUP_ID, WATCHTOWER, WATCHTOWERS } from "./config.ts";
 
 export interface Reader {
   address: string;
@@ -37,7 +37,7 @@ export function seedBytes(hexSeed: string): Uint8Array {
 async function replayAs(entries: ChainEntry[], operator: string, reader?: Reader): Promise<Replay> {
   return replay(
     {
-      chainId: CHAIN_ID, rollupId: ROLLUP_ID, operator, watchtower: WATCHTOWER, pqcKey,
+      chainId: CHAIN_ID, rollupId: ROLLUP_ID, operator, watchtower: WATCHTOWER, watchtowers: WATCHTOWERS, court: COSIGN_COURT, pqcKey,
       reader: reader ? { address: reader.address, keys: sealKeysFromSeed(seedBytes(reader.sealSeedHex)) } : undefined,
     },
     entries,
