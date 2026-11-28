@@ -8,6 +8,7 @@ export const POLL_MS = 20_000;
 export const ROLES: Record<string, string> = {
   qor1svla8sel903wmht50367j4m6w8xxuy693ys9k5: "Operator",
   qor1mkd5kf4u0lp7enlzm3wm3s77uwn53rgkzwe9lv: "Watchtower",
+  qor1m6cfrk2uvqdayyndaqdquzp80wp8vnmlxx0lhj: "Watchtower 2",
   qor1hzlg85ctzu07v874mwjr0qmgtwtfzqxjz9q4ts: "Member A",
   qor1jud6h285leqqpy282c5l7su96xrcveuuvutpue: "Member B",
   qor1rega5keerdjfqr7rguvf2e80nenp5k8m6ppp7f: "Member C",
@@ -19,7 +20,7 @@ export const ROLES: Record<string, string> = {
 export const WATCHTOWER = "qor1mkd5kf4u0lp7enlzm3wm3s77uwn53rgkzwe9lv";
 export const WATCHTOWERS = [WATCHTOWER, "qor1m6cfrk2uvqdayyndaqdquzp80wp8vnmlxx0lhj"];
 /** The ClearingCourt co-signatures name (deployments/qorechain-diana.json `clearingCourt`). */
-export const COSIGN_COURT = "0x1b7aad7641a6417006fb50d74eddaf2978726bc1";
+export const COSIGN_COURT = "0xCed7212d62f89582f2C13C8cc0c0C8c0EB19a5Ab";
 
 export const explorerTx = (hash: string) => `https://explore.qore.network/tx/${hash}`;
 export const explorerAddress = (a: string) => `https://explore.qore.network/address/${a}`;
