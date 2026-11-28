@@ -1,0 +1,38 @@
+// Checks that the contracts deployed on qorechain-diana run exactly the code in this repository: the runtime bytecode
+// read with eth_getCode equals the Foundry artifact's deployed bytecode, with the constructor-set immutables masked
+// (their positions come from the artifact's immutableReferences) and the CBOR metadata tail ignored.
+//
+//   (cd ../contracts && forge build) && tsx src/bytecode.ts
+import { readFileSync } from "node:fs";
+import { createPublicClient, http, type Hex } from "viem";
+
+const root = new URL("../../", import.meta.url).pathname;
+const dep = JSON.parse(readFileSync(`${root}deployments/qorechain-diana.json`, "utf8"));
+const rpc = createPublicClient({ transport: http("https://evm-testnet.qore.host") });
+
+const targets: [string, string][] = [
+  ["ClearingCourt (v4)", dep.clearingCourt],
+  ["AnchorVerifier", dep.anchorVerifier?.address],
+  ["AnchorRegistry", dep.anchorRegistry?.address],
+];
+const artifactOf: Record<string, string> = { "ClearingCourt (v4)": "ClearingCourt", AnchorVerifier: "AnchorVerifier", AnchorRegistry: "AnchorRegistry" };
+
+function strip(code: string, refs: Record<string, { start: number; length: number }[]>) {
+  const b = Buffer.from(code.replace(/^0x/, ""), "hex");
+  for (const list of Object.values(refs ?? {})) for (const r of list) b.fill(0, r.start, r.start + r.length);
+  // Solidity appends CBOR metadata whose length is in the last two bytes.
+  const metaLen = b.readUInt16BE(b.length - 2) + 2;
+  return b.subarray(0, b.length - metaLen).toString("hex");
+}
+
+let failed = 0;
+for (const [label, address] of targets) {
+  if (!address) continue;
+  const name = artifactOf[label];
+  const art = JSON.parse(readFileSync(`${root}contracts/out/${name}.sol/${name}.json`, "utf8"));
+  const onchain = (await rpc.getCode({ address: address as Hex })) ?? "0x";
+  const same = strip(onchain, art.deployedBytecode.immutableReferences) === strip(art.deployedBytecode.object, art.deployedBytecode.immutableReferences);
+  console.log(`${same ? "✓" : "✗"} ${label} ${address}: ${onchain.length / 2 - 1} bytes on chain ${same ? "match" : "DIFFER from"} contracts/src/${name}.sol`);
+  if (!same) failed++;
+}
+process.exit(failed ? 1 : 0);

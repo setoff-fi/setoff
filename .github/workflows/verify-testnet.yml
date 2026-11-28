@@ -31,3 +31,17 @@ jobs:
           python-version: "3.12"
       - run: pip install dilithium-py==1.5.1
       - run: python tools/independent_check.py
+  bytecode:
+    # The deployed contracts run exactly the code in this repository.
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - uses: foundry-rs/foundry-toolchain@v1
+      - run: npm ci
+      - run: cd contracts && git clone --depth 1 https://github.com/foundry-rs/forge-std lib/forge-std && forge build
+      - run: npm run bytecode --workspace ops
