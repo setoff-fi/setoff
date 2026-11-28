@@ -1,0 +1,23 @@
+{
+  "chainId": "qorechain-diana",
+  "evmChainId": 9800,
+  "rollupId": "setoff-1",
+  "rollupCreatedHeight": 10915679,
+  "clearingCourt": "0xa0d0254976df3a71cd7b169b0719b157826b6366",
+  "clearingCourtDeployTx": "0xe4439fc42a5633660c62527d2f78bcac095bdda932177f7b4ac36c01d67183d7",
+  "clearingCourtParams": { "disputeWindow": 4200, "withdrawalDelay": 4200 },
+  "retiredClearingCourt": {
+    "address": "0x00aeb54b291ff49d92b920b798f7513521a8d847",
+    "why": "deployed with a 600 s dispute window, shorter than the rollup's 3,600 s challenge window; redeployed with 4,200 s"
+  },
+  "operator": "qor1svla8sel903wmht50367j4m6w8xxuy693ys9k5",
+  "watchtower": "qor1mkd5kf4u0lp7enlzm3wm3s77uwn53rgkzwe9lv",
+  "observer": "qor14ug5kgf6xqzcslw5ttywkwxe0k80uhl4zhvhpp",
+  "members": {
+    "member-a": "qor1hzlg85ctzu07v874mwjr0qmgtwtfzqxjz9q4ts",
+    "member-b": "qor1jud6h285leqqpy282c5l7su96xrcveuuvutpue",
+    "member-c": "qor1rega5keerdjfqr7rguvf2e80nenp5k8m6ppp7f"
+  },
+  "relayer": { "native": "qor17za38vcxmd22vmrz3xjmdsccnpygw5yqtgyegr", "evm": "0xf0bB13b306Db54a66c6289a5B6C3189848875080" },
+  "rogue": "qor1y7w5khdt75u8cfp5ahhy7aavhxem5u8gqed6wc"
+}
