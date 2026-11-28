@@ -1,0 +1,119 @@
+{
+  "epoch": 19,
+  "confidential": true,
+  "statementHash": "0x055c861dcb8167e0c834f676374f58512972e4d535d1ecb995510c01bec2a8eb",
+  "obligationsHash": "0x00ebf38756a4538f62d607f82354d8430808b0155ec3cd9bda4c6cc7edd782c4",
+  "count": 8,
+  "members": [
+    "qor1hzlg85ctzu07v874mwjr0qmgtwtfzqxjz9q4ts",
+    "qor1jud6h285leqqpy282c5l7su96xrcveuuvutpue",
+    "qor1rega5keerdjfqr7rguvf2e80nenp5k8m6ppp7f",
+    ""
+  ],
+  "nets": [
+    "2440000",
+    "1350000",
+    "-3790000",
+    "0"
+  ],
+  "commitment": "0x02bd56da70f6cbafcf83223827d2d0fa08a381c22158cdc92f5ef9d446000cb4",
+  "proofBytes": 191712,
+  "provingSeconds": 72.3,
+  "security": {
+    "conjecturedBits": 130,
+    "queries": 36,
+    "blowup": 8,
+    "grindingBits": 22,
+    "field": "Stark252 (p = 2^251 + 17·2^192 + 1)",
+    "hash": "Keccak-256"
+  },
+  "verifier": "0x49e3f5bddb228d510a94b7311426dc5302b9d4b1",
+  "imageId": "0xf11b9e32782afecc9ab4d1771d4f3a38a2123565f0ba06ad654201d6a2a84c6e",
+  "stageTxs": [
+    {
+      "tx": "0xa4b4d37632443b70d713e68eb738da5142d1e9e7d4fe366a5e20ba1d89045343",
+      "gasUsed": "27741912",
+      "block": "10937619"
+    },
+    {
+      "tx": "0x236e9a1dd706ef753472ffffd56c92c4766b51b45f0262b414cf7ead00f4449a",
+      "gasUsed": "27725112",
+      "block": "10937620"
+    },
+    {
+      "tx": "0x2f65af5b2a6245ce2a59fd075c63a867c1be548f71d52b95198bda51c359600a",
+      "gasUsed": "27725304",
+      "block": "10937621"
+    },
+    {
+      "tx": "0x8f9130e5c1eeb503676235f2bbc6df330150bdb7fdcbde2679670924180f2992",
+      "gasUsed": "27725088",
+      "block": "10937622"
+    },
+    {
+      "tx": "0x486d2978eab7bc033fb18f074b60268be57746a342002a1fce91cf24f9222033",
+      "gasUsed": "27517518",
+      "block": "10937623"
+    }
+  ],
+  "verifyTx": "0x79af99f63c2542a2cc9ec86ad1b98b4a1fdeb88926025250669d07cd86471016",
+  "verifyBlock": "10937624",
+  "verifyGas": "18011965",
+  "operatorSignatureSha256": "0x1599fbe18cab9cf43dca3aaa4ddf21b7d1673f71b0f6dc05c58c803f5edf2494",
+  "tampered": {
+    "word": 135,
+    "what": "trace value of column 12 at the first query",
+    "id": "0xc5f329bfc421f70686a39ee5f2f13283ffbb6775609940e6dee4067bc76a3de4",
+    "stageTxs": [
+      {
+        "tx": "0xb32c1c200a3ff949a064f47ea9fa57f9d195c50b2f5007b747739f9e6e0baaf0",
+        "gasUsed": "27741912",
+        "block": "10937625"
+      },
+      {
+        "tx": "0xf0119019a9c1ec32179c6776318c2abb69973086bad0a58a7279bfe206b04b5e",
+        "gasUsed": "27725112",
+        "block": "10937626"
+      },
+      {
+        "tx": "0x6b98b7a179296bcce45b9d90eafee8c94ec355f8daa32e77795280393b89f5af",
+        "gasUsed": "27725304",
+        "block": "10937627"
+      },
+      {
+        "tx": "0xde75cd08c9ba4b740aa634bb881eaa8783b0188576686e82f2bd0feb4204d3e6",
+        "gasUsed": "27725088",
+        "block": "10937628"
+      },
+      {
+        "tx": "0xeb032f6e79c90322bd938ddb24c453f6dc48e7608e503bd5cd13ca83119cb09c",
+        "gasUsed": "27517518",
+        "block": "10937629"
+      }
+    ],
+    "tx": "0x140d30511c7c2c803e356ce4839488488a6f15c0a8c9f6a6076bbada32e73de1",
+    "gasUsed": "15000000",
+    "block": "10937630",
+    "status": "reverted",
+    "note": "gasUsed is the chain minimum charge (half the 30M limit), so it reverted, not out of gas; replaying needs more than the RPC eth_call cap (5M)"
+  },
+  "gate": {
+    "address": "0x546c46b64acec2e8f7b3b4f29ed5e4109f8d0a3b",
+    "court": "0x9f4ab698bc49af261aec930a070ab687a6d5d535",
+    "provenLock": {
+      "tx": "0x1275d57fc4632ebe2e4e8f1db8f91633adb32b893f4c8e86392bbf84b1eada2e",
+      "gasUsed": "459119",
+      "block": "10937631"
+    },
+    "unprovenLock": {
+      "epoch": 18,
+      "statementHash": "0xefb70c3ca6d5793715d915a9bacf3a3daa604c4f40d079f2273edfcfec33d8d6",
+      "tx": "0x5e049813b2b6cc86266be50e759681f380c10894b4961307c38298928484cac3",
+      "gasUsed": "1000000",
+      "block": "10937632",
+      "status": "reverted",
+      "reason": "NettingNotProven(0xefb70c3ca6d5793715d915a9bacf3a3daa604c4f40d079f2273edfcfec33d8d6) (eth_call replay)"
+    }
+  },
+  "memberCheck": "npm run stark:check (watchtower-3, own seed): the proven commitment equals its recomputation"
+}
