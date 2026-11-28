@@ -155,7 +155,7 @@ export function render(file: string, text: string, v: Numbers): string {
   currentFile = file;
   const values = inlineValues(v);
   return text
-    .replace(BLOCK, () => `<!-- numbers:start -->\n${block(v)}\n<!-- numbers:end -->`)
+    .replace(BLOCK, () => `<!-- numbers:start -->\n\n${block(v)}\n\n<!-- numbers:end -->`)
     .replace(INLINE, (_, key: string) => {
       if (!(key in values)) throw new Error(`${file}: unknown number key ${key}`);
       return `<!-- n:${key} -->${values[key]}<!-- /n -->`;
