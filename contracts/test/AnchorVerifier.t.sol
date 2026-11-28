@@ -122,6 +122,37 @@ contract AnchorVerifierTest is Base {
         verifier.recordAnchor(0, root, "", 20, "", sig);
     }
 
+    function test_twoSignedRootsForOneHeightLatchTheHeight() public {
+        bytes memory other = hex"00000000000000000000000000000000000000000000000000000000000000ff";
+        verifier.recordAnchor(4, root, "", 2, "", anchorSig(operator, 4, root, 2));
+        assertEq(verifier.stateRootAt(4), root);
+
+        bytes memory otherSig = anchorSig(operator, 4, other, 2);
+        bytes memory again = anchorSig(operator, 4, root, 2);
+        vm.expectEmit(true, true, false, true);
+        emit AnchorVerifier.AnchorConflict(4, root, other, mallory);
+        vm.prank(mallory);
+        verifier.recordAnchor(4, other, "", 2, "", otherSig);
+        assertEq(verifier.conflictCount(), 1);
+        assertTrue(verifier.anchorAt(4).conflicted);
+        vm.expectRevert(abi.encodeWithSelector(AnchorVerifier.Conflicted.selector, uint64(4)));
+        verifier.stateRootAt(4);
+
+        // The latch is final: neither root can be recorded again.
+        vm.expectRevert(abi.encodeWithSelector(AnchorVerifier.AlreadyRecorded.selector, uint64(4)));
+        verifier.recordAnchor(4, root, "", 2, "", again);
+    }
+
+    function test_aConflictNeedsTheCreatorsSignature() public {
+        bytes memory other = hex"00000000000000000000000000000000000000000000000000000000000000ff";
+        verifier.recordAnchor(5, root, "", 2, "", anchorSig(operator, 5, root, 2));
+        bytes memory forged = anchorSig(mallory, 5, other, 2);
+        vm.expectRevert(abi.encodeWithSelector(AnchorVerifier.BadAnchorSignature.selector, uint64(5)));
+        verifier.recordAnchor(5, other, "", 2, "", forged);
+        assertEq(verifier.stateRootAt(5), root);
+        assertEq(verifier.conflictCount(), 0);
+    }
+
     function test_recordRejectsABadSignature() public {
         bytes memory sig = anchorSig(mallory, 3, root, 1);
         vm.expectRevert(abi.encodeWithSelector(AnchorVerifier.BadAnchorSignature.selector, uint64(3)));

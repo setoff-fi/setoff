@@ -22,6 +22,8 @@ contract AnchorVerifier {
         bytes stateRoot;
         uint64 transactionCount;
         uint64 recordedAt;
+        bool conflicted;
+        bytes conflictingRoot;
     }
 
     string public chainId;
@@ -30,10 +32,14 @@ contract AnchorVerifier {
 
     mapping(uint64 => Anchor) internal anchors;
     uint64 public recordedCount;
+    uint64 public conflictCount;
 
     event AnchorRecorded(uint64 indexed layerHeight, bytes stateRoot, uint64 transactionCount, address indexed recorder);
 
+    event AnchorConflict(uint64 indexed layerHeight, bytes recordedRoot, bytes conflictingRoot, address indexed reporter);
+
     error AlreadyRecorded(uint64 layerHeight);
+    error Conflicted(uint64 layerHeight);
     error BadAnchorSignature(uint64 layerHeight);
     error NotRecorded(uint64 layerHeight);
 
@@ -80,7 +86,10 @@ contract AnchorVerifier {
         );
     }
 
-    /// @notice Verify an anchor and record its state root under its layer height. Anyone may record; each height once.
+    /// @notice Verify an anchor and record its state root under its layer height. Anyone may record. A second anchor
+    ///         for the same height with a valid creator signature over a different state root proves the creator
+    ///         signed two roots for one batch: the height is latched as conflicted for good and `stateRootAt` reverts,
+    ///         so no contract can act on either root.
     function recordAnchor(
         uint64 layerHeight,
         bytes calldata stateRoot,
@@ -89,11 +98,21 @@ contract AnchorVerifier {
         bytes calldata compressedStateProof,
         bytes calldata signature
     ) external {
-        if (anchors[layerHeight].recordedAt != 0) revert AlreadyRecorded(layerHeight);
+        Anchor storage a = anchors[layerHeight];
+        if (a.recordedAt != 0 && (a.conflicted || keccak256(a.stateRoot) == keccak256(stateRoot))) {
+            revert AlreadyRecorded(layerHeight);
+        }
         if (!verifyAnchor(layerHeight, stateRoot, validatorSetHash, transactionCount, compressedStateProof, signature)) {
             revert BadAnchorSignature(layerHeight);
         }
-        anchors[layerHeight] = Anchor(stateRoot, transactionCount, uint64(block.timestamp));
+        if (a.recordedAt != 0) {
+            a.conflicted = true;
+            a.conflictingRoot = stateRoot;
+            conflictCount++;
+            emit AnchorConflict(layerHeight, a.stateRoot, stateRoot, msg.sender);
+            return;
+        }
+        anchors[layerHeight] = Anchor(stateRoot, transactionCount, uint64(block.timestamp), false, "");
         recordedCount++;
         emit AnchorRecorded(layerHeight, stateRoot, transactionCount, msg.sender);
     }
@@ -102,6 +121,7 @@ contract AnchorVerifier {
     function stateRootAt(uint64 layerHeight) external view returns (bytes memory) {
         Anchor storage a = anchors[layerHeight];
         if (a.recordedAt == 0) revert NotRecorded(layerHeight);
+        if (a.conflicted) revert Conflicted(layerHeight);
         return a.stateRoot;
     }
 
