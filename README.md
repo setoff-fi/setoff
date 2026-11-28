@@ -94,10 +94,11 @@ The byte formats are in [`docs/PROTOCOL.md`](docs/PROTOCOL.md).
 | `setoff-1` created, keys registered, submitters bonded | [`evidence/setup.md`](evidence/setup.md) |
 | Epoch 1: 6 sealed obligations (39.5 QOR) netted to 2 payments (7.25 QOR), co-signed, settled, batch anchored | [`evidence/epoch-1.md`](evidence/epoch-1.md) |
 | Forged batch stealing 25.5 QOR rejected in the next block, rogue bond slashed | [`evidence/fraud-drill-1.md`](evidence/fraud-drill-1.md) |
+| Second forged batch (36 QOR): rejected in the next block; our websocket sentinel reached the same verdict in 614 ms | [`evidence/fraud-drill-2.md`](evidence/fraud-drill-2.md) |
 | False statement refused by every member, signed alerts, equivocation slashed in the court | [`evidence/statement-drill.md`](evidence/statement-drill.md) |
 | Member removed: cannot read the new epoch | [`evidence/member-removal.md`](evidence/member-removal.md) |
 | `pqcVerify` / `pqcKeyStatus` accept Setoff's signatures and members' keys | [`evidence/pqc-precompile-probe.md`](evidence/pqc-precompile-probe.md) |
-| ClearingCourt deployment, scoped relayer window, bond, margins, claims | [`evidence/court.md`](evidence/court.md) |
+| ClearingCourt: scoped relayer window, bond, margins, a claim on an unpaid net, an ML-DSA-87-signed margin withdrawal; a forged signature and a replayed nonce refused | [`evidence/court.md`](evidence/court.md) |
 | Settlement receipts (and tampered copies that fail) | [`evidence/receipts/`](evidence/receipts) |
 
 The full index is [`EVIDENCE.md`](EVIDENCE.md). Threats and limits: [`THREAT_MODEL.md`](THREAT_MODEL.md),
@@ -107,9 +108,11 @@ The full index is [`EVIDENCE.md`](EVIDENCE.md). Threats and limits: [`THREAT_MOD
 
 | Path | What |
 |---|---|
-| [`core/`](core) | the protocol in TypeScript: encodings, ML-DSA-87 signing, netting, sealed posts, inbox replay (11 tests) |
-| [`ops/`](ops) | operator, members, watchtower, court client, drills and `verify` against the testnet |
-| [`contracts/`](contracts) | `ClearingCourt` with fail-closed `pqcVerify` / `pqcKeyStatus` (66 Foundry tests incl. invariants) |
+| [`core/`](core) | the protocol in TypeScript: encodings, ML-DSA-87 signing, netting, sealed posts, inbox replay (12 tests, shared vectors) |
+| [`ops/`](ops) | operator, members, watchtower and its websocket sentinel, court client, drills and `verify` against the testnet |
+| [`contracts/`](contracts) | `ClearingCourt` with fail-closed `pqcVerify` / `pqcKeyStatus` (68 Foundry tests incl. invariants and the core's vectors) |
+| [`web/`](web) | the app: live rollup, the two views of the inbox (outsider / member), epochs, batches and in-browser receipt checks |
+| [`docs/cbom.cdx.json`](docs/cbom.cdx.json) | CycloneDX 1.6 CBOM of every algorithm Setoff uses (`npm run cbom:report` with QoreScan) |
 | [`docs/PROTOCOL.md`](docs/PROTOCOL.md) | normative byte formats |
 | [`evidence/`](evidence), [`deployments/`](deployments) | transactions and addresses |
 
@@ -120,11 +123,14 @@ npm ci
 npm test                         # core tests
 cd contracts && git clone --depth 1 https://github.com/foundry-rs/forge-std lib/forge-std && forge test
 cd ../ops && npm run verify      # read-only checks against qorechain-diana, no key needed
+cd ../web && npm run dev         # http://localhost:5199, live data through the dev server's proxy
 ```
+
+The web app's "Read as the demo member" button opens the epochs with the observer's published key.
 
 Operating your own instance needs a funded testnet seed in `~/.config/setoff/testnet.mnemonic` (never in the repo):
 `npm run setup`, then `npm run epoch -- open | oblige | close | cosign | deposit | pay | batch | status`,
-`npm run watchtower`, `npm run court -- …`, `npm run settle -- …`.
+`npm run watchtower`, `npm run sentinel`, `npm run court -- …`, `npm run settle -- …`, `npm run drill`.
 
 ## Built with
 
@@ -132,7 +138,7 @@ QoreChain kits, credited and used as published: [`@qorechain/sdk`](https://www.n
 (hybrid signing, PQC key registration, EVM windows, unified accounts), [`@qorechain/rdk`](https://www.npmjs.com/package/@qorechain/rdk)
 (rollup creation, `qledger-v1` execution, batches, fraud proofs, withdrawals, settlement receipts),
 [`@qorechain/qoreseal`](https://www.npmjs.com/package/@qorechain/qoreseal) (ML-KEM-1024 envelopes, epoch keys, sealed
-batches), `@qorechain/qoresign`. Also `@noble/hashes`, `viem`, `@cosmjs`, Foundry and `forge-std`.
+batches), `@qorechain/qoresign`, `@qorechain/qorescan` (CBOM report). Also `@noble/hashes`, `viem`, `@cosmjs`, React and Vite, Foundry and `forge-std`.
 
 All code in this repository was written during the fest, from 28 November 2026.
 

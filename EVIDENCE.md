@@ -10,7 +10,7 @@ Re-check it yourself without any key: `cd ops && npm run verify`.
 | ML-DSA-signed batches | every batch of `setoff-1` is anchored with the operator's ML-DSA-87 key in the same transaction ([epoch 1](evidence/epoch-1.md), batch 0 `561B7C12…`) |
 | Withdrawal | member-b's 10 QOR qledger withdrawal (`89A2B7D8…`) in batch 2, paid on L1 after finality ([`evidence/withdrawal.md`](evidence/withdrawal.md)) |
 | Verified settlement receipt | [`evidence/receipts/`](evidence/receipts): receipts verified against chain state (6/6 checks), tampered copies fail; also in the browser and in `npm run verify` |
-| Watchtower | money layer: [fraud drill 1](evidence/fraud-drill-1.md); private layer: [statement drill](evidence/statement-drill.md) (signed alerts); payment attestations used by the [court](evidence/court.md) |
+| Watchtower | money layer: [fraud drills 1](evidence/fraud-drill-1.md) and [2](evidence/fraud-drill-2.md); private layer: [statement drill](evidence/statement-drill.md) (signed alerts); payment attestations used by the [court](evidence/court.md) |
 | ML-KEM data protection | every obligation sealed under an epoch key that is sealed to members' registered ML-KEM-1024 keys ([epoch 1](evidence/epoch-1.md)); [member removal](evidence/member-removal.md) |
 | Threat model | [`THREAT_MODEL.md`](THREAT_MODEL.md), [`LIMITS.md`](LIMITS.md) |
 
@@ -19,6 +19,7 @@ Re-check it yourself without any key: `cd ops && npm run verify`.
 | [`evidence/setup.md`](evidence/setup.md) | rollup creation, keys, bonds |
 | [`evidence/epoch-1.md`](evidence/epoch-1.md) | first epoch end to end |
 | [`evidence/fraud-drill-1.md`](evidence/fraud-drill-1.md) | forged batch rejected, bond slashed |
+| [`evidence/fraud-drill-2.md`](evidence/fraud-drill-2.md) | second forged batch rejected; sentinel verdict in 614 ms |
 | [`evidence/statement-drill.md`](evidence/statement-drill.md) | false statement refused, alerts, equivocation slashed |
 | [`evidence/member-removal.md`](evidence/member-removal.md) | removed member cannot read the new epoch |
 | [`evidence/pqc-precompile-probe.md`](evidence/pqc-precompile-probe.md) | `pqcVerify` / `pqcKeyStatus` probe, relayer and observer |
