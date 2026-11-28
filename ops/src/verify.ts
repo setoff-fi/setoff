@@ -149,6 +149,22 @@ console.log("\n6. Every native transaction in evidence/ is hybrid-signed (QoreCh
   }
   ok(notHybrid.length === 0, `${hybrid}/${hashes.length} transactions carry a verified ML-DSA-87 signature; ${enrollments} is a PQC key enrollment (the one classical transaction the chain allows)`);
   for (const n of notHybrid) console.log(`    ${n}`);
+  // Second source: both signatures of every one of them re-verified here, from the raw bytes, with @qorechain/qoresign.
+  const { verifyHybridLocally } = await import("./hybrid.ts");
+  let local = 0;
+  const failedLocal: string[] = [];
+  for (const h of hashes) {
+    let r: Awaited<ReturnType<typeof verifyHybridLocally>> | undefined;
+    for (let attempt = 0; attempt < 6 && !r; attempt++) {
+      if (attempt) await new Promise((res) => setTimeout(res, 2000 * attempt));
+      r = await verifyHybridLocally(h).catch(() => undefined);
+    }
+    await new Promise((res) => setTimeout(res, 250)); // the public RPC rate-limits
+    if (r?.valid) local++;
+    else failedLocal.push(`${h.slice(0, 12)}… (${r?.why ?? (r ? `classical ${r.classical}, ML-DSA-87 ${r.pq}` : "unreachable")})`);
+  }
+  ok(local + enrollments >= hashes.length, `${local}/${hashes.length} re-verified locally with @qorechain/qoresign: the secp256k1 and the ML-DSA-87 signature, against the signer's registered key`);
+  for (const n of failedLocal) console.log(`    ${n}`);
 }
 
 console.log(`\n${failures === 0 ? "all checks passed" : `${failures} check(s) failed`}`);

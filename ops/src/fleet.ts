@@ -11,10 +11,11 @@ import {
 } from "@qorechain/rdk";
 import { TxBody, TxRaw } from "cosmjs-types/cosmos/tx/v1beta1/tx";
 import { bytesToHex } from "@setoff/core";
+import { readInboxAnyWrapping } from "./inbox2.ts";
 import { CHAIN_ID, client, connectRole, getJson, rdk } from "./chain.ts";
 import { log, sleep } from "./util.ts";
 
-const MAX_INBOX = Number(process.env.FLEET_MAX_INBOX ?? 600); // skip rollups whose public inbox is too long to fetch
+const MAX_INBOX = Number(process.env.FLEET_MAX_INBOX ?? 100_000); // skip rollups whose public inbox is too long to fetch
 interface RawRollup { rollup_id: string; status: string; execution_vm: string; creator: string }
 interface RawBatch { batch_index: string; status: string; inbox_start: string; inbox_end: string; data_hash: string; prev_state_root: string; state_root: string; withdrawals_root: string }
 
@@ -50,10 +51,19 @@ class RollupCache {
 
 async function audit() {
   const rows: string[] = [];
+  const incomplete: string[] = [];
   let total = 0, matched = 0;
   for (const r of await qledgerRollups()) {
-    const inbox = await rdk.rest.getInbox(r.rollup_id).catch(() => undefined);
-    if (!inbox) continue;
+    let inbox: Awaited<ReturnType<typeof rdk.rest.getInbox>> | undefined;
+    for (let attempt = 0; attempt < 8 && !inbox; attempt++) {
+      inbox = await rdk.rest.getInbox(r.rollup_id).catch(() => undefined);
+      if (!inbox) await sleep(3000 * (attempt + 1));
+    }
+    if (!inbox) {
+      incomplete.push(r.rollup_id);
+      rows.push(`| \`${r.rollup_id}\` | ? | ? | not read (the node did not answer) |`);
+      continue;
+    }
     if (inbox.headSequence > MAX_INBOX) {
       rows.push(`| \`${r.rollup_id}\` | ${inbox.headSequence} | — | skipped (inbox longer than ${MAX_INBOX}) |`);
       continue;
@@ -67,32 +77,45 @@ async function audit() {
       if (!next || next <= start) break;
       start = next;
     }
-    const cache = new RollupCache(r.rollup_id);
-    let ok = 0, bad = 0, skipped = 0, why = "";
+    let ok = 0, bad = 0, skipped = 0, why = "", wrappedNote = "";
     try {
-      await cache.extendTo(Math.max(0, ...batches.map((b) => Number(b.inbox_end))));
-      for (const b of batches) {
-        const parent = new QledgerLedger();
-        executeQledger(cache.env, parent, cache.entries.slice(0, Number(b.inbox_start)));
-        const res = executeQledger(cache.env, parent, cache.entries.slice(Number(b.inbox_start), Number(b.inbox_end)));
+      // One pass, payloads found even inside authz MsgExec, checked against the chain's accumulator (ops/src/inbox2.ts).
+      const { entries, wrapped } = await readInboxAnyWrapping(r.rollup_id);
+      if (wrapped) wrappedNote = ` (${wrapped} posts wrapped in other messages, read by the second reader)`;
+      const env = { chainId: CHAIN_ID, rollupId: r.rollup_id };
+      // Re-execute incrementally: the ledger after each batch is the parent of the next.
+      const sorted = [...batches].sort((x, y) => Number(x.inbox_start) - Number(y.inbox_start));
+      const ledger = new QledgerLedger();
+      let done = 0;
+      for (const b of sorted) {
+        if (Number(b.inbox_start) !== done) {
+          executeQledger(env, ledger, entries.slice(done, Number(b.inbox_start)));
+          done = Number(b.inbox_start);
+        }
+        const res = executeQledger(env, ledger, entries.slice(done, Number(b.inbox_end)));
+        done = Number(b.inbox_end);
         if (bytesToHex(res.stateRoot) === b.state_root) ok++;
         else bad++;
       }
     } catch (e) {
       skipped = batches.length - ok - bad;
+      if (/tx search failed|HTTP|fetch failed/.test((e as Error).message)) incomplete.push(r.rollup_id);
       why = (e as Error).message.replace(/ in transaction [0-9A-F]+/, "").slice(0, 90);
       log(`${r.rollup_id}: ${(e as Error).message.slice(0, 120)}`);
     }
     total += ok + bad;
     matched += ok;
-    rows.push(`| \`${r.rollup_id}\` | ${inbox.headSequence} | ${batches.length} | ${ok} reproduced${bad ? `, **${bad} differ**` : ""}${skipped ? `, ${skipped} not checked (${why})` : ""} |`);
+    rows.push(`| \`${r.rollup_id}\` | ${inbox.headSequence} | ${batches.length} | ${ok} reproduced${bad ? `, **${bad} differ**` : ""}${skipped ? `, ${skipped} not checked (${why})` : ""}${wrappedNote} |`);
     log(`${r.rollup_id}: ${ok}/${batches.length} batches reproduced`);
     await sleep(500);
   }
   const md = `# Every qledger-v1 rollup on qorechain-diana, re-executed by the Setoff watchtower\n\n` +
     `\`npm run fleet -- audit\` (${new Date().toISOString().slice(0, 16)} UTC): the public inbox of each active qledger-v1 rollup is fetched, checked against the chain's inbox accumulator, and every batch the chain still holds is re-executed from it; the state root must equal the one the batch published. Read-only: nothing is sent.\n\n` +
     `**${matched} of ${total} batches reproduced** across the rollups below.\n\n| Rollup | Inbox entries | Batches | Result |\n|---|---|---|---|\n${rows.join("\n")}\n`;
-  writeFileSync(new URL("../../evidence/fleet-audit.md", import.meta.url), md);
+  // A partial run (the node refused some reads) never replaces the evidence file.
+  const out = incomplete.length ? "/tmp/fleet-audit.partial.md" : new URL("../../evidence/fleet-audit.md", import.meta.url);
+  writeFileSync(out, md);
+  if (incomplete.length) log(`incomplete (${incomplete.join(", ")}): written to /tmp/fleet-audit.partial.md, evidence untouched`);
   console.log(md);
 }
 

@@ -19,16 +19,16 @@ async function search(query: string): Promise<TxResponse[]> {
   const out: TxResponse[] = [];
   for (let page = 1; ; page++) {
     let body: { tx_responses?: TxResponse[] } | undefined;
-    for (let attempt = 0; attempt < 6 && !body; attempt++) {
-      const r = await fetch(`${REST}/cosmos/tx/v1beta1/txs?query=${encodeURIComponent(query)}&page=${page}&limit=100&order_by=ORDER_BY_ASC`);
-      if (r.ok) body = (await r.json()) as { tx_responses?: TxResponse[] };
-      else await sleep(1500 * (attempt + 1));
+    for (let attempt = 0; attempt < 12 && !body; attempt++) {
+      const r = await fetch(`${REST}/cosmos/tx/v1beta1/txs?query=${encodeURIComponent(query)}&page=${page}&limit=100&order_by=ORDER_BY_ASC`).catch(() => undefined);
+      if (r?.ok) body = (await r.json()) as { tx_responses?: TxResponse[] };
+      else await sleep(Math.min(30_000, 2000 * (attempt + 1))); // the public node rate-limits: back off
     }
     if (!body) throw new Error(`tx search failed for ${query} page ${page}`);
     const txs = body.tx_responses ?? [];
     out.push(...txs);
     if (txs.length < 100) return out;
-    await sleep(150);
+    await sleep(400);
   }
 }
 
