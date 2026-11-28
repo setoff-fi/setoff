@@ -5,7 +5,8 @@ or `https://explore.qore.network/tx/<hash>` (switch to testnet). EVM: `https://e
 
 Re-check it yourself without any key: `cd ops && npm run verify`. Every claim is also numbered in
 [`PROOF.md`](PROOF.md) (from [`evidence/claims.json`](evidence/claims.json)) and re-read from the chain by
-`npm run proof:check`, every 6 hours in CI.
+`npm run proof:check`, every 6 hours in CI. A second implementation sharing no code, `tools/independent_check.py`, re-verifies every
+signature and re-executes every batch of qledger-v1 in Python ([`evidence/withdrawal.md`](evidence/withdrawal.md)).
 
 | Requirement | Where it is shown |
 |---|---|

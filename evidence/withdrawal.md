@@ -19,3 +19,12 @@ itself, signed with its hybrid key:
 |---|---|---|---|
 | #8 of batch 27: 1 QOR to `qor1hzlg85ct…` | member-a | 1 sibling hash (2 leaves) | `DB3052D2EABC2F3C6EE7ABA7F2AD89FA8CD70C3E7EF73E4104DEBA3CAC677D47` |
 | #9 of batch 27: 2 QOR to `qor1jud6h285…` | member-b | 1 sibling hash (2 leaves) | `99BC69E6E3D982462A88E5E2732EE4492B8B456239CF652A5C91BF59B88931C1` |
+
+## Re-checked by a second implementation
+
+`tools/independent_check.py` re-executes qledger-v1 in Python ([`tools/qledger.py`](../tools/qledger.py), no RDK code,
+ML-DSA-44 through `dilithium-py`) from the inbox it reads off the chain, and checks the path carried by every
+`MsgExecuteWithdrawal` the chain paid against the withdrawals root it recomputed. Run of 29 Nov 2026: 42/42 batches of
+`setoff-1` reproduced (parent, state and withdrawals roots; 8 deposits, 65/65 qledger transactions with a valid
+ML-DSA-44 signature), 18 paid withdrawals' Merkle paths checked, batch 27's two leaves included; 471 checks, 0 failed,
+in about 17 s at 2 requests a second.
