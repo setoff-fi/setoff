@@ -80,5 +80,6 @@ court that holds its bond.
 
 member-a posted a 7 QOR qledger transfer for epoch 5 that its ledger account could not fund; the ledger skipped it.
 Both watchtowers, which count only transfers that executed (red-team fix C1), refused to attest it, so no disproof
-exists and the creditor's claim stands; it is executed from member-a's margin after the dispute window. watchtower-2
+exists and the creditor's claim stands; it is executed from member-a's margin after the dispute window:
+`execute` on v3 → `0xc3412a8d73e2d7e976db7fa2e83081ffb8c5bb1bb6b340e63897372b38362a02` (member-a's margin 40 → 33 QOR, 7 QOR to the creditor, no claim left open). watchtower-2
 alone then signed a false PAID for member-c's unpaid payment: the court refused it with `QuorumNotMet`.
