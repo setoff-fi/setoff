@@ -317,3 +317,29 @@ test("selective disclosure: one obligation proven part of the co-signed statemen
   assert.equal(verifyDisclosure({ ...d, index: 0 }, keys).valid, false);
   assert.equal(verifyDisclosure({ ...d, operatorSig: bytesToHex(sign(A.pqc.secretKey, bytes)) }, keys).checks.operatorSignature, false);
 });
+
+test("seal cards: a member's signed X25519 key makes its epoch-key envelope hybrid; a forged card is ignored", async () => {
+  const { encodeCard, decodeCard, openEpochKeyPost, parseEpochKeyBody, replay } = await import("../src/index.ts");
+  const { sha3_256 } = await import("@noble/hashes/sha3");
+  const op = party(10), m = party(11), mallory = party(12);
+  const card = { chainId, rollupId, member: m.address, x25519: m.seal.x25519PublicKey, mlkemSha3: sha3_256(m.seal.mlkemPublicKey) };
+  assert.deepEqual(decodeCard(encodeCard(card)), card);
+  const epochKey = { epoch: 1n, key: new Uint8Array(32).fill(5) };
+  const mlkemOnly = epochKeyPost({ chainId, rollupId, epochKey, member: m.address, recipient: { mlkemPublicKey: m.seal.mlkemPublicKey } });
+  const hybrid = epochKeyPost({ chainId, rollupId, epochKey, member: m.address, recipient: recipientOf(m.seal) });
+  assert.equal(hybrid.length - mlkemOnly.length, 32, "hybrid adds the X25519 ephemeral key");
+  assert.deepEqual(openEpochKeyPost({ chainId, rollupId, body: parsePost(hybrid)!.body, keys: m.seal }).key, epochKey.key);
+  // In the inbox: the member's own card counts; a card for the member signed by someone else does not.
+  const keys = new Map([op, m, mallory].map((p) => [p.address, p.pqc.publicKey]));
+  const msg = encodeCard(card);
+  const forgedMsg = encodeCard({ ...card, x25519: mallory.seal.x25519PublicKey });
+  const entries = [
+    { seq: 1n, height: 1n, poster: m.address, payload: post(KIND.card, signedBody(forgedMsg, sign(mallory.pqc.secretKey, forgedMsg))) },
+    { seq: 2n, height: 2n, poster: mallory.address, payload: post(KIND.card, signedBody(msg, sign(m.pqc.secretKey, msg))) },
+  ];
+  const r1 = await replay({ chainId, rollupId, operator: op.address, watchtower: op.address, pqcKey: async (a: string) => keys.get(a) }, entries);
+  assert.equal(r1.cards.size, 0, "neither a forged signature nor a card posted by someone else counts");
+  const r2 = await replay({ chainId, rollupId, operator: op.address, watchtower: op.address, pqcKey: async (a: string) => keys.get(a) }, [{ seq: 3n, height: 3n, poster: m.address, payload: post(KIND.card, signedBody(msg, sign(m.pqc.secretKey, msg))) }]);
+  assert.deepEqual(r2.cards.get(m.address)?.card.x25519, m.seal.x25519PublicKey);
+  void parseEpochKeyBody;
+});

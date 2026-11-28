@@ -231,6 +231,15 @@ def main():
             continue
         kind, body = p[4], p[5:]
         poster = e["poster"]
+        if kind == 8:  # seal card: "SETOFF/v1/card" | str8 chain | str8 rollup | member[20] | x25519[32] | sha3[32]
+            msg, sig = body[:-SIG], body[-SIG:]
+            r = R(msg)
+            assert r.take(14) == b"SETOFF/v1/card"
+            r.str8(); r.str8()
+            member = r.addr()
+            if member == poster:
+                check(verify(member, msg, sig), f"seal card of {member[:12]}")
+            continue
         if kind in (1, 4, 6, 7):
             msg, sig = body[:-SIG], body[-SIG:]
             if kind == 1 and poster == operator:

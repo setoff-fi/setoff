@@ -4,7 +4,7 @@ import { Reader, addr, concat, enc, equalBytes, u64, u8 } from "./bytes.ts";
 import { SIG_LEN, decodeObligation, type SignedObligation } from "./messages.ts";
 
 export const MAGIC = enc.encode("STF1");
-export const KIND = { open: 1, epochKey: 2, sealed: 3, statement: 4, cosign: 5, paid: 6, alert: 7 } as const;
+export const KIND = { open: 1, epochKey: 2, sealed: 3, statement: 4, cosign: 5, paid: 6, alert: 7, card: 8 } as const;
 export type Kind = (typeof KIND)[keyof typeof KIND];
 
 /** qledger-v1 accepts posts of at most 6 KiB. */
@@ -38,12 +38,14 @@ export const epochKeyPurpose = (rollupId: string) => `setoff-epoch-key:${rollupI
 export const sealedContext = (rollupId: string) => `setoff/${rollupId}`;
 
 export function epochKeyPost(args: { chainId: string; rollupId: string; epochKey: EpochKey; member: string; recipient: SealRecipient }): Uint8Array {
+  // Hybrid (ML-KEM-1024 + X25519) when the recipient carries an X25519 key from its signed seal card; ML-KEM-1024
+  // alone otherwise.
   const envelope = sealEpochKey({
     chainId: args.chainId,
     purpose: epochKeyPurpose(args.rollupId),
     epochKey: args.epochKey,
     recipients: [args.recipient],
-    mode: "mlkem",
+    mode: args.recipient.x25519PublicKey ? "hybrid" : "mlkem",
   });
   return post(KIND.epochKey, concat(u64(args.epochKey.epoch), addr(args.member), envelope));
 }

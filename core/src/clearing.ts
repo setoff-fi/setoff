@@ -5,7 +5,7 @@ import type { EpochKey, SealKeyPair } from "@qorechain/qoreseal";
 import { bytesToHex, equalBytes, sha256 } from "./bytes.ts";
 import {
   MAX_EPOCH_GROSS_UQOR, MAX_OBLIGATION_UQOR, cosignMessage, decodeAlert, decodeOpeningLoose, decodePaid, legacyCosignMessage, decodeStatement, encodeStatement, statementHash,
-  verify, verifyObligation, type Alert, type Opening, type Paid, type SignedObligation, type Statement,
+  verify, verifyObligation, decodeCard, type SealCard, type Alert, type Opening, type Paid, type SignedObligation, type Statement,
 } from "./messages.ts";
 import { obligationsHash, nets, paymentPlan } from "./netting.ts";
 import { KIND, openEpochKeyPost, openSealedObligation, parseCosignBody, parseEpochKeyBody, parsePost, splitSigned } from "./posts.ts";
@@ -83,6 +83,8 @@ export interface EpochView {
 
 export interface Replay {
   epochs: Map<bigint, EpochView>;
+  /** Each member's latest valid seal card (its X25519 key for hybrid sealing), posted and signed by the member. */
+  cards: Map<string, { seq: bigint; card: SealCard }>;
   epochKeys: EpochKey[];
   /** Entries that are not Setoff posts (qledger transfers, deposits, others). */
   other: InboxEntry[];
@@ -105,6 +107,7 @@ export async function replay(ctx: ReplayContext, entries: InboxEntry[]): Promise
   const epochs = new Map<bigint, EpochView>();
   const keys: EpochKey[] = [...(ctx.knownKeys ?? [])];
   const other: InboxEntry[] = [];
+  const cards = new Map<string, { seq: bigint; card: SealCard }>();
   const keyCache = new Map<string, Uint8Array | undefined>();
   const pk = async (a: string) => {
     if (!keyCache.has(a)) keyCache.set(a, await ctx.pqcKey(a));
@@ -232,6 +235,14 @@ export async function replay(ctx: ReplayContext, entries: InboxEntry[]): Promise
           for (const v of epochs.values()) if (v.statements.some((s) => equalBytes(s.hash, paid.statementHash))) v.paid.push({ seq: e.seq, paid, valid, message: message.slice(), sig: sig.slice(), by: e.poster });
           break;
         }
+        case KIND.card: {
+          const { message, sig } = splitSigned(p.body);
+          const card = decodeCard(message);
+          if (card.member !== e.poster || card.chainId !== ctx.chainId || card.rollupId !== ctx.rollupId) break;
+          const mk = await pk(card.member);
+          if (mk && verify(mk, message, sig)) cards.set(card.member, { seq: e.seq, card });
+          break;
+        }
         case KIND.alert: {
           const wk = watchtowers.has(e.poster) ? await pk(e.poster) : undefined;
           if (!wk) break;
@@ -269,7 +280,7 @@ export async function replay(ctx: ReplayContext, entries: InboxEntry[]): Promise
     if (first) v.matches = equalBytes(first.hash, v.expected.hash);
     v.agreed = v.statements.find((s) => equalBytes(s.hash, v.expected!.hash));
   }
-  return { epochs, epochKeys: keys, other };
+  return { epochs, epochKeys: keys, other, cards };
 }
 
 /** Build the statement the operator should publish for an epoch, from the obligations it relayed. */

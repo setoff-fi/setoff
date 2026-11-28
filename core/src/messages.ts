@@ -12,7 +12,32 @@ export const TAG = {
   cosign: enc.encode("SETOFF/v1/cosign"),
   paid: enc.encode("SETOFF/v1/paid"),
   alert: enc.encode("SETOFF/v1/alert"),
+  card: enc.encode("SETOFF/v1/card"),
 } as const;
+
+/**
+ * A seal card (§3.11): a member's X25519 public key, signed with its ML-DSA-87 key and bound to the ML-KEM-1024 key it
+ * registered on chain (by SHA3-256), so the operator can seal epoch keys in QoreSeal's hybrid mode (ML-KEM-1024 +
+ * X25519): the epoch key then stays safe if either primitive holds.
+ */
+export interface SealCard extends Scope {
+  member: string;
+  x25519: Uint8Array; // 32 bytes
+  mlkemSha3: Uint8Array; // SHA3-256 of the registered ML-KEM-1024 key
+}
+
+export function encodeCard(c: SealCard): Uint8Array {
+  if (c.x25519.length !== 32 || c.mlkemSha3.length !== 32) throw new RangeError("card: bad key length");
+  return concat(TAG.card, str8(c.chainId), str8(c.rollupId), addr(c.member), c.x25519, c.mlkemSha3);
+}
+
+export function decodeCard(b: Uint8Array): SealCard {
+  const r = new Reader(b);
+  r.expect(TAG.card, "card");
+  const out = { chainId: r.str8(), rollupId: r.str8(), member: r.addr(), x25519: r.bytes(32).slice(), mlkemSha3: r.bytes(32).slice() };
+  r.done("card");
+  return out;
+}
 
 export interface Scope {
   chainId: string;

@@ -15,10 +15,11 @@ import { homedir } from "node:os";
 import { join } from "node:path";
 import { deriveSealKeys, openEpochKey, recipientOf, sealEpochKey, validateMlkemPublicKey, type EpochKey, type SealRecipient } from "@qorechain/qoreseal";
 import { createHash } from "node:crypto";
+import { sha3_256 } from "@noble/hashes/sha3";
 import { signQledgerTx, encodeQledgerTx } from "@qorechain/rdk";
 import {
   KIND, buildStatement, cosignMessage, cosignPost, encodeOpening, epochKeyPost, post, replay, sealedObligationPost, sign,
-  signObligation, signedBody, statementHash, bytesToHex, encodeStatement, type Opening, type Replay,
+  signObligation, signedBody, statementHash, bytesToHex, encodeStatement, encodeCard, equalBytes, type Opening, type Replay,
 } from "@setoff/core";
 import { CHAIN_ID, connectRole, rdk, type RoleAccount } from "./chain.ts";
 
@@ -122,8 +123,11 @@ async function open(settleIn = 7200) {
   for (const m of [...members, ...wts, ...observers]) {
     // The operator seals to the ML-KEM-1024 key each member registered on chain (x/rdk KEM registry), never to a key
     // it holds or derives itself: a member who has not registered a key cannot be added to an epoch.
-    const recipient = await registeredRecipient(m.address);
-    await postAs(op, epochKeyPost({ chainId: CHAIN_ID, rollupId: ROLLUP_ID, epochKey, member: m.address, recipient }), `EPOCH_KEY ${epoch} → ${m.role} (registry key ${fingerprint(recipient.mlkemPublicKey)})`);
+    const registered = await registeredRecipient(m.address);
+    const card = r.cards.get(m.address)?.card;
+    const cardMatches = !!card && equalBytes(card.mlkemSha3, sha3_256(registered.mlkemPublicKey));
+    const recipient: SealRecipient = cardMatches ? { ...registered, x25519PublicKey: card!.x25519 } : registered;
+    await postAs(op, epochKeyPost({ chainId: CHAIN_ID, rollupId: ROLLUP_ID, epochKey, member: m.address, recipient }), `EPOCH_KEY ${epoch} → ${m.role} (${cardMatches ? "hybrid ML-KEM-1024 + X25519" : "ML-KEM-1024"}, registry key ${fingerprint(recipient.mlkemPublicKey)})`);
   }
 }
 
@@ -138,6 +142,14 @@ export async function registeredRecipient(address: string): Promise<SealRecipien
 }
 
 const fingerprint = (k: Uint8Array) => createHash("sha3-256").update(k).digest("hex").slice(0, 12);
+
+/** A member publishes its seal card: its X25519 key, bound to its registered ML-KEM-1024 key, signed ML-DSA-87. */
+async function card(role: Role) {
+  const acc = await connectRole(role);
+  const registered = await registeredRecipient(acc.address);
+  const message = encodeCard({ chainId: CHAIN_ID, rollupId: ROLLUP_ID, member: acc.address, x25519: acc.keys.seal.x25519PublicKey, mlkemSha3: sha3_256(registered.mlkemPublicKey) });
+  await postAs(acc, post(KIND.card, signedBody(message, sign(acc.pqcKeypair.secretKey, message))), `CARD ${role} (X25519 ${Buffer.from(acc.keys.seal.x25519PublicKey).toString("hex").slice(0, 12)}…)`);
+}
 
 async function oblige(debtorRole: Role, creditorRole: Role, qor: string, memo = "") {
   const r = await replayAs("operator");
@@ -264,6 +276,7 @@ const commands: Record<string, (...a: string[]) => Promise<unknown>> = {
   pay: (m, e) => pay(m as Role, e),
   batch,
   status: (r) => status(r as Role | undefined),
+  card: (r) => card(r as Role),
 };
 if (import.meta.url === `file://${process.argv[1]}`) {
   if (!commands[cmd]) {

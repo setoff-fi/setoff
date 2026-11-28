@@ -237,3 +237,17 @@ valid  ⇔ pqcVerify(operator, statement, operatorSig)
 ```
 
 A checker also confirms on chain that the operator posted this statement and that the debtors co-signed it.
+
+### 3.11 Seal cards and hybrid epoch keys
+
+```
+card = "SETOFF/v1/card" | str8 chainId | str8 rollupId | addr member | x25519[32] | SHA3-256(registered ML-KEM-1024 key)
+post kind 8 = card | sig            (posted by the member itself, signed with its ML-DSA-87 key)
+```
+
+The chain's KEM registry holds only ML-KEM-1024 keys. A member that wants hybrid protection publishes a card with its
+X25519 key, bound to the exact ML-KEM-1024 key it registered. The operator seals that member's epoch keys in QoreSeal's
+`hybrid` mode (ML-KEM-1024 + X25519) when the member's latest valid card matches its registered key, and in `mlkem` mode
+otherwise. A reader opens either; the mode is in the envelope. Cards were published for every member, watchtower and the
+observer on 28 Nov; epoch keys are hybrid from the next epoch on.
+
