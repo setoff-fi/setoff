@@ -88,12 +88,12 @@ any key, from the public inbox, ledger and court, an outsider learns:
 |---|---|---|
 | The members of each epoch, their qledger settlement accounts, the settlement deadline | the signed OPEN post | members must be able to check who is in the epoch; sealing the opening is future work |
 | Who receives each epoch key | the EPOCH_KEY post header | QoreSeal names the recipient so it can find its envelope |
-| How many obligations an epoch has, when each was posted, and roughly how long its memo is | the number and size of sealed posts (no padding yet), the statement's `count` | the operator relays every post, so the poster is always the operator, but counts and sizes show |
+| How many obligations an epoch has and when each was posted (and, before padding, roughly how long each memo was) | the number of sealed posts, the statement's `count`; sealed posts have one fixed size since epoch 14 | the operator relays every post, so the poster is always the operator, but counts and sizes show |
 | The net plan: each net payment, debtor, creditor and amount | the statement, and the qledger transfers that settle it | the net is what settles on the public ledger; it is the only money that moves |
 | Who co-signed, who paid, who defaulted, margins and bonds | co-signature posts, PAID posts, the ClearingCourt | enforcement is public by design |
 | Everything in a demo epoch | the published observer seal seed | on purpose, so judges can open those epochs (LIMITS §17) |
 
 What stays private in a confidential epoch: every obligation's counterparties, amount and memo, so the gross flows and
 who traded with whom beyond the net. When an epoch has very few obligations, the net plan narrows the possibilities (two
-obligations between three members leave only a handful of graphs), so small epochs leak more than large ones. Padding
-sealed posts to a fixed size and sealing the opening are the next steps.
+obligations between three members leave only a handful of graphs), so small epochs leak more than large ones. Sealed
+posts are padded to one size since epoch 14; sealing the opening is the next step.

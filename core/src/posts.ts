@@ -62,15 +62,28 @@ export function openEpochKeyPost(args: { chainId: string; rollupId: string; body
 
 // ---------- sealed obligations ----------
 
+/**
+ * Every sealed obligation's plaintext is padded with zeros to this length, so all sealed posts have the same size and
+ * the size reveals nothing about the memo (§3.3). Posts sealed before padding (other lengths) are still read.
+ */
+export const SEALED_OBLIGATION_LEN = 5120;
+
+export function padObligation(bytes: Uint8Array): Uint8Array {
+  if (bytes.length > SEALED_OBLIGATION_LEN) throw new RangeError(`obligation of ${bytes.length} bytes exceeds ${SEALED_OBLIGATION_LEN}`);
+  const out = new Uint8Array(SEALED_OBLIGATION_LEN);
+  out.set(bytes);
+  return out;
+}
+
 export function sealedObligationPost(args: { rollupId: string; epochKey: EpochKey; index: bigint | number; obligation: SignedObligation }): Uint8Array {
-  const sealed = sealBatch({ epochKey: args.epochKey, context: sealedContext(args.rollupId), batchIndex: args.index, data: args.obligation.bytes });
+  const sealed = sealBatch({ epochKey: args.epochKey, context: sealedContext(args.rollupId), batchIndex: args.index, data: padObligation(args.obligation.bytes) });
   return post(KIND.sealed, sealed.blob);
 }
 
 export function openSealedObligation(args: { rollupId: string; body: Uint8Array; keys: EpochKey[] }): { epoch: bigint; obligation: SignedObligation } {
   const opened = openBatch({ blob: args.body, keys: args.keys });
   if (opened.context !== sealedContext(args.rollupId)) throw new Error("sealed post for another rollup");
-  return { epoch: opened.epoch, obligation: decodeObligation(opened.data) };
+  return { epoch: opened.epoch, obligation: decodeObligation(opened.data, { padded: opened.data.length === SEALED_OBLIGATION_LEN }) };
 }
 
 // ---------- co-signature ----------

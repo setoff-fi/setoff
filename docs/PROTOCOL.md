@@ -50,8 +50,11 @@ Every Setoff post is `"STF1" | kind u8 | body`. Anything else in the inbox is ei
 One post per member is used for epoch keys because a `qledger-v1` post is at most 6 KiB and an ML-KEM-1024 entry
 costs 1,632 bytes per recipient.
 
-The operator relays every sealed obligation, so the chain shows **who posted** (always the operator), the time and
-the size, and nothing about who owes whom or how much.
+The operator relays every sealed obligation, so the chain shows **who posted** (always the operator) and the time,
+and nothing about who owes whom or how much. Since 28 Nov (epoch 14 onwards) the sealed plaintext is the obligation
+followed by zero bytes up to `SEALED_OBLIGATION_LEN` = 5,120 bytes, so every sealed post has the same size and the
+size no longer reveals the memo; a reader refuses any non-zero byte after the signature. Posts sealed earlier have
+their natural length and are still read.
 
 ### 3.1 Epoch opening
 

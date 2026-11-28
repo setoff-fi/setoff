@@ -100,14 +100,21 @@ export function signObligation(o: Obligation, debtorSecretKey: Uint8Array): Sign
   return { ...o, sig, bytes: concat(body, sig) };
 }
 
-export function decodeObligation(b: Uint8Array): SignedObligation {
+/**
+ * Decodes an obligation. With `padded`, the encoding may be followed by zero bytes only (a sealed obligation is padded
+ * to SEALED_OBLIGATION_LEN so its size does not reveal its memo); any non-zero byte after the signature is refused.
+ */
+export function decodeObligation(b: Uint8Array, opts: { padded?: boolean } = {}): SignedObligation {
   const r = new Reader(b);
   r.expect(TAG.oblig, "obligation");
   const chainId = r.str8(), rollupId = r.str8(), epoch = r.u64(), seq = r.u64();
   const debtor = r.addr(), creditor = r.addr(), amount = r.u64(), memo = r.str8();
   const bodyLen = r.offset;
   const sig = r.bytes(SIG_LEN).slice();
-  r.done("obligation");
+  if (opts.padded) {
+    const tail = b.subarray(bodyLen + SIG_LEN);
+    if (tail.some((x) => x !== 0)) throw new Error("obligation: non-zero padding");
+  } else r.done("obligation");
   if (amount === 0n) throw new Error("zero obligation");
   return { chainId, rollupId, epoch, seq, debtor, creditor, amount, memo, sig, bytes: b.slice(0, bodyLen + SIG_LEN) };
 }

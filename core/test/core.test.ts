@@ -126,6 +126,29 @@ test("posts stay under the qledger-v1 6 KiB limit", () => {
   assert.ok(!verify(op.pqc.publicKey, Uint8Array.of(2), sign(op.pqc.secretKey, Uint8Array.of(1))));
 });
 
+test("sealed obligations all have the same size, whatever the memo, and still open", async () => {
+  const { openSealedObligation, SEALED_OBLIGATION_LEN, padObligation } = await import("../src/index.ts");
+  const d = party(1), c = party(2);
+  const epochKey = { epoch: 1n, key: new Uint8Array(32).fill(4) };
+  const sizes = new Set<number>();
+  for (const memo of ["", "refund", "x".repeat(255)]) {
+    const o = signObligation({ chainId, rollupId, epoch: 1n, seq: 1n, debtor: d.address, creditor: c.address, amount: 5n, memo }, d.pqc.secretKey);
+    const sp = sealedObligationPost({ rollupId, epochKey, index: 0, obligation: o });
+    sizes.add(sp.length);
+    assert.ok(sp.length < MAX_POST);
+    const opened = openSealedObligation({ rollupId, body: parsePost(sp)!.body, keys: [epochKey] });
+    assert.equal(opened.obligation.memo, memo);
+    assert.deepEqual(opened.obligation.bytes, o.bytes);
+    assert.ok(verifyObligation(opened.obligation, d.pqc.publicKey));
+  }
+  assert.equal(sizes.size, 1, `sealed post sizes ${[...sizes]}`);
+  // Padding must be zeros: a non-zero byte after the signature is refused.
+  const o = signObligation({ chainId, rollupId, epoch: 1n, seq: 2n, debtor: d.address, creditor: c.address, amount: 5n, memo: "" }, d.pqc.secretKey);
+  const padded = padObligation(o.bytes);
+  padded[SEALED_OBLIGATION_LEN - 1] = 1;
+  assert.throws(() => decodeObligation(padded, { padded: true }), /non-zero padding/);
+});
+
 test("replay: members read their epoch, outsiders see only ciphertext, statements are checked", async () => {
   const op = party(10), wt = party(11), A = party(1), B = party(2), C = party(3), outsider = party(50);
   const keysOf = new Map([op, wt, A, B, C, outsider].map((p) => [p.address, p.pqc.publicKey]));
