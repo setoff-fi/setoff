@@ -62,7 +62,7 @@ export function Network() {
           <strong>
             {fleet.reproduced}/{fleet.checked}
           </strong>
-          <span>checked batches of {fleet.rollups} other rollups re-executed, all reproduced ({fleet.notCovered} rollups not covered)</span>
+          <span>checked batches of {fleet.rollups} other rollups re-executed, all reproduced</span>
         </div>
       </div>
 

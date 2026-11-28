@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { curve, pairs, picture } from "../src/scenario.ts";
 import { foldRegistry } from "../src/registry.ts";
-import { fleetTotals } from "../src/fleet.ts";
+import { fleetOthers, fleetTotals } from "../src/fleet.ts";
 
 const A = "qor1a", B = "qor1b", C = "qor1c";
 
@@ -57,7 +57,8 @@ describe("anchor registry", () => {
 });
 
 describe("fleet audit", () => {
-  it("matches evidence/fleet-audit.md: 185 of 185 batches of 13 rollups", () => {
-    expect(fleetTotals()).toEqual({ checked: 185, reproduced: 185, rollups: 13 });
+  it("matches evidence/fleet-audit.md: 2,263 of 2,263 batches of 16 rollups, 2,235 of them of 15 other rollups", () => {
+    expect(fleetTotals()).toEqual({ checked: 2263, reproduced: 2263, rollups: 16 });
+    expect(fleetOthers()).toEqual({ checked: 2235, reproduced: 2235, rollups: 15, notCovered: 0 });
   });
 });

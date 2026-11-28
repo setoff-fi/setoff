@@ -42,7 +42,7 @@ export function Overview() {
           </p>
           <ul className="hero-proof">
             <li><strong>591 ms</strong> to catch a forged batch from the mempool</li>
-            <li><strong>{fleetOthers().reproduced}/{fleetOthers().checked}</strong> checked batches of {fleetOthers().rollups} other rollups re-executed ({fleetOthers().notCovered} rollups not covered)</li>
+            <li><strong>{fleetOthers().reproduced}/{fleetOthers().checked}</strong> checked batches of {fleetOthers().rollups} other rollups re-executed (every qledger-v1 rollup on the testnet)</li>
             <li><strong>0 bytes</strong> of an obligation readable without an epoch key</li>
           </ul>
         </div>
