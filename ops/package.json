@@ -38,7 +38,9 @@
     "redteam": "tsx src/redteam.ts",
     "judge": "tsx src/judge.ts",
     "disclose": "tsx src/disclose.ts",
-    "stark": "tsx src/stark.ts"
+    "stark": "tsx src/stark.ts",
+    "stark:onchain": "tsx src/stark-onchain.ts",
+    "stark:deploy": "tsx src/deploy-netting-verifier.ts"
   },
   "dependencies": {
     "@cosmjs/crypto": "^0.39.0",
