@@ -81,6 +81,19 @@ async function cycle() {
 async function runCycle() {
   const t0 = Date.now();
   const record: Record<string, unknown> = { startedAt: new Date().toISOString() };
+  // 0. Members' L1 balances: the operator tops a member up when it runs low (cycles every 30 min drain fees).
+  {
+    const { connectRole, balanceQor } = await import("./chain.ts");
+    const { toBase } = await import("@qorechain/sdk");
+    for (const m of ["member-a", "member-b", "member-c"] as Role[]) {
+      const addr = (await roleKeys(m)).address;
+      if ((await balanceQor(addr)) < 60) {
+        const op = await connectRole("operator");
+        const res = await op.tx.bankSend(addr, [{ denom: "uqor", amount: toBase("100") }]);
+        log(`topped up ${m} with 100 QOR ${res.transactionHash}`);
+      }
+    }
+  }
   // 1. Ledger balances.
   const inbox = await rdk.rest.getInbox(ROLLUP_ID);
   const ledger = await ledgerAt(ROLLUP_ID, inbox.headSequence);
