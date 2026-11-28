@@ -1,0 +1,89 @@
+// ClearingCourt client. The relayer submits; every member and operator action is authorized by an ML-DSA-87
+// signature the contract checks with pqcVerify against the key pqcKeyStatus returns.
+//
+//   tsx src/court.ts status
+//   tsx src/court.ts bond <qor>                         fund the operator's bond
+//   tsx src/court.ts margin <member> <qor>              fund a member's margin
+//   tsx src/court.ts slash <epoch>                      two different statements for one epoch: take the bond
+//   tsx src/court.ts claim <epoch> <index>              open a claim for an unpaid payment of the agreed statement
+//   tsx src/court.ts disprove <epoch> <index>           cancel a claim with the watchtower's PAID attestation
+//   tsx src/court.ts execute <epoch> <index>            pay the creditor from the debtor's margin after the dispute window
+import { readFileSync } from "node:fs";
+import { createPublicClient, createWalletClient, defineChain, http, formatEther, parseEther, type Hex } from "viem";
+import { privateKeyToAccount } from "viem/accounts";
+import { bytesToHex, evmAddress, equalBytes } from "@setoff/core";
+import { clearingCourtAbi } from "./abi/ClearingCourt.ts";
+import { relayerAccount, EVM_RPC } from "./evm.ts";
+import { replayAs, ROLLUP_ID } from "./epoch.ts";
+import { roleKeys, type Role } from "./keys.ts";
+import { log } from "./util.ts";
+
+const deployment = JSON.parse(readFileSync(new URL("../../deployments/qorechain-diana.json", import.meta.url), "utf8")) as { clearingCourt: Hex; evmChainId: number };
+export const COURT = deployment.clearingCourt;
+const chain = defineChain({ id: deployment.evmChainId, name: "QoreChain Diana", nativeCurrency: { name: "QOR", symbol: "QOR", decimals: 18 }, rpcUrls: { default: { http: [EVM_RPC] } } });
+export const pub = createPublicClient({ chain, transport: http(EVM_RPC) });
+
+async function wallet() {
+  const acc = await relayerAccount();
+  return createWalletClient({ chain, transport: http(EVM_RPC), account: privateKeyToAccount(acc.privateKey as Hex) });
+}
+
+const hx = (b: Uint8Array) => `0x${bytesToHex(b)}` as Hex;
+
+async function send(fn: string, args: readonly unknown[], valueQor?: string) {
+  const w = await wallet();
+  const { request } = await pub.simulateContract({
+    address: COURT, abi: clearingCourtAbi, functionName: fn as never, args: args as never, account: w.account,
+    ...(valueQor ? { value: parseEther(valueQor) } : {}),
+  });
+  const hash = await w.writeContract(request);
+  const rcpt = await pub.waitForTransactionReceipt({ hash });
+  log(`${fn} → ${hash} status ${rcpt.status} gas ${rcpt.gasUsed}`);
+  return { hash, rcpt };
+}
+
+async function agreed(epoch: bigint) {
+  const r = await replayAs("watchtower");
+  const v = r.epochs.get(epoch);
+  if (!v?.expected) throw new Error(`epoch ${epoch} not readable`);
+  const st = v.statements.find((s) => equalBytes(s.hash, v.expected!.hash));
+  if (!st) throw new Error(`no statement of epoch ${epoch} matches its obligations`);
+  return { v, st };
+}
+
+async function status() {
+  const read = (fn: string, args: readonly unknown[] = []) => pub.readContract({ address: COURT, abi: clearingCourtAbi, functionName: fn as never, args: args as never });
+  console.log(`court ${COURT}: bond ${formatEther((await read("bond")) as bigint)} QOR, total margin ${formatEther((await read("totalMargin")) as bigint)} QOR`);
+  for (const m of ["member-a", "member-b", "member-c"] as Role[]) {
+    const a = evmAddress((await roleKeys(m)).address);
+    console.log(`  ${m} ${a}: margin ${formatEther((await read("marginOf", [a])) as bigint)} QOR, open claims ${await read("openClaimsOf", [a])}`);
+  }
+}
+
+const [cmd, x, y] = process.argv.slice(2);
+if (cmd === "status") await status();
+else if (cmd === "bond") await send("bondOperator", [], x);
+else if (cmd === "margin") await send("depositMargin", [evmAddress((await roleKeys(x as Role)).address)], y);
+else if (cmd === "slash") {
+  const r = await replayAs("watchtower");
+  const v = r.epochs.get(BigInt(x));
+  if (!v?.equivocation) throw new Error(`no equivocation in epoch ${x}`);
+  const [a, b] = v.equivocation;
+  await send("slashEquivocation", [hx(a.bytes), hx(a.sig), hx(b.bytes), hx(b.sig)]);
+} else if (cmd === "claim" || cmd === "disprove" || cmd === "execute") {
+  const { v, st } = await agreed(BigInt(x));
+  const index = Number(y);
+  const p = st.statement.payments[index];
+  if (!p) throw new Error(`no payment #${index}`);
+  const claimId = (await pub.readContract({ address: COURT, abi: clearingCourtAbi, functionName: "claimIdOf", args: [hx(st.hash), index] })) as Hex;
+  if (cmd === "claim") {
+    const cos = v.cosigns.get(p.debtor);
+    if (!cos?.valid || cos.statementHash !== bytesToHex(st.hash)) throw new Error("the debtor has not co-signed this statement");
+    log(`claim: epoch ${x} payment #${index}, ${p.debtor.slice(0, 12)} owes ${p.creditor.slice(0, 12)} ${Number(p.amount) / 1e6} QOR (claim ${claimId.slice(0, 12)}…)`);
+    await send("claim", [hx(st.bytes), hx(st.sig), hx(cos.sig), index]);
+  } else if (cmd === "disprove") {
+    const paid = v.paid.find((q) => q.valid && q.paid.index === index && equalBytes(q.paid.statementHash, st.hash));
+    if (!paid) throw new Error(`no watchtower attestation for payment #${index} yet`);
+    await send("disprove", [claimId, hx(paid.message), hx(paid.sig)]);
+  } else await send("execute", [claimId]);
+} else console.error("usage: court.ts status|bond|margin|slash|claim|disprove|execute …");
