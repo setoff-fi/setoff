@@ -9,11 +9,45 @@ different statements, using nothing but ML-DSA-87 signatures checked with `pqcVe
 Built for the QoreChain *Build Before Q-Day* fest, **Protocol Builders** track. Everything below ran on the testnet
 `qorechain-diana`; every claim links to a transaction in [`evidence/`](evidence).
 
+## Judge it in 60 seconds, without a key
+
+```bash
+git clone https://github.com/setoff-fi/setoff && cd setoff && npm ci
+cd ops && npm run verify     # replays the public inbox as an outsider and as the published observer, re-executes
+                             # every batch, verifies every receipt, reads the court and the AnchorVerifier, and checks
+                             # that every evidence transaction carries a verified ML-DSA-87 signature
+npm run demo                 # (with a funded seed) one full clearing epoch on testnet in ~90 s
+```
+
+## The six requirements, each with its best transaction
+
+| Requirement | How Setoff meets it | Best transaction | Check it yourself |
+|---|---|---|---|
+| ML-DSA-signed batches | every `setoff-1` batch is anchored with the operator's ML-DSA-87 key in the same transaction | batch 0 `561B7C12…51C6` | `npm run verify` §3–4; [AnchorVerifier](evidence/anchor-verifier.md) |
+| Withdrawal | a member's `qledger-v1` withdrawal, paid on L1 with its Merkle proof after finality | `4D7A9C05…A4B1` ([withdrawal](evidence/withdrawal.md)) | balance of `qor1jud6h285…utpue` |
+| Verified settlement receipt | three verifiers: RDK against chain state, the browser, and Solidity (`AnchorVerifier` recorded all 10 anchors after `pqcVerify`) | `0x7ba16888…91ac` | `npm run verify` §4–5b; [`evidence/receipts/`](evidence/receipts) (tampered copies fail) |
+| Watchtower | two independent watchtowers, members of every epoch: fraud proofs on the ledger (**ours won the race from the mempool**), statement checks on the private layer, signed alerts, payment attestations | challenge `770E3EC1…9D95` (500 QOR reward) | [drill 3](evidence/fraud-drill-3.md), [statement drill](evidence/statement-drill.md) |
+| ML-KEM data protection | every obligation sealed under an epoch key that is sealed to each member's **registered** ML-KEM-1024 key; new key at each membership change | epoch key `F4D1CEAF…14B9` | `npm run verify` §1–2; [member removal](evidence/member-removal.md) |
+| Threat model | adversaries, threats, what stops each one, a red-team round with every finding and its fix | — | [`THREAT_MODEL.md`](THREAT_MODEL.md), [`LIMITS.md`](LIMITS.md) |
+
+## What only Setoff does
+
+- **A private layer that only members can police.** Gross obligations never touch the chain in clear; members and the
+  watchtowers recompute every statement from the sealed obligations and refuse a false one. No outside watcher can.
+- **Multilateral netting with co-signatures.** N obligations become at most members − 1 payments (57–86% less value
+  moved, [`docs/METRICS.md`](docs/METRICS.md)), and a debtor's co-signature is its enforceable promise to pay.
+- **A court that only post-quantum signatures can move.** Margin, claims, disproofs, bond and the equivocation slash
+  are all decided by ML-DSA-87 signatures checked with `pqcVerify`; the relayer that submits them can move nothing.
+- **Membership epochs.** A removed member keeps past epochs and cannot read the next one, shown on testnet.
+- **Attacked on testnet, in public.** Forged batches (3), a false statement, an equivocation, a default, a false
+  claim, forged and replayed withdrawals: every outcome is in [`evidence/`](evidence), including the races we lost.
+
 | | |
 |---|---|
 | Rollup | [`setoff-1`](https://api-testnet.qore.host/qorechain/rdk/v1/rollup/setoff-1): custom profile, optimistic, `qledger-v1`, based sequencing, 10,000 QOR stake |
-| ClearingCourt (EVM 9800) | [`0xa0d0254976df3a71cd7b169b0719b157826b6366`](https://explore.qore.network/address/0xa0d0254976df3a71cd7b169b0719b157826b6366) |
-| Testnet addresses | operator `qor1svla8sel903wmht50367j4m6w8xxuy693ys9k5`, watchtower `qor1mkd5kf4u0lp7enlzm3wm3s77uwn53rgkzwe9lv`, members in [`deployments/qorechain-diana.json`](deployments/qorechain-diana.json) |
+| ClearingCourt v3 (EVM 9800) | `0x1b7aad7641a6417006fb50d74eddaf2978726bc1` (two watchtowers, quorum 2); v2 `0xa0d0254976df3a71cd7b169b0719b157826b6366` holds epochs 1–2 |
+| AnchorVerifier (EVM 9800) | `0xfeb1da6d66e5298eb188034341a0d051b4e19988` |
+| Testnet addresses | operator `qor1svla8sel903wmht50367j4m6w8xxuy693ys9k5`, watchtowers `qor1mkd5kf4u0lp7enlzm3wm3s77uwn53rgkzwe9lv` and `qor1m6cfrk2uvqdayyndaqdquzp80wp8vnmlxx0lhj`, all in [`deployments/qorechain-diana.json`](deployments/qorechain-diana.json) |
 
 ## Why
 
@@ -93,6 +127,7 @@ The byte formats are in [`docs/PROTOCOL.md`](docs/PROTOCOL.md).
 |---|---|
 | `setoff-1` created, keys registered, submitters bonded | [`evidence/setup.md`](evidence/setup.md) |
 | Epoch 1: 6 sealed obligations (39.5 QOR) netted to 2 payments (7.25 QOR), co-signed, settled, batch anchored | [`evidence/epoch-1.md`](evidence/epoch-1.md) |
+| **Our watchtower wins the fraud race**: forged batch 8 judged from the mempool in 591 ms, our challenge upheld in the next block, 500 QOR reward | [`evidence/fraud-drill-3.md`](evidence/fraud-drill-3.md) |
 | Forged batch stealing 25.5 QOR rejected in the next block, rogue bond slashed | [`evidence/fraud-drill-1.md`](evidence/fraud-drill-1.md) |
 | Second forged batch (36 QOR): rejected in the next block; our websocket sentinel reached the same verdict in 614 ms | [`evidence/fraud-drill-2.md`](evidence/fraud-drill-2.md) |
 | False statement refused by every member, signed alerts, equivocation slashed in the court | [`evidence/statement-drill.md`](evidence/statement-drill.md) |
