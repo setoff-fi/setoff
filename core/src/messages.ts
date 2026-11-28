@@ -1,0 +1,203 @@
+// Setoff messages (docs/PROTOCOL.md §3): exact encoders, strict decoders, ML-DSA-87 signing.
+import { pqcSign, pqcVerify } from "@qorechain/sdk";
+import { Reader, addr, concat, enc, sha256, str8, u32, u64, u8 } from "./bytes.ts";
+
+export const SIG_LEN = 4627;
+export const ML_DSA_87_PK_LEN = 2592;
+
+export const TAG = {
+  open: enc.encode("SETOFF/v1/open"),
+  oblig: enc.encode("SETOFF/v1/oblig"),
+  stmt: enc.encode("SETOFF/v1/stmt"),
+  cosign: enc.encode("SETOFF/v1/cosign"),
+  paid: enc.encode("SETOFF/v1/paid"),
+  alert: enc.encode("SETOFF/v1/alert"),
+} as const;
+
+export interface Scope {
+  chainId: string;
+  rollupId: string;
+}
+
+// ---------- epoch opening ----------
+
+export interface OpeningMember {
+  member: string; // qor1 address
+  accountId: Uint8Array; // qledger-v1 account, 32 bytes (all zero for the watchtower)
+}
+
+export interface Opening extends Scope {
+  epoch: bigint;
+  settleBy: bigint; // unix seconds
+  members: OpeningMember[];
+}
+
+export function encodeOpening(o: Opening): Uint8Array {
+  if (o.members.length > 255) throw new RangeError("too many members");
+  return concat(
+    TAG.open, str8(o.chainId), str8(o.rollupId), u64(o.epoch), u64(o.settleBy), u8(o.members.length),
+    ...o.members.flatMap((m) => {
+      if (m.accountId.length !== 32) throw new Error("accountId must be 32 bytes");
+      return [addr(m.member), m.accountId];
+    }),
+  );
+}
+
+export function decodeOpening(b: Uint8Array): Opening {
+  const r = new Reader(b);
+  r.expect(TAG.open, "opening");
+  const chainId = r.str8(), rollupId = r.str8(), epoch = r.u64(), settleBy = r.u64();
+  const n = r.u8();
+  const members: OpeningMember[] = [];
+  for (let i = 0; i < n; i++) members.push({ member: r.addr(), accountId: r.bytes(32).slice() });
+  r.done("opening");
+  return { chainId, rollupId, epoch, settleBy, members };
+}
+
+// ---------- obligation ----------
+
+export interface Obligation extends Scope {
+  epoch: bigint;
+  seq: bigint;
+  debtor: string;
+  creditor: string;
+  amount: bigint; // uqor
+  memo: string;
+}
+
+export interface SignedObligation extends Obligation {
+  sig: Uint8Array;
+  /** The exact encoded bytes (unsigned part + signature). */
+  bytes: Uint8Array;
+}
+
+export function obligationBody(o: Obligation): Uint8Array {
+  if (o.amount <= 0n) throw new RangeError("amount must be positive");
+  return concat(
+    TAG.oblig, str8(o.chainId), str8(o.rollupId), u64(o.epoch), u64(o.seq),
+    addr(o.debtor), addr(o.creditor), u64(o.amount), str8(o.memo),
+  );
+}
+
+export function signObligation(o: Obligation, debtorSecretKey: Uint8Array): SignedObligation {
+  const body = obligationBody(o);
+  const sig = pqcSign(debtorSecretKey, body);
+  return { ...o, sig, bytes: concat(body, sig) };
+}
+
+export function decodeObligation(b: Uint8Array): SignedObligation {
+  const r = new Reader(b);
+  r.expect(TAG.oblig, "obligation");
+  const chainId = r.str8(), rollupId = r.str8(), epoch = r.u64(), seq = r.u64();
+  const debtor = r.addr(), creditor = r.addr(), amount = r.u64(), memo = r.str8();
+  const bodyLen = r.offset;
+  const sig = r.bytes(SIG_LEN).slice();
+  r.done("obligation");
+  if (amount === 0n) throw new Error("zero obligation");
+  return { chainId, rollupId, epoch, seq, debtor, creditor, amount, memo, sig, bytes: b.slice(0, bodyLen + SIG_LEN) };
+}
+
+export function verifyObligation(o: SignedObligation, debtorPublicKey: Uint8Array): boolean {
+  return pqcVerify(debtorPublicKey, o.bytes.subarray(0, o.bytes.length - SIG_LEN), o.sig);
+}
+
+// ---------- statement ----------
+
+export interface Payment {
+  debtor: string;
+  creditor: string;
+  amount: bigint; // uqor
+}
+
+export interface Statement extends Scope {
+  epoch: bigint;
+  settleBy: bigint;
+  obligationsHash: Uint8Array;
+  count: number;
+  payments: Payment[];
+}
+
+export function encodeStatement(s: Statement): Uint8Array {
+  if (s.obligationsHash.length !== 32) throw new Error("obligationsHash must be 32 bytes");
+  if (s.payments.length > 255) throw new RangeError("too many payments");
+  return concat(
+    TAG.stmt, str8(s.chainId), str8(s.rollupId), u64(s.epoch), u64(s.settleBy),
+    s.obligationsHash, u32(s.count), u8(s.payments.length),
+    ...s.payments.flatMap((p) => [addr(p.debtor), addr(p.creditor), u64(p.amount)]),
+  );
+}
+
+export function decodeStatement(b: Uint8Array): Statement {
+  const r = new Reader(b);
+  r.expect(TAG.stmt, "statement");
+  const chainId = r.str8(), rollupId = r.str8(), epoch = r.u64(), settleBy = r.u64();
+  const obligationsHash = r.bytes(32).slice();
+  const count = r.u32();
+  const n = r.u8();
+  const payments: Payment[] = [];
+  for (let i = 0; i < n; i++) payments.push({ debtor: r.addr(), creditor: r.addr(), amount: r.u64() });
+  r.done("statement");
+  return { chainId, rollupId, epoch, settleBy, obligationsHash, count, payments };
+}
+
+export function statementHash(statementBytes: Uint8Array): Uint8Array {
+  return sha256(statementBytes);
+}
+
+// ---------- co-signature, payment attestation, alert ----------
+
+export function cosignMessage(stmtHash: Uint8Array): Uint8Array {
+  return concat(TAG.cosign, stmtHash);
+}
+
+export interface Paid {
+  statementHash: Uint8Array;
+  index: number;
+  batchIndex: bigint;
+}
+
+export function encodePaid(p: Paid): Uint8Array {
+  return concat(TAG.paid, p.statementHash, u8(p.index), u64(p.batchIndex));
+}
+
+export function decodePaid(b: Uint8Array): Paid {
+  const r = new Reader(b);
+  r.expect(TAG.paid, "payment attestation");
+  const p = { statementHash: r.bytes(32).slice(), index: r.u8(), batchIndex: r.u64() };
+  r.done("payment attestation");
+  return p;
+}
+
+export const ALERT = { statementMismatch: 1, equivocation: 2, missingEpochKey: 3, ledgerFraud: 4 } as const;
+
+export interface Alert {
+  rollupId: string;
+  epoch: bigint;
+  code: number;
+  evidenceHash: Uint8Array;
+}
+
+export function encodeAlert(a: Alert): Uint8Array {
+  return concat(TAG.alert, str8(a.rollupId), u64(a.epoch), u8(a.code), a.evidenceHash);
+}
+
+export function decodeAlert(b: Uint8Array): Alert {
+  const r = new Reader(b);
+  r.expect(TAG.alert, "alert");
+  const a = { rollupId: r.str8(), epoch: r.u64(), code: r.u8(), evidenceHash: r.bytes(32).slice() };
+  r.done("alert");
+  return a;
+}
+
+export function sign(secretKey: Uint8Array, message: Uint8Array): Uint8Array {
+  return pqcSign(secretKey, message);
+}
+
+export function verify(publicKey: Uint8Array, message: Uint8Array, sig: Uint8Array): boolean {
+  if (sig.length !== SIG_LEN || publicKey.length !== ML_DSA_87_PK_LEN) return false;
+  try {
+    return pqcVerify(publicKey, message, sig);
+  } catch {
+    return false;
+  }
+}

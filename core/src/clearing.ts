@@ -1,0 +1,235 @@
+// Replays a Setoff inbox (docs/PROTOCOL.md §3) into epochs: what the operator opened and stated, what members
+// co-signed, what the watchtower attested, and — for whoever holds an epoch key — the sealed obligations and the
+// statement they imply. Members, the watchtower and the web app all run this same code.
+import type { EpochKey, SealKeyPair } from "@qorechain/qoreseal";
+import { bytesToHex, equalBytes, sha256 } from "./bytes.ts";
+import {
+  cosignMessage, decodeAlert, decodeOpening, decodePaid, decodeStatement, encodeStatement, statementHash,
+  verify, verifyObligation, type Alert, type Opening, type Paid, type SignedObligation, type Statement,
+} from "./messages.ts";
+import { obligationsHash, nets, paymentPlan } from "./netting.ts";
+import { KIND, openEpochKeyPost, openSealedObligation, parseCosignBody, parseEpochKeyBody, parsePost, splitSigned } from "./posts.ts";
+
+export interface InboxEntry {
+  seq: bigint;
+  height: bigint;
+  poster: string;
+  payload: Uint8Array;
+}
+
+export interface ReplayContext {
+  chainId: string;
+  rollupId: string;
+  operator: string;
+  watchtower: string;
+  /** Registered ML-DSA-87 public key of an account (undefined if none). */
+  pqcKey(address: string): Promise<Uint8Array | undefined>;
+  /** The reader's QoreSeal keys and address, to open epoch keys sent to it. */
+  reader?: { address: string; keys: SealKeyPair };
+  /** Epoch keys the reader already holds (e.g. the operator's own). */
+  knownKeys?: EpochKey[];
+}
+
+export type ObligationStatus = "valid" | "bad-signature" | "wrong-scope" | "not-members" | "duplicate-seq" | "self";
+
+export interface SeenObligation {
+  seq: bigint; // inbox position
+  obligation: SignedObligation;
+  status: ObligationStatus;
+}
+
+export interface SeenStatement {
+  seq: bigint;
+  statement: Statement;
+  bytes: Uint8Array;
+  hash: Uint8Array;
+  sig: Uint8Array;
+  validSig: boolean;
+}
+
+export interface EpochView {
+  epoch: bigint;
+  opening?: Opening;
+  openingSeq?: bigint;
+  members: string[];
+  readable: boolean; // the reader holds this epoch's key
+  sealedPosts: bigint[]; // inbox positions of sealed posts of this epoch (known when readable)
+  unreadableSealed: bigint[]; // sealed posts the reader could not attribute
+  obligations: SeenObligation[];
+  statements: SeenStatement[];
+  expected?: { statement: Statement; bytes: Uint8Array; hash: Uint8Array };
+  /** The operator's (first valid) statement matches what the obligations imply. */
+  matches?: boolean;
+  equivocation?: [SeenStatement, SeenStatement];
+  cosigns: Map<string, { seq: bigint; valid: boolean; statementHash: string }>;
+  paid: { seq: bigint; paid: Paid; valid: boolean }[];
+  alerts: { seq: bigint; alert: Alert; valid: boolean }[];
+}
+
+export interface Replay {
+  epochs: Map<bigint, EpochView>;
+  epochKeys: EpochKey[];
+  /** Entries that are not Setoff posts (qledger transfers, deposits, others). */
+  other: InboxEntry[];
+}
+
+function newEpoch(epoch: bigint): EpochView {
+  return {
+    epoch, members: [], readable: false, sealedPosts: [], unreadableSealed: [], obligations: [], statements: [],
+    cosigns: new Map(), paid: [], alerts: [],
+  };
+}
+
+export async function replay(ctx: ReplayContext, entries: InboxEntry[]): Promise<Replay> {
+  const epochs = new Map<bigint, EpochView>();
+  const keys: EpochKey[] = [...(ctx.knownKeys ?? [])];
+  const other: InboxEntry[] = [];
+  const keyCache = new Map<string, Uint8Array | undefined>();
+  const pk = async (a: string) => {
+    if (!keyCache.has(a)) keyCache.set(a, await ctx.pqcKey(a));
+    return keyCache.get(a);
+  };
+  const ep = (e: bigint) => {
+    let v = epochs.get(e);
+    if (!v) epochs.set(e, (v = newEpoch(e)));
+    return v;
+  };
+  const operatorKey = await pk(ctx.operator);
+  const watchtowerKey = await pk(ctx.watchtower);
+  let current: bigint | undefined;
+  const seenSeq = new Map<bigint, Set<string>>(); // epoch -> "debtor/seq"
+
+  for (const e of entries) {
+    const p = parsePost(e.payload);
+    if (!p) {
+      other.push(e);
+      continue;
+    }
+    try {
+      switch (p.kind) {
+        case KIND.open: {
+          if (e.poster !== ctx.operator || !operatorKey) break;
+          const { message, sig } = splitSigned(p.body);
+          if (!verify(operatorKey, message, sig)) break;
+          const o = decodeOpening(message);
+          if (o.chainId !== ctx.chainId || o.rollupId !== ctx.rollupId) break;
+          const v = ep(o.epoch);
+          if (v.opening) break; // first opening wins
+          v.opening = o;
+          v.openingSeq = e.seq;
+          v.members = o.members.map((m) => m.member);
+          current = o.epoch;
+          break;
+        }
+        case KIND.epochKey: {
+          if (e.poster !== ctx.operator || !ctx.reader) break;
+          const { member } = parseEpochKeyBody(p.body);
+          if (member !== ctx.reader.address) break;
+          const k = openEpochKeyPost({ chainId: ctx.chainId, rollupId: ctx.rollupId, body: p.body, keys: ctx.reader.keys });
+          if (!keys.some((x) => x.epoch === k.epoch)) keys.push(k);
+          break;
+        }
+        case KIND.sealed: {
+          if (e.poster !== ctx.operator) break;
+          let opened;
+          try {
+            opened = openSealedObligation({ rollupId: ctx.rollupId, body: p.body, keys });
+          } catch {
+            if (current !== undefined) ep(current).unreadableSealed.push(e.seq);
+            break;
+          }
+          const v = ep(opened.epoch);
+          v.readable = true;
+          v.sealedPosts.push(e.seq);
+          const o = opened.obligation;
+          let status: ObligationStatus = "valid";
+          const key = `${o.debtor}/${o.seq}`;
+          const seen = seenSeq.get(opened.epoch) ?? new Set<string>();
+          seenSeq.set(opened.epoch, seen);
+          if (o.chainId !== ctx.chainId || o.rollupId !== ctx.rollupId || o.epoch !== opened.epoch) status = "wrong-scope";
+          else if (o.debtor === o.creditor) status = "self";
+          else if (!v.members.includes(o.debtor) || !v.members.includes(o.creditor) || o.debtor === ctx.watchtower || o.creditor === ctx.watchtower) status = "not-members";
+          else if (seen.has(key)) status = "duplicate-seq";
+          else {
+            const dk = await pk(o.debtor);
+            if (!dk || !verifyObligation(o, dk)) status = "bad-signature";
+          }
+          if (status === "valid") seen.add(key);
+          // An obligation counts only if posted before the epoch's first statement.
+          if (v.statements.length > 0 && status === "valid") status = "wrong-scope";
+          v.obligations.push({ seq: e.seq, obligation: o, status });
+          break;
+        }
+        case KIND.statement: {
+          if (e.poster !== ctx.operator || !operatorKey) break;
+          const { message, sig } = splitSigned(p.body);
+          const s = decodeStatement(message);
+          if (s.chainId !== ctx.chainId || s.rollupId !== ctx.rollupId) break;
+          const v = ep(s.epoch);
+          const seen: SeenStatement = { seq: e.seq, statement: s, bytes: message.slice(), hash: statementHash(message), sig: sig.slice(), validSig: verify(operatorKey, message, sig) };
+          if (!seen.validSig) break;
+          const prior = v.statements.find((x) => !equalBytes(x.hash, seen.hash));
+          if (prior && !v.equivocation) v.equivocation = [prior, seen];
+          v.statements.push(seen);
+          break;
+        }
+        case KIND.cosign: {
+          const c = parseCosignBody(p.body);
+          if (c.member !== e.poster) break;
+          const mk = await pk(c.member);
+          const valid = !!mk && verify(mk, cosignMessage(c.statementHash), c.sig);
+          for (const v of epochs.values()) {
+            if (v.statements.some((s) => equalBytes(s.hash, c.statementHash))) {
+              if (!v.cosigns.has(c.member) || valid) v.cosigns.set(c.member, { seq: e.seq, valid, statementHash: bytesToHex(c.statementHash) });
+            }
+          }
+          break;
+        }
+        case KIND.paid: {
+          if (e.poster !== ctx.watchtower || !watchtowerKey) break;
+          const { message, sig } = splitSigned(p.body);
+          const paid = decodePaid(message);
+          const valid = verify(watchtowerKey, message, sig);
+          for (const v of epochs.values()) if (v.statements.some((s) => equalBytes(s.hash, paid.statementHash))) v.paid.push({ seq: e.seq, paid, valid });
+          break;
+        }
+        case KIND.alert: {
+          if (e.poster !== ctx.watchtower || !watchtowerKey) break;
+          const { message, sig } = splitSigned(p.body);
+          const alert = decodeAlert(message);
+          if (alert.rollupId !== ctx.rollupId) break;
+          ep(alert.epoch).alerts.push({ seq: e.seq, alert, valid: verify(watchtowerKey, message, sig) });
+          break;
+        }
+        default:
+          other.push(e);
+      }
+    } catch {
+      // A malformed Setoff post is ignored, like any other garbage in the inbox.
+    }
+  }
+
+  for (const v of epochs.values()) {
+    if (!v.opening || !v.readable) continue;
+    const valid = v.obligations.filter((o) => o.status === "valid").map((o) => o.obligation);
+    const st: Statement = {
+      chainId: ctx.chainId, rollupId: ctx.rollupId, epoch: v.epoch, settleBy: v.opening.settleBy,
+      obligationsHash: obligationsHash(valid), count: valid.length, payments: paymentPlan(nets(valid)),
+    };
+    const bytes = encodeStatement(st);
+    v.expected = { statement: st, bytes, hash: sha256(bytes) };
+    const first = v.statements[0];
+    if (first) v.matches = equalBytes(first.hash, v.expected.hash);
+  }
+  return { epochs, epochKeys: keys, other };
+}
+
+/** Build the statement the operator should publish for an epoch, from the obligations it relayed. */
+export function buildStatement(args: { chainId: string; rollupId: string; opening: Opening; obligations: SignedObligation[] }): { statement: Statement; bytes: Uint8Array } {
+  const st: Statement = {
+    chainId: args.chainId, rollupId: args.rollupId, epoch: args.opening.epoch, settleBy: args.opening.settleBy,
+    obligationsHash: obligationsHash(args.obligations), count: args.obligations.length,
+    payments: paymentPlan(nets(args.obligations)),
+  };
+  return { statement: st, bytes: encodeStatement(st) };
+}

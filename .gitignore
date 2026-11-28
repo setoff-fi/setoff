@@ -8,3 +8,4 @@ cache/
 *.mnemonic
 secrets/
 .DS_Store
+.claude/
