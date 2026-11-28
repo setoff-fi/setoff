@@ -1,0 +1,178 @@
+// SPDX-License-Identifier: MIT
+pragma solidity ^0.8.24;
+
+import {Base} from "./Base.sol";
+import {NettingVerifier} from "../src/NettingVerifier.sol";
+import {NettingStark} from "../src/NettingStark.sol";
+
+/// The netting STARK of test/vectors/stark.json (core/scripts/stark-vectors.ts): proved by the TypeScript prover,
+/// verified here by the Solidity verifier; every tampering must fail.
+contract NettingVerifierTest is Base {
+    NettingVerifier internal nv;
+    bytes internal statement;
+    bytes32 internal statementHash;
+    address[4] internal members;
+    int256[4] internal nets;
+    uint256 internal count;
+    uint256 internal commitment;
+    uint256[] internal proof;
+
+    function setUp() public override {
+        super.setUp();
+        nv = new NettingVerifier(CHAIN, ROLLUP, operator);
+        string memory json = vm.readFile("test/vectors/stark.json");
+        statement = vm.parseJsonBytes(json, ".statement");
+        statementHash = vm.parseJsonBytes32(json, ".statementHash");
+        address[] memory ms = vm.parseJsonAddressArray(json, ".members");
+        int256[] memory ns = vm.parseJsonIntArray(json, ".nets");
+        for (uint256 i = 0; i < 4; i++) {
+            members[i] = ms[i];
+            nets[i] = ns[i];
+        }
+        count = vm.parseJsonUint(json, ".count");
+        commitment = vm.parseJsonUint(json, ".commitment");
+        proof = vm.parseJsonUintArray(json, ".proof");
+    }
+
+    function stark(uint256[] memory pr) internal view returns (bool) {
+        return nv.verifyStark(statementHash, commitment, count, nets, members, pr);
+    }
+
+    function opSig() internal view returns (bytes memory) {
+        return sign(operator, nv.netproofMessage(statementHash, commitment));
+    }
+
+    // ------------------------------------------------------------ the honest proof
+
+    function test_vectorShape() public view {
+        assertEq(sha256(statement), statementHash);
+        assertEq(proof.length, NettingStark.PROOF_WORDS);
+    }
+
+    function test_verifiesTheProof() public {
+        uint256 g = gasleft();
+        assertTrue(stark(proof));
+        emit log_named_uint("STARK verification gas", g - gasleft());
+    }
+
+    function test_proveRecordsTheStatement() public {
+        uint256 g = gasleft();
+        bytes32 h = nv.prove(statement, members, nets, commitment, opSig(), proof);
+        emit log_named_uint("prove() gas", g - gasleft());
+        assertEq(h, statementHash);
+        (bool ok, uint256 c, uint64 epoch, uint32 n,) = nv.proven(h);
+        assertTrue(ok);
+        assertEq(c, commitment);
+        assertEq(epoch, 99);
+        assertEq(n, count);
+        assertEq(nv.provenCount(), 1);
+        vm.expectRevert(abi.encodeWithSelector(NettingVerifier.AlreadyProven.selector, h));
+        nv.prove(statement, members, nets, commitment, opSig(), proof);
+    }
+
+    // ------------------------------------------------------------ tampered proofs
+
+    function tampered(uint256 i, uint256 delta) internal view returns (uint256[] memory pr) {
+        pr = proof;
+        pr[i] = pr[i] ^ delta;
+    }
+
+    function test_rejectsEachTamperedRegion() public view {
+        uint256 q = NettingStark.Q0;
+        uint256[14] memory spots = [
+            uint256(0), // trace root
+            1, // (H, R) root
+            5, // a FRI root
+            NettingStark.OOD + 3, // T_3(z)
+            NettingStark.OOD + 40 + 30, // T_30(ωz)
+            NettingStark.OOD + 80, // H(z)
+            NettingStark.REM + 7, // remainder coefficient
+            NettingStark.NONCE,
+            q + 12, // trace value, query 0
+            q + 40 + 4, // trace path, query 0
+            q + 55, // H(x), query 0
+            q + 72, // FRI layer 0 value, query 0
+            q + 72 + 2 + 3, // FRI layer 0 path, query 0
+            NettingStark.PROOF_WORDS - 1 // last FRI path word of the last query
+        ];
+        for (uint256 i = 0; i < spots.length; i++) {
+            assertFalse(stark(tampered(spots[i], 1)), "tampered word accepted");
+        }
+    }
+
+    function test_rejectsWrongPublicInputs() public {
+        int256[4] memory n2 = nets;
+        n2[0] += 1;
+        n2[1] -= 1;
+        assertFalse(nv.verifyStark(statementHash, commitment, count, n2, members, proof), "nets");
+        assertFalse(nv.verifyStark(statementHash, commitment + 1, count, nets, members, proof), "commitment");
+        assertFalse(nv.verifyStark(statementHash, commitment, count + 1, nets, members, proof), "count");
+        assertFalse(nv.verifyStark(statementHash, commitment, count - 1, nets, members, proof), "count");
+        assertFalse(nv.verifyStark(bytes32(uint256(statementHash) ^ 1), commitment, count, nets, members, proof), "statement");
+        address[4] memory m2 = members;
+        (m2[0], m2[1]) = (m2[1], m2[0]);
+        assertFalse(nv.verifyStark(statementHash, commitment, count, nets, m2, proof), "members");
+        address[4] memory m3 = members;
+        m3[3] = makeAddr("stranger");
+        assertFalse(nv.verifyStark(statementHash, commitment, count, nets, m3, proof), "extra member");
+    }
+
+    function test_rejectsTruncatedAndNonCanonical() public view {
+        uint256[] memory shortProof = new uint256[](proof.length - 1);
+        for (uint256 i = 0; i < shortProof.length; i++) shortProof[i] = proof[i];
+        assertFalse(stark(shortProof));
+        uint256[] memory pr = proof;
+        pr[NettingStark.OOD] += NettingStark.P; // same residue, non-canonical encoding
+        assertFalse(stark(pr));
+    }
+
+    /// Any single changed word of the proof makes it fail.
+    function testFuzz_rejectsAnyChangedWord(uint256 i, uint256 delta) public view {
+        i = bound(i, 0, NettingStark.PROOF_WORDS - 1);
+        vm.assume(delta != 0);
+        assertFalse(stark(tampered(i, delta)));
+    }
+
+    // ------------------------------------------------------------ the statement binding
+
+    function test_refusesAPlanThatIsNotTheNetting() public {
+        // same nets, plan reordered: the deterministic plan (§3.3) is the only one accepted
+        int256[4] memory n2 = nets;
+        (n2[0], n2[1]) = (n2[1], n2[0]);
+        address[4] memory m2 = members;
+        (m2[0], m2[1]) = (m2[1], m2[0]);
+        bytes memory sig = opSig();
+        vm.expectRevert(NettingVerifier.InvalidProof.selector);
+        nv.prove(statement, m2, n2, commitment, sig, proof); // plan still matches, the proof does not
+        int256[4] memory n3 = nets;
+        n3[0] += 1;
+        n3[2] -= 1;
+        vm.expectRevert(NettingVerifier.PlanMismatch.selector);
+        nv.prove(statement, members, n3, commitment, sig, proof);
+    }
+
+    function test_refusesWithoutTheOperatorsSignature() public {
+        bytes memory forged = sign(mallory, nv.netproofMessage(statementHash, commitment));
+        vm.expectRevert(NettingVerifier.BadOperatorSignature.selector);
+        nv.prove(statement, members, nets, commitment, forged, proof);
+        bytes memory other = sign(operator, nv.netproofMessage(statementHash, commitment + 1));
+        vm.expectRevert(NettingVerifier.BadOperatorSignature.selector);
+        nv.prove(statement, members, nets, commitment, other, proof);
+    }
+
+    function test_refusesAnotherScope() public {
+        NettingVerifier other = new NettingVerifier(CHAIN, "setoff-2", operator);
+        vm.expectRevert(NettingVerifier.WrongScope.selector);
+        other.prove(statement, members, nets, commitment, opSig(), proof);
+    }
+
+    function test_refusesARotatedOperatorKey() public {
+        bytes memory sig = opSig();
+        // the operator registers a different key after deployment
+        bytes memory pk = pubkeyOf(mallory);
+        (bool ok,) = KEY_STATUS.call(abi.encodeWithSignature("setKey(address,bytes,uint8,bool)", operator, pk, uint8(1), true));
+        assertTrue(ok);
+        vm.expectRevert(NettingVerifier.KeyChanged.selector);
+        nv.prove(statement, members, nets, commitment, sig, proof);
+    }
+}
