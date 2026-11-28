@@ -32,15 +32,14 @@ bug.
    ledger, so a claim is cancelled with ML-DSA-87 attestations from `quorum` distinct watchtowers that the payment is in
    a finalized batch. Court v5 has three watchtower keys and a quorum of two (v3–v4: two of two): a single dishonest key cannot
    cancel a valid claim (shown on chain: `QuorumNotMet`), but two colluding ones could. (The first court, v2, trusted
-   one.) **Both court watchtowers, like every other role in this testnet deployment, are run by us and derived from one
-   seed on one machine** (`ops/src/keys.ts`), so the quorum demonstrates the mechanism, not independence. A third
-   watchtower, `watchtower-3` (`qor1hy8yxz6e…eldr`), has its **own seed**, not derived from the shared one, and is a
-   member of every epoch from cycle 10: it checks statements and payments and signs alerts on its own key
-   ([evidence](evidence/watchtower-3.md)). It is still run by us, on the same machine, and it is not in the court's
-   quorum set, which is fixed at deployment. Real independence means
-   separate operators with their own seeds; a role takes its own seed from `~/.config/setoff/<role>.mnemonic` with no
-   other change, and the court's watchtower set is fixed at deployment. Anyone can still check every watchtower verdict
-   without a key (`npm run verify`).
+   one.) **Every watchtower, like every other role in this testnet deployment, is run by us on one machine.** Court
+   v5's set is `watchtower` and `watchtower-2`, both derived from the shared testnet seed (`ops/src/keys.ts`), and
+   `watchtower-3` (`qor1hy8yxz6e…eldr`), which has its **own seed**, not derived from the shared one, and is a member of
+   every epoch from 10 ([evidence](evidence/watchtower-3.md)). `watchtower-4` (`qor1l9mfl5mq…w86h`) also has its own
+   seed and is a member of every epoch from 23, but it is not in v5's set, which is fixed at deployment. So the quorum
+   demonstrates the mechanism, not independence. Real independence means separate operators with their own seeds; a
+   role takes its own seed from `~/.config/setoff/<role>.mnemonic` with no other change. Anyone can still check every
+   watchtower verdict without a key (`npm run verify`).
 5. **Censorship of obligations.** The operator could refuse to relay an obligation. The debtor and creditor both know
    it is missing and can refuse to co-sign, but the protocol cannot force its inclusion. (Direct posting by members is
    possible on a based rollup but would reveal the poster.)
@@ -50,7 +49,7 @@ bug.
    member's ML-DSA-87 signature.
 8. **Who caught the forged batch.** In fraud drill 1 an outside watcher challenged in the next block, before ours; we
    record it as it happened.
-9. **One operator, a standby submitter, three watchtowers (two in courts v3–v4, all three in v5), testnet parameters.** A bonded standby keeps batches moving when
+9. **One operator, a standby submitter, four watchtowers (two in courts v3–v4, three in v5), testnet parameters.** A bonded standby keeps batches moving when
    the operator is down ([`evidence/failover.md`](evidence/failover.md)), but its batches are not anchored: the RDK takes
    anchors only from the rollup creator. Challenge window 3,600 s (the mainnet default is 7
    days); dispute window 4,200 s; no operator failover.
@@ -67,14 +66,14 @@ bug.
     is open; members should not trade while `pendingBondWithdrawal` is set. (Red-team L12.)
 15. **Claims on paid payments are public to open.** Statements and co-signatures are public, so anyone can open a
     claim on a paid payment, which the debtor must disprove; the claim deadline bounds when. (Red-team L16.)
-16. **No key re-pinning.** Court v4 pins each key on first use; a member that rotates its ML-DSA-87 key can no longer
+16. **No key re-pinning.** Courts v4 and v5 pin each key on first use; a member that rotates its ML-DSA-87 key can no longer
     use that court and needs a new one.
-
 17. **Demo epochs are readable by anyone, on purpose.** The observer's seal seed is published so that judges can open
-    the demo epochs (2–6, 8, and every even daemon cycle from 10). Confidential epochs (1, 7, and every odd daemon
-    cycle from 11, `OBSERVERS=`) leave it out and stay private to their members and the watchtowers
-    ([`evidence/confidential-epoch.md`](evidence/confidential-epoch.md)). **Epoch 9 is not confidential any more:**
+    the demo epochs (2–6, 8, every even epoch from 10, and 17, the court v5 equivocation drill). Confidential epochs (1,
+    7, 9 and every other odd epoch from 11, opened with `OBSERVERS=`) leave it out and stay private to their members and the watchtowers
+    ([`evidence/confidential-epoch.md`](evidence/confidential-epoch.md)). **Epoch 9 was opened as confidential but is not any more:**
     the first version of the operations daemon logged its obligations in `evidence/operations.jsonl` and drew amounts
     from a public seeded generator, so they could be rebuilt from the code. The log now keeps only counts and the net
     plan for confidential epochs (the line was redacted, but it remains in the git history), and amounts come from
-    `crypto.randomBytes`.
+    `crypto.randomBytes`. The current number of demo and confidential epochs, read from the chain, is in
+    [`EVIDENCE.md`](EVIDENCE.md#counts).
