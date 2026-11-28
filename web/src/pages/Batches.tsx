@@ -117,7 +117,7 @@ export function Batches() {
                   <span className="batch-num">Batch {b.batchIndex}</span>
                   <span className={`status ${b.status}`}>{b.status === "finalized" ? "Final" : b.status === "submitted" ? "In challenge window" : b.status}</span>
                   <span>
-                    Inbox {b.inboxStart + 1}–{b.inboxEnd}, {b.txCount} entries
+                    Inbox {b.inboxStart + 1}–{b.inboxEnd}, {b.txCount} {b.txCount === 1 ? "entry" : "entries"}
                   </span>
                   <span>
                     State root <Hash value={b.stateRoot} />

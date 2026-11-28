@@ -7,6 +7,7 @@ import { Inbox } from "./pages/Inbox.tsx";
 import { Overview } from "./pages/Overview.tsx";
 import { Trust } from "./pages/Trust.tsx";
 import { REPO } from "./config.ts";
+import { dataSource, snapshotTime } from "./net.ts";
 
 const ROUTES = [
   { path: "/", label: "Overview", page: Overview },
@@ -33,6 +34,10 @@ function useRoute(): string {
 function Masthead({ route }: { route: string }) {
   const { snapshot, updatedAt, error } = useChain();
   const [, force] = useState(0);
+  const [recordedAt, setRecordedAt] = useState<string>();
+  useEffect(() => {
+    void snapshotTime().then(setRecordedAt).catch(() => undefined);
+  }, []);
   useEffect(() => {
     const id = setInterval(() => force((x) => x + 1), 5000);
     return () => clearInterval(id);
@@ -49,16 +54,22 @@ function Masthead({ route }: { route: string }) {
         </a>
         <p className="live" aria-live="polite">
           <span className={`pulse ${error ? "down" : ""}`} aria-hidden="true" />
+          <span>
           {snapshot ? (
             <>
               setoff-1 on qorechain-diana, inbox {snapshot.inbox.headSequence}, block {snapshot.height.toLocaleString()}
-              {updatedAt && <span className="muted">, read {relative(new Date(updatedAt).toISOString())}</span>}
+              {dataSource() === "snapshot" ? (
+                <span className="muted">, recorded {recordedAt ? relative(recordedAt) : ""} (static copy)</span>
+              ) : (
+                updatedAt && <span className="muted">, read {relative(new Date(updatedAt).toISOString())}</span>
+              )}
             </>
           ) : error ? (
             "The testnet did not answer"
           ) : (
             "Connecting to qorechain-diana"
           )}
+          </span>
         </p>
       </div>
       <nav aria-label="Pages">

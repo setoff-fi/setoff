@@ -8,6 +8,13 @@ import { entryKind } from "../model.ts";
 import { Amount, Check, ErrorNote, Loading, SealedStrip, Section, TxLink, Who } from "../ui.tsx";
 import type { ChainEntry } from "../chain.ts";
 
+const ALERT_NAMES: Record<number, string> = {
+  1: "the statement does not match the obligations",
+  2: "two different statements for one epoch",
+  3: "an epoch key was not delivered",
+  4: "a wrong batch was challenged",
+};
+
 const STATUS_TEXT: Record<SeenObligation["status"], string> = {
   valid: "Signed by the debtor (ML-DSA-87)",
   "bad-signature": "Signature does not verify: ignored",
@@ -79,8 +86,8 @@ function ReaderPicker() {
 }
 
 function memberCell(e: ChainEntry, epochs: Map<bigint, EpochView> | undefined, readerAddress: string | undefined) {
-  if (!epochs) return <span className="muted">No key</span>;
   const kind = entryKind(e);
+  if (!epochs) return <span className="muted">{kind === "sealed obligation" ? "Opens only with a member key" : "Public: nothing more to see"}</span>;
   for (const v of epochs.values()) {
     const o = v.obligations.find((x) => x.seq === e.seq);
     if (o) {
@@ -149,6 +156,15 @@ function chainCell(e: ChainEntry, epochs: Map<bigint, EpochView>) {
   if (kind === "deposit") return <p>Deposit into a qledger account</p>;
   if (kind === "co-signature") return <p>Co-signature of the statement</p>;
   if (kind === "opening") return <p>Epoch opening, signed by the operator</p>;
+  if (kind === "ledger withdrawal") return <p>Withdrawal from the ledger to an L1 address</p>;
+  if (kind === "payment attestation") return <p>Watchtower attests a payment</p>;
+  if (kind === "alert") {
+    for (const v of epochs.values()) {
+      const a = v.alerts.find((x) => x.seq === e.seq);
+      if (a) return <p className="alert-line">Watchtower alert for epoch {String(a.alert.epoch)}: {ALERT_NAMES[a.alert.code] ?? `code ${a.alert.code}`}</p>;
+    }
+    return <p className="alert-line">Watchtower alert</p>;
+  }
   if (kind === "epoch key") return <p className="muted">Epoch key envelope, ML-KEM-1024, {bytesLabel(e.size)}</p>;
   return <p className="muted">{kind}</p>;
 }
