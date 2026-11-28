@@ -798,6 +798,50 @@
     "signer": "qor1hzlg85ctzu07v874mwjr0qmgtwtfzqxjz9q4ts",
     "stf1Kind": 5
    }
+  },
+  {
+   "id": "C56",
+   "requirement": "withdrawal",
+   "claim": "Batch 27's withdrawals root holds two withdrawals; member-a executes its own with a one-hash Merkle path",
+   "lane": "native",
+   "tx": "DB3052D2EABC2F3C6EE7ABA7F2AD89FA8CD70C3E7EF73E4104DEBA3CAC677D47",
+   "evidence": "withdrawal.md",
+   "check": {
+    "type": "/qorechain.rdk.v1.MsgExecuteWithdrawal",
+    "signer": "qor1hzlg85ctzu07v874mwjr0qmgtwtfzqxjz9q4ts",
+    "events": [
+     {
+      "type": "rdk_withdrawal_executed",
+      "attrs": {
+       "batch_index": "27",
+       "withdrawal_index": "8",
+       "recipient": "qor1hzlg85ctzu07v874mwjr0qmgtwtfzqxjz9q4ts"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "id": "C57",
+   "requirement": "withdrawal",
+   "claim": "member-b executes the second withdrawal of batch 27 itself, with its Merkle path",
+   "lane": "native",
+   "tx": "99BC69E6E3D982462A88E5E2732EE4492B8B456239CF652A5C91BF59B88931C1",
+   "evidence": "withdrawal.md",
+   "check": {
+    "type": "/qorechain.rdk.v1.MsgExecuteWithdrawal",
+    "signer": "qor1jud6h285leqqpy282c5l7su96xrcveuuvutpue",
+    "events": [
+     {
+      "type": "rdk_withdrawal_executed",
+      "attrs": {
+       "batch_index": "27",
+       "withdrawal_index": "9",
+       "recipient": "qor1jud6h285leqqpy282c5l7su96xrcveuuvutpue"
+      }
+     }
+    ]
+   }
   }
  ]
 }

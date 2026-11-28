@@ -26,12 +26,12 @@ Re-check it yourself without any key: `cd ops && npm run verify`. Every claim is
 | [`evidence/member-removal.md`](evidence/member-removal.md) | removed member cannot read the new epoch |
 | [`evidence/pqc-precompile-probe.md`](evidence/pqc-precompile-probe.md) | `pqcVerify` / `pqcKeyStatus` probe, relayer and observer |
 | [`evidence/court.md`](evidence/court.md) | ClearingCourt v2 (slash, claim executed, claim disproved, signed withdrawal), v3 (two watchtowers, quorum 2; epoch 5 claims) and v4 (after the red-team round: pinned keys, lock, claim deadline) |
-| [`PROOF.md`](PROOF.md), [`evidence/claims.json`](evidence/claims.json) | 55 numbered claims re-checked against the chain |
+| [`PROOF.md`](PROOF.md), [`evidence/claims.json`](evidence/claims.json) | 57 numbered claims re-checked against the chain |
 | [`evidence/inbox/setoff-1.jsonl`](evidence/inbox/setoff-1.jsonl) | the inbox archive, checked against every batch's data hash and the head accumulator; `verify` falls back to it if the chain prunes posts |
 | [`evidence/withdrawal.md`](evidence/withdrawal.md) | 10 QOR withdrawn to L1 |
 | [`evidence/epoch-4-demo.md`](evidence/epoch-4-demo.md) | a full epoch in one command |
 | [`evidence/receipts/`](evidence/receipts) | settlement receipts and their verification |
-| [`evidence/anchor-verifier.md`](evidence/anchor-verifier.md) | all 10 anchors verified and recorded in Solidity |
+| [`evidence/anchor-verifier.md`](evidence/anchor-verifier.md) | every anchored batch verified with `pqcVerify` and recorded in Solidity (the count is re-read by `npm run judge`) |
 | [`evidence/fraud-drill-3.md`](evidence/fraud-drill-3.md) | our watchtower wins the fraud race from the mempool |
 | [`deployments/qorechain-diana.json`](deployments/qorechain-diana.json) | every address |
 | [`evidence/anchor-registry.md`](evidence/anchor-registry.md) | 41 anchors of 16 rollups recorded on chain, 35 attested final |

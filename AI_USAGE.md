@@ -58,3 +58,11 @@ any other project), obtained the testnet QOR for the rollup stake from the fest 
 (private repository until submission, small commits and one pull request per feature, everything on localhost), and
 reviewed the plan, the evaluation of the competition, the app and the evidence along the way. The human team members
 own the submission and its claims.
+
+## Provenance of the history
+
+Every commit is from 28 Nov 2026: Setoff was designed and built from scratch on that day, by the team with AI
+assistance as described above, and the testnet deployment is the same age (`setoff-1` created at height 10,915,679).
+The repository was re-created under the `setoff-fi` organisation the same day; commit contents and their order were
+kept. Nothing was imported from earlier projects.
+

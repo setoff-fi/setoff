@@ -170,6 +170,13 @@ e("court", "Court v5: a fresh equivocation (epoch 17) slashed, 300 QOR bond: 30 
 n("statement", "Epoch 17: every member co-signs the honest plan, not the operator's false one (court v5 named)",
   "1E77B2ECE07B6EDA5DE9959873A980A5D842374A70D73554E0D35FA04413033D", "court.md", "MsgPostRollupData", A, kind=5)
 
+n("withdrawal", "Batch 27's withdrawals root holds two withdrawals; member-a executes its own with a one-hash Merkle path",
+  "DB3052D2EABC2F3C6EE7ABA7F2AD89FA8CD70C3E7EF73E4104DEBA3CAC677D47", "withdrawal.md", "MsgExecuteWithdrawal", A,
+  events=[{"type": "rdk_withdrawal_executed", "attrs": {"batch_index": "27", "withdrawal_index": "8", "recipient": A}}])
+n("withdrawal", "member-b executes the second withdrawal of batch 27 itself, with its Merkle path",
+  "99BC69E6E3D982462A88E5E2732EE4492B8B456239CF652A5C91BF59B88931C1", "withdrawal.md", "MsgExecuteWithdrawal", B,
+  events=[{"type": "rdk_withdrawal_executed", "attrs": {"batch_index": "27", "withdrawal_index": "9", "recipient": B}}])
+
 out = [{"id": f"C{i + 1}", **c} for i, c in enumerate(claims)]
 with open("evidence/claims.json", "w") as f:
     json.dump({"chainId": "qorechain-diana", "rollupId": "setoff-1", "claims": out}, f, indent=1)

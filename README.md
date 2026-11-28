@@ -5,7 +5,7 @@
 <p align="center">
   <a href="https://github.com/setoff-fi/setoff/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/setoff-fi/setoff/actions/workflows/ci.yml/badge.svg"></a>
   <a href="https://github.com/setoff-fi/setoff/actions/workflows/verify-testnet.yml"><img alt="Live testnet check" src="https://github.com/setoff-fi/setoff/actions/workflows/verify-testnet.yml/badge.svg"></a>
-  <a href="PROOF.md"><img alt="claims proven on chain" src="https://img.shields.io/badge/claims_on_chain-55%2F55-1E5A43"></a>
+  <a href="PROOF.md"><img alt="claims proven on chain" src="https://img.shields.io/badge/claims_on_chain-57%2F57-1E5A43"></a>
   <img alt="ML-DSA-87" src="https://img.shields.io/badge/signatures-ML--DSA--87-12261F">
   <img alt="ML-KEM-1024" src="https://img.shields.io/badge/sealing-ML--KEM--1024-7E1D2A">
   <a href="LICENSE"><img alt="MIT" src="https://img.shields.io/badge/license-MIT-56645D"></a>
@@ -16,7 +16,7 @@
   <a href="#verify-it-yourself-in-60-seconds">Verify without a key</a> ·
   <a href="#the-six-requirements">The six requirements</a> ·
   <a href="#we-attacked-it-on-testnet">Attacks</a> ·
-  <a href="PROOF.md">55 claims</a> ·
+  <a href="PROOF.md">57 claims</a> ·
   <a href="THREAT_MODEL.md">Threat model</a> ·
   <a href="LIMITS.md">Limits</a>
 </p>
@@ -52,7 +52,7 @@ on trust, and either way it is signed and encrypted with keys a quantum computer
 **Halden Pay** (a card acquirer), **Corvid Remit** (a remittance operator, Europe → West Africa) and **Tessel Wallet**
 (a consumer wallet). They owe each other for card top-ups, refunds, remittance payouts, FX conversions and
 chargebacks. With Setoff they record those flows as sealed obligations and settle only the net, once per cycle; the
-chain never learns the gross flows or who owed whom what (it does see the net transfers; see [what an outsider learns](THREAT_MODEL.md#what-an-outsider-learns)). A daemon runs a clearing cycle on testnet every two hours, started 28 Nov 17:27 UTC (7 cycles logged so far)
+chain never learns the gross flows or who owed whom what (it does see the net transfers; see [what an outsider learns](THREAT_MODEL.md#what-an-outsider-learns)). A daemon runs a clearing cycle on testnet every 30 minutes since 28 Nov 20:20 UTC (before that, irregularly while the protocol was being changed; epoch 12 was a manual test run of the live demo); `evidence/operations.jsonl` logs every cycle
 ([`evidence/operations.jsonl`](evidence/operations.jsonl); 1 QOR stands for 1,000 EUR).
 
 <p align="center"><img src="docs/img/how.png" alt="How Setoff clears a cycle: oblige, seal, settle, watch, enforce" width="100%"></p>
@@ -76,7 +76,7 @@ git clone https://github.com/setoff-fi/setoff && cd setoff && npm ci
 cd ops && npm run judge        # the six requirements, PASS/FAIL each, in about 10 s
 npm run verify       # outsider vs member view of the inbox, every batch re-executed, every receipt,
                                # the court, the anchors, and the PQ signature status of every evidence transaction
-npm run proof:check            # the 55 numbered claims of PROOF.md, re-read from the chain
+npm run proof:check            # the 57 numbered claims of PROOF.md, re-read from the chain
 (cd ../contracts && forge build) && npm run bytecode   # the deployed contracts are exactly the code in contracts/src
 cd .. && python3 -m venv .venv && .venv/bin/pip install dilithium-py==1.5.1 && .venv/bin/python tools/independent_check.py
                                # a second implementation, no shared code: every signature and anchor
@@ -106,7 +106,7 @@ $ npm run verify
 | **ML-DSA-signed batches** | every `setoff-1` batch anchored with the operator's ML-DSA-87 key in its own submission | batch 0 `561B7C12…51C6` | `npm run verify` §3–4 · [AnchorVerifier](evidence/anchor-verifier.md) |
 | **Withdrawal** | a member's `qledger-v1` withdrawal paid on L1 after finality with its withdrawal proof against the batch's withdrawals root; margin leaves the court only with the member's ML-DSA-87 signature | `4D7A9C05…A4B1` | [withdrawal](evidence/withdrawal.md) · [court](evidence/court.md) |
 | **Verified settlement receipt** | three verifiers: the RDK against chain state, the browser, and Solidity (`AnchorVerifier` records every anchored batch after `pqcVerify`, with a conflict latch) | `0x94285fa7…144d` | `npm run verify` §4–5 · [`evidence/receipts/`](evidence/receipts) (tampered copies fail) |
-| **Watchtower** | fraud proofs on the ledger (**ours won the race from the mempool**), statement checks on the private layer no outsider can do, signed alerts, payment attestations for a 2-of-2 court quorum | challenge `770E3EC1…9D95` (500 QOR reward) | [drill 3](evidence/fraud-drill-3.md) · [statement drill](evidence/statement-drill.md) |
+| **Watchtower** | fraud proofs on the ledger (**ours won the race from the mempool**), statement checks on the private layer no outsider can do, signed alerts, payment attestations for a 2-of-3 court quorum (court v5) | challenge `770E3EC1…9D95` (500 QOR reward) | [drill 3](evidence/fraud-drill-3.md) · [statement drill](evidence/statement-drill.md) |
 | **ML-KEM data protection** | every obligation sealed under an epoch key sealed to each member's **registered** ML-KEM-1024 key; removed members cannot read new epochs; confidential epochs have no published reader | epoch key `F4D1CEAF…14B9` | `npm run verify` §1–2 · [member removal](evidence/member-removal.md) |
 | **Threat model** | adversaries, threats, what stops each one, a red-team round (17 findings, each fixed or documented) and 25 attacks replayed against the live court | — | [`THREAT_MODEL.md`](THREAT_MODEL.md) · [`LIMITS.md`](LIMITS.md) · [red team](evidence/redteam.md) |
 
@@ -193,7 +193,7 @@ independent operators (a third watchtower has its own seed, but it is still ours
 | [`web/`](web) | the app | 25 |
 | [`tools/`](tools) | the independent Python check | 86 live checks |
 | [`docs/`](docs) | [protocol](docs/PROTOCOL.md), [metrics](docs/METRICS.md), [CBOM](docs/cbom.cdx.json) | |
-| [`evidence/`](evidence) | every drill and deployment, [`claims.json`](evidence/claims.json), the checked inbox archive | 55 claims |
+| [`evidence/`](evidence) | every drill and deployment, [`claims.json`](evidence/claims.json), the checked inbox archive | 57 claims |
 
 <details>
 <summary><b>Run your own instance</b></summary>

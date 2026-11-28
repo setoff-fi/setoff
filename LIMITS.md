@@ -11,7 +11,7 @@ bug.
    member before it co-signs and by the watchtower; a statement nobody co-signed has no effect in the court.
 4. **The court trusts a quorum of watchtowers for payment attestations.** An EVM contract cannot read the rollup's
    ledger, so a claim is cancelled with ML-DSA-87 attestations from `quorum` distinct watchtowers that the payment is in
-   a finalized batch. This deployment has two watchtower keys and a quorum of two: a single dishonest key cannot
+   a finalized batch. Court v5 has three watchtower keys and a quorum of two (v3–v4: two of two): a single dishonest key cannot
    cancel a valid claim (shown on chain: `QuorumNotMet`), but two colluding ones could. (The first court, v2, trusted
    one.) **Both court watchtowers, like every other role in this testnet deployment, are run by us and derived from one
    seed on one machine** (`ops/src/keys.ts`), so the quorum demonstrates the mechanism, not independence. A third

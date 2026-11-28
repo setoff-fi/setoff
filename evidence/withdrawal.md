@@ -8,3 +8,14 @@
 
 The settlement receipt of batch 2 is in [`receipts/setoff-1-batch-2.json`](receipts/setoff-1-batch-2.json) (6/6
 checks against chain state; the tampered copy fails).
+
+## Two withdrawals in one batch, each executed by its member with a Merkle path
+
+Since 28 Nov 19:50 UTC every daemon cycle posts two withdrawals, so a batch's withdrawals root is a tree with several
+leaves. Batch 27 holds two; each member rebuilt its own proof from the public inbox and sent `MsgExecuteWithdrawal`
+itself, signed with its hybrid key:
+
+| Withdrawal | Executed by | Proof path | Transaction |
+|---|---|---|---|
+| #8 of batch 27: 1 QOR to `qor1hzlg85ct…` | member-a | 1 sibling hash (2 leaves) | `DB3052D2EABC2F3C6EE7ABA7F2AD89FA8CD70C3E7EF73E4104DEBA3CAC677D47` |
+| #9 of batch 27: 2 QOR to `qor1jud6h285…` | member-b | 1 sibling hash (2 leaves) | `99BC69E6E3D982462A88E5E2732EE4492B8B456239CF652A5C91BF59B88931C1` |
