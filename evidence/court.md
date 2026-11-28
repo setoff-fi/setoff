@@ -36,3 +36,19 @@ member-c's ML-DSA-87 key → `BadMemberSignature`; member-a's own request replay
 | Watchtower `PAID` for epoch 2 payment #1 (member-a's 7.5 QOR), batch 3 | `415BA61203A96FF8CD182F9305B1E94E263490815D57B4653CEACE49985D25AD` |
 | A claim against member-a for epoch 2 payment #1, which it **did** pay | `0x15cf6e1c665c5ff652bc7fbb1e3d9a10a5fccfbde9bb4c8cd5f507b6694da69c` |
 | `disprove` with the watchtower's attestation (checked with `pqcVerify`): the claim is cancelled, member-a's margin untouched | `0x71c20380da0325eaa33ccba75e24e7ea012cf8357c6dc4a923713f3c9f346b29` |
+
+## ClearingCourt v4 (after the red-team round)
+
+`0xCed7212d62f89582f2C13C8cc0c0C8c0EB19a5Ab`, deployed with `forge create` (tx
+`0x8e0d5e569973882563e75234fb2c3a47c0889d9852a261be9f608259421f49f1`). The constructor reads and pins the operator's and
+both watchtowers' ML-DSA-87 keys with `pqcKeyStatus`; a member's key is pinned at its first deposit. Co-signatures name
+the court; a claim is accepted only within 24 h after `settleBy`; margin can be locked until then; an equivocation slash
+pays the reporter 10% and burns 90%; creditors are paid by pull.
+
+| Step | Transaction |
+|---|---|
+| Relayer window scoped to v4, v3, v2 and the AnchorVerifier | `09013B14B7D0C4E99D0563B325511E6007342CE84525FA2F815DC29CC2487FD0` |
+| Operator bond 300 QOR | `0xda1115b3230ff0fd23ee639f673b976c43376e25b9cddd920be694ae3fb9db9e` |
+| member-a margin 40 QOR (key pinned) | `0x153b47a01e71f25daabadd379b21f09ea4ba1b28e5f92e9f5484683a314c2deb` |
+| member-b margin 40 QOR (key pinned) | `0x5600cfb65f1d93fe3b024db0d8d2bb107ba0b966fe5a9fd3a57ab94407002a24` |
+| member-c margin 40 QOR (key pinned) | `0x24e14db003b8a2f77388b0838a73a7828b11dce154af27c1ee571aa506da5f43` |

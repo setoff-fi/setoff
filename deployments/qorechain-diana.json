@@ -3,13 +3,15 @@
   "evmChainId": 9800,
   "rollupId": "setoff-1",
   "rollupCreatedHeight": 10915679,
-  "clearingCourt": "0x1b7aad7641a6417006fb50d74eddaf2978726bc1",
-  "clearingCourtDeployTx": "0x6b40aaf2b4014b89718364b7700ce682aede54bcd19320f424458ce1f23e5c6e",
+  "clearingCourt": "0xCed7212d62f89582f2C13C8cc0c0C8c0EB19a5Ab",
+  "clearingCourtDeployTx": "0x8e0d5e569973882563e75234fb2c3a47c0889d9852a261be9f608259421f49f1",
   "clearingCourtParams": {
     "disputeWindow": 4200,
     "withdrawalDelay": 4200,
+    "claimWindow": 86400,
     "watchtowers": 2,
-    "quorum": 2
+    "quorum": 2,
+    "version": "v4 (red-team fixes: pinned keys, lock, court-bound co-signatures, claim deadline, burned slash, pull payments)"
   },
   "retiredClearingCourt": {
     "address": "0x00aeb54b291ff49d92b920b798f7513521a8d847",
@@ -47,5 +49,16 @@
     "address": "0xfeb1da6d66e5298eb188034341a0d051b4e19988",
     "deployTx": "0x7ca04a15bf2e83bea9aca5c6fd401000ce791b494d2db51b462c7d58e1f7bafe",
     "note": "records setoff-1 anchors after checking the creator's ML-DSA-87 signature with pqcKeyStatus + pqcVerify"
+  },
+  "clearingCourtV3": {
+    "address": "0x1b7aad7641a6417006fb50d74eddaf2978726bc1",
+    "deployTx": "0x6b40aaf2b4014b89718364b7700ce682aede54bcd19320f424458ce1f23e5c6e",
+    "params": {
+      "disputeWindow": 4200,
+      "withdrawalDelay": 4200,
+      "watchtowers": 2,
+      "quorum": 2
+    },
+    "note": "two watchtowers, quorum 2; holds epoch 5 (quorum disproof, lying watchtower refused)"
   }
 }
