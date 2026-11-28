@@ -1,0 +1,149 @@
+// SPDX-License-Identifier: MIT
+pragma solidity ^0.8.24;
+
+import {Test} from "forge-std/Test.sol";
+import {ClearingCourt} from "../src/ClearingCourt.sol";
+import {SetoffCodec} from "../src/SetoffCodec.sol";
+import {Pqc} from "../src/Pqc.sol";
+
+/// @dev Stand-in for the `pqcKeyStatus` precompile: a registry the test fills.
+contract MockKeyStatus {
+    struct Entry {
+        bool registered;
+        uint8 algorithmId;
+        bytes pubkey;
+        bool possessionProven;
+    }
+
+    mapping(address => Entry) internal entries;
+
+    function setKey(address account, bytes calldata pubkey, uint8 algorithmId, bool proven) external {
+        entries[account] = Entry(true, algorithmId, pubkey, proven);
+    }
+
+    function pqcKeyStatus(address account) external view returns (bool, uint8, bytes memory, bool) {
+        Entry storage e = entries[account];
+        return (e.registered, e.algorithmId, e.pubkey, e.possessionProven);
+    }
+}
+
+/// @dev Stand-in for the `pqcVerify` precompile. A "signature" is valid when its first 32 bytes are
+///      keccak256(pubkey, message); the test's `sign` builds exactly that.
+contract MockVerify {
+    function pqcVerify(bytes calldata pubkey, bytes calldata signature, bytes calldata message)
+        external
+        pure
+        returns (bool)
+    {
+        if (signature.length != 4627) return false;
+        return bytes32(signature[:32]) == keccak256(abi.encodePacked(pubkey, message));
+    }
+}
+
+abstract contract Base is Test {
+    string internal constant CHAIN = "qorechain-diana";
+    string internal constant ROLLUP = "setoff-1";
+    uint64 internal constant DISPUTE = 1 hours;
+    uint64 internal constant DELAY = 1 days;
+
+    address internal constant VERIFY = 0x0000000000000000000000000000000000000a01;
+    address internal constant KEY_STATUS = 0x0000000000000000000000000000000000000a02;
+
+    ClearingCourt internal court;
+    address internal operator = makeAddr("operator");
+    address internal watchtower = makeAddr("watchtower");
+    address internal alice = makeAddr("alice");
+    address internal bob = makeAddr("bob");
+    address internal carol = makeAddr("carol");
+    address internal mallory = makeAddr("mallory");
+
+    function setUp() public virtual {
+        vm.etch(KEY_STATUS, address(new MockKeyStatus()).code);
+        vm.etch(VERIFY, address(new MockVerify()).code);
+        register(operator);
+        register(watchtower);
+        register(alice);
+        register(bob);
+        register(carol);
+        register(mallory);
+        court = new ClearingCourt(CHAIN, ROLLUP, operator, watchtower, DISPUTE, DELAY);
+        vm.deal(operator, 1_000 ether);
+        vm.deal(alice, 1_000 ether);
+        vm.deal(bob, 1_000 ether);
+        vm.deal(carol, 1_000 ether);
+        vm.deal(mallory, 1_000 ether);
+    }
+
+    // ------------------------------------------------------------ keys and signatures
+
+    function pubkeyOf(address who) internal pure returns (bytes memory pk) {
+        pk = new bytes(Pqc.PUBLIC_KEY_LENGTH);
+        bytes32 seed = keccak256(abi.encodePacked("pk", who));
+        for (uint256 i = 0; i < 32; i++) {
+            pk[i] = seed[i];
+        }
+    }
+
+    function register(address who) internal {
+        MockKeyStatus(KEY_STATUS).setKey(who, pubkeyOf(who), 1, true);
+    }
+
+    function sign(address who, bytes memory message) internal pure returns (bytes memory sig) {
+        sig = new bytes(Pqc.SIGNATURE_LENGTH);
+        bytes32 tag = keccak256(abi.encodePacked(pubkeyOf(who), message));
+        for (uint256 i = 0; i < 32; i++) {
+            sig[i] = tag[i];
+        }
+    }
+
+    // ------------------------------------------------------------ messages
+
+    function payment(address debtor, address creditor, uint64 amount)
+        internal
+        pure
+        returns (SetoffCodec.Payment memory)
+    {
+        return SetoffCodec.Payment(debtor, creditor, amount);
+    }
+
+    /// One plan: alice pays bob 5 QOR, carol pays bob 2 QOR.
+    function defaultPlan() internal view returns (SetoffCodec.Payment[] memory pays) {
+        pays = new SetoffCodec.Payment[](2);
+        pays[0] = payment(alice, bob, 5_000_000);
+        pays[1] = payment(carol, bob, 2_000_000);
+    }
+
+    function statementFor(uint64 epoch, uint64 settleBy, SetoffCodec.Payment[] memory pays)
+        internal
+        pure
+        returns (bytes memory)
+    {
+        return statementFor(CHAIN, ROLLUP, epoch, settleBy, bytes32(uint256(0xab)), pays);
+    }
+
+    function statementFor(
+        string memory chain,
+        string memory rollup,
+        uint64 epoch,
+        uint64 settleBy,
+        bytes32 obligationsHash,
+        SetoffCodec.Payment[] memory pays
+    ) internal pure returns (bytes memory) {
+        return SetoffCodec.encodeStatement(
+            SetoffCodec.Statement(bytes(chain), bytes(rollup), epoch, settleBy, obligationsHash, 7, pays)
+        );
+    }
+
+    function cosign(address who, bytes memory statement) internal pure returns (bytes memory) {
+        return sign(who, SetoffCodec.cosignMessage(sha256(statement)));
+    }
+
+    function paidFor(bytes memory statement, uint8 index, uint64 batchIndex) internal pure returns (bytes memory) {
+        return SetoffCodec.encodePaid(SetoffCodec.Paid(sha256(statement), index, batchIndex));
+    }
+
+    function deposit(address who, uint256 amount) internal {
+        vm.prank(who);
+        court.depositMargin{value: amount}();
+    }
+}

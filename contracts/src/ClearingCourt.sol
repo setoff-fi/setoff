@@ -1,0 +1,283 @@
+// SPDX-License-Identifier: MIT
+pragma solidity ^0.8.24;
+
+import {Pqc} from "./Pqc.sol";
+import {SetoffCodec} from "./SetoffCodec.sol";
+
+/// @title ClearingCourt
+/// @notice Margin and disputes for one Setoff clearing rollup (docs/PROTOCOL.md §5).
+/// @dev The court never sees an obligation. It acts only on ML-DSA-87 signatures, checked with the
+///      `pqcVerify` precompile against the keys `pqcKeyStatus` returns (registered, proven by possession):
+///      the operator's statement, the debtor's co-signature and the watchtower's payment attestation.
+contract ClearingCourt {
+    using SetoffCodec for bytes;
+
+    /// @notice uqor (6 decimals, statement amounts) to wei (18 decimals, EVM value).
+    uint256 public constant UQOR_TO_WEI = 1e12;
+
+    enum ClaimStatus {
+        None,
+        Open,
+        Cancelled,
+        Executed
+    }
+
+    struct Claim {
+        bytes32 statementHash;
+        uint8 index;
+        uint64 epoch;
+        address debtor;
+        address creditor;
+        uint256 amountWei;
+        uint64 unlockAt;
+        ClaimStatus status;
+        uint256 paidWei;
+    }
+
+    struct PendingWithdrawal {
+        uint256 amount;
+        uint64 readyAt;
+    }
+
+    bytes public chainId;
+    bytes public rollupId;
+    bytes32 private immutable chainIdHash;
+    bytes32 private immutable rollupIdHash;
+    address public immutable operator;
+    address public immutable watchtower;
+    uint64 public immutable disputeWindow;
+    uint64 public immutable withdrawalDelay;
+
+    uint256 public bond;
+    uint256 public totalMargin;
+    mapping(address => uint256) public marginOf;
+    mapping(address => PendingWithdrawal) public pendingWithdrawalOf;
+    mapping(address => uint256) public openClaimsOf;
+    mapping(bytes32 => Claim) private claims;
+
+    uint256 private locked = 1;
+
+    event MarginDeposited(address indexed member, uint256 amount, uint256 margin);
+    event WithdrawalRequested(address indexed member, uint256 amount, uint64 readyAt);
+    event MarginWithdrawn(address indexed member, uint256 amount, uint256 margin);
+    event OperatorBonded(uint256 amount, uint256 bond);
+    event EquivocationSlashed(uint64 indexed epoch, bytes32 statementA, bytes32 statementB, address indexed reporter, uint256 amount);
+    event ClaimOpened(
+        bytes32 indexed claimId,
+        bytes32 indexed statementHash,
+        uint8 index,
+        uint64 epoch,
+        address indexed debtor,
+        address creditor,
+        uint256 amountWei,
+        uint64 unlockAt
+    );
+    event ClaimDisproved(bytes32 indexed claimId, uint64 batchIndex, address by);
+    event ClaimExecuted(bytes32 indexed claimId, address indexed creditor, uint256 paidWei, uint256 shortfallWei);
+
+    error NotOperator();
+    error WrongChain();
+    error WrongRollup();
+    error ZeroAmount();
+    error InsufficientMargin();
+    error NoPendingWithdrawal();
+    error WithdrawalNotReady(uint64 readyAt);
+    error OpenClaims(uint256 count);
+    error NotEquivocation();
+    error NoBond();
+    error BadOperatorSignature();
+    error BadCosignature();
+    error BadAttestation();
+    error IndexOutOfRange();
+    error NotCreditor();
+    error TooEarly(uint64 settleBy);
+    error ClaimExists(bytes32 claimId);
+    error ClaimNotOpen(bytes32 claimId);
+    error AttestationMismatch();
+    error DisputeWindowOpen(uint64 unlockAt);
+    error TransferFailed();
+    error Reentrancy();
+    error DirectTransfer();
+
+    modifier nonReentrant() {
+        if (locked != 1) revert Reentrancy();
+        locked = 2;
+        _;
+        locked = 1;
+    }
+
+    constructor(
+        string memory chainId_,
+        string memory rollupId_,
+        address operator_,
+        address watchtower_,
+        uint64 disputeWindow_,
+        uint64 withdrawalDelay_
+    ) {
+        chainId = bytes(chainId_);
+        rollupId = bytes(rollupId_);
+        chainIdHash = keccak256(bytes(chainId_));
+        rollupIdHash = keccak256(bytes(rollupId_));
+        operator = operator_;
+        watchtower = watchtower_;
+        disputeWindow = disputeWindow_;
+        withdrawalDelay = withdrawalDelay_;
+    }
+
+    receive() external payable {
+        revert DirectTransfer();
+    }
+
+    // ---------------------------------------------------------------- margin
+
+    /// @notice Adds `msg.value` to the caller's margin.
+    function depositMargin() external payable {
+        if (msg.value == 0) revert ZeroAmount();
+        marginOf[msg.sender] += msg.value;
+        totalMargin += msg.value;
+        emit MarginDeposited(msg.sender, msg.value, marginOf[msg.sender]);
+    }
+
+    /// @notice Starts the delay after which `amount` of margin can leave. Replaces an earlier request.
+    function requestWithdrawal(uint256 amount) external {
+        if (amount == 0) revert ZeroAmount();
+        if (amount > marginOf[msg.sender]) revert InsufficientMargin();
+        uint64 readyAt = uint64(block.timestamp) + withdrawalDelay;
+        pendingWithdrawalOf[msg.sender] = PendingWithdrawal(amount, readyAt);
+        emit WithdrawalRequested(msg.sender, amount, readyAt);
+    }
+
+    /// @notice Pays out the requested margin once the delay has passed and no claim against the caller is open.
+    function withdrawMargin() external nonReentrant {
+        PendingWithdrawal memory w = pendingWithdrawalOf[msg.sender];
+        if (w.amount == 0) revert NoPendingWithdrawal();
+        if (block.timestamp < w.readyAt) revert WithdrawalNotReady(w.readyAt);
+        uint256 open = openClaimsOf[msg.sender];
+        if (open != 0) revert OpenClaims(open);
+        uint256 amount = w.amount < marginOf[msg.sender] ? w.amount : marginOf[msg.sender];
+        delete pendingWithdrawalOf[msg.sender];
+        marginOf[msg.sender] -= amount;
+        totalMargin -= amount;
+        emit MarginWithdrawn(msg.sender, amount, marginOf[msg.sender]);
+        _send(msg.sender, amount);
+    }
+
+    // ---------------------------------------------------------------- operator bond
+
+    /// @notice The operator's bond, forfeited to whoever proves an equivocation.
+    function bondOperator() external payable {
+        if (msg.sender != operator) revert NotOperator();
+        if (msg.value == 0) revert ZeroAmount();
+        bond += msg.value;
+        emit OperatorBonded(msg.value, bond);
+    }
+
+    /// @notice Two different statements signed by the operator for the same chain, rollup and epoch.
+    function slashEquivocation(bytes calldata statementA, bytes calldata sigA, bytes calldata statementB, bytes calldata sigB)
+        external
+        nonReentrant
+    {
+        SetoffCodec.Statement memory a = SetoffCodec.parseStatement(statementA);
+        SetoffCodec.Statement memory b = SetoffCodec.parseStatement(statementB);
+        _checkScope(a);
+        _checkScope(b);
+        bytes32 hashA = sha256(statementA);
+        bytes32 hashB = sha256(statementB);
+        if (a.epoch != b.epoch || hashA == hashB) revert NotEquivocation();
+        uint256 amount = bond;
+        if (amount == 0) revert NoBond();
+        bytes memory key = Pqc.keyOf(operator);
+        if (!Pqc.verify(key, sigA, statementA) || !Pqc.verify(key, sigB, statementB)) revert BadOperatorSignature();
+        bond = 0;
+        emit EquivocationSlashed(a.epoch, hashA, hashB, msg.sender, amount);
+        _send(msg.sender, amount);
+    }
+
+    // ---------------------------------------------------------------- claims
+
+    /// @notice The creditor of payment `index` claims it from the debtor's margin after `settleBy`.
+    function claim(bytes calldata statement, bytes calldata operatorSig, bytes calldata debtorCosig, uint8 index)
+        external
+        returns (bytes32 claimId)
+    {
+        SetoffCodec.Statement memory st = SetoffCodec.parseStatement(statement);
+        _checkScope(st);
+        if (index >= st.payments.length) revert IndexOutOfRange();
+        SetoffCodec.Payment memory pay = st.payments[index];
+        if (msg.sender != pay.creditor) revert NotCreditor();
+        if (block.timestamp <= st.settleBy) revert TooEarly(st.settleBy);
+
+        bytes32 statementHash = sha256(statement);
+        claimId = claimIdOf(statementHash, index);
+        if (claims[claimId].status != ClaimStatus.None) revert ClaimExists(claimId);
+
+        if (!Pqc.verifyBy(operator, operatorSig, statement)) revert BadOperatorSignature();
+        if (!Pqc.verifyBy(pay.debtor, debtorCosig, SetoffCodec.cosignMessage(statementHash))) revert BadCosignature();
+
+        uint64 unlockAt = uint64(block.timestamp) + disputeWindow;
+        uint256 amountWei = uint256(pay.amount) * UQOR_TO_WEI;
+        claims[claimId] = Claim({
+            statementHash: statementHash,
+            index: index,
+            epoch: st.epoch,
+            debtor: pay.debtor,
+            creditor: pay.creditor,
+            amountWei: amountWei,
+            unlockAt: unlockAt,
+            status: ClaimStatus.Open,
+            paidWei: 0
+        });
+        openClaimsOf[pay.debtor] += 1;
+        emit ClaimOpened(claimId, statementHash, index, st.epoch, pay.debtor, pay.creditor, amountWei, unlockAt);
+    }
+
+    /// @notice Cancels a claim with the watchtower's attestation that the payment settled on the ledger.
+    function disprove(bytes32 claimId, bytes calldata paid, bytes calldata watchtowerSig) external {
+        Claim storage c = claims[claimId];
+        if (c.status != ClaimStatus.Open) revert ClaimNotOpen(claimId);
+        SetoffCodec.Paid memory pd = SetoffCodec.parsePaid(paid);
+        if (pd.statementHash != c.statementHash || pd.index != c.index) revert AttestationMismatch();
+        if (!Pqc.verifyBy(watchtower, watchtowerSig, paid)) revert BadAttestation();
+        c.status = ClaimStatus.Cancelled;
+        openClaimsOf[c.debtor] -= 1;
+        emit ClaimDisproved(claimId, pd.batchIndex, msg.sender);
+    }
+
+    /// @notice Pays an undisputed claim from the debtor's margin, up to the amount.
+    function execute(bytes32 claimId) external nonReentrant {
+        Claim storage c = claims[claimId];
+        if (c.status != ClaimStatus.Open) revert ClaimNotOpen(claimId);
+        if (block.timestamp < c.unlockAt) revert DisputeWindowOpen(c.unlockAt);
+        uint256 available = marginOf[c.debtor];
+        uint256 pay = c.amountWei < available ? c.amountWei : available;
+        c.status = ClaimStatus.Executed;
+        c.paidWei = pay;
+        openClaimsOf[c.debtor] -= 1;
+        marginOf[c.debtor] = available - pay;
+        totalMargin -= pay;
+        emit ClaimExecuted(claimId, c.creditor, pay, c.amountWei - pay);
+        if (pay != 0) _send(c.creditor, pay);
+    }
+
+    // ---------------------------------------------------------------- views
+
+    function claimIdOf(bytes32 statementHash, uint8 index) public pure returns (bytes32) {
+        return keccak256(abi.encodePacked(statementHash, index));
+    }
+
+    function getClaim(bytes32 claimId) external view returns (Claim memory) {
+        return claims[claimId];
+    }
+
+    // ---------------------------------------------------------------- internal
+
+    function _checkScope(SetoffCodec.Statement memory st) private view {
+        if (keccak256(st.chainId) != chainIdHash) revert WrongChain();
+        if (keccak256(st.rollupId) != rollupIdHash) revert WrongRollup();
+    }
+
+    function _send(address to, uint256 amount) private {
+        (bool ok,) = to.call{value: amount}("");
+        if (!ok) revert TransferFailed();
+    }
+}
