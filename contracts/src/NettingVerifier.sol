@@ -12,9 +12,11 @@ import {SetoffCodec} from "./SetoffCodec.sol";
 ///            commitment is `commitment`;
 ///         2. the statement's payment plan is exactly the deterministic plan of `nets` (§3.3) and its `count` is the
 ///            proven count, so the plan on chain is the netting of the committed obligations;
-///         3. the operator signed `"SETOFF/v1/netproof" | H(statement) | commitment` with its ML-DSA-87 key (pinned at
-///            deployment), so a commitment that does not match the real obligations is the operator's signed lie, which
-///            every member (holding the epoch key, hence the salt) can recompute and expose.
+///         3. the operator signed `"SETOFF/v1/netproof" | H(statement) | commitment | imageId` with its ML-DSA-87 key
+///            (pinned at deployment, checked with pqcVerify), `imageId` being the RISC Zero guest pinned here, whose
+///            off-chain receipt (§3.12) shows that the commitment is to the debtor-signed obligations behind the
+///            statement's obligationsHash. A commitment that does not match the real obligations is the operator's
+///            signed lie, which every member (holding the epoch key, hence the salt) can recompute and expose.
 ///         The obligations themselves never reach the chain: the proof reveals nothing about them beyond the nets.
 contract NettingVerifier {
     bytes internal constant NETPROOF_PREFIX = "SETOFF/v1/netproof";
@@ -30,6 +32,8 @@ contract NettingVerifier {
     string public rollupId;
     address public immutable operator;
     bytes32 public immutable operatorKeyHash;
+    /// @notice The RISC Zero guest image (prover/IMAGE_ID) the operator's netproof signature names.
+    bytes32 public immutable imageId;
 
     mapping(bytes32 => Record) internal records;
     uint256 public provenCount;
@@ -44,16 +48,18 @@ contract NettingVerifier {
     error BadOperatorSignature();
     error InvalidProof();
 
-    constructor(string memory chainId_, string memory rollupId_, address operator_) {
+    constructor(string memory chainId_, string memory rollupId_, address operator_, bytes32 imageId_) {
+        imageId = imageId_;
         chainId = chainId_;
         rollupId = rollupId_;
         operator = operator_;
         operatorKeyHash = keccak256(Pqc.keyOf(operator_));
     }
 
-    /// @notice The bytes the operator signs to stand behind a commitment: "SETOFF/v1/netproof" | H(statement) | C.
-    function netproofMessage(bytes32 statementHash, uint256 commitment) public pure returns (bytes memory) {
-        return abi.encodePacked(NETPROOF_PREFIX, statementHash, commitment);
+    /// @notice The bytes the operator signs to stand behind a commitment:
+    ///         "SETOFF/v1/netproof" | H(statement) | C | imageId.
+    function netproofMessage(bytes32 statementHash, uint256 commitment) public view returns (bytes memory) {
+        return abi.encodePacked(NETPROOF_PREFIX, statementHash, commitment, imageId);
     }
 
     /// @notice Whether the statement with this hash has been proven, and with which commitment.

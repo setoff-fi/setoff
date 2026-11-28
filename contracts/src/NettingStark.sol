@@ -8,10 +8,11 @@ pragma solidity ^0.8.24;
 ///         on Keccak-256 only, which is why it stays sound against a quantum adversary (Grover halves the bits).
 /// @dev Parameters: trace 2048 rows × 40 columns (1024 constrained rows interleaved with 1024 random ones), FRI degree
 ///      bound 4096, blowup 8 (LDE 32768 on the coset 3·⟨ω⟩), 7 folding layers (factor 2), remainder of degree < 32,
-///      28 queries, 20 bits of proof of work: 28·3 + 20 = 104 bits of conjectured security (ethSTARK conjecture).
+///      36 queries, 22 bits of proof of work: 36·3 + 22 = 130 bits of conjectured security (ethSTARK conjecture;
+///      about 36·1.5 + 22 = 76 bits proven under the Johnson bound).
 ///
 ///      Proof layout (uint256 words): [0] trace root, [1] (H, R) root, [2..8] FRI layer roots, [9..48] T_k(z),
-///      [49..88] T_k(ω·z), [89] H(z), [90..121] remainder coefficients, [122] nonce, then 28 queries of 163 words:
+///      [49..88] T_k(ω·z), [89] H(z), [90..121] remainder coefficients, [122] nonce, then 36 queries of 163 words:
 ///      trace row (40) + path (15), (H, R) (2) + path (15), then per FRI layer l: pair (2) + path (14 − l).
 library NettingStark {
     uint256 internal constant P = 0x0800000000000011000000000000000000000000000000000000000000000001;
@@ -22,8 +23,8 @@ library NettingStark {
     uint256 internal constant LDE = 1 << LOG_LDE;
     uint256 internal constant FRI_LAYERS = 7;
     uint256 internal constant REMAINDER = 32;
-    uint256 internal constant QUERIES = 28;
-    uint256 internal constant GRINDING_BITS = 20;
+    uint256 internal constant QUERIES = 36;
+    uint256 internal constant GRINDING_BITS = 22;
     uint256 internal constant ROWS = 1024;
     uint256 internal constant BLOCK = 128;
     uint256 internal constant ROUNDS = 91;
