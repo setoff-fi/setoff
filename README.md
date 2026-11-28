@@ -176,6 +176,15 @@ The byte formats are in [`docs/PROTOCOL.md`](docs/PROTOCOL.md).
 The full index is [`EVIDENCE.md`](EVIDENCE.md). Threats and limits: [`THREAT_MODEL.md`](THREAT_MODEL.md),
 [`LIMITS.md`](LIMITS.md).
 
+
+## Upstream
+
+Problems we hit while building Setoff, sent back to QoreChain:
+
+- [qorechain-docs#1](https://github.com/qorechain/qorechain-docs/pull/1): Foundry cannot simulate the PQC precompiles; deploy with `forge create`, mock them in tests, check against the node with an `eth_call` of the creation code.
+- [qorechain-rdk#4](https://github.com/qorechain/qorechain-rdk/issues/4): failover loses settlement receipts (a standby's batch cannot be anchored); proposal to let the creator delegate anchor signing.
+- For every team: the [`AnchorRegistry`](evidence/anchor-registry.md) notarises the anchors of all rollups after `pqcVerify`, and our watchtower re-executes the whole network ([fleet audit](evidence/fleet-audit.md)).
+
 ## Repository
 
 | Path | What |
