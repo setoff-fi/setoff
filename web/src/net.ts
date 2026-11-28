@@ -75,6 +75,44 @@ export const netFetch: FetchLike = async (url, init) => {
   return jsonResponse(res.status, body);
 };
 
+// ---------- EVM JSON-RPC (the ClearingCourt) ----------
+// Same three transports: dev and preview forward /evm to the public EVM RPC (no CORS either); VITE_EVM can point at a
+// CORS-enabled proxy; the static build answers from the snapshot, keyed by method and params.
+
+export const EVM_UPSTREAM = "https://evm-testnet.qore.host";
+
+export function evmKey(method: string, params: unknown): string {
+  return `evm:${method}:${JSON.stringify(params ?? [])}`;
+}
+
+function evmEndpoint(): string {
+  if (mode.kind === "direct") return EVM_UPSTREAM;
+  if (typeof env.VITE_EVM === "string" && env.VITE_EVM) return env.VITE_EVM;
+  return "/evm";
+}
+
+let rpcId = 0;
+/** One JSON-RPC call to the EVM lane through the active transport. Throws the node's error message. */
+export async function evmRpc(method: string, params: unknown): Promise<unknown> {
+  const key = evmKey(method, params);
+  if (mode.kind === "snapshot") {
+    const snap = await loadSnapshot();
+    const hit = snap.responses[key];
+    if (!hit) throw new Error(`not in the snapshot: ${method}`);
+    return hit.body;
+  }
+  const res = await fetch(evmEndpoint(), {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ jsonrpc: "2.0", id: ++rpcId, method, params: params ?? [] }),
+  });
+  if (!res.ok) throw new Error(`EVM RPC answered ${res.status}`);
+  const body = (await res.json()) as { result?: unknown; error?: { message: string } };
+  if (body.error) throw new Error(body.error.message);
+  if (recorder) recorder[key] = { status: 200, body: body.result };
+  return body.result;
+}
+
 /** GET JSON from the REST through the active transport. */
 export async function getJson<T>(path: string): Promise<{ ok: boolean; status: number; body: T }> {
   const res = await netFetch(UPSTREAM + path);

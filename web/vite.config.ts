@@ -1,12 +1,17 @@
 import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
 
-// The public testnet REST sends no CORS headers: dev and preview forward /rest to it.
+// The public testnet REST and EVM RPC send no CORS headers: dev and preview forward /rest and /evm to them.
 const rest = {
   "/rest": {
     target: "https://api-testnet.qore.host",
     changeOrigin: true,
     rewrite: (p: string) => p.replace(/^\/rest/, ""),
+  },
+  "/evm": {
+    target: "https://evm-testnet.qore.host",
+    changeOrigin: true,
+    rewrite: (p: string) => p.replace(/^\/evm/, ""),
   },
 };
 
@@ -16,7 +21,7 @@ export default defineConfig({
   plugins: [react()],
   build: { target: "es2022", chunkSizeWarningLimit: 4000 },
   optimizeDeps: { esbuildOptions: { target: "es2022" } },
-  server: { port: 5199, strictPort: true, proxy: rest },
+  server: { port: Number(process.env.PORT ?? 5199), strictPort: true, proxy: rest },
   preview: { port: 5198, strictPort: true, proxy: rest },
   test: { environment: "node" },
 } as never);
