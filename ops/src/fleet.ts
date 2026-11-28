@@ -1,0 +1,142 @@
+// The Setoff watchtower as a public good: every qledger-v1 rollup on qorechain-diana, not only setoff-1.
+//
+//   tsx src/fleet.ts audit     re-execute every batch of every active qledger-v1 rollup from its public inbox and
+//                              compare the published state roots; writes evidence/fleet-audit.md
+//   tsx src/fleet.ts watch     judge every MsgSubmitBatch of any qledger-v1 rollup from the mempool and challenge a
+//                              wrong one before its block commits (same path that won drill 3 on setoff-1)
+import { writeFileSync } from "node:fs";
+import {
+  EMPTY_INBOX_ACC, QledgerLedger, buildQledgerFraudProof, checkQledgerFraud, createRdkRegistry, executeQledger,
+  fetchQledgerEntries, qledgerAccumulate, type QledgerEntry,
+} from "@qorechain/rdk";
+import { TxBody, TxRaw } from "cosmjs-types/cosmos/tx/v1beta1/tx";
+import { bytesToHex } from "@setoff/core";
+import { CHAIN_ID, client, connectRole, getJson, rdk } from "./chain.ts";
+import { log, sleep } from "./util.ts";
+
+const MAX_INBOX = Number(process.env.FLEET_MAX_INBOX ?? 600); // skip rollups whose public inbox is too long to fetch
+interface RawRollup { rollup_id: string; status: string; execution_vm: string; creator: string }
+interface RawBatch { batch_index: string; status: string; inbox_start: string; inbox_end: string; data_hash: string; prev_state_root: string; state_root: string; withdrawals_root: string }
+
+async function qledgerRollups(): Promise<RawRollup[]> {
+  const j = await getJson<{ rollups: RawRollup[] }>(`/qorechain/rdk/v1/rollups?pagination.limit=200`);
+  return (j?.rollups ?? []).filter((r) => r.execution_vm === "qledger-v1" && r.status === "active");
+}
+
+class RollupCache {
+  entries: QledgerEntry[] = [];
+  acc: Uint8Array | string = EMPTY_INBOX_ACC;
+  constructor(readonly id: string) {}
+  get env() {
+    return { chainId: CHAIN_ID, rollupId: this.id };
+  }
+  async extendTo(end: number) {
+    while (this.entries.length < end) {
+      const to = Math.min(end, this.entries.length + 64);
+      const more = await fetchQledgerEntries(rdk.rest, { ...this.env, from: this.entries.length, to, accFrom: this.acc });
+      this.acc = qledgerAccumulate({ ...this.env, from: this.entries.length, accFrom: this.acc, entries: more });
+      this.entries = this.entries.concat(more);
+    }
+  }
+  /** true = fraud (with the proof), false = honest. Throws when undecidable. */
+  judge(claim: { inboxStart: number; inboxEnd: number; dataHash: string | Uint8Array; prevStateRoot: string | Uint8Array; stateRoot: string | Uint8Array; withdrawalsRoot: string | Uint8Array }) {
+    const parent = new QledgerLedger();
+    executeQledger(this.env, parent, this.entries.slice(0, claim.inboxStart));
+    const accFrom = qledgerAccumulate({ ...this.env, from: 0, accFrom: EMPTY_INBOX_ACC, entries: this.entries.slice(0, claim.inboxStart) });
+    const { proof, honest } = buildQledgerFraudProof(this.env, parent, accFrom, this.entries.slice(claim.inboxStart, claim.inboxEnd));
+    return { fraud: checkQledgerFraud(this.env, claim, proof), proof, honest };
+  }
+}
+
+async function audit() {
+  const rows: string[] = [];
+  let total = 0, matched = 0;
+  for (const r of await qledgerRollups()) {
+    const inbox = await rdk.rest.getInbox(r.rollup_id).catch(() => undefined);
+    if (!inbox) continue;
+    if (inbox.headSequence > MAX_INBOX) {
+      rows.push(`| \`${r.rollup_id}\` | ${inbox.headSequence} | — | skipped (inbox longer than ${MAX_INBOX}) |`);
+      continue;
+    }
+    const batches: RawBatch[] = [];
+    for (let start = 0; ; ) {
+      const page = await getJson<{ batches: RawBatch[]; next_index: string }>(`/qorechain/rdk/v1/batches/${r.rollup_id}?start_index=${start}`);
+      if (!page?.batches.length) break;
+      batches.push(...page.batches);
+      const next = Number(page.next_index);
+      if (!next || next <= start) break;
+      start = next;
+    }
+    const cache = new RollupCache(r.rollup_id);
+    let ok = 0, bad = 0, skipped = 0, why = "";
+    try {
+      await cache.extendTo(Math.max(0, ...batches.map((b) => Number(b.inbox_end))));
+      for (const b of batches) {
+        const parent = new QledgerLedger();
+        executeQledger(cache.env, parent, cache.entries.slice(0, Number(b.inbox_start)));
+        const res = executeQledger(cache.env, parent, cache.entries.slice(Number(b.inbox_start), Number(b.inbox_end)));
+        if (bytesToHex(res.stateRoot) === b.state_root) ok++;
+        else bad++;
+      }
+    } catch (e) {
+      skipped = batches.length - ok - bad;
+      why = (e as Error).message.replace(/ in transaction [0-9A-F]+/, "").slice(0, 90);
+      log(`${r.rollup_id}: ${(e as Error).message.slice(0, 120)}`);
+    }
+    total += ok + bad;
+    matched += ok;
+    rows.push(`| \`${r.rollup_id}\` | ${inbox.headSequence} | ${batches.length} | ${ok} reproduced${bad ? `, **${bad} differ**` : ""}${skipped ? `, ${skipped} not checked (${why})` : ""} |`);
+    log(`${r.rollup_id}: ${ok}/${batches.length} batches reproduced`);
+    await sleep(500);
+  }
+  const md = `# Every qledger-v1 rollup on qorechain-diana, re-executed by the Setoff watchtower\n\n` +
+    `\`npm run fleet -- audit\` (${new Date().toISOString().slice(0, 16)} UTC): the public inbox of each active qledger-v1 rollup is fetched, checked against the chain's inbox accumulator, and every batch the chain still holds is re-executed from it; the state root must equal the one the batch published. Read-only: nothing is sent.\n\n` +
+    `**${matched} of ${total} batches reproduced** across the rollups below.\n\n| Rollup | Inbox entries | Batches | Result |\n|---|---|---|---|\n${rows.join("\n")}\n`;
+  writeFileSync(new URL("../../evidence/fleet-audit.md", import.meta.url), md);
+  console.log(md);
+}
+
+async function watch() {
+  const wt = await connectRole("watchtower");
+  const caches = new Map<string, RollupCache>();
+  const registry = createRdkRegistry();
+  const seen = new Set<string>();
+  for (const r of await qledgerRollups()) caches.set(r.rollup_id, new RollupCache(r.rollup_id));
+  log(`fleet: watching the mempool for ${caches.size} qledger-v1 rollups`);
+  for (;;) {
+    try {
+      const j = (await (await fetch(`${client.network.endpoints.rpc}/unconfirmed_txs?limit=100`)).json()) as { result?: { txs?: string[] | null } };
+      for (const b64 of j.result?.txs ?? []) {
+        if (seen.has(b64)) continue;
+        seen.add(b64);
+        const body = TxBody.decode(TxRaw.decode(Buffer.from(b64, "base64")).bodyBytes);
+        for (const any of body.messages) {
+          if (any.typeUrl !== "/qorechain.rdk.v1.MsgSubmitBatch") continue;
+          const m = registry.decode(any) as { rollupId: string; batchIndex: bigint; stateRoot: Uint8Array; prevStateRoot: Uint8Array; dataHash: Uint8Array; withdrawalsRoot: Uint8Array; inboxEnd: bigint };
+          const cache = caches.get(m.rollupId);
+          if (!cache) continue;
+          void (async () => {
+            const t0 = Date.now();
+            const inbox = await rdk.rest.getInbox(m.rollupId);
+            if (Number(m.inboxEnd) > MAX_INBOX) return log(`${m.rollupId} batch ${m.batchIndex}: inbox too long, not judged`);
+            await cache.extendTo(Number(m.inboxEnd));
+            const claim = { inboxStart: Number(inbox.consumedSequence), inboxEnd: Number(m.inboxEnd), dataHash: m.dataHash, prevStateRoot: m.prevStateRoot, stateRoot: m.stateRoot, withdrawalsRoot: m.withdrawalsRoot };
+            const { fraud, proof } = cache.judge(claim);
+            if (!fraud) return log(`${m.rollupId} batch ${m.batchIndex}: honest (${Date.now() - t0} ms)`);
+            log(`${m.rollupId} batch ${m.batchIndex}: WRONG, challenging from the mempool (${Date.now() - t0} ms)`);
+            const res = await wt.rollup.challengeBatch({ rollupId: m.rollupId, batchIndex: String(m.batchIndex), proof }, { fee: { amount: [{ denom: "uqor", amount: "300000" }], gas: "1500000" } });
+            log(`${m.rollupId}: challenge ${res.transactionHash} code ${res.code} height ${res.height}`);
+          })().catch((e) => log(`${m.rollupId} batch ${m.batchIndex}: ${(e as Error).message.slice(0, 160)}`));
+        }
+      }
+    } catch {
+      // transient RPC error
+    }
+    await sleep(250);
+  }
+}
+
+const cmd = process.argv[2];
+if (cmd === "audit") await audit();
+else if (cmd === "watch") await watch();
+else console.error("usage: fleet.ts audit | watch");
