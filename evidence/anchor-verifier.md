@@ -26,3 +26,19 @@ not change the ledger, so its state root equals batch 8's.
 
 `npm run anchor:check` also runs the verifier against the real precompiles inside an `eth_call` (no deployment) and
 shows a tampered state root failing.
+
+
+## Second deployment: a conflict latch
+
+The first verifier recorded the first valid anchor for a height and refused any later one, so if the creator ever signed
+two state roots for one batch, whichever reached the contract first would stand. The second verifier treats a second
+valid creator signature over a different root as proof of that: the height is latched as conflicted for good,
+`AnchorConflict` is emitted and `stateRootAt` reverts, so no contract can act on either root (tests
+`test_twoSignedRootsForOneHeightLatchTheHeight`, `test_aConflictNeedsTheCreatorsSignature`). `AnchorRegistry` already
+worked this way.
+
+| Step | Transaction |
+|---|---|
+| Deployed at `0x0fcb82042b2faa232cfe66c269dd62844cb44ded` (relayer window unscoped for one deploy, then scoped again) | `0x47fe2ec557d9c0340e2128be6586175fad4102f398ec83ef6201ef11fdfba88f` |
+| All 15 anchors of setoff-1 recorded again, each after `pqcKeyStatus` + `pqcVerify` (e.g. anchor 14) | `0x94285fa75db61b7f01c7efa3081a1d33a265defbf84b4137e37741a9ace8144d` |
+| Deployed bytecode equals `contracts/src/AnchorVerifier.sol` (`npm run bytecode -w ops`) | — |

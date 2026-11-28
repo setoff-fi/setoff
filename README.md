@@ -21,7 +21,7 @@ git clone https://github.com/setoff-fi/setoff && cd setoff && npm ci
 cd ops && npm run verify     # replays the public inbox as an outsider and as the published observer, re-executes
                              # every batch, verifies every receipt, reads the court and the AnchorVerifier, and checks
                              # that every evidence transaction carries a verified ML-DSA-87 signature
-npm run proof:check          # re-reads the transaction behind each of the 43 claims in PROOF.md
+npm run proof:check          # re-reads the transaction behind each of the 46 claims in PROOF.md
 npm run demo                 # (with a funded seed) one full clearing epoch on testnet in ~90 s
 ```
 
@@ -40,7 +40,7 @@ with the pure-Python FIPS 204 implementation `dilithium-py` (86 checks, 0 failur
 | Threat model | adversaries, threats, what stops each one, a red-team round with every finding and its fix | — | [`THREAT_MODEL.md`](THREAT_MODEL.md), [`LIMITS.md`](LIMITS.md) |
 
 Every claim above, and many more, is numbered in [`PROOF.md`](PROOF.md) with the transaction that proves it, and
-re-read from the chain by `npm run proof:check`: 43 of 43 at the last run, and every 6 hours in CI.
+re-read from the chain by `npm run proof:check`: 46 of 46 at the last run, and every 6 hours in CI.
 
 ## What only Setoff does
 
@@ -66,8 +66,8 @@ and `npm run registry -- final` keep it filled ([`docs/PROTOCOL.md`](docs/PROTOC
 | | |
 |---|---|
 | Rollup | [`setoff-1`](https://api-testnet.qore.host/qorechain/rdk/v1/rollup/setoff-1): custom profile, optimistic, `qledger-v1`, based sequencing, 10,000 QOR stake |
-| ClearingCourt v3 (EVM 9800) | `0x1b7aad7641a6417006fb50d74eddaf2978726bc1` (two watchtowers, quorum 2); v2 `0xa0d0254976df3a71cd7b169b0719b157826b6366` holds epochs 1–2 |
-| AnchorVerifier (EVM 9800) | `0xfeb1da6d66e5298eb188034341a0d051b4e19988` |
+| ClearingCourt v4, active (EVM 9800) | `0xCed7212d62f89582f2C13C8cc0c0C8c0EB19a5Ab` (court-bound co-signatures, two watchtowers, quorum 2); v3 `0x1b7aad7641a6417006fb50d74eddaf2978726bc1` and v2 `0xa0d0254976df3a71cd7b169b0719b157826b6366` hold earlier epochs |
+| AnchorVerifier (EVM 9800) | `0x0fcb82042b2faa232cfe66c269dd62844cb44ded` (with the conflict latch; the first one, `0xfeb1da6d…9988`, had none) |
 | Testnet addresses | operator `qor1svla8sel903wmht50367j4m6w8xxuy693ys9k5`, watchtowers `qor1mkd5kf4u0lp7enlzm3wm3s77uwn53rgkzwe9lv` and `qor1m6cfrk2uvqdayyndaqdquzp80wp8vnmlxx0lhj`, all in [`deployments/qorechain-diana.json`](deployments/qorechain-diana.json) |
 
 ## Who it's for
@@ -186,7 +186,7 @@ The full index is [`EVIDENCE.md`](EVIDENCE.md). Threats and limits: [`THREAT_MOD
 | [`web/`](web) | the app: live rollup, the two views of the inbox (outsider / member), epochs, batches, the court and in-browser receipt checks (14 tests) |
 | [`docs/cbom.cdx.json`](docs/cbom.cdx.json) | CycloneDX 1.6 CBOM of every algorithm Setoff uses (`npm run cbom:report` with QoreScan) |
 | [`docs/PROTOCOL.md`](docs/PROTOCOL.md) | normative byte formats |
-| [`PROOF.md`](PROOF.md), [`evidence/claims.json`](evidence/claims.json) | 43 numbered claims, each re-checked against the chain every 6 hours |
+| [`PROOF.md`](PROOF.md), [`evidence/claims.json`](evidence/claims.json) | 46 numbered claims, each re-checked against the chain every 6 hours |
 | [`evidence/`](evidence), [`deployments/`](deployments) | transactions, addresses, and the checked inbox archive [`evidence/inbox/`](evidence/inbox) |
 | [`.mcp.json`](.mcp.json) | the Setoff MCP server for AI agents and developer tools |
 

@@ -501,7 +501,7 @@
   {
    "id": "C37",
    "requirement": "court",
-   "claim": "Epoch 5 claim on court v3 against member-a, who paid (to be disproved by the quorum)",
+   "claim": "Epoch 5 claim on court v3 against member-a, whose net transfer the ledger skipped (unfunded)",
    "lane": "evm",
    "tx": "0x50bf1f1a06e2c057c2d40194b3e01835e3c724e9692d3db36f362a646b7a27b5",
    "evidence": "court.md",
@@ -586,6 +586,45 @@
    "check": {
     "type": "/qorechain.rdk.v1.MsgSubmitBatch",
     "signer": "qor1svla8sel903wmht50367j4m6w8xxuy693ys9k5"
+   }
+  },
+  {
+   "id": "C44",
+   "requirement": "court",
+   "claim": "Epoch 5 claim executed on court v3: 7 QOR from the defaulter's margin to its creditor",
+   "lane": "evm",
+   "tx": "0xc3412a8d73e2d7e976db7fa2e83081ffb8c5bb1bb6b340e63897372b38362a02",
+   "evidence": "court.md",
+   "check": {
+    "to": "0x1b7aad7641a6417006fb50d74eddaf2978726bc1",
+    "function": "execute(bytes32)",
+    "from": "0xf0bb13b306db54a66c6289a5b6c3189848875080"
+   }
+  },
+  {
+   "id": "C45",
+   "requirement": "court",
+   "claim": "Operator equivocation slashed on court v4: 30 QOR to the reporter, 270 QOR burned",
+   "lane": "evm",
+   "tx": "0xeec5c85fe912ad3e7596127f961c15d1db7e40e23f229529e6b3fe13d8e384c4",
+   "evidence": "court.md",
+   "check": {
+    "to": "0xced7212d62f89582f2c13c8cc0c0c8c0eb19a5ab",
+    "function": "slashEquivocation(bytes,bytes,bytes,bytes)",
+    "from": "0xf0bb13b306db54a66c6289a5b6c3189848875080"
+   }
+  },
+  {
+   "id": "C46",
+   "requirement": "receipt",
+   "claim": "Anchor of batch 14 recorded in the AnchorVerifier with the conflict latch, after pqcVerify",
+   "lane": "evm",
+   "tx": "0x94285fa75db61b7f01c7efa3081a1d33a265defbf84b4137e37741a9ace8144d",
+   "evidence": "anchor-verifier.md",
+   "check": {
+    "to": "0x0fcb82042b2faa232cfe66c269dd62844cb44ded",
+    "function": "recordAnchor(uint64,bytes,bytes,uint64,bytes,bytes)",
+    "from": "0xf0bb13b306db54a66c6289a5b6c3189848875080"
    }
   }
  ]

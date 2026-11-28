@@ -14,6 +14,7 @@ V2 = "0xa0d0254976df3a71cd7b169b0719b157826b6366"
 V3 = "0x1b7aad7641a6417006fb50d74eddaf2978726bc1"
 V4 = "0xced7212d62f89582f2c13c8cc0c0c8c0eb19a5ab"
 AV = "0xfeb1da6d66e5298eb188034341a0d051b4e19988"
+AV2 = "0x0fcb82042b2faa232cfe66c269dd62844cb44ded"
 RDK = "/qorechain.rdk.v1."
 PQC = "/qorechain.pqc.v1."
 
@@ -119,7 +120,7 @@ e("court", "member-a requests a margin withdrawal signed with its ML-DSA-87 key 
   "requestWithdrawal(address,uint256,uint64,bytes)")
 e("court", "ClearingCourt v3 deployed (two watchtowers, quorum 2)",
   "0x6b40aaf2b4014b89718364b7700ce682aede54bcd19320f424458ce1f23e5c6e", "court.md", None, None)
-e("court", "Epoch 5 claim on court v3 against member-a, who paid (to be disproved by the quorum)",
+e("court", "Epoch 5 claim on court v3 against member-a, whose net transfer the ledger skipped (unfunded)",
   "0x50bf1f1a06e2c057c2d40194b3e01835e3c724e9692d3db36f362a646b7a27b5", "court.md", V3, "claim(bytes,bytes,bytes,uint8)")
 e("court", "ClearingCourt v4 deployed after the red-team round (keys pinned at construction)",
   "0x8e0d5e569973882563e75234fb2c3a47c0889d9852a261be9f608259421f49f1", "court.md", None, None)
@@ -134,6 +135,14 @@ n("netting", "Epoch 4 (npm run demo): 5 obligations, 48.75 QOR gross, netted to 
   "5C347A905DF9901898AD892BCFA779027D4A490286FC3079F6BFA1C8DB4718CC", "epoch-4-demo.md", "MsgPostRollupData", OP, kind=4)
 n("ml-dsa-batches", "Batch 7 (epoch 4) submitted with the operator's ML-DSA-87 anchor",
   "FA87DA1F170C172C32A3B5D991208AEE1C226BBF32629ED5724F5224AF31413E", "epoch-4-demo.md", "MsgSubmitBatch", OP)
+
+e("court", "Epoch 5 claim executed on court v3: 7 QOR from the defaulter's margin to its creditor",
+  "0xc3412a8d73e2d7e976db7fa2e83081ffb8c5bb1bb6b340e63897372b38362a02", "court.md", V3, "execute(bytes32)")
+e("court", "Operator equivocation slashed on court v4: 30 QOR to the reporter, 270 QOR burned",
+  "0xeec5c85fe912ad3e7596127f961c15d1db7e40e23f229529e6b3fe13d8e384c4", "court.md", V4, "slashEquivocation(bytes,bytes,bytes,bytes)")
+e("receipt", "Anchor of batch 14 recorded in the AnchorVerifier with the conflict latch, after pqcVerify",
+  "0x94285fa75db61b7f01c7efa3081a1d33a265defbf84b4137e37741a9ace8144d", "anchor-verifier.md", AV2,
+  "recordAnchor(uint64,bytes,bytes,uint64,bytes,bytes)")
 
 out = [{"id": f"C{i + 1}", **c} for i, c in enumerate(claims)]
 with open("evidence/claims.json", "w") as f:

@@ -12,7 +12,7 @@ proofs and ML-DSA-87 anchors. A **ClearingCourt** on the EVM lane enforces the p
 git clone https://github.com/setoff-fi/setoff && cd setoff && npm ci
 cd ops && npm run verify          # outsider vs member replay, batches re-executed, receipts, court, anchors,
                                   # PQ status of every evidence transaction (QoreChain MCP get_pq_status)
-npm run proof:check               # 43 numbered claims (PROOF.md) re-read from the chain
+npm run proof:check               # 46 numbered claims (PROOF.md) re-read from the chain
 cd .. && pip install dilithium-py==1.5.1 && python tools/independent_check.py   # second implementation, no shared code
 ```
 
@@ -52,6 +52,6 @@ replayed court attacks. A red-team round found 17 issues; every one is fixed or 
 
 ## 5. Quality
 
-135 Foundry tests (incl. invariants and shared TypeScript/Solidity vectors), core/ops/web unit tests, CI on every push,
+137 Foundry tests (incl. invariants and shared TypeScript/Solidity vectors), core/ops/web unit tests, CI on every push,
 a scheduled job that re-verifies the live deployment, deployed bytecode checked against the source, a CycloneDX CBOM,
 an MCP server, and [`AI_USAGE.md`](AI_USAGE.md).
