@@ -5,7 +5,8 @@
   "scripts": {
     "keys": "tsx src/keys.ts",
     "fund": "tsx src/fund.ts",
-    "typecheck": "tsc -p ."
+    "typecheck": "tsc -p .",
+    "setup": "tsx src/setup.ts"
   },
   "dependencies": {
     "@cosmjs/crypto": "^0.39.0",
