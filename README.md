@@ -144,6 +144,12 @@ Every outcome is a transaction, including the races we lost.
 
 ## Beyond our rollup
 
+- **[A post-quantum STARK of the netting, verified on chain](evidence/stark-onchain.md).** For confidential epoch 19,
+  `NettingVerifier` checked in Solidity a zero-knowledge, hash-based STARK (Keccak-256 FRI over Stark252, no elliptic
+  curve, 130 bits conjectured) that the statement's plan is the netting of its 8 committed obligations, plus the
+  operator's ML-DSA-87 signature binding the commitment to the statement and the RISC Zero guest of
+  [§3.12](docs/PROTOCOL.md): tx `0x79af99f6…1016` (18.0M gas). A tampered copy reverted on chain, and `NettingGate`
+  locks court margin only for proven statements. `npm run stark:onchain -- <epoch>`.
 - **[`AnchorRegistry`](evidence/anchor-registry.md): a notary for every team.** Anyone can record any rollup's anchor:
   the contract rebuilds the v2 anchor bytes and checks the creator's ML-DSA-87 signature with `pqcVerify`. A
   watchtower quorum then attests that the batch **finalized**, so a contract can tell "signed" from "final"; a creator
@@ -182,6 +188,7 @@ cd web && npm run dev     # http://localhost:5199
 | ClearingCourt v4 (active) | `0xCed7212d62f89582f2C13C8cc0c0C8c0EB19a5Ab`; earlier epochs on v3 `0x1b7aad76…6bc1` and v2 `0xa0d02549…6366` |
 | AnchorVerifier | `0xfb59232790d3ed23117c59e61d3d10c8bce35984` (creator key pinned at deployment, conflict latch) |
 | AnchorRegistry | `0x77c0b7128fe92b450cb0a87e98560749f549589d` |
+| NettingVerifier | `0x49e3f5bddb228d510a94b7311426dc5302b9d4b1` (verifies the netting STARK; operator key and RISC Zero image pinned) · NettingGate `0x546c46b64acec2e8f7b3b4f29ed5e4109f8d0a3b` |
 | Operator | `qor1svla8sel903wmht50367j4m6w8xxuy693ys9k5` |
 | Watchtowers | `qor1mkd5kf4u0lp7enlzm3wm3s77uwn53rgkzwe9lv`, `qor1m6cfrk2uvqdayyndaqdquzp80wp8vnmlxx0lhj` |
 
@@ -190,8 +197,8 @@ bytecode is checked against the source in CI.
 
 ## What we do not claim
 
-Stated plainly in [`LIMITS.md`](LIMITS.md). The main ones: the chain does not check netting (the members and the
-watchtowers do); the court trusts a quorum of watchtowers for payment attestations, and **in this testnet deployment
+Stated plainly in [`LIMITS.md`](LIMITS.md). The main ones: the chain checks the netting arithmetic of proven epochs
+but not that the proven obligations are the signed ones (the members, the watchtowers and an off-chain STARK do); the court trusts a quorum of watchtowers for payment attestations, and **in this testnet deployment
 both court watchtowers, like every role, are run by us from one seed**, so the quorum shows the mechanism, not
 independent operators (a third watchtower has its own seed, but it is still ours and outside the court's quorum); a creditor recovers at most the debtor's margin; the operator can censor an obligation, but not silently.
 
