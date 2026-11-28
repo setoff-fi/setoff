@@ -47,7 +47,7 @@ function around(a: string, b: string): [string, string] {
   return [`…${a.slice(from, i + 6)}…`, `…${b.slice(from, i + 6)}…`];
 }
 
-export function ReceiptStamp({ batchIndex, compact }: { batchIndex: number; compact?: boolean }) {
+export function ReceiptStamp({ batchIndex, compact, autoVerify }: { batchIndex: number; compact?: boolean; autoVerify?: boolean }) {
   const [receipt, setReceipt] = useState<SettlementReceipt>();
   const [shown, setShown] = useState<Shown>();
   const [busy, setBusy] = useState(false);
@@ -100,6 +100,15 @@ export function ReceiptStamp({ batchIndex, compact }: { batchIndex: number; comp
       setBusy(false);
     }
   };
+
+  // A deep link (#/batches?batch=0&verify=1) shows the verdict without a click.
+  const auto = useRef(autoVerify);
+  useEffect(() => {
+    if (!auto.current) return;
+    auto.current = false;
+    void run("real");
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const forgeries = receipt ? receiptForgeries(receipt, NOT_THE_CREATOR) : [];
   const tryAll = async () => {

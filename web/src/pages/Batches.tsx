@@ -1,28 +1,12 @@
 import { useEffect, useState } from "react";
-import type { AnchorView, BatchView, ReceiptVerification, SettlementReceipt } from "@qorechain/rdk";
+import type { AnchorView } from "@qorechain/rdk";
 import { ANCHOR_VERIFIER, recordedAnchor, verifyOnChain, type RecordedAnchor } from "../anchors.ts";
-import { receiptFor, tamper, verifyReceipt } from "../chain.ts";
-import { explorerAddress } from "../config.ts";
+import { evidenceUrl, explorerAddress } from "../config.ts";
+import { ReceiptStamp } from "../Stamp.tsx";
+import { routeParam } from "../tour.ts";
 import { useChain } from "../data.tsx";
-import { failedChecks, receiptForgeries, type CheckKey } from "../forge.ts";
 import { timeLabel } from "../format.ts";
 import { Check, ErrorNote, Hash, Loading, Section } from "../ui.tsx";
-
-const CHECKS: [CheckKey, string][] = [
-  ["rollupLayerBinding", "The rollup is bound to its layer on chain"],
-  ["batchStateRoot", "The batch on chain carries this state root"],
-  ["anchorOnChain", "An anchor on chain matches every field"],
-  ["creatorAuthority", "The signing key was read from chain"],
-  ["pqcSignature", "The ML-DSA-87 signature verifies"],
-  ["chainBinding", "The receipt names this chain"],
-];
-const CHECK_LABEL = Object.fromEntries(CHECKS) as Record<CheckKey, string>;
-
-/** Any registered account other than the rollup's creator: the observer. */
-const NOT_THE_CREATOR = "qor14ug5kgf6xqzcslw5ttywkwxe0k80uhl4zhvhpp";
-
-type Run = { state: "idle" | "running" | "done" | "error"; receipt?: SettlementReceipt; result?: ReceiptVerification; tampered?: ReceiptVerification; error?: string };
-type ForgeRun = { id: string; label: string; change: string; result?: ReceiptVerification; error?: string }[];
 
 function OnChainCheck({ anchor }: { anchor?: AnchorView }) {
   const [res, setRes] = useState<{ real?: boolean; flipped?: boolean; busy?: boolean; error?: string }>({});
@@ -51,128 +35,16 @@ function OnChainCheck({ anchor }: { anchor?: AnchorView }) {
   );
 }
 
-function ReceiptPanel({ batch }: { batch: BatchView }) {
-  const [run, setRun] = useState<Run>({ state: "idle" });
-  const [forged, setForged] = useState<ForgeRun>();
-  const verify = async () => {
-    setRun({ state: "running" });
-    setForged(undefined);
-    try {
-      const receipt = await receiptFor(batch.batchIndex);
-      const result = await verifyReceipt(receipt);
-      setRun({ state: "done", receipt, result });
-    } catch (e) {
-      setRun({ state: "error", error: (e as Error).message });
-    }
-  };
-  const breakIt = async () => {
-    if (!run.receipt) return;
-    setRun((r) => ({ ...r, state: "running" }));
-    try {
-      const tampered = await verifyReceipt(tamper(run.receipt));
-      setRun((r) => ({ ...r, state: "done", tampered }));
-    } catch (e) {
-      setRun((r) => ({ ...r, state: "error", error: (e as Error).message }));
-    }
-  };
-  const forgeAll = async () => {
-    if (!run.receipt) return;
-    const list = receiptForgeries(run.receipt, NOT_THE_CREATOR);
-    setForged(list.map(({ id, label, change }) => ({ id, label, change })));
-    for (const f of list) {
-      let entry: ForgeRun[number];
-      try {
-        entry = { id: f.id, label: f.label, change: f.change, result: await verifyReceipt(f.receipt) };
-      } catch (e) {
-        entry = { id: f.id, label: f.label, change: f.change, error: (e as Error).message };
-      }
-      setForged((prev) => prev?.map((p) => (p.id === f.id ? entry : p)));
-    }
-  };
-
-  return (
-    <div className="receipt">
-      <div className="receipt-actions">
-        <button type="button" onClick={verify} disabled={run.state === "running"}>
-          {run.state === "running" ? "Verifying against the chain…" : "Verify the settlement receipt"}
-        </button>
-        {run.receipt && (
-          <>
-            <button type="button" className="ghost" onClick={breakIt} disabled={run.state === "running"}>
-              Flip one byte of the signature and verify again
-            </button>
-            <button type="button" className="ghost" onClick={() => void forgeAll()} disabled={run.state === "running"}>
-              Forge it: five ways
-            </button>
-          </>
-        )}
-      </div>
-      {run.error && <ErrorNote message={run.error} />}
-      {run.result && (
-        <div className="receipt-grid">
-          <div>
-            <h4>Receipt as built</h4>
-            <ul className="plain checks">
-              {CHECKS.map(([k, label]) => (
-                <li key={k}>
-                  <Check ok={run.result!.checks[k]} yes={label} no={label} />
-                </li>
-              ))}
-            </ul>
-            <p>
-              <Check ok={run.result.valid} yes="Valid: reproduced from live chain state" no={`Not valid: ${run.result.reason ?? "a check failed"}`} />
-            </p>
-          </div>
-          {run.tampered && (
-            <div>
-              <h4>One byte changed</h4>
-              <ul className="plain checks">
-                {CHECKS.map(([k, label]) => (
-                  <li key={k}>
-                    <Check ok={run.tampered!.checks[k]} yes={label} no={label} />
-                  </li>
-                ))}
-              </ul>
-              <p>
-                <Check ok={run.tampered.valid} yes="Valid" no="Rejected, as it should be" />
-              </p>
-            </div>
-          )}
-        </div>
-      )}
-      {forged && (
-        <div className="forge">
-          <h4>Five forgeries of this receipt, each verified in your browser against the chain</h4>
-          <ul className="forge-list">
-            {forged.map((f) => (
-              <li key={f.id}>
-                <span>{f.label}</span>
-                {f.result ? (
-                  <Check ok={!f.result.valid} yes="Refused" no="Accepted (unexpected)" />
-                ) : f.error ? (
-                  <span className="check bad">Error</span>
-                ) : (
-                  <span className="check pending">Checking…</span>
-                )}
-                <span className="row-meta">
-                  {f.result
-                    ? f.result.valid
-                      ? "every check passed"
-                      : `fails: ${failedChecks(f.result).map((k) => CHECK_LABEL[k].toLowerCase()).join("; ") || f.result.reason || "verification"}`
-                    : f.error ?? ""}
-                </span>
-              </li>
-            ))}
-          </ul>
-        </div>
-      )}
-    </div>
-  );
+/** `#/batches?batch=0&verify=1` opens batch 0 and verifies its receipt at once. */
+function deepBatch(): number | undefined {
+  const b = routeParam(window.location.hash, "batch");
+  return b !== undefined && /^\d+$/.test(b) ? Number(b) : undefined;
 }
 
 export function Batches() {
+  const deep = routeParam(window.location.hash, "verify") === "1" ? deepBatch() : undefined;
   const { snapshot, error, loading, refresh } = useChain();
-  const [openIdx, setOpenIdx] = useState<number>();
+    const [openIdx, setOpenIdx] = useState<number | undefined>(() => deepBatch());
   const [recorded, setRecorded] = useState<Map<number, RecordedAnchor>>();
   const [recordedError, setRecordedError] = useState<string>();
   const heights = snapshot ? snapshot.batches.map((b) => b.batchIndex).join(",") : "";
@@ -187,6 +59,11 @@ export function Batches() {
       gone = true;
     };
   }, [heights]);
+
+  const ready = !!snapshot;
+  useEffect(() => {
+    if (ready && deep !== undefined) document.getElementById(`batch-${deep}`)?.scrollIntoView({ block: "start" });
+  }, [ready, deep]);
 
   if (loading && !snapshot) return <Loading what="the batches" />;
   if (!snapshot) return <ErrorNote message={error ?? "Nothing to show yet."} onRetry={refresh} />;
@@ -219,7 +96,7 @@ export function Batches() {
             const rec = recorded?.get(b.batchIndex);
             const isOpen = openIdx === b.batchIndex;
             return (
-              <li key={b.batchIndex} className={`batch ${b.status}`}>
+              <li key={b.batchIndex} id={`batch-${b.batchIndex}`} className={`batch ${b.status}`}>
                 <div className="batch-row">
                   <span className="batch-num">Batch {b.batchIndex}</span>
                   <span className={`status ${b.status}`}>{b.status === "finalized" ? "Final" : b.status === "submitted" ? "In challenge window" : b.status}</span>
@@ -230,7 +107,21 @@ export function Batches() {
                     State root <Hash value={b.stateRoot} />
                   </span>
                   <span>
-                    {anchor ? "Anchored with ML-DSA-87" : "Anchor not found"}
+                    {anchor ? (
+                      "Anchored with ML-DSA-87"
+                    ) : (
+                      <>
+                        Standby batch, not anchored by design (
+                        <a href={evidenceUrl("failover.md")} target="_blank" rel="noreferrer">
+                          failover drill
+                        </a>
+                        ;{" "}
+                        <a href="https://github.com/qorechain/qorechain-rdk/issues/4" target="_blank" rel="noreferrer">
+                          qorechain-rdk#4
+                        </a>
+                        )
+                      </>
+                    )}
                     {rec && rec.recordedAt > 0 && (
                       <span className="row-meta" title={`Recorded ${timeLabel(new Date(rec.recordedAt * 1000).toISOString())}`}>
                         {" "}· recorded on chain by the AnchorVerifier
@@ -249,7 +140,14 @@ export function Batches() {
                       </p>
                     )}
                     <OnChainCheck anchor={anchor} />
-                    <ReceiptPanel batch={b} />
+                    {anchor ? (
+                      <ReceiptStamp batchIndex={b.batchIndex} autoVerify={deep === b.batchIndex} />
+                    ) : (
+                      <p className="muted receipt-wait">
+                        A standby submitter posted this batch while the operator was down; only the rollup's creator can
+                        sign an anchor, so no settlement receipt exists for it. The batches around it are anchored.
+                      </p>
+                    )}
                   </>
                 )}
               </li>

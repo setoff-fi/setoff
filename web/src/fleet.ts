@@ -30,6 +30,13 @@ export const FLEET: FleetRow[] = [
   { rollup: "sealed-scouts-1", inbox: 21210, batches: null, reproduced: 0, note: "skipped: inbox longer than 600" },
 ];
 
+/** The audit of the other teams' rollups (setoff-1 left out): batches checked and reproduced, rollups covered, rollups
+ * with batches that the audit did not cover. */
+export function fleetOthers(rows: FleetRow[] = FLEET) {
+  const others = rows.filter((r) => r.rollup !== "setoff-1");
+  return { ...fleetTotals(others), notCovered: others.filter((r) => r.note).length };
+}
+
 /** Batches checked and reproduced, and the rollups with at least one reproduced batch. */
 export function fleetTotals(rows: FleetRow[] = FLEET) {
   const checked = rows.filter((r) => r.batches && !r.note).reduce((s, r) => s + (r.batches ?? 0), 0);

@@ -1,6 +1,6 @@
 import { PERSONAS } from "../config.ts";
 import { useChain } from "../data.tsx";
-import { fleetTotals } from "../fleet.ts";
+import { fleetOthers } from "../fleet.ts";
 import { Netting, useNettingPicture } from "../Netting.tsx";
 import { bytesLabel, qor, relative } from "../format.ts";
 import { entryKind, epochNumbers, epochTimeline, latestEpoch, totals } from "../model.ts";
@@ -38,12 +38,12 @@ export function Overview() {
           <p className="hero-links">
             <a className="button" href="#/demo">Watch one clearing cycle ▸</a>
             <TourButton label="Judge tour: the six requirements" />
-            <a href="#verify">Verify it yourself in 60 s</a>
+            <a href="#/batches?batch=0&verify=1">Verify a receipt now</a>
           </p>
           <ul className="hero-proof">
             <li><strong>591 ms</strong> to catch a forged batch from the mempool</li>
-            <li><strong>{fleetTotals().reproduced}/{fleetTotals().checked}</strong> batches of the whole network re-executed</li>
-            <li><strong>0 bytes</strong> of any obligation readable on chain</li>
+            <li><strong>{fleetOthers().reproduced}/{fleetOthers().checked}</strong> checked batches of {fleetOthers().rollups} other rollups re-executed ({fleetOthers().notCovered} rollups not covered)</li>
+            <li><strong>0 bytes</strong> of an obligation readable without an epoch key</li>
           </ul>
         </div>
         {pic ? (
@@ -71,7 +71,7 @@ export function Overview() {
         </p>
       </section>
 
-      <Section title="Verify it yourself in 60 seconds" id="verify">
+      <Section title="Verify it yourself, without a key" id="verify">
         <ol className="verify-steps">
           <li>
             <span className="vs-num">1</span>
@@ -95,7 +95,9 @@ export function Overview() {
             <span className="vs-num">4</span>
             <h3>Run the keyless verifier</h3>
             <p>
-              No key, no funds: <code>npm run verify -w ops</code> re-reads every claim from the public RPC.
+              No key, no funds: after <code>npm ci</code>, <code>npm run verify -w ops</code> re-reads every claim from the
+              public RPC. A second implementation with no shared code:{" "}
+              <code>python3 -m venv .venv &amp;&amp; .venv/bin/pip install dilithium-py==1.5.1 &amp;&amp; .venv/bin/python tools/independent_check.py</code>
             </p>
             <a href="#/trust">What was attacked, and how →</a>
           </li>

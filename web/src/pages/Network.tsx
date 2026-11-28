@@ -3,7 +3,7 @@
 // every qledger-v1 rollup re-executed from its public inbox).
 import { useEffect, useState } from "react";
 import { evidenceUrl, explorerAddress, explorerTx } from "../config.ts";
-import { FLEET, FLEET_AUDIT_AT, fleetTotals } from "../fleet.ts";
+import { FLEET, FLEET_AUDIT_AT, fleetOthers } from "../fleet.ts";
 import { ANCHOR_REGISTRY, readRegistry, type RegistryView } from "../registry.ts";
 import { ErrorNote, Section, Skeleton } from "../ui.tsx";
 
@@ -29,7 +29,8 @@ export function Network() {
       live = false;
     };
   }, [tick]);
-  const fleet = fleetTotals();
+  const fleet = fleetOthers();
+  const finalRollups = reg ? reg.rollups.filter((r) => r.final > 0).length : 0;
   const maxBatches = Math.max(...FLEET.map((r) => r.batches ?? 0));
 
   return (
@@ -38,9 +39,9 @@ export function Network() {
         <p className="kicker">Beyond setoff-1</p>
         <h1>Setoff's watchtowers check the whole network, not only their own rollup</h1>
         <p className="lede">
-          A clearing house is only as safe as the chain it settles on. So the Setoff watchtowers re-execute every
-          qledger-v1 rollup on qorechain-diana from its public inbox, and notarise every rollup's ML-DSA-87 anchors in an
-          open contract that anyone can query from Solidity.
+          A clearing house is only as safe as the chain it settles on. So the Setoff watchtowers re-execute the other
+          qledger-v1 rollups on qorechain-diana from their public inboxes, and notarise their ML-DSA-87 anchors in an
+          open contract that anyone can query from Solidity. Every record so far was sent by our relayer.
         </p>
       </section>
 
@@ -55,13 +56,13 @@ export function Network() {
         </div>
         <div>
           <strong>{reg ? reg.final : "·"}</strong>
-          <span>attested final by 2 of 2 watchtowers</span>
+          <span>attested final by 2 of 2 watchtowers{reg ? `, ${finalRollups} rollups` : ""}</span>
         </div>
         <div>
           <strong>
             {fleet.reproduced}/{fleet.checked}
           </strong>
-          <span>batches of {fleet.rollups} rollups re-executed, all reproduced</span>
+          <span>checked batches of {fleet.rollups} other rollups re-executed, all reproduced ({fleet.notCovered} rollups not covered)</span>
         </div>
       </div>
 
@@ -104,7 +105,7 @@ export function Network() {
                     <td className="num">{r.anchors}</td>
                     <td className="num">{r.final}</td>
                     <td className="wide-only">
-                      {latest ? (
+                      {latest && explorerTx(latest.recordTx) ? (
                         <a href={explorerTx(latest.recordTx)} target="_blank" rel="noreferrer">
                           {String(r.latest)}
                         </a>
