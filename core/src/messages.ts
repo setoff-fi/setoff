@@ -201,3 +201,25 @@ export function verify(publicKey: Uint8Array, message: Uint8Array, sig: Uint8Arr
     return false;
   }
 }
+
+// ---------- ClearingCourt messages (docs/PROTOCOL.md §3.8) ----------
+
+function u256(v: bigint): Uint8Array {
+  if (v < 0n || v >= 1n << 256n) throw new RangeError("uint256 out of range");
+  const out = new Uint8Array(32);
+  for (let i = 31, x = v; i >= 0; i--, x >>= 8n) out[i] = Number(x & 0xffn);
+  return out;
+}
+
+export const WITHDRAW_TAG = enc.encode("SETOFF/v1/withdraw");
+export const BONDOUT_TAG = enc.encode("SETOFF/v1/bondout");
+
+/** A member's request to withdraw margin from the court (`amountWei` in 18 decimals), signed with its ML-DSA-87 key. */
+export function withdrawMessage(a: Scope & { court: string; member: string; amountWei: bigint; nonce: bigint }): Uint8Array {
+  return concat(WITHDRAW_TAG, str8(a.chainId), str8(a.rollupId), addr(a.court), addr(a.member), u256(a.amountWei), u64(a.nonce));
+}
+
+/** The operator's request to withdraw its bond from the court, signed with its ML-DSA-87 key. */
+export function bondOutMessage(a: Scope & { court: string; amountWei: bigint; nonce: bigint }): Uint8Array {
+  return concat(BONDOUT_TAG, str8(a.chainId), str8(a.rollupId), addr(a.court), u256(a.amountWei), u64(a.nonce));
+}
