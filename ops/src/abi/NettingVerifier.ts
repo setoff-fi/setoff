@@ -17,6 +17,11 @@ export const nettingVerifierAbi = [
     "name": "operator_",
     "type": "address",
     "internalType": "address"
+   },
+   {
+    "name": "imageId_",
+    "type": "bytes32",
+    "internalType": "bytes32"
    }
   ],
   "stateMutability": "nonpayable"
@@ -30,6 +35,19 @@ export const nettingVerifierAbi = [
     "name": "",
     "type": "string",
     "internalType": "string"
+   }
+  ],
+  "stateMutability": "view"
+ },
+ {
+  "type": "function",
+  "name": "imageId",
+  "inputs": [],
+  "outputs": [
+   {
+    "name": "",
+    "type": "bytes32",
+    "internalType": "bytes32"
    }
   ],
   "stateMutability": "view"
@@ -56,7 +74,7 @@ export const nettingVerifierAbi = [
     "internalType": "bytes"
    }
   ],
-  "stateMutability": "pure"
+  "stateMutability": "view"
  },
  {
   "type": "function",
