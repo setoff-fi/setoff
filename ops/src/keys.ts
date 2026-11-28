@@ -22,6 +22,7 @@ export const ROLES = [
   "member-c",
   "rogue",      // second bonded submitter, used only for the fraud drill
   "watchtower-2", // a second, independently run watchtower (payment attestations need a quorum in the court)
+  "standby",    // a standby batch submitter with its own bond: keeps the rollup moving when the operator is down
 ] as const;
 export type Role = (typeof ROLES)[number];
 

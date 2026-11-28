@@ -22,7 +22,9 @@ bug.
    member's ML-DSA-87 signature.
 8. **Who caught the forged batch.** In fraud drill 1 an outside watcher challenged in the next block, before ours; we
    record it as it happened.
-9. **Single operator, two watchtowers, testnet parameters.** Challenge window 3,600 s (the mainnet default is 7
+9. **One operator, a standby submitter, two watchtowers, testnet parameters.** A bonded standby keeps batches moving when
+   the operator is down ([`evidence/failover.md`](evidence/failover.md)), but its batches are not anchored: the RDK takes
+   anchors only from the rollup creator. Challenge window 3,600 s (the mainnet default is 7
    days); dispute window 4,200 s; no operator failover.
 10. **Epoch keys are kept by the operator** in a local file (`~/.config/setoff/<rollup>.epoch-keys.json`), not in an
     HSM.
