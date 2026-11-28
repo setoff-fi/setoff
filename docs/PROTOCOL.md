@@ -321,3 +321,58 @@ post kind 9 = proof | sig            (operator, ML-DSA-87)
 so the chain fixes which receipt proves which statement, and when. The chain does **not** verify the STARK: QoreChain
 does not verify STARKs natively, and no Solidity verifier for these receipts exists on the EVM lane (see
 `evidence/stark-netting.md` for the estimate). Readers that predate kind 9 ignore it.
+### 3.13 Netting proof (zero-knowledge STARK, verified on chain)
+
+A statement can be marked **netting proven** on the EVM lane by `NettingVerifier` ([`contracts/src/NettingVerifier.sol`](../contracts/src/NettingVerifier.sol)),
+which verifies a hash-based STARK in Solidity: no elliptic curve, no pairing, no trusted setup, only Keccak-256.
+
+**Commitment.** For an epoch with trading members `m_0 … m_{k−1}` (opening order, at most 4) and valid obligations
+`o_1 … o_n` (inbox order, at most 16):
+
+```
+salt  = SHA-256("SETOFF/v1/stark-salt" | epochKey) mod p          p = 2^251 + 17·2^192 + 1
+v_i   = 16·amount_i + 4·slot(debtor_i) + slot(creditor_i)          v_i = 0 for i > n (16 slots)
+C     = Poseidon sponge, state (0, 0, salt), absorbing (v_1, v_2), …, (v_15, v_16); C = state[0]
+netproof = "SETOFF/v1/netproof" | H(statement) | C (32 bytes)       signed by the operator (ML-DSA-87)
+```
+
+Poseidon is Starknet's (Hades, width 3, x³, 8 full + 83 partial rounds, round constant `i` = SHA-256("Hades" ‖ i)).
+Every holder of the epoch key derives the salt and recomputes `C` from the obligations it opened
+(`nettingCommitment` in [`core/src/stark/netting-proof.ts`](../core/src/stark/netting-proof.ts)); without the key, `C`
+reveals nothing.
+
+**What the proof shows.** Public inputs: `H(statement)`, `C`, `count`, the members' 20-byte addresses (zero for an unused
+slot) and their nets. The AIR ([`core/src/stark/air.ts`](../core/src/stark/air.ts)) holds iff there are 16 slots, exactly
+`count` of them active, each active slot an obligation `(debtor, creditor, amount)` with `debtor ≠ creditor`, both
+listed members, `1 ≤ amount ≤ 10^15`, inactive slots empty, whose per-member sums (received − paid) equal the nets and
+whose salted Poseidon commitment is `C`.
+
+**What `NettingVerifier.prove` adds.** It parses the statement, requires its chain and rollup, takes `count` from it,
+recomputes the deterministic plan (§3.3) from the members and nets and requires it to equal the statement's payments,
+checks the operator's `netproof` signature against the key pinned at deployment, then verifies the STARK, and records
+`proven(H(statement)) = (C, epoch, count, time)`. A proof (≈150 KB) can be uploaded in chunks first (`stage`), since
+the public RPC takes about 64 KB per transaction; the staged proof stays readable on chain (`stagedProof`).
+
+**Proof system.** DEEP-ALI + FRI ([`core/src/stark/stark.ts`](../core/src/stark/stark.ts), mirrored line by line by
+[`NettingStark.sol`](../contracts/src/NettingStark.sol)): 40 columns, 1024 constrained rows interleaved with 1024
+uniformly random rows (2048-row trace), composition and DEEP polynomial of degree < 4096, a random mask polynomial `R`
+of degree < 4096 added to the FRI input, blowup 8 (LDE of 32768 points on the coset 3·⟨ω⟩), 7 FRI layers folding by 2,
+remainder of degree < 32, 28 queries, 20 bits of proof of work. Fiat–Shamir: `s = keccak256(seed)`, absorb
+`s = keccak256(s ‖ x)`, draw `s = keccak256(s)` (challenge `s mod 2^251`), in the order trace root → α, (H, R) root → z,
+out-of-domain values → γ, each FRI root → β_i, remainder, nonce, queries.
+
+**Security.** Conjectured 28·log2(8) + 20 = **104 bits** (the ethSTARK conjecture on FRI); the field adds nothing
+(out-of-domain and batching errors stay below 2^−200). Keccak-256 is the only assumption, so the bound holds against a
+quantum adversary up to the usual square-root loss on the hash. Proven (Johnson-bound) soundness at these parameters
+is lower, about 28·1.5 + 20 = 62 bits; more queries raise it linearly.
+
+**Zero knowledge.** The verifier learns trace values at the 28 query points, their row-successors (through H) and z,
+ωz, i.e. at most 58 evaluations of each column; each column has 1024 uniformly random rows, so those evaluations are
+uniform. `f + R` with `R` uniform of degree < 4096 makes every FRI value uniform. The proof therefore reveals nothing
+about the obligations beyond the public nets and count (argued, not machine-checked).
+
+**What is not proven.** That `C` commits to the obligations whose SHA-256 hashes make `obligationsHash` (proving
+SHA-256 and ML-DSA-87 inside this AIR is out of scope): the operator's signature binds `C` to the statement, and every
+member checks `C` against the obligations it opened before relying on it; a mismatch is the operator's signed false
+claim. Validity rules outside arithmetic (signatures, `(debtor, seq)` freshness, scope, the epoch's gross cap) are
+checked by members and watchtowers as before (§3.2).
