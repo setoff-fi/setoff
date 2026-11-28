@@ -37,6 +37,19 @@ member-c's ML-DSA-87 key → `BadMemberSignature`; member-a's own request replay
 | A claim against member-a for epoch 2 payment #1, which it **did** pay | `0x15cf6e1c665c5ff652bc7fbb1e3d9a10a5fccfbde9bb4c8cd5f507b6694da69c` |
 | `disprove` with the watchtower's attestation (checked with `pqcVerify`): the claim is cancelled, member-a's margin untouched | `0x71c20380da0325eaa33ccba75e24e7ea012cf8357c6dc4a923713f3c9f346b29` |
 
+## ClearingCourt v3: two watchtowers, quorum 2
+
+`0x1b7aad7641a6417006fb50d74eddaf2978726bc1` (tx `0x6b40aaf2b4014b89718364b7700ce682aede54bcd19320f424458ce1f23e5c6e`).
+A claim is disproved only with PAID attestations from two distinct watchtowers (`watchtower` and `watchtower-2`), each
+checked with `pqcVerify`. v2 stays as the record of epochs 1–2.
+
+| Step | Transaction |
+|---|---|
+| Operator bond 300 QOR | `0x409232bd3a7ae3c338115d47f099bb75ce69fb3c0ba4cb4df9e33e4d972c28c7` |
+| Margins 40 QOR for member-a, -b, -c | `0x9d1b04a312b1ad33b9bf6a25ba7083258d58695fbd782f75b10d2bd71785c57d`, `0x44cedeedc526cd1ba9ae957a86ccce00937b4320286b37b3a3307fdc7641c2ff`, `0x82d605376c57261bf92d9bf6ace3a4ba01f98274045e7b197e715c8feef9f48e` |
+| Epoch 5: claim against member-a, who paid its 7 QOR | `0x50bf1f1a06e2c057c2d40194b3e01835e3c724e9692d3db36f362a646b7a27b5` |
+| Epoch 5: claim against member-c, who did not pay its 2 QOR | `0x9fb4972edb06ed159e2c6ec306981f55951f624ad85468bddbf994cea313257d` |
+
 ## ClearingCourt v4 (after the red-team round)
 
 `0xCed7212d62f89582f2C13C8cc0c0C8c0EB19a5Ab`, deployed with `forge create` (tx
