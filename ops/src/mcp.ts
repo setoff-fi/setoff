@@ -24,7 +24,7 @@ const who = (a: string) => label.get(a) ?? a;
 const qor = (u: bigint) => Number(u) / 1e6;
 
 async function replayFor(reader?: "observer") {
-  const base = { chainId: CHAIN_ID, rollupId: ROLLUP_ID, operator: dep.operator, watchtower: dep.watchtower, watchtowers: [...(dep.watchtowers ?? []), ...(dep.watchtower3 ? [dep.watchtower3.address] : [])], court: dep.clearingCourt, pqcKey };
+  const base = { chainId: CHAIN_ID, rollupId: ROLLUP_ID, operator: dep.operator, watchtower: dep.watchtower, watchtowers: [...(dep.watchtowers ?? []), ...(dep.watchtower3 ? [dep.watchtower3.address] : [])], court: dep.clearingCourt, courts: ["clearingCourtV4", "clearingCourtV3", "clearingCourtV2"].map((k) => dep[k]?.address).filter(Boolean), pqcKey };
   const r = reader ? { address: dep.observer as string, keys: sealKeysFromSeed(hexToBytes(dep.observerSealSeedHex)) } : undefined;
   return replay({ ...base, reader: r }, await readInbox(ROLLUP_ID));
 }

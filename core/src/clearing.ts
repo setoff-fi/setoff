@@ -32,6 +32,8 @@ export interface ReplayContext {
   knownKeys?: EpochKey[];
   /** The ClearingCourt co-signatures name (§3.5). Without it, only co-signatures of the legacy form are read. */
   court?: string;
+  /** Earlier courts whose co-signatures are still read (each co-signature records which court it names). */
+  courts?: string[];
 }
 
 export type ObligationStatus = "valid" | "bad-signature" | "wrong-scope" | "not-members" | "duplicate-seq" | "self" | "overflow";
@@ -68,7 +70,7 @@ export interface EpochView {
   agreed?: SeenStatement;
   equivocation?: [SeenStatement, SeenStatement];
   /** `form` is "court" for a co-signature naming `ctx.court`, "legacy" for the pre-v4 form. */
-  cosigns: Map<string, { seq: bigint; valid: boolean; statementHash: string; sig: Uint8Array; form: "court" | "legacy" }>;
+  cosigns: Map<string, { seq: bigint; valid: boolean; statementHash: string; sig: Uint8Array; form: "court" | "legacy"; court?: string }>;
   paid: { seq: bigint; paid: Paid; valid: boolean; message: Uint8Array; sig: Uint8Array; by: string }[];
   alerts: { seq: bigint; alert: Alert; valid: boolean; by: string }[];
   /** The operator signed more than one opening for this epoch (only the first counts). */
@@ -210,12 +212,13 @@ export async function replay(ctx: ReplayContext, entries: InboxEntry[]): Promise
           const c = parseCosignBody(p.body);
           if (c.member !== e.poster) break;
           const mk = await pk(c.member);
-          const courtValid = !!mk && !!ctx.court && verify(mk, cosignMessage(c.statementHash, ctx.court), c.sig);
-          const valid = courtValid || (!!mk && verify(mk, legacyCosignMessage(c.statementHash), c.sig));
-          const form = courtValid ? "court" : "legacy";
+          const candidates = [ctx.court, ...(ctx.courts ?? [])].filter((x): x is string => !!x);
+          const named = mk ? candidates.find((ct) => verify(mk, cosignMessage(c.statementHash, ct), c.sig)) : undefined;
+          const valid = !!named || (!!mk && verify(mk, legacyCosignMessage(c.statementHash), c.sig));
+          const form = named ? "court" : "legacy";
           for (const v of epochs.values()) {
             if (v.statements.some((s) => equalBytes(s.hash, c.statementHash))) {
-              if (!v.cosigns.has(c.member) || valid) v.cosigns.set(c.member, { seq: e.seq, valid, statementHash: bytesToHex(c.statementHash), sig: c.sig, form });
+              if (!v.cosigns.has(c.member) || valid) v.cosigns.set(c.member, { seq: e.seq, valid, statementHash: bytesToHex(c.statementHash), sig: c.sig, form, court: named });
             }
           }
           break;

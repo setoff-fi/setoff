@@ -42,6 +42,11 @@ export const clearingCourtAbi = [
     "name": "claimWindow_",
     "type": "uint64",
     "internalType": "uint64"
+   },
+   {
+    "name": "firstEpoch_",
+    "type": "uint64",
+    "internalType": "uint64"
    }
   ],
   "stateMutability": "nonpayable"
@@ -275,6 +280,25 @@ export const clearingCourtAbi = [
  },
  {
   "type": "function",
+  "name": "equivocationSlashed",
+  "inputs": [
+   {
+    "name": "",
+    "type": "uint64",
+    "internalType": "uint64"
+   }
+  ],
+  "outputs": [
+   {
+    "name": "",
+    "type": "bool",
+    "internalType": "bool"
+   }
+  ],
+  "stateMutability": "view"
+ },
+ {
+  "type": "function",
   "name": "execute",
   "inputs": [
    {
@@ -285,6 +309,19 @@ export const clearingCourtAbi = [
   ],
   "outputs": [],
   "stateMutability": "nonpayable"
+ },
+ {
+  "type": "function",
+  "name": "firstEpoch",
+  "inputs": [],
+  "outputs": [
+   {
+    "name": "",
+    "type": "uint64",
+    "internalType": "uint64"
+   }
+  ],
+  "stateMutability": "view"
  },
  {
   "type": "function",
@@ -423,6 +460,59 @@ export const clearingCourtAbi = [
    }
   ],
   "stateMutability": "nonpayable"
+ },
+ {
+  "type": "function",
+  "name": "lockOf",
+  "inputs": [
+   {
+    "name": "",
+    "type": "bytes32",
+    "internalType": "bytes32"
+   }
+  ],
+  "outputs": [
+   {
+    "name": "debtor",
+    "type": "address",
+    "internalType": "address"
+   },
+   {
+    "name": "amountWei",
+    "type": "uint256",
+    "internalType": "uint256"
+   },
+   {
+    "name": "until",
+    "type": "uint64",
+    "internalType": "uint64"
+   },
+   {
+    "name": "released",
+    "type": "bool",
+    "internalType": "bool"
+   }
+  ],
+  "stateMutability": "view"
+ },
+ {
+  "type": "function",
+  "name": "lockedAmountOf",
+  "inputs": [
+   {
+    "name": "",
+    "type": "address",
+    "internalType": "address"
+   }
+  ],
+  "outputs": [
+   {
+    "name": "",
+    "type": "uint256",
+    "internalType": "uint256"
+   }
+  ],
+  "stateMutability": "view"
  },
  {
   "type": "function",
@@ -567,6 +657,19 @@ export const clearingCourtAbi = [
    }
   ],
   "stateMutability": "view"
+ },
+ {
+  "type": "function",
+  "name": "release",
+  "inputs": [
+   {
+    "name": "claimId",
+    "type": "bytes32",
+    "internalType": "bytes32"
+   }
+  ],
+  "outputs": [],
+  "stateMutability": "nonpayable"
  },
  {
   "type": "function",
@@ -1127,6 +1230,17 @@ export const clearingCourtAbi = [
  },
  {
   "type": "error",
+  "name": "AlreadySlashed",
+  "inputs": [
+   {
+    "name": "epoch",
+    "type": "uint64",
+    "internalType": "uint64"
+   }
+  ]
+ },
+ {
+  "type": "error",
   "name": "AttestationMismatch",
   "inputs": []
  },
@@ -1244,6 +1358,22 @@ export const clearingCourtAbi = [
  },
  {
   "type": "error",
+  "name": "EpochBeforeCourt",
+  "inputs": [
+   {
+    "name": "epoch",
+    "type": "uint64",
+    "internalType": "uint64"
+   },
+   {
+    "name": "firstEpoch",
+    "type": "uint64",
+    "internalType": "uint64"
+   }
+  ]
+ },
+ {
+  "type": "error",
   "name": "IndexOutOfRange",
   "inputs": []
  },
@@ -1297,6 +1427,17 @@ export const clearingCourtAbi = [
  },
  {
   "type": "error",
+  "name": "LockActive",
+  "inputs": [
+   {
+    "name": "until",
+    "type": "uint64",
+    "internalType": "uint64"
+   }
+  ]
+ },
+ {
+  "type": "error",
   "name": "Malformed",
   "inputs": []
  },
@@ -1315,6 +1456,17 @@ export const clearingCourtAbi = [
   "type": "error",
   "name": "NoBond",
   "inputs": []
+ },
+ {
+  "type": "error",
+  "name": "NoLock",
+  "inputs": [
+   {
+    "name": "claimId",
+    "type": "bytes32",
+    "internalType": "bytes32"
+   }
+  ]
  },
  {
   "type": "error",

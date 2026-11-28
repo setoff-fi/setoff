@@ -87,7 +87,7 @@ else if (cmd === "slash") {
     // v4 accepts only a co-signature that names this court (§3.5).
     const cos = v.cosigns.get(p.debtor);
     if (!cos?.valid || cos.statementHash !== bytesToHex(st.hash)) throw new Error("the debtor has not co-signed this statement");
-    if (cos.form !== "court") throw new Error("the debtor's co-signature predates court v4 (it does not name a court)");
+    if (cos.form !== "court" || cos.court?.toLowerCase() !== COURT.toLowerCase()) throw new Error(`the debtor's co-signature does not name this court (${cos.court ?? "legacy form"})`);
     log(`${cmd}: epoch ${x} payment #${index}, ${p.debtor.slice(0, 12)} owes ${p.creditor.slice(0, 12)} ${Number(p.amount) / 1e6} QOR (claim ${claimId.slice(0, 12)}…)`);
     await send(cmd, [hx(st.bytes), hx(st.sig), hx(cos.sig), index]);
   } else if (cmd === "disprove") {

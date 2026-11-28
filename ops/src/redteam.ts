@@ -34,7 +34,8 @@ if (!hasMnemonic()) {
 }
 const root = new URL("../../", import.meta.url).pathname;
 const dep = JSON.parse(readFileSync(`${root}deployments/qorechain-diana.json`, "utf8"));
-const COURT = dep.clearingCourt as Hex;
+// The replay was recorded against court v4 (epochs 5–12); v5 refuses those epochs outright (EpochBeforeCourt).
+const COURT = (process.env.COURT ?? dep.clearingCourtV4?.address ?? dep.clearingCourt) as Hex;
 const V3 = dep.clearingCourtV3?.address as Hex;
 const VERIFIER = dep.anchorVerifier.address as Hex;
 const relayer = privateKeyToAccount((await relayerAccount()).privateKey as Hex);

@@ -23,8 +23,12 @@ import {
 import { CHAIN_ID, connectRole, rdk, type RoleAccount } from "./chain.ts";
 
 /** The ClearingCourt that co-signatures name (§3.5): COURT=0x… to co-sign for another one. */
-export const COURT: string =
-  process.env.COURT ?? JSON.parse(readFileSync(new URL("../../deployments/qorechain-diana.json", import.meta.url), "utf8")).clearingCourt;
+const DEPLOYMENT = JSON.parse(readFileSync(new URL("../../deployments/qorechain-diana.json", import.meta.url), "utf8"));
+export const COURT: string = process.env.COURT ?? DEPLOYMENT.clearingCourt;
+/** Every other court of this deployment (v4, v3, v2): their co-signatures are still read, each tagged with its court. */
+export const EARLIER_COURTS: string[] = ["clearingCourtV5", "clearingCourtV4", "clearingCourtV3", "clearingCourtV2"]
+  .map((k) => DEPLOYMENT[k]?.address as string | undefined)
+  .filter((a): a is string => !!a && a.toLowerCase() !== COURT.toLowerCase());
 import { roleKeys, type Role } from "./keys.ts";
 import { pqcKey, readInbox, ledgerAt } from "./inbox.ts";
 import { submitNextBatch } from "./sequencer.ts";
@@ -64,6 +68,7 @@ export async function replayAs(role?: Role): Promise<Replay> {
       reader: reader ? { address: reader.address, keys: reader.seal } : undefined,
       knownKeys: role === "operator" ? loadKeys() : undefined,
       court: COURT,
+      courts: EARLIER_COURTS,
     },
     await readInbox(ROLLUP_ID),
   );

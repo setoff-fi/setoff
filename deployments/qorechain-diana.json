@@ -3,7 +3,7 @@
   "evmChainId": 9800,
   "rollupId": "setoff-1",
   "rollupCreatedHeight": 10915679,
-  "clearingCourt": "0xCed7212d62f89582f2C13C8cc0c0C8c0EB19a5Ab",
+  "clearingCourt": "0x9f4ab698bc49af261aec930a070ab687a6d5d535",
   "clearingCourtDeployTx": "0x8e0d5e569973882563e75234fb2c3a47c0889d9852a261be9f608259421f49f1",
   "clearingCourtParams": {
     "disputeWindow": 4200,
@@ -81,5 +81,26 @@
   "watchtower3": {
     "address": "qor1hy8yxz6esnvhkmukjhfkttjy4quc926sqyeldr",
     "note": "third watchtower with its own seed (not derived from the shared testnet seed); member of every epoch from cycle 10; not in the court's quorum set"
+  },
+  "clearingCourtV4": {
+    "address": "0xCed7212d62f89582f2C13C8cc0c0C8c0EB19a5Ab",
+    "note": "court v4 (epochs 5-11); bond slashed with replayed epoch-2 evidence"
+  },
+  "clearingCourtV5": {
+    "address": "0x9f4ab698bc49af261aec930a070ab687a6d5d535",
+    "deployTx": "0x23011ff9484992c6e28a8fa710b6a96b17d9eef8347825779a3c6ee8afab91d2",
+    "firstEpoch": 13,
+    "watchtowers": [
+      "0xdd9b4b26bc7fc3eccfe2dc5db8c3dee3a7488d16",
+      "0xdeb091d95c601bd2126de81a0e08277b82764f7f",
+      "0xb90e430b5984d97b6f9695d365ae44a83982ab50"
+    ],
+    "quorum": 2,
+    "bondTx": "0x5ec3def798824b2772d6a8a0e6e54f8cd7865dfd856e7cd9ffdc957c86a78118",
+    "margins": {
+      "member-a": "0xc1a924ebcfdbdf1a4543c62332e6a707bb64776dc61a20914a64beeac56a15fa",
+      "member-b": "0x7982a9d76ca82d95f551e017c836d0c44213a73b35564c6fab8f468acaad6ce0",
+      "member-c": "0xdc16b7991ec4b88ed43178b009bc727e32ce7cfe65836a7a1c7ef1a9faae0df4"
+    }
   }
 }

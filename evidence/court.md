@@ -109,3 +109,24 @@ public statements could slash v3's 300 QOR bond for anyone. We reported it ourse
 relayer, bond 0). The v4 slash (`0xeec5c85f…`) is the same epoch-2 evidence replayed, not a new equivocation: an
 operator key that has signed two statements for one epoch can be slashed in any court that holds its bond and accepts
 that epoch. Court v5 binds statements to epochs it opened after its deployment.
+
+## Court v5: old evidence cannot be replayed, an epoch slashes once, a lock freezes only its payment
+
+The jury round of 28 Nov found that v4's bond could be slashed by anyone, forever, with epoch 2's public statements, and
+that `lock` froze a member's whole margin. Court v5 (`contracts/src/ClearingCourt.sol`, tests `test/V5.t.sol`):
+
+- `firstEpoch` (13): statements of earlier epochs, signed before the court existed, can neither be claimed nor slash its
+  bond (`EpochBeforeCourt`);
+- `equivocationSlashed[epoch]`: one epoch's evidence slashes once (`AlreadySlashed`), even after a new bond;
+- `lock` freezes only the payment's amount (`lockedAmountOf`), released with `release` once the claim window closes or
+  the claim is settled; the rest of the margin can leave;
+- three watchtowers with a quorum of two, including `watchtower-3`, which has its own seed: one watchtower offline no
+  longer blocks a disproof.
+
+| Step | Transaction |
+|---|---|
+| Court v5 deployed at `0x9f4ab698bc49af261aec930a070ab687a6d5d535` (firstEpoch 13, watchtowers 2-of-3) | `0x23011ff9484992c6e28a8fa710b6a96b17d9eef8347825779a3c6ee8afab91d2` |
+| Operator bond, 300 QOR | `0x5ec3def798824b2772d6a8a0e6e54f8cd7865dfd856e7cd9ffdc957c86a78118` |
+| Margins, 40 QOR each (member-a, b, c) | `0xc1a924eb…5fa`, `0x7982a9d7…ce0`, `0xdc16b799…df4` |
+| **Epoch 2's statements replayed against v5 (`eth_call` of the v4 slash calldata): reverted `EpochBeforeCourt(2, 13)`** | simulated, nothing on chain |
+| Deployed bytecode equals the source (`npm run bytecode`) | — |
