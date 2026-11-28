@@ -1,0 +1,103 @@
+import { useState, type ReactNode } from "react";
+import { explorerAddress, explorerTx } from "./config.ts";
+import { bytesLabel, qor, shortHash, who } from "./format.ts";
+
+export function TxLink({ hash }: { hash: string }) {
+  const [copied, setCopied] = useState(false);
+  return (
+    <span className="tx">
+      <a href={explorerTx(hash)} target="_blank" rel="noreferrer" title={`Open ${hash} in the explorer`}>
+        {shortHash(hash)}
+      </a>
+      <button
+        type="button"
+        className="copy"
+        aria-label={`Copy transaction hash ${hash}`}
+        onClick={() => {
+          void navigator.clipboard?.writeText(hash).then(() => {
+            setCopied(true);
+            setTimeout(() => setCopied(false), 1200);
+          });
+        }}
+      >
+        {copied ? "Copied" : "Copy"}
+      </button>
+    </span>
+  );
+}
+
+export function Hash({ value, n = 8 }: { value: string; n?: number }) {
+  return (
+    <code className="hash" title={value}>
+      {shortHash(value, n)}
+    </code>
+  );
+}
+
+export function Who({ address }: { address: string }) {
+  const name = who(address);
+  const plain = address.startsWith("deposit:") ? address.slice(8) : address;
+  return (
+    <a className="who" href={explorerAddress(plain)} target="_blank" rel="noreferrer" title={plain}>
+      {name}
+    </a>
+  );
+}
+
+export function Amount({ uqor, sign }: { uqor: bigint | number | string; sign?: boolean }) {
+  const v = BigInt(uqor);
+  return (
+    <span className="amount">
+      {sign && v > 0n ? "+" : ""}
+      {qor(v)} <span className="unit">QOR</span>
+    </span>
+  );
+}
+
+/** A sealed post drawn as an engraved strip whose length follows its size in bytes. */
+export function SealedStrip({ size, max = 6144 }: { size: number; max?: number }) {
+  const pct = Math.max(6, Math.min(100, (size / max) * 100));
+  return (
+    <span className="strip-wrap" title={`${bytesLabel(size)} of ciphertext`}>
+      <span className="strip" style={{ width: `${pct}%` }} />
+    </span>
+  );
+}
+
+export function Check({ ok, yes, no }: { ok: boolean | undefined; yes: string; no: string }) {
+  if (ok === undefined) return <span className="check pending">Not checked yet</span>;
+  return <span className={`check ${ok ? "ok" : "bad"}`}>{ok ? yes : no}</span>;
+}
+
+export function Section({ title, aside, children, id }: { title: string; aside?: ReactNode; children: ReactNode; id?: string }) {
+  return (
+    <section className="section" id={id} aria-labelledby={id ? `${id}-h` : undefined}>
+      <header className="section-head">
+        <h2 id={id ? `${id}-h` : undefined}>{title}</h2>
+        {aside && <div className="section-aside">{aside}</div>}
+      </header>
+      {children}
+    </section>
+  );
+}
+
+export function Loading({ what }: { what: string }) {
+  return (
+    <p className="state" role="status">
+      Reading {what} from qorechain-diana…
+    </p>
+  );
+}
+
+export function ErrorNote({ message, onRetry }: { message: string; onRetry?: () => void }) {
+  return (
+    <div className="state error" role="alert">
+      <p>{message}</p>
+      {onRetry && (
+        <button type="button" onClick={onRetry}>
+          Read the chain again
+        </button>
+      )}
+    </div>
+  );
+}
