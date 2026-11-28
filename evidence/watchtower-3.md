@@ -3,7 +3,8 @@
 Every other Setoff role derives from one shared testnet seed. `watchtower-3` (`qor1hy8yxz6esnvhkmukjhfkttjy4quc926sqyeldr`)
 derives from **its own** seed (`~/.config/setoff/watchtower-3.mnemonic`, generated separately, mode 600), so none of its
 keys (ML-DSA-87 account key, ML-KEM-1024 seal key, qledger key) can be derived from the shared seed. It is still run by
-us, on the same machine, and it is not in the ClearingCourt's quorum set (fixed at deployment); see LIMITS §4.
+us, on the same machine. It was not in the quorum set of courts v3–v4; it is one of the three watchtowers of court v5
+(quorum 2), whose set is fixed at deployment; see LIMITS §4.
 
 | Step | Transaction |
 |---|---|

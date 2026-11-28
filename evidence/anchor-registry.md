@@ -9,9 +9,10 @@ quorum 2) signs that the RDK batch finalized with that root.
 
 `npm run registry -- record` recorded the latest three anchors of every active rollup on the chain:
 
-**41 anchors from 16 rollups recorded after an on-chain `pqcVerify`; 35 of them (14 rollups) attested final by both watchtowers.** Every record so far was sent by our relayer; recording is open to anyone (`npm run registry -- stats` re-reads it).
+**41 anchors from 16 rollups recorded after an on-chain `pqcVerify`; 35 of them (14 rollups) attested final by both watchtowers.** Every record so far was sent by our relayer; recording is open to anyone (`npm run registry -- stats` re-reads it). These are the counts of that run; the current
+ones are in [`EVIDENCE.md`](../EVIDENCE.md#counts).
 
-| Rollup (team) | Anchors recorded | Example transaction |
+| Rollup | Anchors recorded | Example transaction |
 |---|---|---|
 | `setoff-1` | 3 | `0x96418130733f32be0ec68674b626f0932075f74e47d01ae0cf0bd0e1b3f85a0c` |
 | `wicketgate-pay` | 3 | `0x7a66ca96257a62d62c36e45e73ede153e6883b5204a4bd69a4af4eb1d6704bc9` |
