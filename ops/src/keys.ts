@@ -5,6 +5,11 @@
 // - its QoreSeal key pair (ML-KEM-1024) at seal index <index>, registered in the chain's KEM registry;
 // - its qledger-v1 account key (ML-DSA-44) from SHA-256("setoff/qledger/v1/" | index | mnemonic).
 // Run `npm run keys` to create the mnemonic (first run only) and print the roles.
+//
+// In this testnet deployment every role, including both watchtowers, comes from that one seed on one machine: the
+// quorum and the separate keys demonstrate the mechanism, not separate operators (LIMITS.md §4). A role can be moved to
+// its own operator by giving it its own seed: ~/.config/setoff/<role>.mnemonic (or SETOFF_MNEMONIC_<ROLE>) makes
+// that role derive from it at index 0, and nothing else in the code changes.
 import { mkdirSync, existsSync, readFileSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
@@ -21,7 +26,7 @@ export const ROLES = [
   "member-b",
   "member-c",
   "rogue",      // second bonded submitter, used only for the fraud drill
-  "watchtower-2", // a second, independently run watchtower (payment attestations need a quorum in the court)
+  "watchtower-2", // a second watchtower key (payment attestations need a quorum in the court); own seed possible
   "standby",    // a standby batch submitter with its own bond: keeps the rollup moving when the operator is down
 ] as const;
 export type Role = (typeof ROLES)[number];
@@ -60,8 +65,16 @@ export interface RoleKeys {
   qledger: { publicKey: Uint8Array; secretKey: Uint8Array; accountId: Uint8Array };
 }
 
-export async function roleKeys(role: Role, mnemonic = loadMnemonic()): Promise<RoleKeys> {
-  const index = roleIndex(role);
+/** The seed a role derives from: its own seed if one is configured, else the shared testnet seed. */
+function roleSeed(role: Role): { mnemonic: string; index: number } {
+  const env = process.env[`SETOFF_MNEMONIC_${role.toUpperCase().replace(/-/g, "_")}`];
+  if (env) return { mnemonic: env.trim(), index: 0 };
+  if (existsSync(mnemonicFile(role))) return { mnemonic: readFileSync(mnemonicFile(role), "utf8").trim(), index: 0 };
+  return { mnemonic: loadMnemonic(), index: roleIndex(role) };
+}
+
+export async function roleKeys(role: Role, explicit?: string): Promise<RoleKeys> {
+  const { mnemonic, index } = explicit ? { mnemonic: explicit, index: roleIndex(role) } : roleSeed(role);
   const acc = await deriveNativeAccount(mnemonic, { accountIndex: index });
   const seal = deriveSealKeys({ mnemonic, index });
   const qseed = createHash("sha256").update(`setoff/qledger/v1/${index}/`).update(mnemonic).digest();
