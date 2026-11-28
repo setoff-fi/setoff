@@ -5,7 +5,7 @@ import type { Address, Hex } from "viem";
 import { anchorVerifierAbi } from "./anchorAbi.ts";
 import { evmClient } from "./court.ts";
 
-export const ANCHOR_VERIFIER: Address = "0xfeb1da6d66e5298eb188034341a0d051b4e19988";
+export const ANCHOR_VERIFIER: Address = "0x0fcb82042b2faa232cfe66c269dd62844cb44ded";
 
 export interface RecordedAnchor {
   stateRoot: string; // hex, no 0x
