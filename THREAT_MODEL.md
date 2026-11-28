@@ -79,6 +79,16 @@ epoch keys (`obligationsHash` commits to the ordered set, so diverging views can
 replaying an obligation across epochs, rollups or chains; replaying a withdrawal or bond-out; reentrancy into payouts;
 an inactive precompile returning empty data.
 
+## Why payment attestations do not name a court
+
+A co-signature names the court it may be claimed in (`SETOFF/v1/cosign | court | H(statement)`), because a
+co-signature is a debtor's promise and must not be enforceable in a court the debtor did not choose. A watchtower's
+`PAID` attestation is different: it states a fact about the ledger (payment `index` of statement `H` was executed in
+finalized batch `b`), bound to the chain and the statement hash, which binds the epoch, the rollup and the plan. Shown to
+another court, it can only cancel a claim on a payment that really was made; it can never create a claim, move margin or
+touch a bond. A claim exists only in the court that accepted the debtor's court-bound co-signature, and court v5 accepts
+no epoch older than its `firstEpoch`. So binding `PAID` to a court would add bytes without removing an attack.
+
 ## What an outsider learns
 
 Confidentiality in Setoff covers the obligations: who owes whom, how much, and why. It does not hide everything. Without
