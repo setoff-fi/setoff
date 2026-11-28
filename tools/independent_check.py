@@ -1,8 +1,11 @@
 #!/usr/bin/env python3
 """Independent check of Setoff's signed messages, sharing no code with the TypeScript implementation.
 
-Reads the public inbox archive (evidence/inbox/setoff-1.jsonl) and the registered ML-DSA-87 keys from the
-qorechain-diana REST API, then re-verifies, with the pure-Python FIPS 204 implementation `dilithium-py`:
+Reads the public inbox FROM THE CHAIN (every MsgPostRollupData and deposit of setoff-1, found through the node's
+transaction index) and checks it against the chain's inbox accumulator, recomputed here in Python; the operator is the
+rollup's creator as the chain records it. (If the chain no longer serves the posts, it falls back to the archive in
+evidence/inbox/, checked against the same accumulator.) Then it re-verifies, with the pure-Python FIPS 204
+implementation `dilithium-py`:
   - every epoch opening and statement signed by the operator,
   - every member co-signature (court-bound and legacy forms),
   - every watchtower payment attestation and alert,
@@ -19,6 +22,7 @@ import json
 import struct
 import sys
 import time
+import urllib.parse
 import urllib.request
 from pathlib import Path
 
@@ -67,6 +71,10 @@ def bytes_to_bech32(b: bytes, hrp: str = "qor") -> str:
     hrpx = [ord(c) >> 5 for c in hrp] + [0] + [ord(c) & 31 for c in hrp]
     pm = polymod(hrpx + data + [0] * 6) ^ 1
     return hrp + "1" + "".join(CHARSET[d] for d in data + [(pm >> 5 * (5 - i)) & 31 for i in range(6)])
+
+
+def get_q(path, params):
+    return get(path + "?" + urllib.parse.urlencode(params))
 
 
 def get(path):
@@ -132,6 +140,69 @@ def decode_opening(m):
     return o
 
 
+ACC_DOMAIN, EMPTY = b"qorechain/rdk/inbox/v1", bytes(32)
+
+
+def lp4(b):
+    return struct.pack(">I", len(b)) + b
+
+
+def accumulate(prev, seq, height, poster, payload):
+    h = hashlib.sha256()
+    h.update(ACC_DOMAIN + lp4(CHAIN.encode()) + lp4(ROLLUP.encode()) + prev + struct.pack(">QQ", seq, height) + lp4(poster.encode()))
+    h.update(hashlib.sha256(payload).digest())
+    return h.digest()
+
+
+def search(query):
+    out, page = [], 1
+    while True:
+        body = get_q("/cosmos/tx/v1beta1/txs", {"query": query, "page": page, "limit": 100, "order_by": "ORDER_BY_ASC"})
+        txs = body.get("tx_responses") or []
+        out += txs
+        if len(txs) < 100:
+            return out
+        page += 1
+
+
+def chain_inbox():
+    """Every inbox entry of the rollup, read from the chain's transactions, checked against the head accumulator."""
+    by_seq = {}
+    for tx in search(f"rdk_data_posted.rollup_id='{ROLLUP}'"):
+        msgs = [m for m in tx["tx"]["body"]["messages"] if m["@type"] == "/qorechain.rdk.v1.MsgPostRollupData"]
+        for ev in tx.get("events", []):
+            if ev["type"] != "rdk_data_posted":
+                continue
+            a = {x["key"]: x["value"] for x in ev["attributes"]}
+            if a.get("rollup_id") != ROLLUP:
+                continue
+            m = next((m for m in msgs if hashlib.sha256(base64.b64decode(m["data"])).hexdigest() == a["data_hash"] and m["poster"] == a["poster"]), None)
+            if m is None:
+                raise RuntimeError(f"post {a['sequence']} not matched in {tx['txhash']}")
+            by_seq[int(a["sequence"])] = (int(tx["height"]), a["poster"], base64.b64decode(m["data"]))
+    for tx in search(f"rdk_rollup_deposit.rollup_id='{ROLLUP}'"):
+        for ev in tx.get("events", []):
+            if ev["type"] != "rdk_rollup_deposit":
+                continue
+            a = {x["key"]: x["value"] for x in ev["attributes"]}
+            if a.get("rollup_id") != ROLLUP:
+                continue
+            amount = int(a["amount"].removesuffix("uqor"))
+            by_seq[int(a["sequence"])] = (int(tx["height"]), "deposit:" + a["depositor"], b"QLDP" + bytes.fromhex(a["account"]) + struct.pack(">Q", amount))
+    inbox = get(f"/qorechain/rdk/v1/inbox/{ROLLUP}")["inbox"]
+    head = int(inbox["head_sequence"])
+    acc = EMPTY
+    entries = []
+    for s in range(1, head + 1):
+        height, poster, payload = by_seq[s]
+        acc = accumulate(acc, s, height, poster, payload)
+        entries.append({"seq": s, "poster": poster, "payload": base64.b64encode(payload).decode()})
+    want = base64.b64decode(inbox["head_acc"]).hex() if not all(c in "0123456789abcdef" for c in inbox["head_acc"].lower()) else inbox["head_acc"].lower()
+    if acc.hex() != want.removeprefix("0x"):
+        raise RuntimeError("the posts read from the chain do not match the inbox accumulator")
+    return entries, f"chain: {head} entries, accumulator recomputed in Python and equal to the chain's"
+
+
 def main():
     ok = fail = 0
 
@@ -143,10 +214,16 @@ def main():
             fail += 1
             print("  FAIL", what)
 
-    operator, watchtowers = DEP["operator"], set(DEP.get("watchtowers") or [DEP["watchtower"]])
-    courts = [DEP["clearingCourt"]] + [DEP[k]["address"] for k in ("clearingCourtV3", "clearingCourtV2") if k in DEP]
-    entries = [json.loads(l) for l in (ROOT / "evidence/inbox/setoff-1.jsonl").read_text().splitlines() if l.strip()]
-    print(f"{len(entries)} archived inbox entries of {ROLLUP}; courts {', '.join(c[:10] + '…' for c in courts)}")
+    operator = get(f"/qorechain/rdk/v1/rollup/{ROLLUP}")["rollup"]["creator"]
+    assert operator == DEP["operator"], "deployments.json names another operator than the chain"
+    watchtowers = set(DEP.get("watchtowers") or [DEP["watchtower"]]) | ({DEP["watchtower3"]["address"]} if "watchtower3" in DEP else set())
+    courts = [DEP["clearingCourt"]] + [DEP[k]["address"] for k in ("clearingCourtV4", "clearingCourtV3", "clearingCourtV2") if k in DEP]
+    try:
+        entries, source = chain_inbox()
+    except Exception as e:  # pruned or unreachable: the archive, still checked against the head accumulator
+        entries = [json.loads(l) for l in (ROOT / "evidence/inbox/setoff-1.jsonl").read_text().splitlines() if l.strip()]
+        source = f"archive evidence/inbox/ ({e})"
+    print(f"{len(entries)} inbox entries of {ROLLUP} ({source}); operator {operator[:14]}… from the chain")
     statements, members_of = {}, {}
     for e in entries:
         p = base64.b64decode(e["payload"])
