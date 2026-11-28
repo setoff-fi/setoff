@@ -12,6 +12,8 @@ export const ROLES: Record<string, string> = {
   qor1jud6h285leqqpy282c5l7su96xrcveuuvutpue: "Member B",
   qor1rega5keerdjfqr7rguvf2e80nenp5k8m6ppp7f: "Member C",
   qor1y7w5khdt75u8cfp5ahhy7aavhxem5u8gqed6wc: "Rogue submitter",
+  qor14ug5kgf6xqzcslw5ttywkwxe0k80uhl4zhvhpp: "Observer",
+  qor17za38vcxmd22vmrz3xjmdsccnpygw5yqtgyegr: "Court relayer",
 };
 
 export const WATCHTOWER = "qor1mkd5kf4u0lp7enlzm3wm3s77uwn53rgkzwe9lv";
