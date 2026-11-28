@@ -1355,6 +1355,7 @@ dependencies = [
 name = "setoff-netting"
 version = "0.1.0"
 dependencies = [
+ "ark-ff",
  "ml-dsa",
 ]
 

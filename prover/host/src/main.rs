@@ -50,6 +50,8 @@ fn journal_json(j: &[u8]) -> serde_json::Value {
         "openingHash": hex::encode(d.opening_hash),
         "statementHash": hex::encode(d.statement_hash),
         "keysHash": hex::encode(d.keys_hash),
+        "commitment": hex::encode(d.commitment),
+        "commitmentBound": d.flags & setoff_netting::FLAG_COMMITMENT != 0,
     })
 }
 
