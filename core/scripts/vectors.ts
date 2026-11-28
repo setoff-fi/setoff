@@ -18,7 +18,7 @@ const vectors = {
   epoch: 7, settleBy: 1795880188, count: 5,
   payment0: { debtor: B, creditor: C, amount: 5000000 },
   payment1: { debtor: A, creditor: C, amount: 7500000 },
-  cosign: hx(cosignMessage(h)),
+  cosign: hx(cosignMessage(h, court)),
   paid: hx(encodePaid({ statementHash: h, index: 1, batchIndex: 3n })),
   withdraw: hx(withdrawMessage({ chainId: "qorechain-diana", rollupId: "setoff-1", court, member: B, amountWei: 40n * 10n ** 18n, nonce: 2n })),
   bondout: hx(bondOutMessage({ chainId: "qorechain-diana", rollupId: "setoff-1", court, amountWei: 300n * 10n ** 18n, nonce: 0n })),

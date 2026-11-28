@@ -32,7 +32,10 @@ contract VectorsTest is Test {
 
     function test_cosignPaidWithdrawBondoutMatchCore() public view {
         bytes32 h = vm.parseJsonBytes32(json, ".statementHash");
-        assertEq(keccak256(SetoffCodec.cosignMessage(h)), keccak256(vm.parseJsonBytes(json, ".cosign")));
+        assertEq(
+            keccak256(SetoffCodec.cosignMessage(vm.parseJsonAddress(json, ".court"), h)),
+            keccak256(vm.parseJsonBytes(json, ".cosign"))
+        );
         bytes memory paid = vm.parseJsonBytes(json, ".paid");
         SetoffCodec.Paid memory pd = SetoffCodec.parsePaid(paid);
         assertEq(pd.statementHash, h);
