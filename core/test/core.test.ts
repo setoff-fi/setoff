@@ -200,3 +200,20 @@ test("replay: posts not from the operator cannot open epochs or inject obligatio
   const r = await replay({ chainId, rollupId, operator: op.address, watchtower: wt.address, pqcKey: async (a) => keysOf.get(a) }, entries);
   assert.equal(r.epochs.size, 0);
 });
+
+test("replay: attestations count from every listed watchtower and from no one else", async () => {
+  const op = party(10), w1 = party(11), w2 = party(12), outsider = party(13);
+  const keysOf = new Map([op, w1, w2, outsider].map((p) => [p.address, p.pqc.publicKey]));
+  const opening = { chainId, rollupId, epoch: 1n, settleBy: 10n, members: [party(1), party(2)].map((p) => ({ member: p.address, accountId: p.accountId })) };
+  const ob = encodeOpening(opening);
+  const st = buildStatement({ chainId, rollupId, opening, obligations: [] });
+  const paid = encodePaid({ statementHash: statementHash(st.bytes), index: 0, batchIndex: 1n });
+  const entries: InboxEntry[] = [];
+  const add = (poster: string, payload: Uint8Array) => entries.push({ seq: BigInt(entries.length), height: 1n, poster, payload });
+  add(op.address, post(KIND.open, signedBody(ob, sign(op.pqc.secretKey, ob))));
+  add(op.address, post(KIND.statement, signedBody(st.bytes, sign(op.pqc.secretKey, st.bytes))));
+  for (const w of [w1, w2, outsider]) add(w.address, post(KIND.paid, signedBody(paid, sign(w.pqc.secretKey, paid))));
+  const r = await replay({ chainId, rollupId, operator: op.address, watchtower: w1.address, watchtowers: [w1.address, w2.address], pqcKey: async (a) => keysOf.get(a) }, entries);
+  const e = r.epochs.get(1n)!;
+  assert.deepEqual(e.paid.map((p) => [p.by, p.valid]), [[w1.address, true], [w2.address, true]]);
+});
