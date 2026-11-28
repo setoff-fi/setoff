@@ -29,6 +29,17 @@ net plan with ML-DSA-87**, and only the net transfers reach `setoff-1`, a native
 ML-DSA-87 anchors and fraud proofs. A **ClearingCourt** on the EVM lane makes every promise enforceable, and nothing
 moves it but post-quantum signatures checked with `pqcVerify`.
 
+**In one screen**
+
+| | |
+|---|---|
+| The idea | firms owe each other all day; they record it **sealed** (ML-KEM-1024, hybrid with X25519), **co-sign** the net (ML-DSA-87), and only the net settles on a fraud-proof rollup |
+| What it proves | the six requirements, `npm run judge` → **6/6 PASS** in ~10 s with no key; every claim re-read from the chain (`npm run proof:check`) |
+| What enforces it | a court on the EVM lane moved only by ML-DSA-87 signatures (`pqcVerify`): margins, claims, a 2-of-3 watchtower quorum, an equivocation slash (90% burned) |
+| What watches it | our watchtowers won a fraud race from the mempool, and re-execute every batch of every qledger-v1 rollup on the testnet (2,263/2,263), judging a new batch in milliseconds |
+| What stays private | who owes whom, how much and why; a member can disclose one obligation to an auditor, provably, and nothing else |
+| What is next | a post-quantum STARK of the netting, so anyone can check a confidential epoch ([work in progress](docs/PROTOCOL.md)) |
+
 > Built for **Build Before Q-Day**, the QoreChain Developer Fest, **Protocol Builders** category. Everything below ran
 > on the `qorechain-diana` testnet, and every claim links to a transaction that `npm run proof:check` re-reads from
 > the chain (every 6 hours in CI).
