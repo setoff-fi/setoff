@@ -10,8 +10,9 @@ import { clearingCourtAbi } from "./abi/ClearingCourt.ts";
 import { readFileSync, writeFileSync } from "node:fs";
 import { createPublicClient, decodeEventLog, http, toFunctionSelector, type Abi, type Hex } from "viem";
 import { anchorVerifierAbi } from "./abi/AnchorVerifier.ts";
+import { nettingVerifierAbi } from "./abi/NettingVerifier.ts";
 
-const EVENT_ABIS: Abi[] = [clearingCourtAbi as Abi, anchorVerifierAbi as Abi];
+const EVENT_ABIS: Abi[] = [clearingCourtAbi as Abi, anchorVerifierAbi as Abi, nettingVerifierAbi as Abi];
 import { decodeQledgerTx } from "@qorechain/rdk";
 import { REST } from "./chain.ts";
 import { sleep } from "./util.ts";
@@ -132,7 +133,7 @@ for (const c of file.claims) {
   }
   rows.push({ c, ...out });
   console.log(`${c.id.padEnd(4)} ${out.problems.length ? "✗ " + out.problems.join("; ") : "✓"} ${c.claim.slice(0, 90)}`);
-  await sleep(250);
+  await sleep(500); // ≤2 REST requests per second
 }
 
 const tip = await withRetry(async () => {

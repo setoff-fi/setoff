@@ -180,6 +180,16 @@ n("withdrawal", "member-b executes the second withdrawal of batch 27 itself, wit
 e("receipt", "AnchorVerifier with the creator's ML-DSA-87 key pinned at deployment (rotation refused), every anchor recorded again",
   "0x27cea846a4a4060c6476d74392cb517a6586ebbd94092fea0c704c764342ca74", "anchor-verifier.md", None, None)
 
+NV = "0x49e3f5bddb228d510a94b7311426dc5302b9d4b1"
+GATE = "0x546c46b64acec2e8f7b3b4f29ed5e4109f8d0a3b"
+PROVE = "proveStaged(bytes,address[4],int256[4],uint256,bytes,bytes32)"
+e("receipt", "Netting proven on chain: NettingVerifier verifies the post-quantum STARK of confidential epoch 19's netting (8 obligations) and the operator's ML-DSA-87 netproof signature, 18.0M gas",
+  "0x79af99f63c2542a2cc9ec86ad1b98b4a1fdeb88926025250669d07cd86471016", "stark-onchain.md", NV, PROVE, ("NettingProven", {"epoch": "19", "count": "8"}))
+e("receipt", "Netting proven on chain for demo epoch 20 (8 obligations), whose obligations anyone can open with the published observer key",
+  "0x4932e5cafbee1cdb08645a6e24ac4819134c6a51be41229a26fe0178b13e1593", "stark-onchain.md", NV, PROVE, ("NettingProven", {"epoch": "20", "count": "8"}))
+e("court", "NettingGate locks court v5 margin for epoch 19's netting-proven statement (an unproven epoch is refused, NettingNotProven)",
+  "0x1275d57fc4632ebe2e4e8f1db8f91633adb32b893f4c8e86392bbf84b1eada2e", "stark-onchain.md", GATE, "lock(bytes,bytes,bytes,uint8)", ("MarginLocked", {}))
+
 out = [{"id": f"C{i + 1}", **c} for i, c in enumerate(claims)]
 with open("evidence/claims.json", "w") as f:
     json.dump({"chainId": "qorechain-diana", "rollupId": "setoff-1", "claims": out}, f, indent=1)

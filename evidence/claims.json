@@ -855,6 +855,63 @@
     "function": null,
     "from": "0xf0bb13b306db54a66c6289a5b6c3189848875080"
    }
+  },
+  {
+   "id": "C59",
+   "requirement": "receipt",
+   "claim": "Netting proven on chain: NettingVerifier verifies the post-quantum STARK of confidential epoch 19's netting (8 obligations) and the operator's ML-DSA-87 netproof signature, 18.0M gas",
+   "lane": "evm",
+   "tx": "0x79af99f63c2542a2cc9ec86ad1b98b4a1fdeb88926025250669d07cd86471016",
+   "evidence": "stark-onchain.md",
+   "check": {
+    "to": "0x49e3f5bddb228d510a94b7311426dc5302b9d4b1",
+    "function": "proveStaged(bytes,address[4],int256[4],uint256,bytes,bytes32)",
+    "from": "0xf0bb13b306db54a66c6289a5b6c3189848875080",
+    "event": {
+     "name": "NettingProven",
+     "args": {
+      "epoch": "19",
+      "count": "8"
+     }
+    }
+   }
+  },
+  {
+   "id": "C60",
+   "requirement": "receipt",
+   "claim": "Netting proven on chain for demo epoch 20 (8 obligations), whose obligations anyone can open with the published observer key",
+   "lane": "evm",
+   "tx": "0x4932e5cafbee1cdb08645a6e24ac4819134c6a51be41229a26fe0178b13e1593",
+   "evidence": "stark-onchain.md",
+   "check": {
+    "to": "0x49e3f5bddb228d510a94b7311426dc5302b9d4b1",
+    "function": "proveStaged(bytes,address[4],int256[4],uint256,bytes,bytes32)",
+    "from": "0xf0bb13b306db54a66c6289a5b6c3189848875080",
+    "event": {
+     "name": "NettingProven",
+     "args": {
+      "epoch": "20",
+      "count": "8"
+     }
+    }
+   }
+  },
+  {
+   "id": "C61",
+   "requirement": "court",
+   "claim": "NettingGate locks court v5 margin for epoch 19's netting-proven statement (an unproven epoch is refused, NettingNotProven)",
+   "lane": "evm",
+   "tx": "0x1275d57fc4632ebe2e4e8f1db8f91633adb32b893f4c8e86392bbf84b1eada2e",
+   "evidence": "stark-onchain.md",
+   "check": {
+    "to": "0x546c46b64acec2e8f7b3b4f29ed5e4109f8d0a3b",
+    "function": "lock(bytes,bytes,bytes,uint8)",
+    "from": "0xf0bb13b306db54a66c6289a5b6c3189848875080",
+    "event": {
+     "name": "MarginLocked",
+     "args": {}
+    }
+   }
   }
  ]
 }
