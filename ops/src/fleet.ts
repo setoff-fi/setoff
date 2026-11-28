@@ -27,6 +27,8 @@ async function qledgerRollups(): Promise<RawRollup[]> {
 
 class RollupCache {
   entries: QledgerEntry[] = [];
+  /** The inbox position the chain has consumed (the next batch starts here), kept current from block events. */
+  consumed?: number;
   acc: Uint8Array | string = EMPTY_INBOX_ACC;
   constructor(readonly id: string) {}
   get env() {
@@ -139,14 +141,16 @@ async function watch() {
   {
     const sub = await createSubscriptionClient(client.network.endpoints.rpc.replace(/^http/, "ws"));
     const str = (x: unknown) => (x instanceof Uint8Array ? new TextDecoder().decode(x) : String(x));
-    for (const q of ["tm.event='Tx' AND rdk_data_posted.rollup_id EXISTS", "tm.event='Tx' AND rdk_rollup_deposit.rollup_id EXISTS"]) {
+    for (const q of ["tm.event='Tx' AND rdk_data_posted.rollup_id EXISTS", "tm.event='Tx' AND rdk_rollup_deposit.rollup_id EXISTS", "tm.event='Tx' AND rdk_inbox_consumed.rollup_id EXISTS", "tm.event='Tx' AND rdk_inbox_rolled_back.rollup_id EXISTS"]) {
       sub.subscribeTx(q).subscribe({
         next: (ev) => {
           const events = ((ev.result as { events?: { type: string; attributes: { key: unknown; value: unknown }[] }[] })?.events ?? []);
           for (const e of events) {
-            if (e.type !== "rdk_data_posted" && e.type !== "rdk_rollup_deposit") continue;
             const a = Object.fromEntries(e.attributes.map((x) => [str(x.key), str(x.value)]));
             const c = caches.get(a.rollup_id);
+            if (c && e.type === "rdk_inbox_consumed" && a.inbox_end) c.consumed = Number(a.inbox_end);
+            if (c && e.type === "rdk_inbox_rolled_back") c.consumed = undefined; // re-read from the chain next time
+            if (e.type !== "rdk_data_posted" && e.type !== "rdk_rollup_deposit") continue;
             if (c && a.sequence) void c.extendTo(Number(a.sequence)).catch(() => undefined);
           }
         },
@@ -160,6 +164,7 @@ async function watch() {
       const head = Number((await rdk.rest.getInbox(c.id).catch(() => undefined))?.headSequence ?? 0);
       await c.extendTo(head).catch((e) => log(`${c.id}: preload failed (${(e as Error).message.slice(0, 80)})`));
       log(`${c.id}: ${c.entries.length} inbox entries preloaded`);
+      c.consumed = Number((await rdk.rest.getInbox(c.id).catch(() => undefined))?.consumedSequence ?? NaN) || undefined;
     }
   })();
   for (;;) {
@@ -176,11 +181,12 @@ async function watch() {
           if (!cache) continue;
           void (async () => {
             const t0 = Date.now();
-            const inbox = await rdk.rest.getInbox(m.rollupId);
+            // The batch starts where the chain's inbox was consumed: from block events when known, else one REST read.
+            const inboxStart = cache.consumed ?? Number((await rdk.rest.getInbox(m.rollupId)).consumedSequence);
             if (Number(m.inboxEnd) > MAX_INBOX) return log(`${m.rollupId} batch ${m.batchIndex}: inbox too long, not judged`);
             const warm = cache.entries.length >= Number(m.inboxEnd);
             await cache.extendTo(Number(m.inboxEnd));
-            const claim = { inboxStart: Number(inbox.consumedSequence), inboxEnd: Number(m.inboxEnd), dataHash: m.dataHash, prevStateRoot: m.prevStateRoot, stateRoot: m.stateRoot, withdrawalsRoot: m.withdrawalsRoot };
+            const claim = { inboxStart, inboxEnd: Number(m.inboxEnd), dataHash: m.dataHash, prevStateRoot: m.prevStateRoot, stateRoot: m.stateRoot, withdrawalsRoot: m.withdrawalsRoot };
             const { fraud, proof } = cache.judge(claim);
             if (!fraud) return log(`${m.rollupId} batch ${m.batchIndex}: honest (${Date.now() - t0} ms${warm ? ", cache already current" : ""})`);
             log(`${m.rollupId} batch ${m.batchIndex}: WRONG, challenging from the mempool (${Date.now() - t0} ms)`);
