@@ -5,7 +5,7 @@
 <p align="center">
   <a href="https://github.com/setoff-fi/setoff/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/setoff-fi/setoff/actions/workflows/ci.yml/badge.svg"></a>
   <a href="https://github.com/setoff-fi/setoff/actions/workflows/verify-testnet.yml"><img alt="Live testnet check" src="https://github.com/setoff-fi/setoff/actions/workflows/verify-testnet.yml/badge.svg"></a>
-  <!-- n:claims.badge --><a href="PROOF.md"><img alt="claims proven on chain" src="https://img.shields.io/badge/claims_on_chain-58%2F58-1E5A43"></a><!-- /n -->
+  <!-- n:claims.badge --><a href="PROOF.md"><img alt="claims proven on chain" src="https://img.shields.io/badge/claims_on_chain-61%2F61-1E5A43"></a><!-- /n -->
   <img alt="ML-DSA-87" src="https://img.shields.io/badge/signatures-ML--DSA--87-12261F">
   <img alt="ML-KEM-1024" src="https://img.shields.io/badge/sealing-ML--KEM--1024-7E1D2A">
   <a href="LICENSE"><img alt="MIT" src="https://img.shields.io/badge/license-MIT-56645D"></a>
@@ -35,7 +35,7 @@ post-quantum signatures checked with `pqcVerify`.
 | | |
 |---|---|
 | The idea | firms owe each other all day; they record it **sealed** (ML-KEM-1024; hybrid ML-KEM-1024 + X25519 epoch keys since epoch 19), **co-sign** the net (ML-DSA-87), and only the net settles on a fraud-proof rollup |
-| What it proves | the six requirements: `npm run judge` → **6/6 PASS** in about 10 s with no key; <!-- n:claims.holding -->58/58<!-- /n --> numbered claims re-read from the chain (`npm run proof:check`) |
+| What it proves | the six requirements: `npm run judge` → **6/6 PASS** in about 10 s with no key; <!-- n:claims.holding -->61/61<!-- /n --> numbered claims re-read from the chain (`npm run proof:check`) |
 | What enforces it | ClearingCourt v5 on the EVM lane, moved only by ML-DSA-87 signatures (`pqcVerify`): margins, claims, a 2-of-3 watchtower quorum, an equivocation slash (90% burned) |
 | What watches it | our watchtower won a fraud race from the mempool, and re-executes every batch of every qledger-v1 rollup on the testnet (<!-- n:fleet.reproduced -->2,263/2,263<!-- /n --> in the last audit) |
 | What stays private | who owes whom, how much and why; sealed posts padded to one size since epoch 14; a member can disclose one obligation to an auditor, provably, and nothing else |
@@ -97,19 +97,20 @@ Every count below is generated, never typed: values in [`docs/numbers.json`](doc
 
 <!-- numbers:start -->
 
-Measured at native height 10,937,645 (EVM block 10,937,645), 2026-11-28 23:43 UTC, by `npm run docs:numbers`; repo numbers re-counted by `npm run docs:check` in CI.
+Measured at native height 10,938,112 (EVM block 10,938,112), 2026-11-28 23:54 UTC, by `npm run docs:numbers`; repo numbers re-counted by `npm run docs:check` in CI.
 
 | What | Value |
 |---|---|
-| `setoff-1` batches | 42 submitted, 36 finalized; 41 ML-DSA-87 anchors on L1 |
+| `setoff-1` batches | 42 submitted, 38 finalized; 41 ML-DSA-87 anchors on L1 |
 | AnchorVerifier (Solidity, `pqcVerify`) | 41 `setoff-1` anchors recorded (`0xfb592327…`) |
 | AnchorRegistry (any rollup) | 41 anchors of 16 rollups recorded; 35 (14 rollups) attested final by a watchtower quorum |
+| Netting proven on chain (`NettingVerifier`) | 2 statements, epochs 19, 20 ([evidence](evidence/stark-onchain.md)) |
 | Epochs opened | 23 (latest 23): 14 demo (readable with the published observer key), 9 confidential |
 | Daemon cycles logged | 13 in [`evidence/operations.jsonl`](evidence/operations.jsonl) (epochs 8–22) |
 | Withdrawals executed on L1 | 18 `MsgExecuteWithdrawal` for `setoff-1` |
 | ClearingCourt v5 | bond 300 QOR; margins member-a 40, member-b 40, member-c 40 QOR; 2-of-3 watchtowers; `firstEpoch` 13 |
 | Fleet audit | 2,263/2,263 batches of 16 qledger-v1 rollups reproduced (2,235 of 15 other rollups), 2026-11-28T20:01 UTC ([audit](evidence/fleet-audit.md)) |
-| Claims | 58/58 hold at height 10,930,978, 2026-11-28 21:02 UTC ([PROOF.md](PROOF.md)) |
+| Claims | 61/61 hold at height 10,938,098, 2026-11-28 23:54 UTC ([PROOF.md](PROOF.md)) |
 | Tests (declared in the test files) | core 30, ops 6, web 46, contracts 158 (Foundry), tools 11 (Python); 251 in all |
 
 <!-- numbers:end -->
@@ -253,7 +254,7 @@ bytecode is checked against the source in CI.
 | [`web/`](web) | the app | <!-- n:tests.web -->46<!-- /n --> |
 | [`tools/`](tools) | the independent Python check, with qledger-v1 re-executed in Python | <!-- n:tests.tools -->11<!-- /n --> unit (RDK vectors) + live checks |
 | [`docs/`](docs) | [protocol](docs/PROTOCOL.md), [metrics](docs/METRICS.md), [numbers](docs/numbers.json), [CBOM](docs/cbom.cdx.json) | |
-| [`evidence/`](evidence) | every drill and deployment ([index](EVIDENCE.md)), [`claims.json`](evidence/claims.json), the checked inbox archive | <!-- n:claims.total -->58<!-- /n --> claims |
+| [`evidence/`](evidence) | every drill and deployment ([index](EVIDENCE.md)), [`claims.json`](evidence/claims.json), the checked inbox archive | <!-- n:claims.total -->61<!-- /n --> claims |
 </details>
 
 <details>
