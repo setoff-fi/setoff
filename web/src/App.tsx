@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { ChainProvider, useChain } from "./data.tsx";
 import { relative } from "./format.ts";
 import { Batches } from "./pages/Batches.tsx";
+import { Court } from "./pages/Court.tsx";
 import { Epochs } from "./pages/Epochs.tsx";
 import { Inbox } from "./pages/Inbox.tsx";
 import { Overview } from "./pages/Overview.tsx";
@@ -14,6 +15,7 @@ const ROUTES = [
   { path: "/inbox", label: "Two views", page: Inbox },
   { path: "/epochs", label: "Epochs", page: Epochs },
   { path: "/batches", label: "Batches and receipts", page: Batches },
+  { path: "/court", label: "Court", page: Court },
   { path: "/trust", label: "Trust", page: Trust },
 ] as const;
 
