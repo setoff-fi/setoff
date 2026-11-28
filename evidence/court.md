@@ -83,3 +83,20 @@ Both watchtowers, which count only transfers that executed (red-team fix C1), re
 exists and the creditor's claim stands; it is executed from member-a's margin after the dispute window:
 `execute` on v3 → `0xc3412a8d73e2d7e976db7fa2e83081ffb8c5bb1bb6b340e63897372b38362a02` (member-a's margin 40 → 33 QOR, 7 QOR to the creditor, no claim left open). watchtower-2
 alone then signed a false PAID for member-c's unpaid payment: the court refused it with `QuorumNotMet`.
+
+## Court v4: the full cycle (epoch 6, and epoch 5's leftover claim)
+
+Epoch 6 had two net payments: member-b paid its 6 QOR (inbox 106, batch 11), member-c did not pay its 3.5 QOR.
+The creditor claimed both; the paid one was disproved by both watchtowers, the unpaid one was executed.
+
+| Step | Transaction |
+|---|---|
+| Claim on payment #1 (member-b, 6 QOR) | `0x03581aeea0afd3ca5b33834e3cac2884fc6ad6590d05fa8d22a7679478ec46cb` |
+| Claim on payment #0 (member-c, 3.5 QOR) | `0x9dc7f3b41858e2e3a89bc3e6843f58f440ea2243340ab54c1fba1657ca2999b9` |
+| watchtower posts PAID for payment #1 once batch 11 is final (inbox post) | `DFE9E64B39B796621078AE42184E9EC9130AE0DD9F14726382EFD0FA273D8120` |
+| watchtower-2 posts PAID for payment #1 (inbox post) | `94EA9D3B064E45A22BCDD8701403789C7941EE8420A8F3DD47C8280F98A931E2` |
+| **Disproof with 2 of 2 attestations**, each checked with `pqcVerify`: the claim on the paid debtor is cancelled | `0x181db7306b1974698960b532febbdf5d356f201cb72ab107ee5f54553d8df256` |
+| watchtower-2 alone signs PAID for member-c's unpaid payment: **reverted `QuorumNotMet`** | (simulated and refused, nothing on chain) |
+| Execute after the dispute window: 3.5 QOR from member-c's margin to the creditor (credited as `owed`) | `0x50af1ff17f5288954899e66ea19e530a02cf40f8f9b00b9260b0162058f4bc0b` |
+| The creditor collects (`withdrawOwed`, pull payment) | `0x4376c4996d0f6bf7c2bb9c7eacae58b83600d303557159b353cef615f19972cf` |
+| Epoch 5's claim against member-a (unfunded transfer), executed on v4: margin 40 → 33 QOR | `0x5b57d3e29e22e86833da261722f50a18120b128a6c61d12c739c78ddd992be77` |

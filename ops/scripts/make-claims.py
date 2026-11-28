@@ -144,6 +144,13 @@ e("receipt", "Anchor of batch 14 recorded in the AnchorVerifier with the conflic
   "0x94285fa75db61b7f01c7efa3081a1d33a265defbf84b4137e37741a9ace8144d", "anchor-verifier.md", AV2,
   "recordAnchor(uint64,bytes,bytes,uint64,bytes,bytes)")
 
+e("court", "Court v4: a paid debtor's claim cancelled by 2-of-2 watchtower attestations (pqcVerify)",
+  "0x181db7306b1974698960b532febbdf5d356f201cb72ab107ee5f54553d8df256", "court.md", V4, "disprove(bytes32,bytes,address[],bytes[])")
+e("court", "Court v4: an unpaid net executed from the debtor's margin after the dispute window",
+  "0x50af1ff17f5288954899e66ea19e530a02cf40f8f9b00b9260b0162058f4bc0b", "court.md", V4, "execute(bytes32)")
+e("court", "Court v4: the creditor collects what it is owed (pull payment)",
+  "0x4376c4996d0f6bf7c2bb9c7eacae58b83600d303557159b353cef615f19972cf", "court.md", V4, "withdrawOwed(address)")
+
 out = [{"id": f"C{i + 1}", **c} for i, c in enumerate(claims)]
 with open("evidence/claims.json", "w") as f:
     json.dump({"chainId": "qorechain-diana", "rollupId": "setoff-1", "claims": out}, f, indent=1)

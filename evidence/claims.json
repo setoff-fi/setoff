@@ -626,6 +626,45 @@
     "function": "recordAnchor(uint64,bytes,bytes,uint64,bytes,bytes)",
     "from": "0xf0bb13b306db54a66c6289a5b6c3189848875080"
    }
+  },
+  {
+   "id": "C47",
+   "requirement": "court",
+   "claim": "Court v4: a paid debtor's claim cancelled by 2-of-2 watchtower attestations (pqcVerify)",
+   "lane": "evm",
+   "tx": "0x181db7306b1974698960b532febbdf5d356f201cb72ab107ee5f54553d8df256",
+   "evidence": "court.md",
+   "check": {
+    "to": "0xced7212d62f89582f2c13c8cc0c0c8c0eb19a5ab",
+    "function": "disprove(bytes32,bytes,address[],bytes[])",
+    "from": "0xf0bb13b306db54a66c6289a5b6c3189848875080"
+   }
+  },
+  {
+   "id": "C48",
+   "requirement": "court",
+   "claim": "Court v4: an unpaid net executed from the debtor's margin after the dispute window",
+   "lane": "evm",
+   "tx": "0x50af1ff17f5288954899e66ea19e530a02cf40f8f9b00b9260b0162058f4bc0b",
+   "evidence": "court.md",
+   "check": {
+    "to": "0xced7212d62f89582f2c13c8cc0c0c8c0eb19a5ab",
+    "function": "execute(bytes32)",
+    "from": "0xf0bb13b306db54a66c6289a5b6c3189848875080"
+   }
+  },
+  {
+   "id": "C49",
+   "requirement": "court",
+   "claim": "Court v4: the creditor collects what it is owed (pull payment)",
+   "lane": "evm",
+   "tx": "0x4376c4996d0f6bf7c2bb9c7eacae58b83600d303557159b353cef615f19972cf",
+   "evidence": "court.md",
+   "check": {
+    "to": "0xced7212d62f89582f2c13c8cc0c0c8c0eb19a5ab",
+    "function": "withdrawOwed(address)",
+    "from": "0xf0bb13b306db54a66c6289a5b6c3189848875080"
+   }
   }
  ]
 }
