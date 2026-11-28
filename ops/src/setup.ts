@@ -11,10 +11,11 @@ export const ROLLUP_ID = process.env.ROLLUP_ID ?? "setoff-1";
 const TARGET_QOR: Partial<Record<Role, number>> = {
   observer: 20,
   watchtower: 200,
+  "watchtower-2": 200,
   "member-a": 300,
   "member-b": 300,
   "member-c": 300,
-  rogue: 1_150,
+  ...(process.env.BOND_ROGUE ? { rogue: 1_150 } : {}),
 };
 
 const log = (...a: unknown[]) => console.log(new Date().toISOString().slice(11, 19), ...a);
@@ -65,7 +66,8 @@ async function main() {
   } else log(`rollup ${ROLLUP_ID} exists`);
 
   // 4. Bond the operator (honest submitter) and the rogue (fraud drill).
-  for (const role of ["operator", "rogue"] as const) {
+  // The rogue is bonded only for a fraud drill (BOND_ROGUE=1): its bond is slashed every time.
+  for (const role of (process.env.BOND_ROGUE ? ["operator", "rogue"] : ["operator"]) as ("operator" | "rogue")[]) {
     const acc = accounts[role]!;
     const bond = await rdk.rest.getSubmitterBond(ROLLUP_ID, acc.address);
     if (BigInt(bond.amount) >= 1_000_000_000n) continue;

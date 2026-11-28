@@ -41,17 +41,19 @@ function saveKeys(keys: EpochKey[]) {
   writeFileSync(KEYS_FILE, JSON.stringify(keys.map((k) => ({ epoch: String(k.epoch), key: Buffer.from(k.key).toString("hex") }))), { mode: 0o600 });
 }
 
+export const WATCHTOWERS: Role[] = ["watchtower", "watchtower-2"];
+
 async function addresses() {
   const r = async (role: Role) => (await roleKeys(role)).address;
-  return { operator: await r("operator"), watchtower: await r("watchtower") };
+  return { operator: await r("operator"), watchtower: await r("watchtower"), watchtowers: await Promise.all(WATCHTOWERS.map(r)) };
 }
 
 export async function replayAs(role?: Role): Promise<Replay> {
-  const { operator, watchtower } = await addresses();
+  const { operator, watchtower, watchtowers } = await addresses();
   const reader = role && role !== "operator" ? await roleKeys(role) : undefined;
   return replay(
     {
-      chainId: CHAIN_ID, rollupId: ROLLUP_ID, operator, watchtower, pqcKey,
+      chainId: CHAIN_ID, rollupId: ROLLUP_ID, operator, watchtower, watchtowers, pqcKey,
       reader: reader ? { address: reader.address, keys: reader.seal } : undefined,
       knownKeys: role === "operator" ? loadKeys() : undefined,
     },
@@ -75,20 +77,20 @@ async function open(settleIn = 7200) {
   const r = await replayAs("operator");
   const epoch = (latestEpoch(r) ?? 0n) + 1n;
   const members = await Promise.all(MEMBERS.map((m) => roleKeys(m)));
-  const wt = await roleKeys("watchtower");
+  const wts = await Promise.all(WATCHTOWERS.map((w) => roleKeys(w)));
   const observers = await Promise.all(OBSERVERS.map((m) => roleKeys(m)));
   const opening: Opening = {
     chainId: CHAIN_ID, rollupId: ROLLUP_ID, epoch, settleBy: BigInt(Math.floor(Date.now() / 1000) + settleIn),
     members: [
       ...members.map((m) => ({ member: m.address, accountId: m.qledger.accountId })),
-      ...[wt, ...observers].map((m) => ({ member: m.address, accountId: new Uint8Array(32) })),
+      ...[...wts, ...observers].map((m) => ({ member: m.address, accountId: new Uint8Array(32) })),
     ],
   };
   const bytes = encodeOpening(opening);
   await postAs(op, post(KIND.open, signedBody(bytes, sign(op.pqcKeypair.secretKey, bytes))), `EPOCH_OPEN ${epoch}`);
   const epochKey: EpochKey = { epoch, key: randomBytes(32) };
   saveKeys([...loadKeys().filter((k) => k.epoch !== epoch), epochKey]);
-  for (const m of [...members, wt, ...observers]) {
+  for (const m of [...members, ...wts, ...observers]) {
     await postAs(op, epochKeyPost({ chainId: CHAIN_ID, rollupId: ROLLUP_ID, epochKey, member: m.address, recipient: recipientOf(m.seal) }), `EPOCH_KEY ${epoch} → ${m.role}`);
   }
 }

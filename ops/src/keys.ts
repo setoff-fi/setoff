@@ -21,6 +21,7 @@ export const ROLES = [
   "member-b",
   "member-c",
   "rogue",      // second bonded submitter, used only for the fraud drill
+  "watchtower-2", // a second, independently run watchtower (payment attestations need a quorum in the court)
 ] as const;
 export type Role = (typeof ROLES)[number];
 

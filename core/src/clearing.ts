@@ -22,6 +22,8 @@ export interface ReplayContext {
   rollupId: string;
   operator: string;
   watchtower: string;
+  /** Every watchtower whose attestations and alerts count (defaults to `[watchtower]`). */
+  watchtowers?: string[];
   /** Registered ML-DSA-87 public key of an account (undefined if none). */
   pqcKey(address: string): Promise<Uint8Array | undefined>;
   /** The reader's QoreSeal keys and address, to open epoch keys sent to it. */
@@ -64,8 +66,8 @@ export interface EpochView {
   agreed?: SeenStatement;
   equivocation?: [SeenStatement, SeenStatement];
   cosigns: Map<string, { seq: bigint; valid: boolean; statementHash: string; sig: Uint8Array }>;
-  paid: { seq: bigint; paid: Paid; valid: boolean; message: Uint8Array; sig: Uint8Array }[];
-  alerts: { seq: bigint; alert: Alert; valid: boolean }[];
+  paid: { seq: bigint; paid: Paid; valid: boolean; message: Uint8Array; sig: Uint8Array; by: string }[];
+  alerts: { seq: bigint; alert: Alert; valid: boolean; by: string }[];
 }
 
 export interface Replay {
@@ -103,7 +105,7 @@ export async function replay(ctx: ReplayContext, entries: InboxEntry[]): Promise
     return v;
   };
   const operatorKey = await pk(ctx.operator);
-  const watchtowerKey = await pk(ctx.watchtower);
+  const watchtowers = new Set(ctx.watchtowers ?? [ctx.watchtower]);
   let current: bigint | undefined;
   const seenSeq = new Map<bigint, Set<string>>(); // epoch -> "debtor/seq"
 
@@ -194,19 +196,21 @@ export async function replay(ctx: ReplayContext, entries: InboxEntry[]): Promise
           break;
         }
         case KIND.paid: {
-          if (e.poster !== ctx.watchtower || !watchtowerKey) break;
+          const wk = watchtowers.has(e.poster) ? await pk(e.poster) : undefined;
+          if (!wk) break;
           const { message, sig } = splitSigned(p.body);
           const paid = decodePaid(message);
-          const valid = verify(watchtowerKey, message, sig);
-          for (const v of epochs.values()) if (v.statements.some((s) => equalBytes(s.hash, paid.statementHash))) v.paid.push({ seq: e.seq, paid, valid, message: message.slice(), sig: sig.slice() });
+          const valid = verify(wk, message, sig);
+          for (const v of epochs.values()) if (v.statements.some((s) => equalBytes(s.hash, paid.statementHash))) v.paid.push({ seq: e.seq, paid, valid, message: message.slice(), sig: sig.slice(), by: e.poster });
           break;
         }
         case KIND.alert: {
-          if (e.poster !== ctx.watchtower || !watchtowerKey) break;
+          const wk = watchtowers.has(e.poster) ? await pk(e.poster) : undefined;
+          if (!wk) break;
           const { message, sig } = splitSigned(p.body);
           const alert = decodeAlert(message);
           if (alert.rollupId !== ctx.rollupId) break;
-          ep(alert.epoch).alerts.push({ seq: e.seq, alert, valid: verify(watchtowerKey, message, sig) });
+          ep(alert.epoch).alerts.push({ seq: e.seq, alert, valid: verify(wk, message, sig), by: e.poster });
           break;
         }
         default:
