@@ -23,6 +23,8 @@ Re-check it yourself without any key: `cd ops && npm run verify`.
 | [`evidence/statement-drill.md`](evidence/statement-drill.md) | false statement refused, alerts, equivocation slashed |
 | [`evidence/member-removal.md`](evidence/member-removal.md) | removed member cannot read the new epoch |
 | [`evidence/pqc-precompile-probe.md`](evidence/pqc-precompile-probe.md) | `pqcVerify` / `pqcKeyStatus` probe, relayer and observer |
-| [`evidence/court.md`](evidence/court.md) | ClearingCourt deployment, margins, slash, claims |
+| [`evidence/court.md`](evidence/court.md) | ClearingCourt deployment, margins, slash, claims, attestations, a disproved claim |
+| [`evidence/withdrawal.md`](evidence/withdrawal.md) | 10 QOR withdrawn to L1 |
+| [`evidence/epoch-4-demo.md`](evidence/epoch-4-demo.md) | a full epoch in one command |
 | [`evidence/receipts/`](evidence/receipts) | settlement receipts and their verification |
 | [`deployments/qorechain-diana.json`](deployments/qorechain-diana.json) | every address |
