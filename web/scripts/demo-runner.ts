@@ -5,6 +5,7 @@
 //   POST /api/demo/run      starts one run (409 while one runs); same-origin localhost requests only
 //   GET  /api/demo/stream   SSE: every line so far, then each new one ("line"), then "end" with the exit code
 //
+// It refuses to start while the operations daemon holds ~/.config/setoff/cycle.lock.
 // The run uses the operator's own keys from ~/.config/setoff, read by ops itself: this plugin only checks that the
 // file exists, never opens it, and redacts anything shaped like a key or a mnemonic before a line leaves the process.
 // After a successful run the log is saved to public/demo/last-run.json, the run the static build replays.
@@ -20,6 +21,9 @@ const WEB = join(dirname(fileURLToPath(import.meta.url)), "..");
 const OPS = join(WEB, "..", "ops");
 const RECORD = join(WEB, "public", "demo", "last-run.json");
 const KEY_FILE = join(homedir(), ".config", "setoff", "testnet.mnemonic");
+/** Created by the operations daemon while a cycle runs: two runs with the same operator account would collide
+ * (account sequence mismatches, members paying the wrong epoch). */
+export const CYCLE_LOCK = join(homedir(), ".config", "setoff", "cycle.lock");
 const MAX_LINES = 500;
 const TIMEOUT_MS = 6 * 60_000;
 
@@ -62,6 +66,12 @@ function availability(): { available: boolean; reason?: string } {
   if (!existsSync(join(OPS, "src", "demo.ts"))) return { available: false, reason: "ops/src/demo.ts is not next to this app" };
   if (!existsSync(KEY_FILE) && !process.env.SETOFF_MNEMONIC) return { available: false, reason: "no operator key on this machine" };
   return { available: true };
+}
+
+/** Why a run cannot start right now, if it cannot. */
+function busyReason(): string | undefined {
+  if (existsSync(CYCLE_LOCK)) return "the operations daemon is running a clearing cycle with the same operator account; try again in a few minutes";
+  return undefined;
 }
 
 function send(res: ServerResponse, event: string, data: unknown) {
@@ -131,13 +141,15 @@ export function demoRunner(): Plugin {
         const path = (req.url ?? "/").split("?")[0];
         if (!isLoopback(req.socket.remoteAddress)) return json(res, 403, { error: "local only" });
         if (req.method === "GET" && path === "/status") {
-          return json(res, 200, { ...availability(), running: !!s.child, startedAt: s.startedAt, lines: s.lines.length, exitCode: s.exitCode });
+          return json(res, 200, { ...availability(), busy: busyReason(), running: !!s.child, startedAt: s.startedAt, lines: s.lines.length, exitCode: s.exitCode });
         }
         if (req.method === "POST" && path === "/run") {
           if (!sameLocalOrigin(req.headers.host, req.headers.origin)) return json(res, 403, { error: "same-origin localhost requests only" });
           const a = availability();
           if (!a.available) return json(res, 503, { error: a.reason });
           if (s.child) return json(res, 409, { error: "a run is already in progress", startedAt: s.startedAt });
+          const busy = busyReason();
+          if (busy) return json(res, 423, { error: `Not started: ${busy}.` });
           start();
           return json(res, 202, { startedAt: s.startedAt });
         }

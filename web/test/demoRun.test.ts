@@ -49,8 +49,8 @@ describe("the epoch 4 demo log", () => {
   });
 });
 
-describe("the recorded run shipped with the app (epoch 12, keys from the KEM registry, co-signatures naming the court)", () => {
-  const run = JSON.parse(readFileSync(new URL("../public/demo/last-run.json", import.meta.url), "utf8")) as { recordedAt: string; lines: string[] };
+describe("a run in the current ops format (keys from the KEM registry, co-signatures naming the court)", () => {
+  const run = JSON.parse(readFileSync(new URL("./fixtures/demo-run-new-format.json", import.meta.url), "utf8")) as { recordedAt: string; lines: string[] };
   const ev = parseDemoLog(run.lines);
   const p = ev.filter((e): e is Extract<DemoEvent, { kind: "post" }> => e.kind === "post");
 
