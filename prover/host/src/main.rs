@@ -1,0 +1,161 @@
+//! setoff-stark: proves and verifies the netting STARK of one Setoff epoch (docs/PROTOCOL.md §3.12).
+//!
+//!   setoff-stark image-id                         the guest's image ID (what every verifier pins)
+//!   setoff-stark execute <input.bin>              run the guest without proving: cycles and journal
+//!   setoff-stark prove <input.bin> <bundle.json>  prove (RISC Zero succinct STARK receipt) and write the bundle
+//!   setoff-stark verify <bundle.json>             verify the receipt against the pinned image ID, print the journal
+//!
+//! `input.bin` is `setoff_netting::encode_input` (private: it holds the obligations). The bundle holds only the
+//! receipt and the journal. Proving uses the local `r0vm` (set RISC0_SERVER_PATH to pick one); no network.
+use std::time::Instant;
+
+use base64::Engine;
+use risc0_zkvm::{default_executor, default_prover, ExecutorEnv, InnerReceipt, ProverOpts, Receipt};
+use serde::{Deserialize, Serialize};
+use setoff_stark_methods::{SETOFF_NETTING_GUEST_ELF, SETOFF_NETTING_GUEST_ID};
+use sha2::{Digest as _, Sha256};
+
+#[derive(Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct Bundle {
+    format: String,
+    zkvm: String,
+    receipt_kind: String,
+    image_id: String,
+    journal: String,
+    receipt_sha256: String,
+    stats: Stats,
+    receipt: String,
+}
+
+#[derive(Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct Stats {
+    total_cycles: u64,
+    user_cycles: u64,
+    segments: usize,
+    prove_seconds: f64,
+    receipt_bytes: usize,
+}
+
+fn image_id_hex() -> String {
+    hex::encode(risc0_zkvm::sha::Digest::from(SETOFF_NETTING_GUEST_ID).as_bytes())
+}
+
+fn journal_json(j: &[u8]) -> serde_json::Value {
+    let d = setoff_netting::decode_journal(j).expect("journal");
+    serde_json::json!({
+        "version": d.version,
+        "signaturesChecked": d.flags & setoff_netting::FLAG_SIGNATURES != 0,
+        "openingHash": hex::encode(d.opening_hash),
+        "statementHash": hex::encode(d.statement_hash),
+        "keysHash": hex::encode(d.keys_hash),
+    })
+}
+
+fn env_for(input: &[u8]) -> ExecutorEnv<'static> {
+    // Check the relation natively first: a bad input fails here with a readable error instead of a guest panic.
+    let decoded = setoff_netting::decode_input(input).unwrap_or_else(|e| fail(&format!("input: {e:?}")));
+    let sha = |b: &[u8]| -> [u8; 32] { Sha256::digest(b).into() };
+    let verify: setoff_netting::SigCheck = &setoff_netting::mldsa::verify;
+    if let Err(e) = setoff_netting::check(&decoded, &sha, Some(verify)) {
+        fail(&format!("the epoch does not satisfy the netting relation: {e:?}"));
+    }
+    // Small segments keep the prover's memory low (po2 18 ≈ 1 GB per segment on this Mac); SETOFF_SEGMENT_PO2 to change.
+    let po2: u32 = std::env::var("SETOFF_SEGMENT_PO2").ok().and_then(|v| v.parse().ok()).unwrap_or(18);
+    ExecutorEnv::builder()
+        .segment_limit_po2(po2)
+        .write_slice(&(input.len() as u32).to_le_bytes())
+        .write_slice(input)
+        .build()
+        .unwrap()
+}
+
+fn fail(msg: &str) -> ! {
+    eprintln!("setoff-stark: {msg}");
+    std::process::exit(1)
+}
+
+/// Verifies a bundle: the receipt must be a succinct STARK receipt for the pinned image ID, with the bundle's journal.
+fn verify_bundle(path: &str) -> serde_json::Value {
+    let b: Bundle = serde_json::from_slice(&std::fs::read(path).unwrap_or_else(|e| fail(&format!("{path}: {e}"))))
+        .unwrap_or_else(|e| fail(&format!("bundle: {e}")));
+    let raw = base64::engine::general_purpose::STANDARD.decode(&b.receipt).unwrap_or_else(|e| fail(&format!("receipt: {e}")));
+    if hex::encode(Sha256::digest(&raw)) != b.receipt_sha256 {
+        fail("receiptSha256 does not match the receipt");
+    }
+    let receipt: Receipt = bincode::deserialize(&raw).unwrap_or_else(|e| fail(&format!("receipt: {e}")));
+    if !matches!(receipt.inner, InnerReceipt::Succinct(_)) {
+        fail("not a succinct STARK receipt (this verifier accepts nothing else, in particular no Groth16)");
+    }
+    if b.image_id != image_id_hex() {
+        fail(&format!("bundle names image {} but this verifier pins {}", b.image_id, image_id_hex()));
+    }
+    let t = Instant::now();
+    receipt.verify(SETOFF_NETTING_GUEST_ID).unwrap_or_else(|e| fail(&format!("STARK verification failed: {e}")));
+    let ms = t.elapsed().as_secs_f64() * 1000.0;
+    if hex::encode(&receipt.journal.bytes) != b.journal {
+        fail("the bundle's journal is not the receipt's journal");
+    }
+    let mut out = journal_json(&receipt.journal.bytes);
+    out["valid"] = true.into();
+    out["imageId"] = image_id_hex().into();
+    out["verifyMs"] = ms.into();
+    out
+}
+
+fn main() {
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    match args.iter().map(String::as_str).collect::<Vec<_>>().as_slice() {
+        ["image-id"] => println!("{}", image_id_hex()),
+        ["execute", input] => {
+            let input = std::fs::read(input).unwrap_or_else(|e| fail(&e.to_string()));
+            let t = Instant::now();
+            let session = default_executor().execute(env_for(&input), SETOFF_NETTING_GUEST_ELF).unwrap_or_else(|e| fail(&e.to_string()));
+            let mut out = journal_json(&session.journal.bytes);
+            out["cycles"] = session.cycles().into();
+            out["segments"] = session.segments.len().into();
+            out["executeMs"] = (t.elapsed().as_secs_f64() * 1000.0).into();
+            println!("{}", serde_json::to_string_pretty(&out).unwrap());
+        }
+        ["prove", input, bundle] => {
+            let input = std::fs::read(input).unwrap_or_else(|e| fail(&e.to_string()));
+            let t = Instant::now();
+            let info = default_prover()
+                .prove_with_opts(env_for(&input), SETOFF_NETTING_GUEST_ELF, &ProverOpts::succinct())
+                .unwrap_or_else(|e| fail(&e.to_string()));
+            let secs = t.elapsed().as_secs_f64();
+            let raw = bincode::serialize(&info.receipt).unwrap();
+            let b = Bundle {
+                format: "setoff-stark/v1".into(),
+                zkvm: "risc0-zkvm 3.1.0".into(),
+                receipt_kind: "succinct".into(),
+                image_id: image_id_hex(),
+                journal: hex::encode(&info.receipt.journal.bytes),
+                receipt_sha256: hex::encode(Sha256::digest(&raw)),
+                stats: Stats {
+                    total_cycles: info.stats.total_cycles,
+                    user_cycles: info.stats.user_cycles,
+                    segments: info.stats.segments,
+                    prove_seconds: secs,
+                    receipt_bytes: raw.len(),
+                },
+                receipt: base64::engine::general_purpose::STANDARD.encode(&raw),
+            };
+            std::fs::write(bundle, serde_json::to_string_pretty(&b).unwrap()).unwrap_or_else(|e| fail(&e.to_string()));
+            eprintln!("proved in {secs:.1} s: {} cycles, {} segments, receipt {} bytes", b.stats.total_cycles, b.stats.segments, raw.len());
+            println!("{}", serde_json::to_string_pretty(&verify_bundle(bundle)).unwrap());
+        }
+        ["verify", bundle] => println!("{}", serde_json::to_string_pretty(&verify_bundle(bundle)).unwrap()),
+        _ => fail("usage: setoff-stark image-id | execute <input.bin> | prove <input.bin> <bundle.json> | verify <bundle.json>"),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    /// The WASM verifier and the docs pin prover/IMAGE_ID: it must be the image this build proves.
+    #[test]
+    fn pinned_image_id_is_this_build() {
+        assert_eq!(include_str!("../../IMAGE_ID").trim(), super::image_id_hex());
+    }
+}
