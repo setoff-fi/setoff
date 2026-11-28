@@ -35,7 +35,8 @@
     "failover": "tsx src/failover.ts",
     "bytecode": "tsx src/bytecode.ts",
     "qday": "tsx src/qday.ts",
-    "redteam": "tsx src/redteam.ts"
+    "redteam": "tsx src/redteam.ts",
+    "judge": "tsx src/judge.ts"
   },
   "dependencies": {
     "@cosmjs/crypto": "^0.39.0",

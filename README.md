@@ -73,7 +73,8 @@ No key and no account needed: everything is re-derived from the public chain.
 
 ```bash
 git clone https://github.com/setoff-fi/setoff && cd setoff && npm ci
-cd ops && npm run verify       # outsider vs member view of the inbox, every batch re-executed, every receipt,
+cd ops && npm run judge        # the six requirements, PASS/FAIL each, in about 10 s
+npm run verify       # outsider vs member view of the inbox, every batch re-executed, every receipt,
                                # the court, the anchors, and the PQ signature status of every evidence transaction
 npm run proof:check            # the 49 numbered claims of PROOF.md, re-read from the chain
 (cd ../contracts && forge build) && npm run bytecode   # the deployed contracts are exactly the code in contracts/src

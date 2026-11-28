@@ -19,6 +19,7 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run verify --workspace ops
+      - run: npm run judge --workspace ops
       - run: npm run proof:check --workspace ops
       # The red-team replay signs its attack payloads with the roles' own testnet keys: it runs only when the
       # SETOFF_MNEMONIC secret is set, and is skipped otherwise.
