@@ -3,11 +3,13 @@
   "evmChainId": 9800,
   "rollupId": "setoff-1",
   "rollupCreatedHeight": 10915679,
-  "clearingCourt": "0xa0d0254976df3a71cd7b169b0719b157826b6366",
-  "clearingCourtDeployTx": "0xe4439fc42a5633660c62527d2f78bcac095bdda932177f7b4ac36c01d67183d7",
+  "clearingCourt": "0x1b7aad7641a6417006fb50d74eddaf2978726bc1",
+  "clearingCourtDeployTx": "0x6b40aaf2b4014b89718364b7700ce682aede54bcd19320f424458ce1f23e5c6e",
   "clearingCourtParams": {
     "disputeWindow": 4200,
-    "withdrawalDelay": 4200
+    "withdrawalDelay": 4200,
+    "watchtowers": 2,
+    "quorum": 2
   },
   "retiredClearingCourt": {
     "address": "0x00aeb54b291ff49d92b920b798f7513521a8d847",
@@ -27,5 +29,18 @@
   },
   "rogue": "qor1y7w5khdt75u8cfp5ahhy7aavhxem5u8gqed6wc",
   "observerSealSeedHex": "bb842add97af60a8eb584faf0c4689f1457448bb8fa8101801590c8650d275b8",
-  "observerNote": "Published on purpose: the observer is a non-trading member of every epoch from epoch 2, so anyone can open the demo epochs with this QoreSeal seed."
+  "observerNote": "Published on purpose: the observer is a non-trading member of every epoch from epoch 2, so anyone can open the demo epochs with this QoreSeal seed.",
+  "clearingCourtV2": {
+    "address": "0xa0d0254976df3a71cd7b169b0719b157826b6366",
+    "deployTx": "0xe4439fc42a5633660c62527d2f78bcac095bdda932177f7b4ac36c01d67183d7",
+    "params": {
+      "disputeWindow": 4200,
+      "withdrawalDelay": 4200
+    },
+    "note": "single watchtower; holds the evidence of epochs 1-2 (equivocation slash, claim executed, claim disproved, signed withdrawal)"
+  },
+  "watchtowers": [
+    "qor1mkd5kf4u0lp7enlzm3wm3s77uwn53rgkzwe9lv",
+    "qor1m6cfrk2uvqdayyndaqdquzp80wp8vnmlxx0lhj"
+  ]
 }

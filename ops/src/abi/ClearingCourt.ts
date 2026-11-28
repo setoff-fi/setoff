@@ -19,9 +19,14 @@ export const clearingCourtAbi = [
     "internalType": "address"
    },
    {
-    "name": "watchtower_",
-    "type": "address",
-    "internalType": "address"
+    "name": "watchtowers_",
+    "type": "address[]",
+    "internalType": "address[]"
+   },
+   {
+    "name": "quorum_",
+    "type": "uint8",
+    "internalType": "uint8"
    },
    {
     "name": "disputeWindow_",
@@ -39,6 +44,19 @@ export const clearingCourtAbi = [
  {
   "type": "receive",
   "stateMutability": "payable"
+ },
+ {
+  "type": "function",
+  "name": "MAX_WATCHTOWERS",
+  "inputs": [],
+  "outputs": [
+   {
+    "name": "",
+    "type": "uint256",
+    "internalType": "uint256"
+   }
+  ],
+  "stateMutability": "view"
  },
  {
   "type": "function",
@@ -185,9 +203,14 @@ export const clearingCourtAbi = [
     "internalType": "bytes"
    },
    {
-    "name": "watchtowerSig",
-    "type": "bytes",
-    "internalType": "bytes"
+    "name": "signers",
+    "type": "address[]",
+    "internalType": "address[]"
+   },
+   {
+    "name": "sigs",
+    "type": "bytes[]",
+    "internalType": "bytes[]"
    }
   ],
   "outputs": [],
@@ -287,6 +310,25 @@ export const clearingCourtAbi = [
  },
  {
   "type": "function",
+  "name": "isWatchtower",
+  "inputs": [
+   {
+    "name": "",
+    "type": "address",
+    "internalType": "address"
+   }
+  ],
+  "outputs": [
+   {
+    "name": "",
+    "type": "bool",
+    "internalType": "bool"
+   }
+  ],
+  "stateMutability": "view"
+ },
+ {
+  "type": "function",
   "name": "marginOf",
   "inputs": [
    {
@@ -374,6 +416,19 @@ export const clearingCourtAbi = [
     "name": "readyAt",
     "type": "uint64",
     "internalType": "uint64"
+   }
+  ],
+  "stateMutability": "view"
+ },
+ {
+  "type": "function",
+  "name": "quorum",
+  "inputs": [],
+  "outputs": [
+   {
+    "name": "",
+    "type": "uint8",
+    "internalType": "uint8"
    }
   ],
   "stateMutability": "view"
@@ -485,13 +540,13 @@ export const clearingCourtAbi = [
  },
  {
   "type": "function",
-  "name": "watchtower",
+  "name": "watchtowers",
   "inputs": [],
   "outputs": [
    {
     "name": "",
-    "type": "address",
-    "internalType": "address"
+    "type": "address[]",
+    "internalType": "address[]"
    }
   ],
   "stateMutability": "view"
@@ -848,7 +903,13 @@ export const clearingCourtAbi = [
  {
   "type": "error",
   "name": "BadAttestation",
-  "inputs": []
+  "inputs": [
+   {
+    "name": "signer",
+    "type": "address",
+    "internalType": "address"
+   }
+  ]
  },
  {
   "type": "error",
@@ -878,7 +939,17 @@ export const clearingCourtAbi = [
  },
  {
   "type": "error",
+  "name": "BadQuorum",
+  "inputs": []
+ },
+ {
+  "type": "error",
   "name": "BadSignatureLength",
+  "inputs": []
+ },
+ {
+  "type": "error",
+  "name": "BadWatchtowerSet",
   "inputs": []
  },
  {
@@ -921,6 +992,17 @@ export const clearingCourtAbi = [
  },
  {
   "type": "error",
+  "name": "DuplicateSigner",
+  "inputs": [
+   {
+    "name": "signer",
+    "type": "address",
+    "internalType": "address"
+   }
+  ]
+ },
+ {
+  "type": "error",
   "name": "IndexOutOfRange",
   "inputs": []
  },
@@ -958,6 +1040,11 @@ export const clearingCourtAbi = [
  },
  {
   "type": "error",
+  "name": "LengthMismatch",
+  "inputs": []
+ },
+ {
+  "type": "error",
   "name": "Malformed",
   "inputs": []
  },
@@ -978,6 +1065,17 @@ export const clearingCourtAbi = [
  },
  {
   "type": "error",
+  "name": "NotWatchtower",
+  "inputs": [
+   {
+    "name": "signer",
+    "type": "address",
+    "internalType": "address"
+   }
+  ]
+ },
+ {
+  "type": "error",
   "name": "OpenClaims",
   "inputs": [
    {
@@ -991,6 +1089,22 @@ export const clearingCourtAbi = [
   "type": "error",
   "name": "PrecompileUnavailable",
   "inputs": []
+ },
+ {
+  "type": "error",
+  "name": "QuorumNotMet",
+  "inputs": [
+   {
+    "name": "signers",
+    "type": "uint256",
+    "internalType": "uint256"
+   },
+   {
+    "name": "quorum",
+    "type": "uint8",
+    "internalType": "uint8"
+   }
+  ]
  },
  {
   "type": "error",
