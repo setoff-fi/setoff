@@ -32,7 +32,13 @@ export function mnemonicFile(name = "testnet"): string {
   return join(DIR, `${name}.mnemonic`);
 }
 
+/** Whether the testnet seed is available (file or the SETOFF_MNEMONIC environment variable, e.g. a CI secret). */
+export function hasMnemonic(name = "testnet"): boolean {
+  return (name === "testnet" && !!process.env.SETOFF_MNEMONIC) || existsSync(mnemonicFile(name));
+}
+
 export function loadMnemonic(name = "testnet"): string {
+  if (name === "testnet" && process.env.SETOFF_MNEMONIC) return process.env.SETOFF_MNEMONIC.trim();
   const file = mnemonicFile(name);
   if (!existsSync(file)) {
     mkdirSync(DIR, { recursive: true, mode: 0o700 });
