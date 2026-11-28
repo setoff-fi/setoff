@@ -29,7 +29,8 @@
     "proof:check": "tsx src/proof.ts --check",
     "archive": "tsx src/archive.ts",
     "fleet": "tsx src/fleet.ts",
-    "timeline3": "tsx src/timeline3.ts"
+    "timeline3": "tsx src/timeline3.ts",
+    "daemon": "tsx src/daemon.ts"
   },
   "dependencies": {
     "@cosmjs/crypto": "^0.39.0",
