@@ -8,6 +8,8 @@ import {
   qledgerAccumulate, type QledgerEntry,
 } from "@qorechain/rdk";
 import { createSubscriptionClient } from "@qorechain/sdk";
+import { createRdkRegistry } from "@qorechain/rdk";
+import { TxRaw, TxBody } from "cosmjs-types/cosmos/tx/v1beta1/tx";
 import { bytesToHex } from "@setoff/core";
 import { CHAIN_ID, client, connectRole, getJson, rdk } from "./chain.ts";
 import { ROLLUP_ID } from "./epoch.ts";
@@ -60,9 +62,71 @@ async function check(index: string, t0: number) {
   }
 }
 
+
+// ---- Mempool path: judge a batch before its block commits, so the challenge can land in the same block. ----
+// CheckTx does not execute messages, so a challenge for a batch still in the mempool is admitted and, ordered after
+// the batch, executes against it in the same block.
+const registry = createRdkRegistry();
+const SUBMIT = "/qorechain.rdk.v1.MsgSubmitBatch";
+const seenMempool = new Set<string>();
+const hexOf = (b: Uint8Array) => Buffer.from(b).toString("hex");
+
+async function judgePending(msg: { rollupId: string; batchIndex: bigint | number | string; stateRoot: Uint8Array; prevStateRoot: Uint8Array; dataHash: Uint8Array; withdrawalsRoot: Uint8Array; inboxEnd: bigint | number | string }, t0: number) {
+  const inbox = await rdk.rest.getInbox(ROLLUP_ID);
+  const start = Number(inbox.consumedSequence), end = Number(msg.inboxEnd);
+  await extendTo(end);
+  const parent = new QledgerLedger();
+  executeQledger(env, parent, entries.slice(0, start));
+  const accFrom = qledgerAccumulate({ ...env, from: 0, accFrom: EMPTY_INBOX_ACC, entries: entries.slice(0, start) });
+  const { proof, honest } = buildQledgerFraudProof(env, parent, accFrom, entries.slice(start, end));
+  const claim = { inboxStart: start, inboxEnd: end, dataHash: msg.dataHash, prevStateRoot: msg.prevStateRoot, stateRoot: msg.stateRoot, withdrawalsRoot: msg.withdrawalsRoot };
+  let fraud = false;
+  try {
+    fraud = checkQledgerFraud(env, claim, proof);
+  } catch (e) {
+    return log(`mempool batch ${msg.batchIndex}: undecidable (${(e as Error).message})`);
+  }
+  if (!fraud) return log(`mempool batch ${msg.batchIndex} honest (${Date.now() - t0} ms)`);
+  log(`MEMPOOL batch ${msg.batchIndex} WRONG (${hexOf(msg.stateRoot).slice(0, 12)}… vs ${bytesToHex(honest.stateRoot).slice(0, 12)}…): challenging before its block commits (${Date.now() - t0} ms)`);
+  try {
+    const res = await wt.rollup.challengeBatch(
+      { rollupId: ROLLUP_ID, batchIndex: String(msg.batchIndex), proof },
+      { fee: { amount: [{ denom: "uqor", amount: "300000" }], gas: "1500000" } },
+    );
+    log(`challenge ${res.transactionHash} code ${res.code} at height ${res.height}`);
+  } catch (e) {
+    log(`challenge not accepted: ${(e as Error).message.slice(0, 200)}`);
+  }
+}
+
+async function pollMempool() {
+  for (;;) {
+    try {
+      const j = (await (await fetch(`${client.network.endpoints.rpc}/unconfirmed_txs?limit=100`)).json()) as { result?: { txs?: string[] | null } };
+      for (const b64 of j.result?.txs ?? []) {
+        if (seenMempool.has(b64)) continue;
+        seenMempool.add(b64);
+        const t0 = Date.now();
+        const body = TxBody.decode(TxRaw.decode(Buffer.from(b64, "base64")).bodyBytes);
+        for (const any of body.messages) {
+          if (any.typeUrl !== SUBMIT) continue;
+          const msg = registry.decode(any) as Parameters<typeof judgePending>[0];
+          if (msg.rollupId !== ROLLUP_ID) continue;
+          log(`mempool: MsgSubmitBatch for ${ROLLUP_ID} batch ${msg.batchIndex}`);
+          void judgePending(msg, t0).catch((e) => log(`mempool check failed: ${e.message}`));
+        }
+      }
+    } catch {
+      // transient RPC error
+    }
+    await new Promise((r) => setTimeout(r, 250));
+  }
+}
+
 const inbox = await rdk.rest.getInbox(ROLLUP_ID);
 await extendTo(inbox.headSequence);
-log(`sentinel on ${ROLLUP_ID}: ${entries.length} inbox entries cached; watching MsgSubmitBatch`);
+log(`sentinel on ${ROLLUP_ID}: ${entries.length} inbox entries cached; watching the mempool and MsgSubmitBatch`);
+void pollMempool();
 const sub = await createSubscriptionClient(client.network.endpoints.rpc.replace(/^http/, "ws"));
 const str = (x: unknown) => (x instanceof Uint8Array ? new TextDecoder().decode(x) : String(x));
 sub.subscribeTx("tm.event='Tx' AND message.action='/qorechain.rdk.v1.MsgSubmitBatch'").subscribe({
