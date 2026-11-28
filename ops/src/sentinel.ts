@@ -16,7 +16,7 @@ import { ROLLUP_ID } from "./epoch.ts";
 import { log } from "./util.ts";
 
 const env = { chainId: CHAIN_ID, rollupId: ROLLUP_ID };
-const wt = await connectRole("watchtower");
+const wt = await connectRole((process.env.WATCHTOWER_ROLE ?? "watchtower") as "watchtower" | "watchtower-2");
 let entries: QledgerEntry[] = [];
 let acc: Uint8Array = typeof EMPTY_INBOX_ACC === "string" ? Buffer.from(EMPTY_INBOX_ACC, "hex") : (EMPTY_INBOX_ACC as Uint8Array);
 
@@ -72,8 +72,11 @@ const seenMempool = new Set<string>();
 const hexOf = (b: Uint8Array) => Buffer.from(b).toString("hex");
 
 async function judgePending(msg: { rollupId: string; batchIndex: bigint | number | string; stateRoot: Uint8Array; prevStateRoot: Uint8Array; dataHash: Uint8Array; withdrawalsRoot: Uint8Array; inboxEnd: bigint | number | string }, t0: number) {
-  const inbox = await rdk.rest.getInbox(ROLLUP_ID);
-  const start = Number(inbox.consumedSequence), end = Number(msg.inboxEnd);
+  // The batch starts where the latest batch on chain ends (L17): re-read it rather than trusting a cached position,
+  // and let checkQledgerFraud (which recomputes the range commitment) refuse anything inconsistent.
+  const latest = await getJson<{ batch?: { inbox_end?: string; status?: string; batch_index?: string } }>(`/qorechain/rdk/v1/latest_batch/${ROLLUP_ID}`);
+  const start = latest?.batch && BigInt(latest.batch.batch_index ?? "-1") === BigInt(msg.batchIndex) - 1n ? Number(latest.batch.inbox_end) : Number((await rdk.rest.getInbox(ROLLUP_ID)).consumedSequence);
+  const end = Number(msg.inboxEnd);
   await extendTo(end);
   const parent = new QledgerLedger();
   executeQledger(env, parent, entries.slice(0, start));
