@@ -11,7 +11,8 @@
 import { readFileSync } from "node:fs";
 import { createPublicClient, createWalletClient, defineChain, http, formatEther, parseEther, type Hex } from "viem";
 import { privateKeyToAccount } from "viem/accounts";
-import { bytesToHex, evmAddress, equalBytes } from "@setoff/core";
+import { bytesToHex, evmAddress, equalBytes, sign, withdrawMessage } from "@setoff/core";
+import { CHAIN_ID, connectRole } from "./chain.ts";
 import { clearingCourtAbi } from "./abi/ClearingCourt.ts";
 import { relayerAccount, EVM_RPC } from "./evm.ts";
 import { replayAs, ROLLUP_ID } from "./epoch.ts";
@@ -60,7 +61,10 @@ async function status() {
   }
 }
 
-const [cmd, x, y] = process.argv.slice(2);
+const [cmd, x, y] = import.meta.url === `file://${process.argv[1]}` ? process.argv.slice(2) : [];
+if (!cmd) {
+  // imported as a module
+}
 if (cmd === "status") await status();
 else if (cmd === "bond") await send("bondOperator", [], x);
 else if (cmd === "margin") await send("depositMargin", [evmAddress((await roleKeys(x as Role)).address)], y);
@@ -86,4 +90,15 @@ else if (cmd === "slash") {
     if (!paid) throw new Error(`no watchtower attestation for payment #${index} yet`);
     await send("disprove", [claimId, hx(paid.message), hx(paid.sig)]);
   } else await send("execute", [claimId]);
-} else console.error("usage: court.ts status|bond|margin|slash|claim|disprove|execute …");
+} else if (cmd === "withdraw-request") {
+  // The member signs the request with its ML-DSA-87 key; the relayer only carries it.
+  const m = await connectRole(x as Role);
+  const member = evmAddress(m.address);
+  const nonce = (await pub.readContract({ address: COURT, abi: clearingCourtAbi, functionName: "withdrawNonce", args: [member] })) as bigint;
+  const amountWei = parseEther(y);
+  const msg = withdrawMessage({ chainId: CHAIN_ID, rollupId: ROLLUP_ID, court: COURT, member, amountWei, nonce });
+  log(`${x} signs a withdrawal of ${y} QOR (nonce ${nonce}) with ML-DSA-87`);
+  await send("requestWithdrawal", [member, amountWei, nonce, hx(sign(m.pqcKeypair.secretKey, msg))]);
+} else if (cmd === "withdraw") {
+  await send("withdrawMargin", [evmAddress((await roleKeys(x as Role)).address)]);
+} else if (cmd) console.error("usage: court.ts status|bond|margin|slash|claim|disprove|execute|withdraw-request|withdraw …");
