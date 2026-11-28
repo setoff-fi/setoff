@@ -17,7 +17,7 @@ import { recipientOf, type EpochKey } from "@qorechain/qoreseal";
 import { signQledgerTx, encodeQledgerTx } from "@qorechain/rdk";
 import {
   KIND, buildStatement, cosignMessage, cosignPost, encodeOpening, epochKeyPost, post, replay, sealedObligationPost, sign,
-  signObligation, signedBody, statementHash, bytesToHex, type Opening, type Replay,
+  signObligation, signedBody, statementHash, bytesToHex, encodeStatement, type Opening, type Replay,
 } from "@setoff/core";
 import { CHAIN_ID, connectRole, rdk, type RoleAccount } from "./chain.ts";
 import { roleKeys, type Role } from "./keys.ts";
@@ -26,7 +26,9 @@ import { submitNextBatch } from "./sequencer.ts";
 import { log } from "./util.ts";
 
 export const ROLLUP_ID = process.env.ROLLUP_ID ?? "setoff-1";
-const MEMBERS: Role[] = ["member-a", "member-b", "member-c"];
+// Trading members of the next epoch (override with MEMBERS=member-a,member-b to remove one) and non-trading readers.
+const MEMBERS = (process.env.MEMBERS?.split(",") ?? ["member-a", "member-b", "member-c"]) as Role[];
+const OBSERVERS: Role[] = ["observer"];
 const QOR = 1_000_000n;
 
 // The operator's epoch keys never leave this machine (they open every sealed post of the epoch).
@@ -74,15 +76,19 @@ async function open(settleIn = 7200) {
   const epoch = (latestEpoch(r) ?? 0n) + 1n;
   const members = await Promise.all(MEMBERS.map((m) => roleKeys(m)));
   const wt = await roleKeys("watchtower");
+  const observers = await Promise.all(OBSERVERS.map((m) => roleKeys(m)));
   const opening: Opening = {
     chainId: CHAIN_ID, rollupId: ROLLUP_ID, epoch, settleBy: BigInt(Math.floor(Date.now() / 1000) + settleIn),
-    members: [...members.map((m) => ({ member: m.address, accountId: m.qledger.accountId })), { member: wt.address, accountId: new Uint8Array(32) }],
+    members: [
+      ...members.map((m) => ({ member: m.address, accountId: m.qledger.accountId })),
+      ...[wt, ...observers].map((m) => ({ member: m.address, accountId: new Uint8Array(32) })),
+    ],
   };
   const bytes = encodeOpening(opening);
   await postAs(op, post(KIND.open, signedBody(bytes, sign(op.pqcKeypair.secretKey, bytes))), `EPOCH_OPEN ${epoch}`);
   const epochKey: EpochKey = { epoch, key: randomBytes(32) };
   saveKeys([...loadKeys().filter((k) => k.epoch !== epoch), epochKey]);
-  for (const m of [...members, wt]) {
+  for (const m of [...members, wt, ...observers]) {
     await postAs(op, epochKeyPost({ chainId: CHAIN_ID, rollupId: ROLLUP_ID, epochKey, member: m.address, recipient: recipientOf(m.seal) }), `EPOCH_KEY ${epoch} → ${m.role}`);
   }
 }
@@ -104,14 +110,21 @@ async function oblige(debtorRole: Role, creditorRole: Role, qor: string, memo = 
   await postAs(op, sealedObligationPost({ rollupId: ROLLUP_ID, epochKey, index: v.sealedPosts.length, obligation }), `SEALED obligation (${debtorRole} owes ${creditorRole})`);
 }
 
-async function close() {
+async function close(mode?: string) {
   const op = await connectRole("operator");
   const r = await replayAs("operator");
   const epoch = latestEpoch(r);
   if (epoch === undefined) throw new Error("no open epoch");
   const v = r.epochs.get(epoch)!;
   const valid = v.obligations.filter((o) => o.status === "valid").map((o) => o.obligation);
-  const { statement, bytes } = buildStatement({ chainId: CHAIN_ID, rollupId: ROLLUP_ID, opening: v.opening!, obligations: valid });
+  const built = buildStatement({ chainId: CHAIN_ID, rollupId: ROLLUP_ID, opening: v.opening!, obligations: valid });
+  let { statement, bytes } = built;
+  if (mode === "--lie") {
+    // Drill: a dishonest operator inflates the first payment of the plan by 5 QOR.
+    statement = { ...statement, payments: statement.payments.map((p, i) => (i === 0 ? { ...p, amount: p.amount + 5_000_000n } : p)) };
+    bytes = encodeStatement(statement);
+    log("DRILL: publishing a statement that overstates payment #0 by 5 QOR");
+  }
   await postAs(op, post(KIND.statement, signedBody(bytes, sign(op.pqcKeypair.secretKey, bytes))), `STATEMENT ${epoch}`);
   log(`epoch ${epoch}: ${valid.length} obligations → ${statement.payments.length} payments`, statement.payments.map((p) => `${p.debtor.slice(0, 10)}→${p.creditor.slice(0, 10)} ${Number(p.amount) / 1e6}`));
 }
@@ -122,9 +135,11 @@ async function cosign(role: Role) {
   const v = r.epochs.get(epoch)!;
   if (!v.readable) throw new Error(`${role} cannot read epoch ${epoch}`);
   if (!v.statements.length) throw new Error("no statement yet");
-  if (!v.matches) throw new Error(`statement does not match the obligations ${role} can read: refusing to co-sign`);
+  // Co-sign only a statement equal to the one recomputed from the sealed obligations this member can read.
+  const good = v.statements.find((s) => bytesToHex(s.hash) === bytesToHex(v.expected!.hash));
+  if (!good) throw new Error(`no statement matches the obligations ${role} can read: refusing to co-sign`);
   const acc = await connectRole(role);
-  const h = v.statements[0].hash;
+  const h = good.hash;
   await postAs(acc, cosignPost(acc.address, h, sign(acc.pqcKeypair.secretKey, cosignMessage(h))), `COSIGN ${epoch} (${bytesToHex(h).slice(0, 12)}…)`);
 }
 
@@ -140,8 +155,8 @@ async function pay(role: Role) {
   const epoch = latestEpoch(r)!;
   const v = r.epochs.get(epoch)!;
   const acc = await connectRole(role);
-  const s = v.statements[0]?.statement;
-  if (!s) throw new Error("no statement");
+  const s = v.statements.find((x) => v.expected && bytesToHex(x.hash) === bytesToHex(v.expected.hash))?.statement;
+  if (!s) throw new Error("no statement this member agrees with");
   const inbox = await rdk.rest.getInbox(ROLLUP_ID);
   // The nonce comes from the ledger including every transaction already in the inbox.
   const ledger = await ledgerAt(ROLLUP_ID, inbox.headSequence);
@@ -183,7 +198,7 @@ const [cmd, ...args] = process.argv.slice(2);
 const commands: Record<string, (...a: string[]) => Promise<unknown>> = {
   open: (s) => open(s ? Number(s) : undefined),
   oblige: (d, c, q, m) => oblige(d as Role, c as Role, q, m),
-  close,
+  close: (m) => close(m),
   cosign: (m) => cosign(m as Role),
   deposit: (m, q) => deposit(m as Role, q),
   pay: (m) => pay(m as Role),

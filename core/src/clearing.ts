@@ -61,8 +61,8 @@ export interface EpochView {
   /** The operator's (first valid) statement matches what the obligations imply. */
   matches?: boolean;
   equivocation?: [SeenStatement, SeenStatement];
-  cosigns: Map<string, { seq: bigint; valid: boolean; statementHash: string }>;
-  paid: { seq: bigint; paid: Paid; valid: boolean }[];
+  cosigns: Map<string, { seq: bigint; valid: boolean; statementHash: string; sig: Uint8Array }>;
+  paid: { seq: bigint; paid: Paid; valid: boolean; message: Uint8Array; sig: Uint8Array }[];
   alerts: { seq: bigint; alert: Alert; valid: boolean }[];
 }
 
@@ -71,6 +71,12 @@ export interface Replay {
   epochKeys: EpochKey[];
   /** Entries that are not Setoff posts (qledger transfers, deposits, others). */
   other: InboxEntry[];
+}
+
+/** A trading member: listed in the opening with a qledger account (the watchtower and observers list all zeros). */
+function isParty(v: EpochView, member: string): boolean {
+  const m = v.opening?.members.find((x) => x.member === member);
+  return !!m && m.accountId.some((b) => b !== 0);
 }
 
 function newEpoch(epoch: bigint): EpochView {
@@ -148,7 +154,7 @@ export async function replay(ctx: ReplayContext, entries: InboxEntry[]): Promise
           seenSeq.set(opened.epoch, seen);
           if (o.chainId !== ctx.chainId || o.rollupId !== ctx.rollupId || o.epoch !== opened.epoch) status = "wrong-scope";
           else if (o.debtor === o.creditor) status = "self";
-          else if (!v.members.includes(o.debtor) || !v.members.includes(o.creditor) || o.debtor === ctx.watchtower || o.creditor === ctx.watchtower) status = "not-members";
+          else if (!isParty(v, o.debtor) || !isParty(v, o.creditor)) status = "not-members";
           else if (seen.has(key)) status = "duplicate-seq";
           else {
             const dk = await pk(o.debtor);
@@ -180,7 +186,7 @@ export async function replay(ctx: ReplayContext, entries: InboxEntry[]): Promise
           const valid = !!mk && verify(mk, cosignMessage(c.statementHash), c.sig);
           for (const v of epochs.values()) {
             if (v.statements.some((s) => equalBytes(s.hash, c.statementHash))) {
-              if (!v.cosigns.has(c.member) || valid) v.cosigns.set(c.member, { seq: e.seq, valid, statementHash: bytesToHex(c.statementHash) });
+              if (!v.cosigns.has(c.member) || valid) v.cosigns.set(c.member, { seq: e.seq, valid, statementHash: bytesToHex(c.statementHash), sig: c.sig });
             }
           }
           break;
@@ -190,7 +196,7 @@ export async function replay(ctx: ReplayContext, entries: InboxEntry[]): Promise
           const { message, sig } = splitSigned(p.body);
           const paid = decodePaid(message);
           const valid = verify(watchtowerKey, message, sig);
-          for (const v of epochs.values()) if (v.statements.some((s) => equalBytes(s.hash, paid.statementHash))) v.paid.push({ seq: e.seq, paid, valid });
+          for (const v of epochs.values()) if (v.statements.some((s) => equalBytes(s.hash, paid.statementHash))) v.paid.push({ seq: e.seq, paid, valid, message: message.slice(), sig: sig.slice() });
           break;
         }
         case KIND.alert: {

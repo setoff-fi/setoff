@@ -8,6 +8,8 @@ library SetoffCodec {
     bytes internal constant STATEMENT_PREFIX = "SETOFF/v1/stmt";
     bytes internal constant COSIGN_PREFIX = "SETOFF/v1/cosign";
     bytes internal constant PAID_PREFIX = "SETOFF/v1/paid";
+    bytes internal constant WITHDRAW_PREFIX = "SETOFF/v1/withdraw";
+    bytes internal constant BONDOUT_PREFIX = "SETOFF/v1/bondout";
 
     /// One payment of a statement's plan, `amount` in uqor.
     struct Payment {
@@ -93,6 +95,35 @@ library SetoffCodec {
     /// @notice `"SETOFF/v1/paid" | H(statement) | index u8 | batchIndex u64`.
     function encodePaid(Paid memory pd) internal pure returns (bytes memory) {
         return abi.encodePacked(PAID_PREFIX, pd.statementHash, pd.index, pd.batchIndex);
+    }
+
+    /// @notice `"SETOFF/v1/withdraw" | str8 chainId | str8 rollupId | court (20) | member (20) | amountWei (32, BE)
+    ///         | nonce u64` (§3.8): a member's request to withdraw margin.
+    function withdrawMessage(
+        bytes memory chainId,
+        bytes memory rollupId,
+        address court,
+        address member,
+        uint256 amountWei,
+        uint64 nonce
+    ) internal pure returns (bytes memory) {
+        if (chainId.length > 255 || rollupId.length > 255) revert Malformed();
+        return abi.encodePacked(
+            WITHDRAW_PREFIX, uint8(chainId.length), chainId, uint8(rollupId.length), rollupId, court, member, amountWei, nonce
+        );
+    }
+
+    /// @notice `"SETOFF/v1/bondout" | str8 chainId | str8 rollupId | court (20) | amountWei (32, BE) | nonce u64`
+    ///         (§3.8): the operator's request to withdraw bond.
+    function bondOutMessage(bytes memory chainId, bytes memory rollupId, address court, uint256 amountWei, uint64 nonce)
+        internal
+        pure
+        returns (bytes memory)
+    {
+        if (chainId.length > 255 || rollupId.length > 255) revert Malformed();
+        return abi.encodePacked(
+            BONDOUT_PREFIX, uint8(chainId.length), chainId, uint8(rollupId.length), rollupId, court, amountWei, nonce
+        );
     }
 
     function parsePaid(bytes memory m) internal pure returns (Paid memory pd) {

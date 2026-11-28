@@ -8,7 +8,10 @@ import {SetoffCodec} from "./SetoffCodec.sol";
 /// @notice Margin and disputes for one Setoff clearing rollup (docs/PROTOCOL.md §5).
 /// @dev The court never sees an obligation. It acts only on ML-DSA-87 signatures, checked with the
 ///      `pqcVerify` precompile against the keys `pqcKeyStatus` returns (registered, proven by possession):
-///      the operator's statement, the debtor's co-signature and the watchtower's payment attestation.
+///      the operator's statement, the debtor's co-signature, the watchtower's payment attestation, and the
+///      members' and operator's withdrawal requests. Members are native (coin-type 118) accounts that cannot send
+///      EVM transactions, so no action depends on `msg.sender`: any relayer submits, and money only ever leaves to
+///      the member's or operator's own address (the same 20 bytes as its `qor1` address).
 contract ClearingCourt {
     using SetoffCodec for bytes;
 
@@ -53,14 +56,19 @@ contract ClearingCourt {
     mapping(address => uint256) public marginOf;
     mapping(address => PendingWithdrawal) public pendingWithdrawalOf;
     mapping(address => uint256) public openClaimsOf;
+    mapping(address => uint64) public withdrawNonce;
+    uint64 public bondNonce;
+    PendingWithdrawal public pendingBondWithdrawal;
     mapping(bytes32 => Claim) private claims;
 
     uint256 private locked = 1;
 
-    event MarginDeposited(address indexed member, uint256 amount, uint256 margin);
+    event MarginDeposited(address indexed member, address indexed from, uint256 amount, uint256 margin);
     event WithdrawalRequested(address indexed member, uint256 amount, uint64 readyAt);
     event MarginWithdrawn(address indexed member, uint256 amount, uint256 margin);
-    event OperatorBonded(uint256 amount, uint256 bond);
+    event OperatorBonded(address indexed from, uint256 amount, uint256 bond);
+    event BondWithdrawalRequested(uint256 amount, uint64 readyAt);
+    event BondWithdrawn(uint256 amount, uint256 bond);
     event EquivocationSlashed(uint64 indexed epoch, bytes32 statementA, bytes32 statementB, address indexed reporter, uint256 amount);
     event ClaimOpened(
         bytes32 indexed claimId,
@@ -75,7 +83,6 @@ contract ClearingCourt {
     event ClaimDisproved(bytes32 indexed claimId, uint64 batchIndex, address by);
     event ClaimExecuted(bytes32 indexed claimId, address indexed creditor, uint256 paidWei, uint256 shortfallWei);
 
-    error NotOperator();
     error WrongChain();
     error WrongRollup();
     error ZeroAmount();
@@ -89,7 +96,9 @@ contract ClearingCourt {
     error BadCosignature();
     error BadAttestation();
     error IndexOutOfRange();
-    error NotCreditor();
+    error BadMemberSignature();
+    error BadNonce(uint64 expected);
+    error InsufficientBond();
     error TooEarly(uint64 settleBy);
     error ClaimExists(bytes32 claimId);
     error ClaimNotOpen(bytes32 claimId);
@@ -130,46 +139,80 @@ contract ClearingCourt {
 
     // ---------------------------------------------------------------- margin
 
-    /// @notice Adds `msg.value` to the caller's margin.
-    function depositMargin() external payable {
+    /// @notice Adds `msg.value` to `member`'s margin. Anyone may fund it.
+    function depositMargin(address member) external payable {
         if (msg.value == 0) revert ZeroAmount();
-        marginOf[msg.sender] += msg.value;
+        marginOf[member] += msg.value;
         totalMargin += msg.value;
-        emit MarginDeposited(msg.sender, msg.value, marginOf[msg.sender]);
+        emit MarginDeposited(member, msg.sender, msg.value, marginOf[member]);
     }
 
-    /// @notice Starts the delay after which `amount` of margin can leave. Replaces an earlier request.
-    function requestWithdrawal(uint256 amount) external {
-        if (amount == 0) revert ZeroAmount();
-        if (amount > marginOf[msg.sender]) revert InsufficientMargin();
+    /// @notice Starts the delay after which `amountWei` of `member`'s margin can leave. Replaces an earlier request.
+    /// @param sig The member's ML-DSA-87 signature over `SetoffCodec.withdrawMessage` (§3.8) with `nonce`.
+    function requestWithdrawal(address member, uint256 amountWei, uint64 nonce, bytes calldata sig) external {
+        if (amountWei == 0) revert ZeroAmount();
+        if (amountWei > marginOf[member]) revert InsufficientMargin();
+        uint64 expected = withdrawNonce[member];
+        if (nonce != expected) revert BadNonce(expected);
+        bytes memory message = SetoffCodec.withdrawMessage(chainId, rollupId, address(this), member, amountWei, nonce);
+        if (!Pqc.verifyBy(member, sig, message)) revert BadMemberSignature();
+        withdrawNonce[member] = expected + 1;
         uint64 readyAt = uint64(block.timestamp) + withdrawalDelay;
-        pendingWithdrawalOf[msg.sender] = PendingWithdrawal(amount, readyAt);
-        emit WithdrawalRequested(msg.sender, amount, readyAt);
+        pendingWithdrawalOf[member] = PendingWithdrawal(amountWei, readyAt);
+        emit WithdrawalRequested(member, amountWei, readyAt);
     }
 
-    /// @notice Pays out the requested margin once the delay has passed and no claim against the caller is open.
-    function withdrawMargin() external nonReentrant {
-        PendingWithdrawal memory w = pendingWithdrawalOf[msg.sender];
+    /// @notice Pays `member` its requested margin once the delay has passed and no claim against it is open.
+    ///         Anyone may trigger it; the money goes to `member`.
+    function withdrawMargin(address member) external nonReentrant {
+        PendingWithdrawal memory w = pendingWithdrawalOf[member];
         if (w.amount == 0) revert NoPendingWithdrawal();
         if (block.timestamp < w.readyAt) revert WithdrawalNotReady(w.readyAt);
-        uint256 open = openClaimsOf[msg.sender];
+        uint256 open = openClaimsOf[member];
         if (open != 0) revert OpenClaims(open);
-        uint256 amount = w.amount < marginOf[msg.sender] ? w.amount : marginOf[msg.sender];
-        delete pendingWithdrawalOf[msg.sender];
-        marginOf[msg.sender] -= amount;
+        uint256 amount = w.amount < marginOf[member] ? w.amount : marginOf[member];
+        delete pendingWithdrawalOf[member];
+        marginOf[member] -= amount;
         totalMargin -= amount;
-        emit MarginWithdrawn(msg.sender, amount, marginOf[msg.sender]);
-        _send(msg.sender, amount);
+        emit MarginWithdrawn(member, amount, marginOf[member]);
+        _send(member, amount);
     }
 
     // ---------------------------------------------------------------- operator bond
 
-    /// @notice The operator's bond, forfeited to whoever proves an equivocation.
+    /// @notice Adds `msg.value` to the operator's bond, forfeited to whoever proves an equivocation. Anyone may fund it.
     function bondOperator() external payable {
-        if (msg.sender != operator) revert NotOperator();
         if (msg.value == 0) revert ZeroAmount();
         bond += msg.value;
-        emit OperatorBonded(msg.value, bond);
+        emit OperatorBonded(msg.sender, msg.value, bond);
+    }
+
+    /// @notice Starts the delay after which `amountWei` of bond can return to the operator. The bond stays slashable
+    ///         in full until it has left.
+    /// @param sig The operator's ML-DSA-87 signature over `SetoffCodec.bondOutMessage` (§3.8) with `nonce`.
+    function requestBondWithdrawal(uint256 amountWei, uint64 nonce, bytes calldata sig) external {
+        if (amountWei == 0) revert ZeroAmount();
+        if (amountWei > bond) revert InsufficientBond();
+        uint64 expected = bondNonce;
+        if (nonce != expected) revert BadNonce(expected);
+        bytes memory message = SetoffCodec.bondOutMessage(chainId, rollupId, address(this), amountWei, nonce);
+        if (!Pqc.verifyBy(operator, sig, message)) revert BadOperatorSignature();
+        bondNonce = expected + 1;
+        uint64 readyAt = uint64(block.timestamp) + withdrawalDelay;
+        pendingBondWithdrawal = PendingWithdrawal(amountWei, readyAt);
+        emit BondWithdrawalRequested(amountWei, readyAt);
+    }
+
+    /// @notice Returns the requested bond to the operator after the delay. Anyone may trigger it.
+    function withdrawBond() external nonReentrant {
+        PendingWithdrawal memory w = pendingBondWithdrawal;
+        if (w.amount == 0) revert NoPendingWithdrawal();
+        if (block.timestamp < w.readyAt) revert WithdrawalNotReady(w.readyAt);
+        uint256 amount = w.amount < bond ? w.amount : bond;
+        delete pendingBondWithdrawal;
+        bond -= amount;
+        emit BondWithdrawn(amount, bond);
+        if (amount != 0) _send(operator, amount);
     }
 
     /// @notice Two different statements signed by the operator for the same chain, rollup and epoch.
@@ -189,13 +232,15 @@ contract ClearingCourt {
         bytes memory key = Pqc.keyOf(operator);
         if (!Pqc.verify(key, sigA, statementA) || !Pqc.verify(key, sigB, statementB)) revert BadOperatorSignature();
         bond = 0;
+        delete pendingBondWithdrawal;
         emit EquivocationSlashed(a.epoch, hashA, hashB, msg.sender, amount);
         _send(msg.sender, amount);
     }
 
     // ---------------------------------------------------------------- claims
 
-    /// @notice The creditor of payment `index` claims it from the debtor's margin after `settleBy`.
+    /// @notice Opens a claim for payment `index` on the debtor's margin after `settleBy`. Anyone may submit it
+    ///         (members cannot send EVM transactions); the payout always goes to the payment's creditor.
     function claim(bytes calldata statement, bytes calldata operatorSig, bytes calldata debtorCosig, uint8 index)
         external
         returns (bytes32 claimId)
@@ -204,7 +249,6 @@ contract ClearingCourt {
         _checkScope(st);
         if (index >= st.payments.length) revert IndexOutOfRange();
         SetoffCodec.Payment memory pay = st.payments[index];
-        if (msg.sender != pay.creditor) revert NotCreditor();
         if (block.timestamp <= st.settleBy) revert TooEarly(st.settleBy);
 
         bytes32 statementHash = sha256(statement);

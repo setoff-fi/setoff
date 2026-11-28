@@ -7,7 +7,13 @@
     "fund": "tsx src/fund.ts",
     "typecheck": "tsc -p .",
     "setup": "tsx src/setup.ts",
-    "epoch": "tsx src/epoch.ts"
+    "epoch": "tsx src/epoch.ts",
+    "watchtower": "tsx src/watchtower.ts --loop",
+    "drill": "tsx src/drill.ts",
+    "relayer": "tsx src/evm.ts",
+    "court": "tsx src/court.ts",
+    "settle": "tsx src/settle.ts",
+    "timeline": "tsx src/timeline.ts"
   },
   "dependencies": {
     "@cosmjs/crypto": "^0.39.0",
