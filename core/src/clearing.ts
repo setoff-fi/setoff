@@ -73,6 +73,12 @@ export interface Replay {
   other: InboxEntry[];
 }
 
+/** A trading member: listed in the opening with a qledger account (the watchtower and observers list all zeros). */
+function isParty(v: EpochView, member: string): boolean {
+  const m = v.opening?.members.find((x) => x.member === member);
+  return !!m && m.accountId.some((b) => b !== 0);
+}
+
 function newEpoch(epoch: bigint): EpochView {
   return {
     epoch, members: [], readable: false, sealedPosts: [], unreadableSealed: [], obligations: [], statements: [],
@@ -148,7 +154,7 @@ export async function replay(ctx: ReplayContext, entries: InboxEntry[]): Promise
           seenSeq.set(opened.epoch, seen);
           if (o.chainId !== ctx.chainId || o.rollupId !== ctx.rollupId || o.epoch !== opened.epoch) status = "wrong-scope";
           else if (o.debtor === o.creditor) status = "self";
-          else if (!v.members.includes(o.debtor) || !v.members.includes(o.creditor) || o.debtor === ctx.watchtower || o.creditor === ctx.watchtower) status = "not-members";
+          else if (!isParty(v, o.debtor) || !isParty(v, o.creditor)) status = "not-members";
           else if (seen.has(key)) status = "duplicate-seq";
           else {
             const dk = await pk(o.debtor);
