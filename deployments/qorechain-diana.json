@@ -60,5 +60,12 @@
       "quorum": 2
     },
     "note": "two watchtowers, quorum 2; holds epoch 5 (quorum disproof, lying watchtower refused)"
+  },
+  "anchorRegistry": {
+    "address": "0x77c0b7128fe92b450cb0a87e98560749f549589d",
+    "deployTx": "0xd495152a9077a72156e7db635028412c8fbbed8583e0397a1699540df419e5fa",
+    "watchtowers": 2,
+    "quorum": 2,
+    "note": "public, owner-less notary of the ML-DSA-87 anchors of every rollup on qorechain-diana, with watchtower-quorum finality and a conflict latch"
   }
 }
