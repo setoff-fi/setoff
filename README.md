@@ -62,6 +62,16 @@ and `npm run registry -- final` keep it filled ([`docs/PROTOCOL.md`](docs/PROTOC
 | AnchorVerifier (EVM 9800) | `0xfeb1da6d66e5298eb188034341a0d051b4e19988` |
 | Testnet addresses | operator `qor1svla8sel903wmht50367j4m6w8xxuy693ys9k5`, watchtowers `qor1mkd5kf4u0lp7enlzm3wm3s77uwn53rgkzwe9lv` and `qor1m6cfrk2uvqdayyndaqdquzp80wp8vnmlxx0lhj`, all in [`deployments/qorechain-diana.json`](deployments/qorechain-diana.json) |
 
+## Who it's for
+
+Payment providers that owe each other money every day: a card acquirer, a remittance operator and a consumer wallet
+(in the live demo: **Halden Pay**, **Corvid Remit** and **Tessel Wallet**, fictional). Today each flow is a separate
+transfer, and every transfer tells the world who pays whom, how much and why. In Setoff they record their flows as
+sealed obligations all cycle long (card top-ups, refunds, remittance payouts, FX conversions, chargebacks) and settle
+only the net, once per cycle. Cycle 8 on testnet: **8 obligations, 20,330 EUR of flows, settled by 2 transfers worth
+2,490 EUR** (1 QOR stands for 1,000 EUR in the demo), and the chain never learns the gross flows or who traded with whom.
+`npm run daemon` runs a cycle every two hours on testnet ([`evidence/operations.jsonl`](evidence/operations.jsonl)).
+
 ## Why
 
 A clearing house nets many obligations into a few payments. It is also where the most sensitive data in finance
