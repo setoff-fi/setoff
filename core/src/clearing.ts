@@ -60,6 +60,8 @@ export interface EpochView {
   expected?: { statement: Statement; bytes: Uint8Array; hash: Uint8Array };
   /** The operator's (first valid) statement matches what the obligations imply. */
   matches?: boolean;
+  /** The statement equal to the one the obligations imply, if the operator published it (members co-sign this one). */
+  agreed?: SeenStatement;
   equivocation?: [SeenStatement, SeenStatement];
   cosigns: Map<string, { seq: bigint; valid: boolean; statementHash: string; sig: Uint8Array }>;
   paid: { seq: bigint; paid: Paid; valid: boolean; message: Uint8Array; sig: Uint8Array }[];
@@ -226,6 +228,7 @@ export async function replay(ctx: ReplayContext, entries: InboxEntry[]): Promise
     v.expected = { statement: st, bytes, hash: sha256(bytes) };
     const first = v.statements[0];
     if (first) v.matches = equalBytes(first.hash, v.expected.hash);
+    v.agreed = v.statements.find((s) => equalBytes(s.hash, v.expected!.hash));
   }
   return { epochs, epochKeys: keys, other };
 }
