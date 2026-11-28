@@ -22,6 +22,9 @@ npm run proof:check          # re-reads the transaction behind each of the 43 cl
 npm run demo                 # (with a funded seed) one full clearing epoch on testnet in ~90 s
 ```
 
+Second opinion, no shared code: `tools/independent_check.py` re-verifies every signed Setoff message and every anchor
+with the pure-Python FIPS 204 implementation `dilithium-py` (86 checks, 0 failures; also run every 6 hours in CI).
+
 ## The six requirements, each with its best transaction
 
 | Requirement | How Setoff meets it | Best transaction | Check it yourself |

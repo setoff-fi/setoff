@@ -20,3 +20,14 @@ jobs:
       - run: npm ci
       - run: npm run verify --workspace ops
       - run: npm run proof:check --workspace ops
+  independent-check:
+    # A second implementation that shares no code with the TypeScript one: pure-Python FIPS 204 (dilithium-py).
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install dilithium-py==1.5.1
+      - run: python tools/independent_check.py
