@@ -23,6 +23,10 @@ import { CHAIN_ID, connectRole } from "./chain.ts";
 import { pqcKey, readInboxOrArchive } from "./inbox.ts";
 import { COURT, EARLIER_COURTS, ROLLUP_ID, replayAs } from "./epoch.ts";
 import type { Role } from "./keys.ts";
+import { nettingCommitment, starkSalt } from "@setoff/core/stark";
+
+/** 32-byte big-endian encoding of a field element. */
+const fe32 = (x: bigint) => hexToBytes(x.toString(16).padStart(64, "0"));
 
 const root = new URL("../../", import.meta.url).pathname;
 export const STARK_DIR = join(root, "evidence", "stark");
@@ -49,13 +53,19 @@ async function inputFor(epoch: bigint, role: Role) {
   if (!v.readable) throw new Error(`${role} cannot read epoch ${epoch}`);
   if (!v.agreed) throw new Error(`epoch ${epoch} has no statement equal to its netting: nothing true to prove`);
   const parties = starkParties(v.opening);
+  const epochKey = r.epochKeys.find((k) => k.epoch === epoch)?.key;
+  const valid = v.obligations.filter((o) => o.status === "valid").map((o) => o.obligation);
+  const salt = epochKey ? starkSalt(epochKey) : undefined;
+  const commitment = epochKey ? nettingCommitment(v.opening, valid, epochKey) : undefined;
   const input = encodeStarkInput({
     opening: encodeOpening(v.opening),
     statement: v.agreed.bytes,
-    obligations: v.obligations.filter((o) => o.status === "valid").map((o) => o.obligation.bytes),
+    obligations: valid.map((o) => o.bytes),
     keys: await partyKeys(parties),
+    // The salt of the on-chain AIR's commitment (§3.13): the zkVM proof then binds that commitment to these obligations.
+    salt: salt !== undefined ? fe32(salt) : undefined,
   });
-  return { input, statementHash: bytesToHex(v.agreed.hash), count: v.agreed.statement.count };
+  return { input, statementHash: bytesToHex(v.agreed.hash), count: v.agreed.statement.count, commitment };
 }
 
 /** Runs the prover on a private input that exists only for the duration of the call. */
@@ -71,13 +81,17 @@ function withPrivateInput<T>(input: Uint8Array, run: (path: string) => T): T {
 }
 
 async function prove(epoch: bigint, role: Role) {
-  const { input, statementHash, count } = await inputFor(epoch, role);
+  const { input, statementHash, count, commitment } = await inputFor(epoch, role);
   mkdirSync(STARK_DIR, { recursive: true });
   const out = join(STARK_DIR, `epoch-${epoch}.json`);
   console.log(`epoch ${epoch}: proving the netting of ${count} sealed obligations (statement ${statementHash.slice(0, 16)}…)`);
   const t = Date.now();
   withPrivateInput(input, (path) => execFileSync(bin(), ["prove", path, out], { stdio: ["ignore", "inherit", "inherit"] }));
   const b = JSON.parse(readFileSync(out, "utf8")) as StarkBundle;
+  const j = decodeStarkJournal(hexToBytes(b.journal));
+  if (commitment !== undefined && bytesToHex(j.commitment) !== bytesToHex(fe32(commitment))) {
+    throw new Error("the guest's commitment differs from core's nettingCommitment");
+  }
   writeFileSync(out, JSON.stringify({ epoch: epoch.toString(), statementHash, ...b }, null, 1) + "\n");
   console.log(`wrote ${out} in ${((Date.now() - t) / 1000).toFixed(1)} s`);
 }
