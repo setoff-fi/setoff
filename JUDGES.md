@@ -13,7 +13,7 @@ git clone https://github.com/setoff-fi/setoff && cd setoff && npm ci   # ~10 s
 cd ops && npm run judge           # the six requirements, PASS/FAIL each, ~10 s, exit code 0 when all pass
 npm run verify          # outsider vs member replay, batches re-executed, receipts, court, anchors,
                                   # PQ status of every evidence transaction (QoreChain MCP get_pq_status)
-npm run proof:check               # 53 numbered claims (PROOF.md) re-read from the chain
+npm run proof:check               # 55 numbered claims (PROOF.md) re-read from the chain
 cd .. && python3 -m venv .venv && .venv/bin/pip install dilithium-py==1.5.1 && .venv/bin/python tools/independent_check.py   # no shared code
 ```
 

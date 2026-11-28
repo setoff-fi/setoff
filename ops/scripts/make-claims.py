@@ -165,6 +165,11 @@ n("withdrawal", "Corvid Remit (member-b) sends 1 QOR to its Osmosis testnet addr
   "BDEBCF251DAAC169A3CDCB32547C96D500B0EC7398DD6225C8BC63C01D2F0D2F", "ibc-exit.md", "/ibc.applications.transfer.v1.MsgTransfer", B,
   events=[{"type": "send_packet", "attrs": {"packet_src_channel": "channel-1"}}])
 
+e("court", "Court v5: a fresh equivocation (epoch 17) slashed, 300 QOR bond: 30 to the reporter, 270 burned",
+  "0xb56ccb2e034d38d311516b26c060c0549646fecac8e9e324d25cdadf442befa6", "court.md", V5, "slashEquivocation(bytes,bytes,bytes,bytes)", ("EquivocationSlashed", {"epoch": "17", "amount": "300000000000000000000"}))
+n("statement", "Epoch 17: every member co-signs the honest plan, not the operator's false one (court v5 named)",
+  "1E77B2ECE07B6EDA5DE9959873A980A5D842374A70D73554E0D35FA04413033D", "court.md", "MsgPostRollupData", A, kind=5)
+
 out = [{"id": f"C{i + 1}", **c} for i, c in enumerate(claims)]
 with open("evidence/claims.json", "w") as f:
     json.dump({"chainId": "qorechain-diana", "rollupId": "setoff-1", "claims": out}, f, indent=1)

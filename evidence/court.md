@@ -130,3 +130,22 @@ that `lock` froze a member's whole margin. Court v5 (`contracts/src/ClearingCour
 | Margins, 40 QOR each (member-a, b, c) | `0xc1a924eb…5fa`, `0x7982a9d7…ce0`, `0xdc16b799…df4` |
 | **Epoch 2's statements replayed against v5 (`eth_call` of the v4 slash calldata): reverted `EpochBeforeCourt(2, 13)`** | simulated, nothing on chain |
 | Deployed bytecode equals the source (`npm run bytecode`) | — |
+
+## Court v5: a fresh equivocation slashed, and the same evidence refused after a new bond
+
+Epoch 17 (after v5's `firstEpoch` 13), as a drill: the operator signs a plan that overstates payment #0 by 5 QOR, then
+the honest plan. The members recompute the plan from the sealed obligations and co-sign only the honest one; the
+watchtower posts two signed alerts; the court takes the bond; a new bond cannot be slashed again with the same
+statements.
+
+| Step | Transaction |
+|---|---|
+| Epoch 17 opened; two obligations sealed (5,223-byte padded posts) | `53E1613C6CBD193232B1A912144D621B015103B24A5B1C615804BD8AF7866F06` |
+| The false statement (payment #0 + 5 QOR), signed by the operator | `91D4979AE7D4C354FE8DB981E02A5740D3C06C7A16C68D26571323ACED22651C` |
+| The honest statement, signed by the operator | `1C21E23669D1FFBCDAC65CD10C78049E408FE281A787CA9EA1E9B35A406DE712` |
+| member-a, member-b, member-c co-sign the **honest** statement (`ec5cd40a…`), naming court v5 | `1E77B2EC…033D`, `4F3F4BA2…6F37`, `ABDF9F32…C709` |
+| Watchtower ALERT: equivocation in epoch 17 | `75EB07B675698B78566B3C97D11A085F0ED3111CD71692D7B63AF2F62CC052FB` |
+| Watchtower ALERT: the first statement does not match the obligations | `9186A4CCC960930BFC3B658D7EED7A2EB116F2EA2F78D21A11EF161831F5AEA6` |
+| **`slashEquivocation` on v5: `EquivocationSlashed(epoch 17, 300 QOR)`, 30 QOR to the reporter, 270 QOR burned** | `0xb56ccb2e034d38d311516b26c060c0549646fecac8e9e324d25cdadf442befa6` |
+| A new 300 QOR bond | `0x9d2770a5d7023854debc283f7ff05a618ea75811aa8e7c12eddc09c3cc39f1c8` |
+| The same two statements again: **reverted `AlreadySlashed(17)`** | simulated, nothing on chain |

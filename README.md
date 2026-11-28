@@ -5,7 +5,7 @@
 <p align="center">
   <a href="https://github.com/setoff-fi/setoff/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/setoff-fi/setoff/actions/workflows/ci.yml/badge.svg"></a>
   <a href="https://github.com/setoff-fi/setoff/actions/workflows/verify-testnet.yml"><img alt="Live testnet check" src="https://github.com/setoff-fi/setoff/actions/workflows/verify-testnet.yml/badge.svg"></a>
-  <a href="PROOF.md"><img alt="claims proven on chain" src="https://img.shields.io/badge/claims_on_chain-53%2F53-1E5A43"></a>
+  <a href="PROOF.md"><img alt="claims proven on chain" src="https://img.shields.io/badge/claims_on_chain-55%2F55-1E5A43"></a>
   <img alt="ML-DSA-87" src="https://img.shields.io/badge/signatures-ML--DSA--87-12261F">
   <img alt="ML-KEM-1024" src="https://img.shields.io/badge/sealing-ML--KEM--1024-7E1D2A">
   <a href="LICENSE"><img alt="MIT" src="https://img.shields.io/badge/license-MIT-56645D"></a>
@@ -16,7 +16,7 @@
   <a href="#verify-it-yourself-in-60-seconds">Verify without a key</a> ·
   <a href="#the-six-requirements">The six requirements</a> ·
   <a href="#we-attacked-it-on-testnet">Attacks</a> ·
-  <a href="PROOF.md">53 claims</a> ·
+  <a href="PROOF.md">55 claims</a> ·
   <a href="THREAT_MODEL.md">Threat model</a> ·
   <a href="LIMITS.md">Limits</a>
 </p>
@@ -76,7 +76,7 @@ git clone https://github.com/setoff-fi/setoff && cd setoff && npm ci
 cd ops && npm run judge        # the six requirements, PASS/FAIL each, in about 10 s
 npm run verify       # outsider vs member view of the inbox, every batch re-executed, every receipt,
                                # the court, the anchors, and the PQ signature status of every evidence transaction
-npm run proof:check            # the 53 numbered claims of PROOF.md, re-read from the chain
+npm run proof:check            # the 55 numbered claims of PROOF.md, re-read from the chain
 (cd ../contracts && forge build) && npm run bytecode   # the deployed contracts are exactly the code in contracts/src
 cd .. && python3 -m venv .venv && .venv/bin/pip install dilithium-py==1.5.1 && .venv/bin/python tools/independent_check.py
                                # a second implementation, no shared code: every signature and anchor
@@ -119,7 +119,7 @@ Every outcome is a transaction, including the races we lost.
 | Forged batch moving 43.5 QOR to the attacker | **our watchtower judged it from the mempool in 591 ms; our challenge upheld in the next block**, 500 QOR reward | [fraud drill 3](evidence/fraud-drill-3.md) |
 | Two earlier forged batches | rejected in the next block, bonds slashed (another team's watcher was faster; our sentinel agreed in 614 ms) | [drill 1](evidence/fraud-drill-1.md) · [drill 2](evidence/fraud-drill-2.md) |
 | Operator publishes a false net plan | every member refuses to co-sign, watchtowers post signed alerts | [statement drill](evidence/statement-drill.md) |
-| Operator signs two plans for one epoch | bond slashed in the court: 10% to the reporter, **90% burned** | [court](evidence/court.md) |
+| Operator signs two plans for one epoch | members co-sign only the honest one; bond slashed on court v5 (epoch 17): 10% to the reporter, **90% burned**; the same evidence refused after a new bond (`AlreadySlashed`) | [court](evidence/court.md) |
 | Debtor does not pay | creditor paid from the debtor's margin after the dispute window | [court](evidence/court.md) |
 | Debtor posts a transfer it cannot fund | the ledger skips it; the watchtowers refuse to attest it; the claim is executed | [court](evidence/court.md) |
 | One lying watchtower tries to cancel a valid claim | `QuorumNotMet` | [court](evidence/court.md) |
@@ -193,7 +193,7 @@ independent operators (a third watchtower has its own seed, but it is still ours
 | [`web/`](web) | the app | 25 |
 | [`tools/`](tools) | the independent Python check | 86 live checks |
 | [`docs/`](docs) | [protocol](docs/PROTOCOL.md), [metrics](docs/METRICS.md), [CBOM](docs/cbom.cdx.json) | |
-| [`evidence/`](evidence) | every drill and deployment, [`claims.json`](evidence/claims.json), the checked inbox archive | 53 claims |
+| [`evidence/`](evidence) | every drill and deployment, [`claims.json`](evidence/claims.json), the checked inbox archive | 55 claims |
 
 <details>
 <summary><b>Run your own instance</b></summary>
