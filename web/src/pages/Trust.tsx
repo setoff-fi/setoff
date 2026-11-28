@@ -1,5 +1,5 @@
 import { REPO, evidenceUrl } from "../config.ts";
-import { Section } from "../ui.tsx";
+import { Section, TxLink } from "../ui.tsx";
 
 const PUBLIC_PRIVATE: [string, string][] = [
   ["That the operator posted sealed posts, with their sizes and times", "Who owes whom, the amounts and the memos"],
@@ -27,7 +27,7 @@ const THREATS: { who: string; tries: string; stopped: string }[] = [
   {
     who: "The operator",
     tries: "Sign two different statements for one epoch",
-    stopped: "The two signed statements are enough evidence: the ClearingCourt checks both with pqcVerify and gives the operator's bond to whoever reports it.",
+    stopped: "The two signed statements are enough evidence: the ClearingCourt checks both with pqcVerify and slashes the operator's bond: 10% to whoever reports it, 90% burned.",
   },
   {
     who: "A submitter",
@@ -37,7 +37,7 @@ const THREATS: { who: string; tries: string; stopped: string }[] = [
   {
     who: "A member",
     tries: "Co-sign and then not pay",
-    stopped: "The creditor claims the debtor's margin in the ClearingCourt with the co-signed statement; the claim is cancelled only by the watchtower's signed payment attestation.",
+    stopped: "The creditor claims the debtor's margin in the ClearingCourt with the co-signed statement; the claim is cancelled only by signed payment attestations from a quorum of watchtowers.",
   },
   {
     who: "A removed member",
@@ -46,9 +46,86 @@ const THREATS: { who: string; tries: string; stopped: string }[] = [
   },
 ];
 
+interface Drill {
+  title: string;
+  tried: string;
+  stoppedBy: string;
+  cost: string;
+  tx?: string;
+  evidence: string;
+  pending?: string;
+}
+
+/** Attacks run on qorechain-diana, from evidence/*.md. */
+const DRILLS: Drill[] = [
+  {
+    title: "Forged batch, drill 3",
+    tried: "A second bonded submitter posted batch 8 with a state root that moved member-c's 43.5 QOR to itself, without member-c's signature.",
+    stoppedBy: "Our watchtower judged the batch from the mempool in 591 ms and its fraud proof was upheld in the next block: QoreChain re-executed the batch and rejected it.",
+    cost: "1,000 QOR bond slashed: 500 burned, 500 paid to our watchtower.",
+    tx: "770E3EC1695F8AEEFC41D0009EDA193CFC3DFC491F80E561EDF926A1FFE79D95",
+    evidence: "fraud-drill-3.md",
+  },
+  {
+    title: "Forged batches, drills 1 and 2",
+    tried: "The same theft against batches 1 and 6 (25.5 and 36 QOR).",
+    stoppedBy: "Fraud proofs upheld in the next block by other watchers on the network; our sentinel reached the same verdict within a second.",
+    cost: "1,000 QOR bond slashed each time.",
+    tx: "0207397CCA0CBB662E9875CC0856D9ECD4D78F0096C23DCCE602C4E45843C50D",
+    evidence: "fraud-drill-1.md",
+  },
+  {
+    title: "False statement",
+    tried: "The operator published a net plan in which member-b owed member-c 10 QOR instead of 5.",
+    stoppedBy: "All three members recomputed the plan from the sealed obligations and refused to co-sign; the watchtower posted a signed alert.",
+    cost: "Nothing settles on a plan nobody co-signed.",
+    tx: "356B0918D2F68D0A333D1F5F979E56F09ED63D3C0FF79BEBC6D0C3F811041D39",
+    evidence: "statement-drill.md",
+  },
+  {
+    title: "Two statements for one epoch",
+    tried: "The operator then signed the correct plan too, so two different statements exist for epoch 2.",
+    stoppedBy: "The ClearingCourt checked both ML-DSA-87 signatures with pqcVerify and slashed the operator's bond.",
+    cost: "The whole 300 QOR bond (court v2; v4 burns 90% and pays the reporter 10%).",
+    tx: "0x276fc5cd3d9ee62858d519d14043f3c94bdc6b5e62c46363b59b5d82051ad1e3",
+    evidence: "statement-drill.md",
+  },
+  {
+    title: "A member that does not pay",
+    tried: "member-b co-signed epoch 2's plan and never paid its 5 QOR.",
+    stoppedBy: "member-c claimed with the operator's statement and member-b's co-signature; after the dispute window the court paid it from member-b's margin.",
+    cost: "5 QOR of member-b's margin.",
+    tx: "0xb1af371d267605c4c7e7e0cff942c8486e126f1f59317615efd2cfeb0aeb2cf6",
+    evidence: "court.md",
+  },
+  {
+    title: "A claim on a debt that was paid",
+    tried: "A claim against member-a for a payment it had made.",
+    stoppedBy: "The watchtower's ML-DSA-87 attestation that the transfer executed in a finalized batch cancelled the claim.",
+    cost: "The claimant's gas; member-a's margin untouched.",
+    tx: "0x71c20380da0325eaa33ccba75e24e7ea012cf8357c6dc4a923713f3c9f346b29",
+    evidence: "court.md",
+  },
+  {
+    title: "A lying watchtower",
+    tried: "One watchtower alone signs that member-c paid epoch 5, which it did not.",
+    stoppedBy: "Court v3 needs attestations from two distinct watchtowers: one signature cannot cancel the claim.",
+    cost: "Nothing: the claim stands and is paid from member-c's margin.",
+    evidence: "court.md",
+    pending: "Running on testnet now (epoch 5): the transactions are added when the dispute window closes.",
+  },
+  {
+    title: "Forged and replayed margin withdrawals",
+    tried: "A withdrawal of member-a's margin signed with member-c's ML-DSA-87 key, and member-a's own request replayed.",
+    stoppedBy: "The court checks the member's pinned key with pqcVerify and a nonce: BadMemberSignature and BadNonce.",
+    cost: "Nothing moves; the relayer cannot move margin on its own.",
+    evidence: "court.md",
+  },
+];
+
 const LIMITS = [
   "One operator orders and relays sealed posts. It can delay obligations, but it cannot forge them or change them unseen.",
-  "Payment attestations come from one bonded watchtower; the court trusts its signature.",
+  "Payment attestations need a quorum of two watchtowers in the court; two colluding watchtowers could still cancel a valid claim.",
   "Net payments and their amounts are public by design: only the gross activity is private.",
   "The chain re-executes the ledger, not the netting: the netting is checked by every member before it co-signs.",
 ];
@@ -90,6 +167,32 @@ export function Trust() {
               <p className="threat-who">{t.who}</p>
               <p className="threat-tries">{t.tries}</p>
               <p>{t.stopped}</p>
+            </li>
+          ))}
+        </ul>
+      </Section>
+
+      <Section title="Drills on the testnet" aside={<span className="muted">Every attack we ran against Setoff on qorechain-diana, and what stopped it</span>}>
+        <ul className="drills">
+          {DRILLS.map((d) => (
+            <li key={d.title} className="drill">
+              <h3>{d.title}</h3>
+              <dl>
+                <dt>Tried</dt>
+                <dd>{d.tried}</dd>
+                <dt>Stopped by</dt>
+                <dd>{d.stoppedBy}</dd>
+                <dt>Cost to the attacker</dt>
+                <dd>{d.cost}</dd>
+                <dt>Transaction</dt>
+                <dd>
+                  {d.tx ? <TxLink hash={d.tx} /> : d.pending ? <span className="pending">In progress</span> : <span className="muted">Simulated with eth_call (no transaction)</span>}{" "}
+                  <a href={evidenceUrl(d.evidence)} target="_blank" rel="noreferrer">
+                    evidence
+                  </a>
+                </dd>
+              </dl>
+              {d.pending && <p className="pending">{d.pending}</p>}
             </li>
           ))}
         </ul>

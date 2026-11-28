@@ -1,7 +1,10 @@
 import { useState } from "react";
 import type { EpochView } from "@setoff/core";
 import { ALERT } from "@setoff/core";
-import { useChain } from "../data.tsx";
+import type { ChainEntry } from "../chain.ts";
+import { replayAs, useChain } from "../data.tsx";
+import { DEMO_READER } from "../demo-reader.ts";
+import { forgeStatement, type StatementForgery } from "../forge.ts";
 import { hex, percent, qor, timeLabel } from "../format.ts";
 import { epochNumbers, positions } from "../model.ts";
 import { Amount, Check, ErrorNote, Hash, Loading, Section, Who } from "../ui.tsx";
@@ -145,8 +148,90 @@ function EpochDetail({ v, member }: { v: EpochView; member?: EpochView }) {
   );
 }
 
+/**
+ * Forge a statement: open the epoch as the demo reader (the observer), change one payment of the agreed statement,
+ * and show what a member and the court do with it.
+ */
+function ForgeStatement({ epoch, entries, operator }: { epoch: bigint; entries?: ChainEntry[]; operator?: string }) {
+  const [run, setRun] = useState<{ busy?: boolean; result?: StatementForgery; note?: string }>({});
+  const demo = DEMO_READER;
+  if (!demo || !entries || !operator) return null;
+  const go = async () => {
+    setRun({ busy: true });
+    try {
+      const r = await replayAs(entries, operator, { address: demo.address, sealSeedHex: demo.sealSeedHex, label: "Demo reader" });
+      const v = r.epochs.get(epoch);
+      if (!v?.readable) return setRun({ note: `The demo reader is not a member of epoch ${String(epoch)} (it joins from epoch 2).` });
+      const result = forgeStatement(v);
+      setRun(result ? { result } : { note: "This epoch has no statement to forge yet." });
+    } catch (e) {
+      setRun({ note: (e as Error).message });
+    }
+  };
+  const f = run.result;
+  return (
+    <div className="forge">
+      <h4>Forge a statement</h4>
+      <p className="muted">
+        Opens this epoch with the observer's published key, adds 1 QOR to the first payment of the statement the members
+        co-signed, and recomputes what a member and the ClearingCourt would.
+      </p>
+      <div className="receipt-actions">
+        <button type="button" onClick={() => void go()} disabled={run.busy}>
+          {run.busy ? "Opening the sealed obligations…" : "Change one payment by 1 QOR"}
+        </button>
+      </div>
+      {run.note && <p className="muted">{run.note}</p>}
+      {f && (
+        <div className="forge-statement">
+          <div>
+            <h4>The statement members co-signed</h4>
+            <ol className="plain">
+              {f.original.payments.map((p, i) => (
+                <li key={i}>
+                  <Who address={p.debtor} /> pays <Who address={p.creditor} /> <Amount uqor={p.amount} />
+                </li>
+              ))}
+            </ol>
+            <p>
+              Hash <Hash value={f.agreedHash} />
+            </p>
+            <Check ok={f.expectedHash === f.agreedHash} yes="Equals the statement recomputed from the sealed obligations" no="Does not match the obligations" />
+          </div>
+          <div>
+            <h4>The forgery</h4>
+            <ol className="plain">
+              {f.forged.payments.map((p, i) => (
+                <li key={i}>
+                  <Who address={p.debtor} /> pays <Who address={p.creditor} /> <Amount uqor={p.amount} />
+                  {i === 0 && <span className="alert-line"> (changed)</span>}
+                </li>
+              ))}
+            </ol>
+            <p>
+              Hash <Hash value={f.forgedHash} />
+            </p>
+            <ul className="plain checks">
+              <li>
+                <Check ok={!f.matchesObligations} yes="A member recomputing from the sealed obligations gets a different hash: it refuses to co-sign" no="Matches (unexpected)" />
+              </li>
+              <li>
+                <Check
+                  ok={f.cosignatures === 0}
+                  yes={`${f.cosignatures} co-signatures over this hash: the court has no debtor signature to accept a claim on it`}
+                  no={`${f.cosignatures} co-signatures`}
+                />
+              </li>
+            </ul>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
 export function Epochs() {
-  const { outsider, member, error, loading, refresh } = useChain();
+  const { outsider, member, entries, snapshot, error, loading, refresh } = useChain();
   const [open, setOpen] = useState<string>();
   if (loading && !outsider) return <Loading what="the epochs" />;
   if (!outsider) return <ErrorNote message={error ?? "Nothing to show yet."} onRetry={refresh} />;
@@ -183,7 +268,10 @@ export function Epochs() {
           {epochs
             .filter((v) => String(v.epoch) === selected)
             .map((v) => (
-              <EpochDetail key={String(v.epoch)} v={v} member={member?.epochs.get(v.epoch)?.readable ? member.epochs.get(v.epoch) : undefined} />
+              <div key={String(v.epoch)}>
+                <EpochDetail v={v} member={member?.epochs.get(v.epoch)?.readable ? member.epochs.get(v.epoch) : undefined} />
+                {v.statements.length > 0 && <ForgeStatement key={String(v.epoch)} epoch={v.epoch} entries={entries} operator={snapshot?.rollup.creator} />}
+              </div>
             ))}
         </Section>
       )}

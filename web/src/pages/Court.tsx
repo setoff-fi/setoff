@@ -1,20 +1,23 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { COURT, readCourt, type CourtState } from "../court.ts";
+import { readCourts, type CourtInfo, type CourtState } from "../court.ts";
 import { countdown, hashKey, weiToUqor, type ClaimRow } from "../courtModel.ts";
 import { explorerAddress, POLL_MS } from "../config.ts";
 import { useChain } from "../data.tsx";
 import { timeLabel } from "../format.ts";
 import { Amount, ErrorNote, Hash, Loading, Section, TxLink, Who } from "../ui.tsx";
 
-function useCourt() {
-  const [state, set] = useState<{ court?: CourtState; error?: string; loading: boolean }>({ loading: true });
+type Courts = { info: CourtInfo; state?: CourtState; error?: string }[];
+
+function useCourts() {
+  const [state, set] = useState<{ courts?: Courts; error?: string; loading: boolean }>({ loading: true });
   const busy = useRef(false);
   const load = useCallback(async () => {
     if (busy.current) return;
     busy.current = true;
     try {
-      const court = await readCourt();
-      set({ court, loading: false });
+      const courts = await readCourts();
+      if (courts.every((c) => !c.state)) throw new Error(courts[0].error ?? "no court answered");
+      set({ courts, loading: false });
     } catch (e) {
       set((p) => ({ ...p, loading: false, error: (e as Error).message }));
     } finally {
@@ -40,13 +43,15 @@ function useNow(): number {
 
 const iso = (sec: number) => new Date(sec * 1000).toISOString();
 
-function ClaimStatusCell({ row, now }: { row: ClaimRow; now: number }) {
+function ClaimStatusCell({ row, now, quorum }: { row: ClaimRow; now: number; quorum: number }) {
   const s = row.status;
   if (s.kind === "disproved")
     return (
       <span>
         <span className="status finalized">Disproved</span>
-        <span className="row-meta"> with the watchtower's attestation (batch {String(s.batchIndex)}), <TxLink hash={s.tx} /></span>
+        <span className="row-meta">
+          {" "}with {quorum > 1 ? `${quorum} watchtowers' attestations` : "the watchtower's attestation"} that the debtor paid (batch {String(s.batchIndex)}), <TxLink hash={s.tx} />
+        </span>
       </span>
     );
   if (s.kind === "executed")
@@ -54,7 +59,7 @@ function ClaimStatusCell({ row, now }: { row: ClaimRow; now: number }) {
       <span>
         <span className="status rejected">Executed</span>
         <span className="row-meta">
-          {" "}paid <Amount uqor={weiToUqor(s.paidWei)} /> from the debtor's margin
+          {" "}<Amount uqor={weiToUqor(s.paidWei)} /> taken from the debtor's margin
           {s.shortfallWei > 0n && <>, <Amount uqor={weiToUqor(s.shortfallWei)} /> short</>}, <TxLink hash={s.tx} />
         </span>
       </span>
@@ -67,14 +72,225 @@ function ClaimStatusCell({ row, now }: { row: ClaimRow; now: number }) {
   );
 }
 
+function Facts({ c }: { c: CourtState }) {
+  const v4 = c.info.version === "v4";
+  return (
+    <dl className="facts">
+      <div>
+        <dt>Operator bond</dt>
+        <dd>
+          <Amount uqor={weiToUqor(c.bondWei)} />
+          <small>{v4 ? `Equivocation: ${c.reporterSharePercent}% to the reporter, the rest burned` : "Slashed whole for two different statements in one epoch"}</small>
+        </dd>
+      </div>
+      <div>
+        <dt>Margin held</dt>
+        <dd>
+          <Amount uqor={weiToUqor(c.totalMarginWei)} />
+          <small>
+            Across {c.members.length} members
+            {c.totalOwedWei !== undefined && c.totalOwedWei > 0n && <>, <Amount uqor={weiToUqor(c.totalOwedWei)} /> owed to creditors</>}
+          </small>
+        </dd>
+      </div>
+      <div>
+        <dt>Claims</dt>
+        <dd>
+          {c.claims.length}
+          <small>{c.claims.filter((x) => x.status.kind === "open").length} open</small>
+        </dd>
+      </div>
+      <div>
+        <dt>Dispute window</dt>
+        <dd>
+          {countdown(c.disputeWindow, 0)}
+          <small>Longer than the rollup's 1 h challenge window</small>
+        </dd>
+      </div>
+      {c.claimWindow !== undefined ? (
+        <div>
+          <dt>Claim window</dt>
+          <dd>
+            {countdown(c.claimWindow, 0)}
+            <small>A claim is accepted only this long after settleBy</small>
+          </dd>
+        </div>
+      ) : (
+        <div>
+          <dt>Withdrawal delay</dt>
+          <dd>
+            {countdown(c.withdrawalDelay, 0)}
+            <small>Margin stays claimable meanwhile</small>
+          </dd>
+        </div>
+      )}
+      <div>
+        <dt>{c.watchtowers.length > 1 ? `Watchtowers, quorum ${c.quorum} of ${c.watchtowers.length}` : "Watchtower"}</dt>
+        <dd>
+          {c.watchtowers.map((w, i) => (
+            <span key={w}>
+              {i > 0 && ", "}
+              <Who address={w} />
+            </span>
+          ))}
+          <small>
+            Operator <Who address={c.operator} />
+            {c.operatorKeyHash && (
+              <>
+                , key pinned <Hash value={c.operatorKeyHash} n={6} />
+              </>
+            )}
+          </small>
+        </dd>
+      </div>
+    </dl>
+  );
+}
+
+function Slashes({ c, statementSeq }: { c: CourtState; statementSeq: (h: string) => bigint | undefined }) {
+  if (c.slashes.length === 0) return <p className="muted">The operator has never been slashed in this court.</p>;
+  return (
+    <ul className="plain">
+      {c.slashes.map((s) => {
+        const a = statementSeq(s.statementA), b = statementSeq(s.statementB);
+        return (
+          <li key={s.tx} className="alert-line">
+            Epoch {String(s.epoch)}: the operator signed two different statements (
+            {a !== undefined && b !== undefined ? (
+              <a href="#/inbox">
+                inbox #{String(a)} and #{String(b)}
+              </a>
+            ) : (
+              <>
+                <Hash value={s.statementA} /> and <Hash value={s.statementB} />
+              </>
+            )}
+            ). Both ML-DSA-87 signatures were checked on chain and <Amount uqor={weiToUqor(s.amountWei)} /> went to <Who address={s.reporter} />.{" "}
+            <TxLink hash={s.tx} />
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
+
+function Margins({ c, now }: { c: CourtState; now: number }) {
+  const v4 = c.info.version === "v4";
+  return (
+    <table className="split-table court-table">
+      <thead>
+        <tr>
+          <th scope="col">Member</th>
+          <th scope="col">Margin</th>
+          <th scope="col">Open claims</th>
+          {v4 && <th scope="col">Pinned key, lock, owed</th>}
+          <th scope="col">Withdrawal requested</th>
+        </tr>
+      </thead>
+      <tbody>
+        {c.members.map((m) => (
+          <tr key={m.member}>
+            <td>
+              <Who address={m.member} />
+            </td>
+            <td>
+              <Amount uqor={weiToUqor(m.marginWei)} />
+            </td>
+            <td>{String(m.openClaims)}</td>
+            {v4 && (
+              <td>
+                {m.keyHash ? <Hash value={m.keyHash} n={6} /> : <span className="muted">not pinned yet</span>}
+                <div className="row-meta">
+                  {m.lockedUntil && m.lockedUntil > now ? `locked for ${countdown(m.lockedUntil, now)}` : "not locked"}
+                  {m.owedWei !== undefined && m.owedWei > 0n && (
+                    <>
+                      , owed <Amount uqor={weiToUqor(m.owedWei)} />
+                    </>
+                  )}
+                </div>
+              </td>
+            )}
+            <td>
+              {m.pending.amountWei > 0n ? (
+                <>
+                  <Amount uqor={weiToUqor(m.pending.amountWei)} />{" "}
+                  <span className="row-meta">
+                    signed with ML-DSA-87, {now >= m.pending.readyAt ? "can be paid out now" : `payable in ${countdown(m.pending.readyAt, now)}`}
+                  </span>
+                </>
+              ) : (
+                <span className="muted">None</span>
+              )}
+            </td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  );
+}
+
+function Claims({ c, now }: { c: CourtState; now: number }) {
+  if (c.claims.length === 0) return <p className="muted">No claim has been opened in this court.</p>;
+  return (
+    <table className="split-table court-table">
+      <thead>
+        <tr>
+          <th scope="col">Payment</th>
+          <th scope="col">Debtor → creditor</th>
+          <th scope="col">Amount</th>
+          <th scope="col">Opened</th>
+          <th scope="col">Outcome</th>
+        </tr>
+      </thead>
+      <tbody>
+        {c.claims.map((x) => (
+          <tr key={x.claimId}>
+            <td>
+              Epoch {String(x.epoch)}, #{x.index}
+              <div className="row-meta">
+                statement <Hash value={x.statementHash} n={6} />
+              </div>
+            </td>
+            <td>
+              <Who address={x.debtor} /> → <Who address={x.creditor} />
+            </td>
+            <td>
+              <Amount uqor={weiToUqor(x.amountWei)} />
+            </td>
+            <td>
+              {timeLabel(iso(x.openedAt))}
+              <div className="row-meta">
+                <TxLink hash={x.openTx} />
+              </div>
+            </td>
+            <td>
+              <ClaimStatusCell row={x} now={now} quorum={c.quorum} />
+            </td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  );
+}
+
+function ContractLink({ address }: { address: string }) {
+  return (
+    <a href={explorerAddress(address)} target="_blank" rel="noreferrer">
+      <Hash value={address} n={10} />
+    </a>
+  );
+}
+
 export function Court() {
-  const { court, error, loading, reload } = useCourt();
+  const { courts, error, loading, reload } = useCourts();
   const { outsider } = useChain();
   const now = useNow();
   const statementSeq = (h: string) => {
     for (const v of outsider?.epochs.values() ?? []) for (const s of v.statements) if (hashKey(s.hash) === hashKey(h)) return s.seq;
     return undefined;
   };
+  const live = courts?.find((x) => x.info.live);
+  const history = courts?.filter((x) => !x.info.live) ?? [];
 
   return (
     <>
@@ -88,160 +304,50 @@ export function Court() {
         </p>
       </header>
 
-      {loading && !court && <Loading what="the ClearingCourt" />}
-      {error && !court && <ErrorNote message={`The EVM lane did not answer: ${error}`} onRetry={() => void reload()} />}
+      {loading && !courts && <Loading what="the ClearingCourt" />}
+      {error && !courts && <ErrorNote message={`The EVM lane did not answer: ${error}`} onRetry={() => void reload()} />}
 
-      {court && (
+      {live?.state && (
         <>
-          <Section title="Contract" aside={<a href={explorerAddress(COURT)} target="_blank" rel="noreferrer"><Hash value={COURT} n={10} /></a>}>
-            <dl className="facts">
-              <div>
-                <dt>Operator bond</dt>
-                <dd>
-                  <Amount uqor={weiToUqor(court.bondWei)} />
-                  <small>Slashed whole for two different statements in one epoch</small>
-                </dd>
-              </div>
-              <div>
-                <dt>Margin held</dt>
-                <dd>
-                  <Amount uqor={weiToUqor(court.totalMarginWei)} />
-                  <small>Across {court.members.length} members</small>
-                </dd>
-              </div>
-              <div>
-                <dt>Claims</dt>
-                <dd>
-                  {court.claims.length}
-                  <small>{court.claims.filter((c) => c.status.kind === "open").length} open</small>
-                </dd>
-              </div>
-              <div>
-                <dt>Dispute window</dt>
-                <dd>
-                  {countdown(court.disputeWindow, 0)}
-                  <small>Longer than the rollup's 1 h challenge window</small>
-                </dd>
-              </div>
-              <div>
-                <dt>Withdrawal delay</dt>
-                <dd>
-                  {countdown(court.withdrawalDelay, 0)}
-                  <small>Margin stays claimable meanwhile</small>
-                </dd>
-              </div>
-              <div>
-                <dt>Bound keys</dt>
-                <dd>
-                  <Who address={court.operator} />, <Who address={court.watchtower} />
-                  <small>Statements and payment attestations</small>
-                </dd>
-              </div>
-            </dl>
+          <Section title={`Court ${live.info.version}, live`} aside={<ContractLink address={live.info.address} />}>
+            <p className="note">{live.info.summary}</p>
+            <Facts c={live.state} />
           </Section>
-
-          <Section title="Equivocation">
-            {court.slashes.length === 0 ? (
-              <p className="muted">The operator has never been slashed.</p>
-            ) : (
-              <ul className="plain">
-                {court.slashes.map((s) => {
-                  const a = statementSeq(s.statementA), b = statementSeq(s.statementB);
-                  return (
-                    <li key={s.tx} className="alert-line">
-                      Epoch {String(s.epoch)}: the operator signed two different statements (
-                      {a !== undefined && b !== undefined ? (
-                        <a href="#/inbox">inbox #{String(a)} and #{String(b)}</a>
-                      ) : (
-                        <>
-                          <Hash value={s.statementA} /> and <Hash value={s.statementB} />
-                        </>
-                      )}
-                      ). Both ML-DSA-87 signatures were checked on chain and the whole bond, <Amount uqor={weiToUqor(s.amountWei)} />, went to{" "}
-                      <Who address={s.reporter} />. <TxLink hash={s.tx} />
-                    </li>
-                  );
-                })}
-              </ul>
-            )}
-          </Section>
-
           <Section title="Margin">
-            <table className="split-table court-table">
-              <thead>
-                <tr>
-                  <th scope="col">Member</th>
-                  <th scope="col">Margin</th>
-                  <th scope="col">Open claims</th>
-                  <th scope="col">Withdrawal requested</th>
-                </tr>
-              </thead>
-              <tbody>
-                {court.members.map((m) => (
-                  <tr key={m.member}>
-                    <td><Who address={m.member} /></td>
-                    <td><Amount uqor={weiToUqor(m.marginWei)} /></td>
-                    <td>{String(m.openClaims)}</td>
-                    <td>
-                      {m.pending.amountWei > 0n ? (
-                        <>
-                          <Amount uqor={weiToUqor(m.pending.amountWei)} />{" "}
-                          <span className="row-meta">
-                            signed with ML-DSA-87, {now >= m.pending.readyAt ? "can be paid out now" : `payable in ${countdown(m.pending.readyAt, now)}`}
-                          </span>
-                        </>
-                      ) : (
-                        <span className="muted">None</span>
-                      )}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+            <Margins c={live.state} now={now} />
           </Section>
-
           <Section title="Claims" aside={<span className="muted">A creditor's claim on an unpaid net: the operator's statement plus the debtor's co-signature</span>}>
-            {court.claims.length === 0 ? (
-              <p className="muted">No claim has been opened.</p>
-            ) : (
-              <table className="split-table court-table">
-                <thead>
-                  <tr>
-                    <th scope="col">Payment</th>
-                    <th scope="col">Debtor → creditor</th>
-                    <th scope="col">Amount</th>
-                    <th scope="col">Opened</th>
-                    <th scope="col">Outcome</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {court.claims.map((c) => (
-                    <tr key={c.claimId}>
-                      <td>
-                        Epoch {String(c.epoch)}, #{c.index}
-                        <div className="row-meta">statement <Hash value={c.statementHash} n={6} /></div>
-                      </td>
-                      <td>
-                        <Who address={c.debtor} /> → <Who address={c.creditor} />
-                      </td>
-                      <td><Amount uqor={weiToUqor(c.amountWei)} /></td>
-                      <td>
-                        {timeLabel(iso(c.openedAt))}
-                        <div className="row-meta"><TxLink hash={c.openTx} /></div>
-                      </td>
-                      <td><ClaimStatusCell row={c} now={now} /></td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            )}
+            <Claims c={live.state} now={now} />
             <p className="note">
-              A debtor that paid cancels a claim with the watchtower's ML-DSA-87 attestation that its transfer is in a
-              finalized batch; otherwise, after the dispute window, the creditor is paid from the debtor's margin.
+              A debtor that paid cancels a claim with a quorum of watchtower attestations that its transfer executed in a
+              finalized batch; otherwise, after the dispute window, the creditor is owed the amount from the debtor's
+              margin and collects it by pull.
             </p>
+          </Section>
+          <Section title="Equivocation">
+            <Slashes c={live.state} statementSeq={statementSeq} />
           </Section>
         </>
       )}
+      {live?.error && <ErrorNote message={`Court ${live.info.version} did not answer: ${live.error}`} onRetry={() => void reload()} />}
+
+      {history.map(({ info, state, error: err }) => (
+        <Section key={info.address} title={`History: court ${info.version}`} aside={<ContractLink address={info.address} />}>
+          <p className="note">{info.summary}</p>
+          {err && <p className="muted">Could not read it: {err}</p>}
+          {state && (
+            <>
+              <Facts c={state} />
+              <h3 className="court-sub">Claims</h3>
+              <Claims c={state} now={now} />
+              <h3 className="court-sub">Equivocation</h3>
+              <Slashes c={state} statementSeq={statementSeq} />
+              <h3 className="court-sub">Margin</h3>
+              <Margins c={state} now={now} />
+            </>
+          )}
+        </Section>
+      ))}
     </>
   );
 }

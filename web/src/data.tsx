@@ -34,7 +34,7 @@ export function seedBytes(hexSeed: string): Uint8Array {
   return Uint8Array.from(s.match(/../g)!.map((b) => parseInt(b, 16)));
 }
 
-async function replayAs(entries: ChainEntry[], operator: string, reader?: Reader): Promise<Replay> {
+export async function replayAs(entries: ChainEntry[], operator: string, reader?: Reader): Promise<Replay> {
   return replay(
     {
       chainId: CHAIN_ID, rollupId: ROLLUP_ID, operator, watchtower: WATCHTOWER, watchtowers: WATCHTOWERS, court: COSIGN_COURT, pqcKey,

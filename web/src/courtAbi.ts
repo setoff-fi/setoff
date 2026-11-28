@@ -1,4 +1,5 @@
-// Generated from contracts/out/ClearingCourt.sol/ClearingCourt.json (forge build).
+// ClearingCourt v4 ABI (forge build: contracts/out/ClearingCourt.sol/ClearingCourt.json). Its events are the same in
+// v2 and v3, so it also decodes their logs; reads that exist only in some versions are made per version.
 export const clearingCourtAbi = [
  {
   "type": "constructor",
@@ -19,9 +20,14 @@ export const clearingCourtAbi = [
     "internalType": "address"
    },
    {
-    "name": "watchtower_",
-    "type": "address",
-    "internalType": "address"
+    "name": "watchtowers_",
+    "type": "address[]",
+    "internalType": "address[]"
+   },
+   {
+    "name": "quorum_",
+    "type": "uint8",
+    "internalType": "uint8"
    },
    {
     "name": "disputeWindow_",
@@ -32,6 +38,11 @@ export const clearingCourtAbi = [
     "name": "withdrawalDelay_",
     "type": "uint64",
     "internalType": "uint64"
+   },
+   {
+    "name": "claimWindow_",
+    "type": "uint64",
+    "internalType": "uint64"
    }
   ],
   "stateMutability": "nonpayable"
@@ -39,6 +50,45 @@ export const clearingCourtAbi = [
  {
   "type": "receive",
   "stateMutability": "payable"
+ },
+ {
+  "type": "function",
+  "name": "BURN",
+  "inputs": [],
+  "outputs": [
+   {
+    "name": "",
+    "type": "address",
+    "internalType": "address"
+   }
+  ],
+  "stateMutability": "view"
+ },
+ {
+  "type": "function",
+  "name": "MAX_WATCHTOWERS",
+  "inputs": [],
+  "outputs": [
+   {
+    "name": "",
+    "type": "uint256",
+    "internalType": "uint256"
+   }
+  ],
+  "stateMutability": "view"
+ },
+ {
+  "type": "function",
+  "name": "REPORTER_SHARE_PERCENT",
+  "inputs": [],
+  "outputs": [
+   {
+    "name": "",
+    "type": "uint256",
+    "internalType": "uint256"
+   }
+  ],
+  "stateMutability": "view"
  },
  {
   "type": "function",
@@ -159,6 +209,19 @@ export const clearingCourtAbi = [
  },
  {
   "type": "function",
+  "name": "claimWindow",
+  "inputs": [],
+  "outputs": [
+   {
+    "name": "",
+    "type": "uint64",
+    "internalType": "uint64"
+   }
+  ],
+  "stateMutability": "view"
+ },
+ {
+  "type": "function",
   "name": "depositMargin",
   "inputs": [
    {
@@ -185,9 +248,14 @@ export const clearingCourtAbi = [
     "internalType": "bytes"
    },
    {
-    "name": "watchtowerSig",
-    "type": "bytes",
-    "internalType": "bytes"
+    "name": "signers",
+    "type": "address[]",
+    "internalType": "address[]"
+   },
+   {
+    "name": "sigs",
+    "type": "bytes[]",
+    "internalType": "bytes[]"
    }
   ],
   "outputs": [],
@@ -287,6 +355,97 @@ export const clearingCourtAbi = [
  },
  {
   "type": "function",
+  "name": "isWatchtower",
+  "inputs": [
+   {
+    "name": "",
+    "type": "address",
+    "internalType": "address"
+   }
+  ],
+  "outputs": [
+   {
+    "name": "",
+    "type": "bool",
+    "internalType": "bool"
+   }
+  ],
+  "stateMutability": "view"
+ },
+ {
+  "type": "function",
+  "name": "keyHashOf",
+  "inputs": [
+   {
+    "name": "",
+    "type": "address",
+    "internalType": "address"
+   }
+  ],
+  "outputs": [
+   {
+    "name": "",
+    "type": "bytes32",
+    "internalType": "bytes32"
+   }
+  ],
+  "stateMutability": "view"
+ },
+ {
+  "type": "function",
+  "name": "lock",
+  "inputs": [
+   {
+    "name": "statement",
+    "type": "bytes",
+    "internalType": "bytes"
+   },
+   {
+    "name": "operatorSig",
+    "type": "bytes",
+    "internalType": "bytes"
+   },
+   {
+    "name": "debtorCosig",
+    "type": "bytes",
+    "internalType": "bytes"
+   },
+   {
+    "name": "index",
+    "type": "uint8",
+    "internalType": "uint8"
+   }
+  ],
+  "outputs": [
+   {
+    "name": "until",
+    "type": "uint64",
+    "internalType": "uint64"
+   }
+  ],
+  "stateMutability": "nonpayable"
+ },
+ {
+  "type": "function",
+  "name": "lockedUntil",
+  "inputs": [
+   {
+    "name": "",
+    "type": "address",
+    "internalType": "address"
+   }
+  ],
+  "outputs": [
+   {
+    "name": "",
+    "type": "uint64",
+    "internalType": "uint64"
+   }
+  ],
+  "stateMutability": "view"
+ },
+ {
+  "type": "function",
   "name": "marginOf",
   "inputs": [
    {
@@ -338,6 +497,25 @@ export const clearingCourtAbi = [
  },
  {
   "type": "function",
+  "name": "owed",
+  "inputs": [
+   {
+    "name": "",
+    "type": "address",
+    "internalType": "address"
+   }
+  ],
+  "outputs": [
+   {
+    "name": "",
+    "type": "uint256",
+    "internalType": "uint256"
+   }
+  ],
+  "stateMutability": "view"
+ },
+ {
+  "type": "function",
   "name": "pendingBondWithdrawal",
   "inputs": [],
   "outputs": [
@@ -374,6 +552,19 @@ export const clearingCourtAbi = [
     "name": "readyAt",
     "type": "uint64",
     "internalType": "uint64"
+   }
+  ],
+  "stateMutability": "view"
+ },
+ {
+  "type": "function",
+  "name": "quorum",
+  "inputs": [],
+  "outputs": [
+   {
+    "name": "",
+    "type": "uint8",
+    "internalType": "uint8"
    }
   ],
   "stateMutability": "view"
@@ -485,13 +676,26 @@ export const clearingCourtAbi = [
  },
  {
   "type": "function",
-  "name": "watchtower",
+  "name": "totalOwed",
   "inputs": [],
   "outputs": [
    {
     "name": "",
-    "type": "address",
-    "internalType": "address"
+    "type": "uint256",
+    "internalType": "uint256"
+   }
+  ],
+  "stateMutability": "view"
+ },
+ {
+  "type": "function",
+  "name": "watchtowers",
+  "inputs": [],
+  "outputs": [
+   {
+    "name": "",
+    "type": "address[]",
+    "internalType": "address[]"
    }
   ],
   "stateMutability": "view"
@@ -534,6 +738,19 @@ export const clearingCourtAbi = [
    }
   ],
   "stateMutability": "view"
+ },
+ {
+  "type": "function",
+  "name": "withdrawOwed",
+  "inputs": [
+   {
+    "name": "creditor",
+    "type": "address",
+    "internalType": "address"
+   }
+  ],
+  "outputs": [],
+  "stateMutability": "nonpayable"
  },
  {
   "type": "function",
@@ -736,6 +953,25 @@ export const clearingCourtAbi = [
  },
  {
   "type": "event",
+  "name": "KeyPinned",
+  "inputs": [
+   {
+    "name": "account",
+    "type": "address",
+    "indexed": true,
+    "internalType": "address"
+   },
+   {
+    "name": "keyHash",
+    "type": "bytes32",
+    "indexed": false,
+    "internalType": "bytes32"
+   }
+  ],
+  "anonymous": false
+ },
+ {
+  "type": "event",
   "name": "MarginDeposited",
   "inputs": [
    {
@@ -761,6 +997,37 @@ export const clearingCourtAbi = [
     "type": "uint256",
     "indexed": false,
     "internalType": "uint256"
+   }
+  ],
+  "anonymous": false
+ },
+ {
+  "type": "event",
+  "name": "MarginLocked",
+  "inputs": [
+   {
+    "name": "debtor",
+    "type": "address",
+    "indexed": true,
+    "internalType": "address"
+   },
+   {
+    "name": "statementHash",
+    "type": "bytes32",
+    "indexed": true,
+    "internalType": "bytes32"
+   },
+   {
+    "name": "index",
+    "type": "uint8",
+    "indexed": false,
+    "internalType": "uint8"
+   },
+   {
+    "name": "until",
+    "type": "uint64",
+    "indexed": false,
+    "internalType": "uint64"
    }
   ],
   "anonymous": false
@@ -817,6 +1084,25 @@ export const clearingCourtAbi = [
  },
  {
   "type": "event",
+  "name": "OwedWithdrawn",
+  "inputs": [
+   {
+    "name": "creditor",
+    "type": "address",
+    "indexed": true,
+    "internalType": "address"
+   },
+   {
+    "name": "amount",
+    "type": "uint256",
+    "indexed": false,
+    "internalType": "uint256"
+   }
+  ],
+  "anonymous": false
+ },
+ {
+  "type": "event",
   "name": "WithdrawalRequested",
   "inputs": [
    {
@@ -848,7 +1134,13 @@ export const clearingCourtAbi = [
  {
   "type": "error",
   "name": "BadAttestation",
-  "inputs": []
+  "inputs": [
+   {
+    "name": "signer",
+    "type": "address",
+    "internalType": "address"
+   }
+  ]
  },
  {
   "type": "error",
@@ -878,7 +1170,17 @@ export const clearingCourtAbi = [
  },
  {
   "type": "error",
+  "name": "BadQuorum",
+  "inputs": []
+ },
+ {
+  "type": "error",
   "name": "BadSignatureLength",
+  "inputs": []
+ },
+ {
+  "type": "error",
+  "name": "BadWatchtowerSet",
   "inputs": []
  },
  {
@@ -905,6 +1207,17 @@ export const clearingCourtAbi = [
  },
  {
   "type": "error",
+  "name": "ClaimWindowClosed",
+  "inputs": [
+   {
+    "name": "deadline",
+    "type": "uint64",
+    "internalType": "uint64"
+   }
+  ]
+ },
+ {
+  "type": "error",
   "name": "DirectTransfer",
   "inputs": []
  },
@@ -916,6 +1229,17 @@ export const clearingCourtAbi = [
     "name": "unlockAt",
     "type": "uint64",
     "internalType": "uint64"
+   }
+  ]
+ },
+ {
+  "type": "error",
+  "name": "DuplicateSigner",
+  "inputs": [
+   {
+    "name": "signer",
+    "type": "address",
+    "internalType": "address"
    }
   ]
  },
@@ -933,6 +1257,17 @@ export const clearingCourtAbi = [
   "type": "error",
   "name": "InsufficientMargin",
   "inputs": []
+ },
+ {
+  "type": "error",
+  "name": "KeyChanged",
+  "inputs": [
+   {
+    "name": "account",
+    "type": "address",
+    "internalType": "address"
+   }
+  ]
  },
  {
   "type": "error",
@@ -958,8 +1293,24 @@ export const clearingCourtAbi = [
  },
  {
   "type": "error",
+  "name": "LengthMismatch",
+  "inputs": []
+ },
+ {
+  "type": "error",
   "name": "Malformed",
   "inputs": []
+ },
+ {
+  "type": "error",
+  "name": "MarginIsLocked",
+  "inputs": [
+   {
+    "name": "until",
+    "type": "uint64",
+    "internalType": "uint64"
+   }
+  ]
  },
  {
   "type": "error",
@@ -978,6 +1329,22 @@ export const clearingCourtAbi = [
  },
  {
   "type": "error",
+  "name": "NotWatchtower",
+  "inputs": [
+   {
+    "name": "signer",
+    "type": "address",
+    "internalType": "address"
+   }
+  ]
+ },
+ {
+  "type": "error",
+  "name": "NothingOwed",
+  "inputs": []
+ },
+ {
+  "type": "error",
   "name": "OpenClaims",
   "inputs": [
    {
@@ -991,6 +1358,22 @@ export const clearingCourtAbi = [
   "type": "error",
   "name": "PrecompileUnavailable",
   "inputs": []
+ },
+ {
+  "type": "error",
+  "name": "QuorumNotMet",
+  "inputs": [
+   {
+    "name": "signers",
+    "type": "uint256",
+    "internalType": "uint256"
+   },
+   {
+    "name": "quorum",
+    "type": "uint8",
+    "internalType": "uint8"
+   }
+  ]
  },
  {
   "type": "error",
