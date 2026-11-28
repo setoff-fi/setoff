@@ -33,7 +33,9 @@
     "registry": "tsx src/registry.ts",
     "daemon": "tsx src/daemon.ts",
     "failover": "tsx src/failover.ts",
-    "bytecode": "tsx src/bytecode.ts"
+    "bytecode": "tsx src/bytecode.ts",
+    "qday": "tsx src/qday.ts",
+    "redteam": "tsx src/redteam.ts"
   },
   "dependencies": {
     "@cosmjs/crypto": "^0.39.0",
