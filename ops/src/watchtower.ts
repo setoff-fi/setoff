@@ -101,11 +101,11 @@ async function checkStatements(wt: RoleAccount, r: Replay) {
   for (const v of r.epochs.values()) {
     if (v.equivocation && !alreadyAlerted(v, ALERT.equivocation, wt.address)) {
       const [a, b] = v.equivocation;
-      const alert = encodeAlert({ rollupId: ROLLUP_ID, epoch: v.epoch, code: ALERT.equivocation, evidenceHash: sha256(concat(a.hash, b.hash)) });
+      const alert = encodeAlert({ chainId: CHAIN_ID, rollupId: ROLLUP_ID, epoch: v.epoch, code: ALERT.equivocation, evidenceHash: sha256(concat(a.hash, b.hash)) });
       await postSigned(wt, KIND.alert, alert, `ALERT equivocation epoch ${v.epoch}`);
     }
     if (v.matches === false && !alreadyAlerted(v, ALERT.statementMismatch, wt.address)) {
-      const alert = encodeAlert({ rollupId: ROLLUP_ID, epoch: v.epoch, code: ALERT.statementMismatch, evidenceHash: v.statements[0].hash });
+      const alert = encodeAlert({ chainId: CHAIN_ID, rollupId: ROLLUP_ID, epoch: v.epoch, code: ALERT.statementMismatch, evidenceHash: v.statements[0].hash });
       await postSigned(wt, KIND.alert, alert, `ALERT statement mismatch epoch ${v.epoch} (expected ${bytesToHex(v.expected!.hash).slice(0, 12)}…)`);
     }
   }
