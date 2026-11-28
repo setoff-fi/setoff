@@ -1,110 +1,91 @@
-<p align="center"><img src="brand/setoff-mark-on-black-1200.png" alt="Setoff" width="220"></p>
+<p align="center">
+  <img src="docs/img/cover.png" alt="Setoff: payment firms owe each other all day. Only the difference settles." width="100%">
+</p>
 
-# Setoff
+<p align="center">
+  <a href="https://github.com/setoff-fi/setoff/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/setoff-fi/setoff/actions/workflows/ci.yml/badge.svg"></a>
+  <a href="https://github.com/setoff-fi/setoff/actions/workflows/verify-testnet.yml"><img alt="Live testnet check" src="https://github.com/setoff-fi/setoff/actions/workflows/verify-testnet.yml/badge.svg"></a>
+  <a href="PROOF.md"><img alt="claims proven on chain" src="https://img.shields.io/badge/claims_on_chain-46%2F46-1E5A43"></a>
+  <img alt="ML-DSA-87" src="https://img.shields.io/badge/signatures-ML--DSA--87-12261F">
+  <img alt="ML-KEM-1024" src="https://img.shields.io/badge/sealing-ML--KEM--1024-7E1D2A">
+  <a href="LICENSE"><img alt="MIT" src="https://img.shields.io/badge/license-MIT-56645D"></a>
+</p>
 
-**Private clearing for post-quantum rollups.** Members record what they owe each other all day in sealed
-ML-KEM-1024 posts that only the current members can open. Only each member's **net** position settles, in QOR, on a
-QoreChain `qledger-v1` optimistic rollup whose batches are anchored with ML-DSA-87 and protected by fraud proofs. A
-margin contract on the EVM lane pays creditors when a debtor defaults, and slashes an operator that signs two
-different statements, using nothing but ML-DSA-87 signatures checked with `pqcVerify`.
+<p align="center">
+  <b><a href="JUDGES.md">Judge it in 5 minutes</a></b> ·
+  <a href="#verify-it-yourself-in-60-seconds">Verify without a key</a> ·
+  <a href="#the-six-requirements">The six requirements</a> ·
+  <a href="#we-attacked-it-on-testnet">Attacks</a> ·
+  <a href="PROOF.md">46 claims</a> ·
+  <a href="THREAT_MODEL.md">Threat model</a> ·
+  <a href="LIMITS.md">Limits</a>
+</p>
 
-Built for the QoreChain *Build Before Q-Day* fest, **Protocol Builders** track. Everything below ran on the testnet
-`qorechain-diana`; every claim links to a transaction in [`evidence/`](evidence).
+---
 
+**Setoff is a private clearing house on a post-quantum rollup.** Payment providers record what they owe each other all
+day as obligations **sealed with ML-KEM-1024** that only the current members can open. At the close they **co-sign the
+net plan with ML-DSA-87**, and only the net transfers reach `setoff-1`, a native QoreChain `qledger-v1` rollup with
+ML-DSA-87 anchors and fraud proofs. A **ClearingCourt** on the EVM lane makes every promise enforceable, and nothing
+moves it but post-quantum signatures checked with `pqcVerify`.
 
-**Judging? Start with [`JUDGES.md`](JUDGES.md): five minutes, ten transactions, every PQ check located in the code.**
+> Built for **Build Before Q-Day**, the QoreChain Developer Fest, **Protocol Builders** category. Everything below ran
+> on the `qorechain-diana` testnet, and every claim links to a transaction that `npm run proof:check` re-reads from
+> the chain (every 6 hours in CI).
 
-## Judge it in 60 seconds, without a key
+<table>
+<tr>
+<td width="25%" align="center"><h3>88%</h3>of the value never moves<br><sub>8 obligations, 20.33 QOR → 2 transfers, 2.49 QOR</sub></td>
+<td width="25%" align="center"><h3>591 ms</h3>to judge a forged batch from the mempool<br><sub>our challenge upheld in the next block</sub></td>
+<td width="25%" align="center"><h3>0 bytes</h3>of any obligation readable on chain<br><sub>who owes whom, how much, why: sealed</sub></td>
+<td width="25%" align="center"><h3>17 rollups</h3>notarised for every team<br><sub>185/185 network batches re-executed</sub></td>
+</tr>
+</table>
+
+## The problem
+
+A clearing house nets many obligations into a few payments. It also holds the most sensitive data in finance: who
+trades with whom, how much, and why. On a public chain that data is either exposed in every transfer or kept off chain
+on trust, and either way it is signed and encrypted with keys a quantum computer will break.
+
+**Who it is for.** Payment providers that owe each other money every day. In the live demo, three fictional ones:
+**Halden Pay** (a card acquirer), **Corvid Remit** (a remittance operator, Europe → West Africa) and **Tessel Wallet**
+(a consumer wallet). They owe each other for card top-ups, refunds, remittance payouts, FX conversions and
+chargebacks. With Setoff they record those flows as sealed obligations and settle only the net, once per cycle; the
+chain never learns the gross flows or who traded with whom. A daemon runs a cycle every two hours on testnet
+([`evidence/operations.jsonl`](evidence/operations.jsonl); 1 QOR stands for 1,000 EUR).
+
+<p align="center"><img src="docs/img/how.png" alt="How Setoff clears a cycle: oblige, seal, settle, watch, enforce" width="100%"></p>
+
+| Step | What happens | Post-quantum primitive |
+|---|---|---|
+| ① Oblige | each debtor signs what it owes | **ML-DSA-87** |
+| ② Seal | the obligation is sealed under the epoch key; the epoch key is sealed to each member's ML-KEM key **read from the on-chain KEM registry**; a new key at every membership change | **ML-KEM-1024** (QoreSeal) |
+| ③ Settle | the operator signs the deterministic net plan (at most members − 1 payments); every member recomputes it and co-signs only if it matches; only the net transfers reach the ledger | **ML-DSA-87**, qledger transfers **ML-DSA-44**, batch anchors **ML-DSA-87** |
+| ④ Watch | watchtowers re-execute every batch and challenge fraud, recompute every statement from the sealed obligations, sign alerts, attest real payments | **ML-DSA-87** |
+| ⑤ Enforce | margin pays a creditor when a debtor defaults; a watchtower quorum cancels a false claim; an operator that signs two statements loses its bond | `pqcKeyStatus` + `pqcVerify` only |
+
+The byte formats are normative in [`docs/PROTOCOL.md`](docs/PROTOCOL.md).
+
+## Verify it yourself in 60 seconds
+
+No key and no account needed: everything is re-derived from the public chain.
 
 ```bash
 git clone https://github.com/setoff-fi/setoff && cd setoff && npm ci
-cd ops && npm run verify     # replays the public inbox as an outsider and as the published observer, re-executes
-                             # every batch, verifies every receipt, reads the court and the AnchorVerifier, and checks
-                             # that every evidence transaction carries a verified ML-DSA-87 signature
-npm run proof:check          # re-reads the transaction behind each of the 46 claims in PROOF.md
-npm run demo                 # (with a funded seed) one full clearing epoch on testnet in ~90 s
+cd ops && npm run verify       # outsider vs member view of the inbox, every batch re-executed, every receipt,
+                               # the court, the anchors, and the PQ signature status of every evidence transaction
+npm run proof:check            # the 46 numbered claims of PROOF.md, re-read from the chain
+(cd ../contracts && forge build) && npm run bytecode   # the deployed contracts are exactly the code in contracts/src
+cd .. && pip install dilithium-py==1.5.1 && python tools/independent_check.py
+                               # a second implementation, no shared code: every signature and anchor (86 checks)
 ```
 
-Second opinion, no shared code: `tools/independent_check.py` re-verifies every signed Setoff message and every anchor
-with the pure-Python FIPS 204 implementation `dilithium-py` (86 checks, 0 failures; also run every 6 hours in CI).
-
-## The six requirements, each with its best transaction
-
-| Requirement | How Setoff meets it | Best transaction | Check it yourself |
-|---|---|---|---|
-| ML-DSA-signed batches | every `setoff-1` batch is anchored with the operator's ML-DSA-87 key in the same transaction | batch 0 `561B7C12…51C6` | `npm run verify` §3–4; [AnchorVerifier](evidence/anchor-verifier.md) |
-| Withdrawal | a member's `qledger-v1` withdrawal, paid on L1 with its Merkle proof after finality | `4D7A9C05…A4B1` ([withdrawal](evidence/withdrawal.md)) | balance of `qor1jud6h285…utpue` |
-| Verified settlement receipt | three verifiers: RDK against chain state, the browser, and Solidity (`AnchorVerifier` recorded all 10 anchors after `pqcVerify`) | `0x7ba16888…91ac` | `npm run verify` §4–5b; [`evidence/receipts/`](evidence/receipts) (tampered copies fail) |
-| Watchtower | two watchtower keys with a 2-of-2 quorum in the court (both run by us from one seed in this demo, see [LIMITS §4](LIMITS.md)), members of every epoch: fraud proofs on the ledger (**ours won the race from the mempool**), statement checks on the private layer, signed alerts, payment attestations | challenge `770E3EC1…9D95` (500 QOR reward) | [drill 3](evidence/fraud-drill-3.md), [statement drill](evidence/statement-drill.md) |
-| ML-KEM data protection | every obligation sealed under an epoch key that is sealed to each member's **registered** ML-KEM-1024 key; new key at each membership change | epoch key `F4D1CEAF…14B9` | `npm run verify` §1–2; [member removal](evidence/member-removal.md) |
-| Threat model | adversaries, threats, what stops each one, a red-team round with every finding and its fix | — | [`THREAT_MODEL.md`](THREAT_MODEL.md), [`LIMITS.md`](LIMITS.md) |
-
-Every claim above, and many more, is numbered in [`PROOF.md`](PROOF.md) with the transaction that proves it, and
-re-read from the chain by `npm run proof:check`: 46 of 46 at the last run, and every 6 hours in CI.
-
-## What only Setoff does
-
-- **A private layer that only members can police.** Gross obligations never touch the chain in clear; members and the
-  watchtowers recompute every statement from the sealed obligations and refuse a false one. No outside watcher can.
-- **Multilateral netting with co-signatures.** N obligations become at most members − 1 payments (57–86% less value
-  moved, [`docs/METRICS.md`](docs/METRICS.md)), and a debtor's co-signature is its enforceable promise to pay.
-- **A court that only post-quantum signatures can move.** Margin, claims, disproofs, bond and the equivocation slash
-  are all decided by ML-DSA-87 signatures checked with `pqcVerify`; the relayer that submits them can move nothing.
-- **Membership epochs.** A removed member keeps past epochs and cannot read the next one, shown on testnet.
-- **Attacked on testnet, in public.** Forged batches (3), a false statement, an equivocation, a default, a false
-  claim, forged and replayed withdrawals: every outcome is in [`evidence/`](evidence), including the races we lost.
-
-### A public good: AnchorRegistry
-
-[`AnchorRegistry`](contracts/src/AnchorRegistry.sol) notarises on the EVM lane the post-quantum settlement anchors of
-**every** rollup on qorechain-diana, not only ours. Anyone can record an anchor: the contract rebuilds the v2 anchor
-message and checks the rollup creator's ML-DSA-87 signature with `pqcVerify`. A quorum of watchtowers then attests, with
-ML-DSA-87, that the batch actually **finalized** with that root, so a contract on any team's side can tell "signed" from
-"final"; a creator that signed two roots for one height is latched as conflicted forever. `npm run registry -- record`
-and `npm run registry -- final` keep it filled ([`docs/PROTOCOL.md`](docs/PROTOCOL.md) §3.9).
-
-| | |
-|---|---|
-| Rollup | [`setoff-1`](https://api-testnet.qore.host/qorechain/rdk/v1/rollup/setoff-1): custom profile, optimistic, `qledger-v1`, based sequencing, 10,000 QOR stake |
-| ClearingCourt v4, active (EVM 9800) | `0xCed7212d62f89582f2C13C8cc0c0C8c0EB19a5Ab` (court-bound co-signatures, two watchtowers, quorum 2); v3 `0x1b7aad7641a6417006fb50d74eddaf2978726bc1` and v2 `0xa0d0254976df3a71cd7b169b0719b157826b6366` hold earlier epochs |
-| AnchorVerifier (EVM 9800) | `0x0fcb82042b2faa232cfe66c269dd62844cb44ded` (with the conflict latch; the first one, `0xfeb1da6d…9988`, had none) |
-| Testnet addresses | operator `qor1svla8sel903wmht50367j4m6w8xxuy693ys9k5`, watchtowers `qor1mkd5kf4u0lp7enlzm3wm3s77uwn53rgkzwe9lv` and `qor1m6cfrk2uvqdayyndaqdquzp80wp8vnmlxx0lhj`, all in [`deployments/qorechain-diana.json`](deployments/qorechain-diana.json) |
-
-## Who it's for
-
-Payment providers that owe each other money every day: a card acquirer, a remittance operator and a consumer wallet
-(in the live demo: **Halden Pay**, **Corvid Remit** and **Tessel Wallet**, fictional). Today each flow is a separate
-transfer, and every transfer tells the world who pays whom, how much and why. In Setoff they record their flows as
-sealed obligations all cycle long (card top-ups, refunds, remittance payouts, FX conversions, chargebacks) and settle
-only the net, once per cycle. Cycle 8 on testnet: **8 obligations, 20,330 EUR of flows, settled by 2 transfers worth
-2,490 EUR** (1 QOR stands for 1,000 EUR in the demo), and the chain never learns the gross flows or who traded with whom.
-`npm run daemon` runs a cycle every two hours on testnet ([`evidence/operations.jsonl`](evidence/operations.jsonl)).
-
-## Why
-
-A clearing house nets many obligations into a few payments. It is also where the most sensitive data in finance
-sits: who trades with whom, how much, and why. On a public chain that data is either exposed or kept off chain, and
-in both cases it is signed and encrypted with keys a quantum computer will break.
-
-Setoff keeps the gross flows private to the members, puts only the net on the ledger, and uses post-quantum
-cryptography for every step that matters:
-
-| Step | Primitive |
-|---|---|
-| An obligation (who owes whom, how much, memo) | signed by the debtor with ML-DSA-87, sealed with the epoch key |
-| The epoch key | sealed to each member's registered ML-KEM-1024 key (QoreSeal), new at every membership change |
-| The net payment plan | signed by the operator, co-signed by every member (ML-DSA-87) |
-| Settlement | `qledger-v1` transfers signed by each debtor (ML-DSA-44), in batches anchored with ML-DSA-87 |
-| Default, equivocation | ClearingCourt: `pqcKeyStatus` + `pqcVerify` on testnet; no classical key can move margin |
-
-## What a member sees, and what the chain sees
-
-The operator relays every sealed obligation, so the chain only shows "the operator posted a 4.8 KB blob".
+What the public sees, and what a member sees, from the same inbox:
 
 ```
-$ npm run verify            # no key needed: replays the public inbox as an outsider and as the published observer
+$ npm run verify
 1. As an outsider (no key)
-  epoch 2: 4 sealed posts, 2 statement(s), payments 2
   ✓ epoch 2: no obligation readable without a key
 2. As the observer (published key)
   ✓ epoch 2: readable, 4 valid obligations (each signed ML-DSA-87 by its debtor)
@@ -117,132 +98,134 @@ $ npm run verify            # no key needed: replays the public inbox as an outs
   ✓ batch 0: receipt valid (6/6 checks)
 ```
 
-## How it works
+## The six requirements
 
+| Requirement | How Setoff meets it | Best transaction | Check it yourself |
+|---|---|---|---|
+| **ML-DSA-signed batches** | every `setoff-1` batch anchored with the operator's ML-DSA-87 key in its own submission | batch 0 `561B7C12…51C6` | `npm run verify` §3–4 · [AnchorVerifier](evidence/anchor-verifier.md) |
+| **Withdrawal** | a member's `qledger-v1` withdrawal paid on L1 with its Merkle proof after finality; margin leaves the court only with the member's ML-DSA-87 signature | `4D7A9C05…A4B1` | [withdrawal](evidence/withdrawal.md) · [court](evidence/court.md) |
+| **Verified settlement receipt** | three verifiers: the RDK against chain state, the browser, and Solidity (`AnchorVerifier` recorded all 15 anchors after `pqcVerify`, with a conflict latch) | `0x94285fa7…144d` | `npm run verify` §4–5 · [`evidence/receipts/`](evidence/receipts) (tampered copies fail) |
+| **Watchtower** | fraud proofs on the ledger (**ours won the race from the mempool**), statement checks on the private layer no outsider can do, signed alerts, payment attestations for a 2-of-2 court quorum | challenge `770E3EC1…9D95` (500 QOR reward) | [drill 3](evidence/fraud-drill-3.md) · [statement drill](evidence/statement-drill.md) |
+| **ML-KEM data protection** | every obligation sealed under an epoch key sealed to each member's **registered** ML-KEM-1024 key; removed members cannot read new epochs; confidential epochs have no published reader | epoch key `F4D1CEAF…14B9` | `npm run verify` §1–2 · [member removal](evidence/member-removal.md) |
+| **Threat model** | adversaries, threats, what stops each one, a red-team round (17 findings, each fixed or documented) and 25 attacks replayed against the live court | — | [`THREAT_MODEL.md`](THREAT_MODEL.md) · [`LIMITS.md`](LIMITS.md) · [red team](evidence/redteam.md) |
+
+## We attacked it on testnet
+
+Every outcome is a transaction, including the races we lost.
+
+| Attack | What stopped it | Evidence |
+|---|---|---|
+| Forged batch moving 43.5 QOR to the attacker | **our watchtower judged it from the mempool in 591 ms; our challenge upheld in the next block**, 500 QOR reward | [fraud drill 3](evidence/fraud-drill-3.md) |
+| Two earlier forged batches | rejected in the next block, bonds slashed (another team's watcher was faster; our sentinel agreed in 614 ms) | [drill 1](evidence/fraud-drill-1.md) · [drill 2](evidence/fraud-drill-2.md) |
+| Operator publishes a false net plan | every member refuses to co-sign, watchtowers post signed alerts | [statement drill](evidence/statement-drill.md) |
+| Operator signs two plans for one epoch | bond slashed in the court: 10% to the reporter, **90% burned** | [court](evidence/court.md) |
+| Debtor does not pay | creditor paid from the debtor's margin after the dispute window | [court](evidence/court.md) |
+| Debtor posts a transfer it cannot fund | the ledger skips it; the watchtowers refuse to attest it; the claim is executed | [court](evidence/court.md) |
+| One lying watchtower tries to cancel a valid claim | `QuorumNotMet` | [court](evidence/court.md) |
+| Forged or replayed margin withdrawal | `BadMemberSignature`, `BadNonce` | [court](evidence/court.md) |
+| A removed member reads the next epoch | cannot: the new epoch key is not sealed to it | [member removal](evidence/member-removal.md) |
+| **Q-Day**: a classical key recovered from its public key | drains a classical (ecrecover) twin in 36 s; **the same stolen key is refused by the court and by the chain** | [Q-Day twin](evidence/qday-twin.md) |
+| 25 more court and anchor attacks, replayed live | all 25 refused with the expected error, each next to an honest control | [red team](evidence/redteam.md) |
+| The operator goes down | a bonded standby submitter keeps the rollup moving | [failover](evidence/failover.md) |
+
+## Beyond our rollup
+
+- **[`AnchorRegistry`](evidence/anchor-registry.md): a notary for every team.** Anyone can record any rollup's anchor:
+  the contract rebuilds the v2 anchor bytes and checks the creator's ML-DSA-87 signature with `pqcVerify`. A
+  watchtower quorum then attests that the batch **finalized**, so a contract can tell "signed" from "final"; a creator
+  that signed two roots for one height is latched as conflicted. **41 anchors of 17 rollups recorded, 35 attested final.**
+- **Our watchtower checks the whole network.** [185 of 185](evidence/fleet-audit.md) batches of 14 other teams'
+  rollups re-executed and reproduced; the mempool watch covers all 17.
+- **Upstream.** [qorechain-docs#1](https://github.com/qorechain/qorechain-docs/pull/1): Foundry cannot simulate the PQC
+  precompiles, and how to deploy and test anyway. [qorechain-rdk#4](https://github.com/qorechain/qorechain-rdk/issues/4):
+  failover loses settlement receipts, and a proposal to delegate anchor signing.
+- **An MCP server** ([`.mcp.json`](.mcp.json)) so an AI agent can read epochs, open them as the observer and verify
+  receipts: `claude mcp add setoff -- npx tsx ops/src/mcp.ts`.
+
+## The app
+
+<p align="center"><img src="docs/img/app.png" alt="The Setoff web app: the three members and the animated gross-to-net diagram" width="100%"></p>
+
+Live data from the chain: the two views of the inbox (outsider and member), each epoch, batches with in-browser
+receipt checks (forge one and watch it fail), the court, the drills, and a **Network** page that reads the
+AnchorRegistry for every rollup on the testnet.
+
+```bash
+cd web && npm run dev     # http://localhost:5199
 ```
- member a ──┐ sign obligation (ML-DSA-87)        operator: one epoch key per membership,
- member b ──┼──────────────────────────────────▶ sealed to each member (ML-KEM-1024)
- member c ──┘                                    relays sealed obligations into the inbox
-                                                           │
-                        setoff-1 inbox (qledger-v1, based) ▼
- ┌──────────────────────────────────────────────────────────────────────────────────────────┐
- │ OPEN │ KEY×n │ SEALED … SEALED │ STATEMENT │ COSIGN×n │ qledger transfers │ PAID │ ALERT │
- └──────────────────────────────────────────────────────────────────────────────────────────┘
-        │ batches (anchored ML-DSA-87)            │ any watcher                   │ members + watchtower
-        ▼                                         ▼                               ▼
-   settlement receipts, withdrawals       fraud proofs (money layer)     statement checks (private layer)
-                                                                                  │
-                                    ClearingCourt (EVM): margin, claims, disproofs, equivocation slash
-```
 
-- **Epochs.** The operator opens an epoch (members, settlement deadline), seals a fresh 32-byte epoch key to each
-  member's on-chain ML-KEM-1024 key, and relays obligations sealed under it. A removed member cannot read later
-  epochs; a new member cannot read earlier ones.
-- **Netting.** At close the operator publishes the deterministic payment plan (at most members − 1 payments). Each
-  member recomputes it from the sealed obligations it can read and co-signs only if it matches.
-- **Settlement.** Debtors pay with ordinary `qledger-v1` transfers. The chain re-executes any challenged batch: a
-  wrong batch is rejected and its submitter slashed, whoever challenges it.
-- **Watchtower.** A member of every epoch without a position. It re-executes batches and challenges wrong ones, checks
-  every statement against the sealed obligations (which no outside watcher can do), posts signed alerts, and attests
-  each payment once its batch is final.
-- **ClearingCourt.** Holds margin. A creditor claims an unpaid payment with the operator's statement and the debtor's
-  co-signature; the debtor cancels it with the watchtower's payment attestation; otherwise the creditor is paid from
-  the debtor's margin after the dispute window (longer than the rollup's challenge window). Two different statements
-  signed by the operator for one epoch slash its bond. Margin and bond leave only with ML-DSA-87 signatures.
+## Deployed on qorechain-diana
 
-The byte formats are in [`docs/PROTOCOL.md`](docs/PROTOCOL.md).
-
-## Ran on testnet
-
-| What | Evidence |
+| | |
 |---|---|
-| `setoff-1` created, keys registered, submitters bonded | [`evidence/setup.md`](evidence/setup.md) |
-| Epoch 1: 6 sealed obligations (39.5 QOR) netted to 2 payments (7.25 QOR), co-signed, settled, batch anchored | [`evidence/epoch-1.md`](evidence/epoch-1.md) |
-| **Our watchtower wins the fraud race**: forged batch 8 judged from the mempool in 591 ms, our challenge upheld in the next block, 500 QOR reward | [`evidence/fraud-drill-3.md`](evidence/fraud-drill-3.md) |
-| Forged batch stealing 25.5 QOR rejected in the next block, rogue bond slashed | [`evidence/fraud-drill-1.md`](evidence/fraud-drill-1.md) |
-| Second forged batch (36 QOR): rejected in the next block; our websocket sentinel reached the same verdict in 614 ms | [`evidence/fraud-drill-2.md`](evidence/fraud-drill-2.md) |
-| False statement refused by every member, signed alerts, equivocation slashed in the court | [`evidence/statement-drill.md`](evidence/statement-drill.md) |
-| Member removed: cannot read the new epoch | [`evidence/member-removal.md`](evidence/member-removal.md) |
-| `pqcVerify` / `pqcKeyStatus` accept Setoff's signatures and members' keys | [`evidence/pqc-precompile-probe.md`](evidence/pqc-precompile-probe.md) |
-| ClearingCourt: scoped relayer window, bond, margins, a claim on an unpaid net, an ML-DSA-87-signed margin withdrawal; a forged signature and a replayed nonce refused | [`evidence/court.md`](evidence/court.md) |
-| Settlement receipts (and tampered copies that fail) | [`evidence/receipts/`](evidence/receipts) |
-| **A public good for every team**: `AnchorRegistry` recorded 41 anchors of 17 rollups after an on-chain `pqcVerify`; 35 attested final by both watchtowers | [`evidence/anchor-registry.md`](evidence/anchor-registry.md) |
-| **Our watchtower checks the whole network**: 185 of 185 batches of 14 other rollups re-executed and reproduced; the mempool watch covers all 17 | [`evidence/fleet-audit.md`](evidence/fleet-audit.md) |
-| Failover: a bonded standby submitter keeps the rollup moving while the operator is down | [`evidence/failover.md`](evidence/failover.md) |
-| A confidential epoch (no published reader) next to the public demo epochs | [`evidence/confidential-epoch.md`](evidence/confidential-epoch.md) |
-| Payment providers settling every cycle: the operations daemon's log | [`evidence/operations.jsonl`](evidence/operations.jsonl) |
-| Court v3 quorum: a lying watchtower alone cannot cancel a claim (`QuorumNotMet`) | [`evidence/court.md`](evidence/court.md) |
+| Rollup | `setoff-1`: custom profile, optimistic, `qledger-v1`, based sequencing, 10,000 QOR stake |
+| ClearingCourt v4 (active) | `0xCed7212d62f89582f2C13C8cc0c0C8c0EB19a5Ab`; earlier epochs on v3 `0x1b7aad76…6bc1` and v2 `0xa0d02549…6366` |
+| AnchorVerifier | `0x0fcb82042b2faa232cfe66c269dd62844cb44ded` |
+| AnchorRegistry | `0x77c0b7128fe92b450cb0a87e98560749f549589d` |
+| Operator | `qor1svla8sel903wmht50367j4m6w8xxuy693ys9k5` |
+| Watchtowers | `qor1mkd5kf4u0lp7enlzm3wm3s77uwn53rgkzwe9lv`, `qor1m6cfrk2uvqdayyndaqdquzp80wp8vnmlxx0lhj` |
 
-The full index is [`EVIDENCE.md`](EVIDENCE.md). Threats and limits: [`THREAT_MODEL.md`](THREAT_MODEL.md),
-[`LIMITS.md`](LIMITS.md).
+Everything else is in [`deployments/qorechain-diana.json`](deployments/qorechain-diana.json), and the deployed
+bytecode is checked against the source in CI.
 
+## What we do not claim
 
-## Upstream
-
-Problems we hit while building Setoff, sent back to QoreChain:
-
-- [qorechain-docs#1](https://github.com/qorechain/qorechain-docs/pull/1): Foundry cannot simulate the PQC precompiles; deploy with `forge create`, mock them in tests, check against the node with an `eth_call` of the creation code.
-- [qorechain-rdk#4](https://github.com/qorechain/qorechain-rdk/issues/4): failover loses settlement receipts (a standby's batch cannot be anchored); proposal to let the creator delegate anchor signing.
-- For every team: the [`AnchorRegistry`](evidence/anchor-registry.md) notarises the anchors of all rollups after `pqcVerify`, and our watchtower re-executes the whole network ([fleet audit](evidence/fleet-audit.md)).
+Stated plainly in [`LIMITS.md`](LIMITS.md). The main ones: the chain does not check netting (the members and the
+watchtowers do); the court trusts a quorum of watchtowers for payment attestations, and **in this testnet deployment
+both watchtowers, like every role, are run by us from one seed**, so the quorum shows the mechanism, not independent
+operators; a creditor recovers at most the debtor's margin; the operator can censor an obligation, but not silently.
 
 ## Repository
 
-| Path | What |
-|---|---|
-| [`core/`](core) | the protocol in TypeScript: encodings, ML-DSA-87 signing, netting, sealed posts, inbox replay (15 tests, shared vectors) |
-| [`ops/`](ops) | operator, members, watchtower and its websocket sentinel, court client, drills, `verify`, `proof`, the inbox archive and the MCP server (6 tests) |
-| [`contracts/`](contracts) | `ClearingCourt` and `AnchorVerifier` with fail-closed `pqcVerify` / `pqcKeyStatus` (112 Foundry tests incl. invariants and the core's vectors) |
-| [`web/`](web) | the app: live rollup, the two views of the inbox (outsider / member), epochs, batches, the court and in-browser receipt checks (14 tests) |
-| [`docs/cbom.cdx.json`](docs/cbom.cdx.json) | CycloneDX 1.6 CBOM of every algorithm Setoff uses (`npm run cbom:report` with QoreScan) |
-| [`docs/PROTOCOL.md`](docs/PROTOCOL.md) | normative byte formats |
-| [`PROOF.md`](PROOF.md), [`evidence/claims.json`](evidence/claims.json) | 46 numbered claims, each re-checked against the chain every 6 hours |
-| [`evidence/`](evidence), [`deployments/`](deployments) | transactions, addresses, and the checked inbox archive [`evidence/inbox/`](evidence/inbox) |
-| [`.mcp.json`](.mcp.json) | the Setoff MCP server for AI agents and developer tools |
+| Path | What | Tests |
+|---|---|---|
+| [`core/`](core) | the protocol: encodings, ML-DSA-87 signing, netting, sealed posts, inbox replay | 16, shared vectors |
+| [`contracts/`](contracts) | `ClearingCourt`, `AnchorVerifier`, `AnchorRegistry`, fail-closed `pqcVerify` / `pqcKeyStatus` | 137 Foundry, incl. invariants and fuzzing |
+| [`ops/`](ops) | operator, members, watchtowers, mempool sentinel, fleet watch, court client, drills, `verify`, `proof`, daemon, MCP | 6 + live checks |
+| [`web/`](web) | the app | 25 |
+| [`tools/`](tools) | the independent Python check | 86 live checks |
+| [`docs/`](docs) | [protocol](docs/PROTOCOL.md), [metrics](docs/METRICS.md), [CBOM](docs/cbom.cdx.json) | |
+| [`evidence/`](evidence) | every drill and deployment, [`claims.json`](evidence/claims.json), the checked inbox archive | 46 claims |
 
-## MCP
-
-[`.mcp.json`](.mcp.json) registers the Setoff MCP server (`npx tsx ops/src/mcp.ts`, stdio). It serves every read-only
-tool of [`@qorechain/mcp`](https://www.npmjs.com/package/@qorechain/mcp) plus Setoff's own, with no key:
-
-| Tool | What it returns |
-|---|---|
-| `setoff_overview` | rollup status, inbox, latest batch, and every epoch as the public sees it |
-| `setoff_epoch` | one epoch; `as: "observer"` opens the sealed obligations with the published observer key and recomputes the statement |
-| `setoff_verify_receipt` | a batch's ML-DSA-87 settlement receipt, verified against live chain state |
-| `setoff_deployment` | every address |
-| `get_pq_status`, `get_transaction`, … | QoreChain's own read tools (hybrid-signature status of any transaction, blocks, accounts) |
-
-Example: `claude mcp add setoff -- npx tsx ops/src/mcp.ts`, then ask "what did the members owe each other in epoch 2,
-as the observer sees it?". The agent calls `setoff_epoch {"epoch": 2, "as": "observer"}` and gets the four decrypted
-obligations, the recomputed payment plan, the co-signatures and the watchtowers' alerts.
-
-## Run it
+<details>
+<summary><b>Run your own instance</b></summary>
 
 ```bash
-npm ci
-npm test                         # core tests
+npm ci && npm test
 cd contracts && git clone --depth 1 https://github.com/foundry-rs/forge-std lib/forge-std && forge test
-cd ../ops && npm run verify      # read-only checks against qorechain-diana, no key needed
-cd ../web && npm run dev         # http://localhost:5199, live data through the dev server's proxy
 ```
 
-The web app's "Read as the demo member" button opens the epochs with the observer's published key.
+Operating needs a funded testnet seed in `~/.config/setoff/testnet.mnemonic` (never in the repo; a role can take its
+own seed from `~/.config/setoff/<role>.mnemonic`): `npm run setup`, then
+`npm run epoch -- open | oblige | close | cosign | deposit | pay | batch | status`, `npm run watchtower`,
+`npm run sentinel`, `npm run court -- …`, `npm run settle -- …`, `npm run drill`, `npm run demo` (one full epoch in
+about 90 s), `npm run daemon` (a cycle every two hours).
+</details>
 
-Operating your own instance needs a funded testnet seed in `~/.config/setoff/testnet.mnemonic` (never in the repo):
-`npm run setup`, then `npm run epoch -- open | oblige | close | cosign | deposit | pay | batch | status`,
-`npm run watchtower`, `npm run sentinel`, `npm run court -- …`, `npm run settle -- …`, `npm run drill`.
+<details>
+<summary><b>The inbox, post by post</b></summary>
+
+```
+ ┌──────────────────────────────────────────────────────────────────────────────────────────┐
+ │ OPEN │ KEY×n │ SEALED … SEALED │ STATEMENT │ COSIGN×n │ qledger transfers │ PAID │ ALERT │
+ └──────────────────────────────────────────────────────────────────────────────────────────┘
+        │ batches (anchored ML-DSA-87)            │ any watcher                   │ members + watchtowers
+        ▼                                         ▼                               ▼
+   settlement receipts, withdrawals       fraud proofs (money layer)     statement checks (private layer)
+```
+
+Each Setoff post starts with `STF1` and a kind byte (open, epoch key, sealed obligation, statement, co-signature,
+payment attestation, alert); see [`docs/PROTOCOL.md`](docs/PROTOCOL.md).
+</details>
 
 ## Built with
 
-QoreChain kits, credited and used as published: [`@qorechain/sdk`](https://www.npmjs.com/package/@qorechain/sdk)
-(hybrid signing, PQC key registration, EVM windows, unified accounts), [`@qorechain/rdk`](https://www.npmjs.com/package/@qorechain/rdk)
-(rollup creation, `qledger-v1` execution, batches, fraud proofs, withdrawals, settlement receipts),
-[`@qorechain/qoreseal`](https://www.npmjs.com/package/@qorechain/qoreseal) (ML-KEM-1024 envelopes, epoch keys, sealed
-batches), `@qorechain/qoresign`, `@qorechain/qorescan` (CBOM report). Also `@noble/hashes`, `viem`, `@cosmjs`, React and Vite, Foundry and `forge-std`.
+QoreChain kits, used as published: [`@qorechain/sdk`](https://www.npmjs.com/package/@qorechain/sdk),
+[`@qorechain/rdk`](https://www.npmjs.com/package/@qorechain/rdk),
+[`@qorechain/qoreseal`](https://www.npmjs.com/package/@qorechain/qoreseal), `@qorechain/qoresign`,
+`@qorechain/qorescan`, `@qorechain/mcp`. Also `@noble/hashes`, `viem`, `@cosmjs`, React and Vite, Foundry.
 
-All code in this repository was written during the fest, from 28 November 2026. How it was built is in
-[`AI_USAGE.md`](AI_USAGE.md).
+All code was written during the fest, from 28 November 2026; how it was built is in [`AI_USAGE.md`](AI_USAGE.md).
+MIT licensed, see [LICENSE](LICENSE).
 
-## License
-
-MIT, see [LICENSE](LICENSE).
+<p align="center"><img src="brand/setoff-mark-black.svg" alt="" width="44"></p>
