@@ -22,6 +22,7 @@ import json
 import struct
 import sys
 import time
+import urllib.error
 import urllib.parse
 import urllib.request
 from pathlib import Path
@@ -77,12 +78,22 @@ def get_q(path, params):
     return get(path + "?" + urllib.parse.urlencode(params))
 
 
+_last = [0.0]
+
+
 def get(path):
-    for attempt in range(5):
+    """GET with at most 2 requests a second, backing off on 429 and transient errors."""
+    for attempt in range(6):
+        wait = _last[0] + 0.5 - time.monotonic()
+        if wait > 0:
+            time.sleep(wait)
+        _last[0] = time.monotonic()
         try:
             req = urllib.request.Request(REST + path, headers={"User-Agent": "setoff-independent-check"})
             with urllib.request.urlopen(req, timeout=30) as r:
                 return json.loads(r.read())
+        except urllib.error.HTTPError as e:
+            time.sleep((5 if e.code == 429 else 1) * (attempt + 1))
         except Exception:
             time.sleep(1 + attempt)
     raise RuntimeError(f"GET {path} failed")
