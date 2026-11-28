@@ -5,9 +5,14 @@ import { addr, concat, enc, equalBytes, sha256, str8, u32, u64, Reader } from ".
 import type { Opening } from "./messages.ts";
 
 export const STARK_JOURNAL_TAG = enc.encode("SETOFF/v1/stark");
-export const STARK_JOURNAL_VERSION = 1;
+export const STARK_JOURNAL_VERSION = 2;
 /** Journal flag: every obligation's ML-DSA-87 signature was checked inside the proof. */
 export const STARK_FLAG_SIGNATURES = 1;
+/**
+ * Journal flag: `commitment` is the salted Poseidon commitment of the proven obligations, the public input of the
+ * on-chain netting STARK (core/src/stark/netting-proof.ts `nettingCommitment`, docs/PROTOCOL.md §3.13).
+ */
+export const STARK_FLAG_COMMITMENT = 2;
 
 export interface StarkJournal {
   version: number;
@@ -15,6 +20,8 @@ export interface StarkJournal {
   openingHash: Uint8Array;
   statementHash: Uint8Array;
   keysHash: Uint8Array;
+  /** 32-byte big-endian field element; all zeros when STARK_FLAG_COMMITMENT is not set. */
+  commitment: Uint8Array;
 }
 
 /** Trading members of an opening, in opening order: the parties whose keys the proof checks signatures against. */
@@ -28,24 +35,33 @@ export function starkKeysHash(parties: string[], keys: Uint8Array[]): Uint8Array
   return sha256(concat(...parties.flatMap((p, i) => [addr(p), keys[i]])));
 }
 
-/** The guest's private input: `u32 len | opening | u32 len | statement | u32 n | n × (u32 len | o) | u32 k | k × pk`. */
-export function encodeStarkInput(a: { opening: Uint8Array; statement: Uint8Array; obligations: Uint8Array[]; keys: Uint8Array[] }): Uint8Array {
+/**
+ * The guest's private input:
+ * `u32 len | opening | u32 len | statement | u32 n | n × (u32 len | o) | u32 k | k × pk | u32 len | salt (0 or 32)`.
+ */
+export function encodeStarkInput(a: { opening: Uint8Array; statement: Uint8Array; obligations: Uint8Array[]; keys: Uint8Array[]; salt?: Uint8Array }): Uint8Array {
+  const salt = a.salt ?? new Uint8Array();
+  if (salt.length !== 0 && salt.length !== 32) throw new Error("salt: 32 bytes");
   const framed = (b: Uint8Array) => concat(u32(b.length), b);
   return concat(
     framed(a.opening), framed(a.statement),
     u32(a.obligations.length), ...a.obligations.map(framed),
     u32(a.keys.length), ...a.keys,
+    framed(salt),
   );
 }
 
 export function encodeStarkJournal(j: StarkJournal): Uint8Array {
-  return concat(STARK_JOURNAL_TAG, Uint8Array.of(j.version, j.flags), j.openingHash, j.statementHash, j.keysHash);
+  return concat(STARK_JOURNAL_TAG, Uint8Array.of(j.version, j.flags), j.openingHash, j.statementHash, j.keysHash, j.commitment);
 }
 
 export function decodeStarkJournal(b: Uint8Array): StarkJournal {
   const r = new Reader(b);
   r.expect(STARK_JOURNAL_TAG, "STARK journal");
-  const j = { version: r.u8(), flags: r.u8(), openingHash: r.bytes(32).slice(), statementHash: r.bytes(32).slice(), keysHash: r.bytes(32).slice() };
+  const j = {
+    version: r.u8(), flags: r.u8(), openingHash: r.bytes(32).slice(), statementHash: r.bytes(32).slice(), keysHash: r.bytes(32).slice(),
+    commitment: r.bytes(32).slice(),
+  };
   r.done("STARK journal");
   return j;
 }
@@ -79,7 +95,7 @@ export function checkStarkJournal(
   pub: { opening: Uint8Array; statement: Uint8Array; parties: string[]; keys: Uint8Array[] },
 ): JournalCheck {
   const checks: Record<string, boolean> = {
-    "journal version 1": journal.version === STARK_JOURNAL_VERSION,
+    "journal version 2": journal.version === STARK_JOURNAL_VERSION,
     "debtor signatures checked inside the proof": (journal.flags & STARK_FLAG_SIGNATURES) !== 0,
     "proof is about this epoch's signed opening": equalBytes(journal.openingHash, sha256(pub.opening)),
     "proof is about the operator's signed statement": equalBytes(journal.statementHash, sha256(pub.statement)),

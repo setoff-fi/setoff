@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import {
   buildStatement, bytesToHex, checkStarkJournal, decodeObligation, decodeOpening, decodeStarkJournal, encodeStarkInput,
-  encodeStarkJournal, hexToBytes, sha256, starkKeysHash, starkParties, verifyObligation, STARK_FLAG_SIGNATURES,
+  encodeStarkJournal, hexToBytes, sha256, starkKeysHash, starkParties, verifyObligation, STARK_FLAG_COMMITMENT, STARK_FLAG_SIGNATURES,
 } from "../src/index.ts";
 
 // The same vector the Rust relation is tested against (prover/netting/tests/relation.rs).
@@ -18,10 +18,11 @@ test("stark vector: core rebuilds the statement, the input and the journal", () 
   obligations.forEach((o: ReturnType<typeof decodeObligation>) => assert.ok(verifyObligation(o, keys[v.parties.indexOf(o.debtor)])));
   const { bytes } = buildStatement({ chainId: opening.chainId, rollupId: opening.rollupId, opening, obligations });
   assert.equal(bytesToHex(bytes), v.statement);
-  const input = encodeStarkInput({ opening: h(v.opening), statement: bytes, obligations: obligations.map((o: { bytes: Uint8Array }) => o.bytes), keys });
+  const input = encodeStarkInput({ opening: h(v.opening), statement: bytes, obligations: obligations.map((o: { bytes: Uint8Array }) => o.bytes), keys, salt: h(v.salt) });
   assert.equal(bytesToHex(input), v.input);
   const j = decodeStarkJournal(h(v.journal));
-  assert.equal(j.flags, STARK_FLAG_SIGNATURES);
+  assert.equal(j.flags, STARK_FLAG_SIGNATURES | STARK_FLAG_COMMITMENT);
+  assert.equal(bytesToHex(j.commitment), v.commitment);
   assert.equal(bytesToHex(encodeStarkJournal(j)), v.journal);
   assert.deepEqual(j.statementHash, sha256(bytes));
   assert.deepEqual(j.keysHash, starkKeysHash(v.parties, keys));
