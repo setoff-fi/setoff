@@ -48,10 +48,7 @@ function Masthead({ route }: { route: string }) {
     <header className="masthead">
       <div className="masthead-inner">
         <a href="#/" className="wordmark" aria-label="Setoff, overview">
-          <span className="mark" aria-hidden="true">
-            <i />
-            <i />
-          </span>
+          <img className="mark-logo" src={`${import.meta.env.BASE_URL}brand/setoff-mark-ink.svg`} alt="" aria-hidden="true" />
           Setoff
         </a>
         <p className="live" aria-live="polite">
