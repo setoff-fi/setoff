@@ -11,6 +11,9 @@ different statements, using nothing but ML-DSA-87 signatures checked with `pqcVe
 Built for the QoreChain *Build Before Q-Day* fest, **Protocol Builders** track. Everything below ran on the testnet
 `qorechain-diana`; every claim links to a transaction in [`evidence/`](evidence).
 
+
+**Judging? Start with [`JUDGES.md`](JUDGES.md): five minutes, ten transactions, every PQ check located in the code.**
+
 ## Judge it in 60 seconds, without a key
 
 ```bash
