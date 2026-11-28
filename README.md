@@ -1,3 +1,5 @@
+<p align="center"><img src="brand/setoff-mark-on-black-1200.png" alt="Setoff" width="220"></p>
+
 # Setoff
 
 **Private clearing for post-quantum rollups.** Members record what they owe each other all day in sealed
