@@ -140,7 +140,8 @@ QoreChain kits, credited and used as published: [`@qorechain/sdk`](https://www.n
 [`@qorechain/qoreseal`](https://www.npmjs.com/package/@qorechain/qoreseal) (ML-KEM-1024 envelopes, epoch keys, sealed
 batches), `@qorechain/qoresign`, `@qorechain/qorescan` (CBOM report). Also `@noble/hashes`, `viem`, `@cosmjs`, React and Vite, Foundry and `forge-std`.
 
-All code in this repository was written during the fest, from 28 November 2026.
+All code in this repository was written during the fest, from 28 November 2026. How it was built is in
+[`AI_USAGE.md`](AI_USAGE.md).
 
 ## License
 
