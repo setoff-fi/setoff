@@ -28,3 +28,18 @@ epoch 12: sealed post sizes 4850, 4848, 4849, 4841, 4847
 epoch 13: sealed post sizes 4893, 4887, 4883, 4882, 4898
 epoch 14: sealed post sizes 5223                      (all five)
 ```
+
+## Hybrid epoch keys: ML-KEM-1024 + X25519 (from epoch 19)
+
+On 28 Nov 21:04 UTC every recipient (members, the three watchtowers, the observer) posted a seal card: its X25519 key,
+bound to its registered ML-KEM-1024 key by SHA3-256 and signed with its ML-DSA-87 key (`docs/PROTOCOL.md` §3.11; cards
+`18019AB7…06F0`, `C6086D1C…7269`, `5AAEBD0F…88F1`, `1CB27DB3…026F`, `314DA60E…9206`, `B0B240E4…977A`, `36C3C60E…68B6`).
+From then on the operator seals each recipient's epoch key in QoreSeal's hybrid mode. Read back from the inbox:
+
+```
+epoch 18: mlkem  1,766 B per epoch-key post (x7)
+epoch 19: hybrid 1,798 B per epoch-key post (x6, a confidential epoch: no observer)
+```
+
+The 32 extra bytes are the X25519 ephemeral key in each envelope: the epoch key stays safe if either ML-KEM-1024 or
+X25519 holds.
