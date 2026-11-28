@@ -3,7 +3,7 @@ import type { EpochView } from "@setoff/core";
 import { ALERT } from "@setoff/core";
 import { useChain } from "../data.tsx";
 import { hex, percent, qor, timeLabel } from "../format.ts";
-import { epochNumbers } from "../model.ts";
+import { epochNumbers, positions } from "../model.ts";
 import { Amount, Check, ErrorNote, Hash, Loading, Section, Who } from "../ui.tsx";
 
 const ALERT_NAMES: Record<number, string> = {
@@ -16,7 +16,7 @@ const ALERT_NAMES: Record<number, string> = {
 function EpochDetail({ v, member }: { v: EpochView; member?: EpochView }) {
   const n = epochNumbers(member ?? v);
   const s = v.statements[0];
-  const positions = v.members.length - 1;
+  const holders = positions(v);
   return (
     <div className="epoch-detail">
       <div className="netting" aria-label="Netting">
@@ -54,7 +54,7 @@ function EpochDetail({ v, member }: { v: EpochView; member?: EpochView }) {
               <ul className="plain">
                 {v.opening.members.map((m) => (
                   <li key={m.member}>
-                    <Who address={m.member} /> {m.accountId.every((b) => b === 0) ? <span className="muted">(watchtower, no position)</span> : <Hash value={hex(m.accountId)} n={6} />}
+                    <Who address={m.member} /> {m.accountId.every((b) => b === 0) ? <span className="muted">(reads the epoch, holds no position)</span> : <Hash value={hex(m.accountId)} n={6} />}
                   </li>
                 ))}
               </ul>
@@ -77,7 +77,26 @@ function EpochDetail({ v, member }: { v: EpochView; member?: EpochView }) {
                   </li>
                 ))}
               </ol>
-              {member?.matches !== undefined && <Check ok={member.matches} yes="Matches the obligations this member can read" no="Does not match the obligations" />}
+              {v.statements.length > 1 && (
+                <p className="alert-line">
+                  {v.statements.length} statements signed for this epoch:{" "}
+                  {v.statements.map((x, i) => (
+                    <span key={String(x.seq)}>
+                      {i > 0 && ", "}
+                      <Hash value={hex(x.hash)} n={5} /> at inbox {String(x.seq)}
+                      {member?.expected && (hex(member.expected.hash) === hex(x.hash) ? " (the correct one)" : " (wrong)")}
+                    </span>
+                  ))}
+                  . Members co-sign only the one they recompute.
+                </p>
+              )}
+              {member?.expected && (
+                <Check
+                  ok={hex(member.expected.hash) === hex(s.hash)}
+                  yes="Matches the obligations this member can read"
+                  no="This first statement does not match the obligations this member can read"
+                />
+              )}
             </>
           ) : (
             <p className="muted">The operator has not closed this epoch yet.</p>
@@ -97,7 +116,7 @@ function EpochDetail({ v, member }: { v: EpochView; member?: EpochView }) {
             </ul>
           )}
           <p className="muted">
-            {[...v.cosigns.values()].filter((c) => c.valid).length} of {Math.max(0, positions)} members agreed to pay their part.
+            {[...v.cosigns.values()].filter((c) => c.valid).length} of {holders} members agreed to pay their part.
           </p>
         </div>
         <div>

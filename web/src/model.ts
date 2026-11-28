@@ -22,6 +22,11 @@ export function entryKind(e: Pick<ChainEntry, "poster" | "payload">): EntryKind 
   return "other";
 }
 
+/** Members that hold a ledger position (the watchtower and observers are listed with an all-zero account). */
+export function positions(v: EpochView): number {
+  return v.opening ? v.opening.members.filter((m) => m.accountId.some((b) => b !== 0)).length : 0;
+}
+
 export interface EpochNumbers {
   obligations: number; // from the public statement (count), or readable obligations before a statement
   payments: number;
@@ -62,13 +67,13 @@ export function epochTimeline(v: EpochView, entries: ChainEntry[], batches: Batc
   const batch = covering[0];
   const final = batch?.status === "finalized";
   const cosigned = [...v.cosigns.values()].filter((c) => c.valid).length;
-  const members = Math.max(0, v.members.length - 1); // the watchtower is listed but holds no position
+  const members = positions(v);
 
   const steps: Omit<Step, "state">[] = [
     { name: "Opened", detail: v.opening ? `${members} members, signed by the operator` : "No opening yet", seqs: opened !== undefined ? [opened] : [] },
     { name: "Keys sent", detail: `${keys.length} ML-KEM-1024 envelopes`, seqs: keys.map((k) => k.seq) },
     { name: "Sealed obligations", detail: `${sealed.length} posts nobody else can read`, seqs: sealed.map((s) => s.seq) },
-    { name: "Statement", detail: firstStmt ? `${firstStmt.statement.count} obligations → ${firstStmt.statement.payments.length} payments` : "Not published", seqs: firstStmt ? [firstStmt.seq] : [] },
+    { name: "Statement", detail: firstStmt ? `${firstStmt.statement.count} obligations → ${firstStmt.statement.payments.length} payment${firstStmt.statement.payments.length === 1 ? "" : "s"}` : "Not published", seqs: firstStmt ? [firstStmt.seq] : [] },
     { name: "Co-signed", detail: `${cosigned} of ${members} members`, seqs: [...v.cosigns.values()].map((c) => c.seq) },
     { name: "Paid on the ledger", detail: `${transfers.length} qledger transfers`, seqs: transfers.map((t) => t.seq) },
     { name: "Batched", detail: batch ? `Batch ${batch.batchIndex}, anchored with ML-DSA-87` : "Waiting for a batch", seqs: [] },
