@@ -11,7 +11,7 @@ optimizer_runs = 200
 via_ir = true
 remappings = ["forge-std/=lib/forge-std/src/"]
 # Shared TypeScript/Solidity test vectors written by core/scripts/vectors.ts.
-fs_permissions = [{ access = "read", path = "../core/test/vectors" }]
+fs_permissions = [{ access = "read", path = "../core/test/vectors" }, { access = "read", path = "./test/vectors" }]
 
 [fuzz]
 runs = 256

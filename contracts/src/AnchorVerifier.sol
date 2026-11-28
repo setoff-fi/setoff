@@ -1,0 +1,111 @@
+// SPDX-License-Identifier: MIT
+pragma solidity ^0.8.24;
+
+import {Pqc} from "./Pqc.sol";
+
+/// @title AnchorVerifier
+/// @notice Checks QoreChain settlement anchors of one rollup on the EVM lane: rebuilds the v2 anchor message the
+///         layer creator signed (docs: architecture/multilayer-architecture "Reading anchors"), reads the creator's
+///         registered ML-DSA-87 key with `pqcKeyStatus` and verifies the signature with `pqcVerify`. Verified anchors
+///         can be recorded, so other contracts can read a batch's state root by its index.
+/// @dev The v2 message is
+///      "qorechain-multilayer-anchor-v2" ‖ BE64(len chain_id) ‖ chain_id ‖ BE64(len layer_id) ‖ layer_id
+///      ‖ BE64(layer_height) ‖ BE64(len state_root) ‖ state_root ‖ BE64(len validator_set_hash) ‖ validator_set_hash
+///      ‖ BE64(transaction_count) ‖ BE64(len compressed_state_proof) ‖ compressed_state_proof.
+///      For an RDK batch: layer_height = batch index, state_root = batch state root, transaction_count = batch tx count,
+///      empty validator_set_hash and compressed_state_proof. A valid signature shows the creator signed these bytes;
+///      that the chain anchored them is what the RDK's chain-mode receipt check adds.
+contract AnchorVerifier {
+    bytes internal constant DOMAIN = "qorechain-multilayer-anchor-v2";
+
+    struct Anchor {
+        bytes stateRoot;
+        uint64 transactionCount;
+        uint64 recordedAt;
+    }
+
+    string public chainId;
+    string public layerId;
+    address public immutable creator;
+
+    mapping(uint64 => Anchor) internal anchors;
+    uint64 public recordedCount;
+
+    event AnchorRecorded(uint64 indexed layerHeight, bytes stateRoot, uint64 transactionCount, address indexed recorder);
+
+    error AlreadyRecorded(uint64 layerHeight);
+    error BadAnchorSignature(uint64 layerHeight);
+    error NotRecorded(uint64 layerHeight);
+
+    constructor(string memory chainId_, string memory layerId_, address creator_) {
+        chainId = chainId_;
+        layerId = layerId_;
+        creator = creator_;
+    }
+
+    /// @notice The exact bytes the creator signs for an anchor of this layer.
+    function signBytes(
+        uint64 layerHeight,
+        bytes memory stateRoot,
+        bytes memory validatorSetHash,
+        uint64 transactionCount,
+        bytes memory compressedStateProof
+    ) public view returns (bytes memory) {
+        bytes memory c = bytes(chainId);
+        bytes memory l = bytes(layerId);
+        return abi.encodePacked(
+            DOMAIN,
+            uint64(c.length), c,
+            uint64(l.length), l,
+            layerHeight,
+            uint64(stateRoot.length), stateRoot,
+            uint64(validatorSetHash.length), validatorSetHash,
+            transactionCount,
+            uint64(compressedStateProof.length), compressedStateProof
+        );
+    }
+
+    /// @notice Whether `signature` is the creator's ML-DSA-87 signature over this anchor. Reverts if the precompiles
+    ///         are not active or the creator's key is not a registered, possession-proven ML-DSA-87 key.
+    function verifyAnchor(
+        uint64 layerHeight,
+        bytes memory stateRoot,
+        bytes memory validatorSetHash,
+        uint64 transactionCount,
+        bytes memory compressedStateProof,
+        bytes memory signature
+    ) public view returns (bool) {
+        return Pqc.verifyBy(
+            creator, signature, signBytes(layerHeight, stateRoot, validatorSetHash, transactionCount, compressedStateProof)
+        );
+    }
+
+    /// @notice Verify an anchor and record its state root under its layer height. Anyone may record; each height once.
+    function recordAnchor(
+        uint64 layerHeight,
+        bytes calldata stateRoot,
+        bytes calldata validatorSetHash,
+        uint64 transactionCount,
+        bytes calldata compressedStateProof,
+        bytes calldata signature
+    ) external {
+        if (anchors[layerHeight].recordedAt != 0) revert AlreadyRecorded(layerHeight);
+        if (!verifyAnchor(layerHeight, stateRoot, validatorSetHash, transactionCount, compressedStateProof, signature)) {
+            revert BadAnchorSignature(layerHeight);
+        }
+        anchors[layerHeight] = Anchor(stateRoot, transactionCount, uint64(block.timestamp));
+        recordedCount++;
+        emit AnchorRecorded(layerHeight, stateRoot, transactionCount, msg.sender);
+    }
+
+    /// @notice The recorded state root at `layerHeight` (a batch index for an RDK rollup).
+    function stateRootAt(uint64 layerHeight) external view returns (bytes memory) {
+        Anchor storage a = anchors[layerHeight];
+        if (a.recordedAt == 0) revert NotRecorded(layerHeight);
+        return a.stateRoot;
+    }
+
+    function anchorAt(uint64 layerHeight) external view returns (Anchor memory) {
+        return anchors[layerHeight];
+    }
+}
