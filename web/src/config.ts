@@ -1,7 +1,7 @@
 // Fixed facts about the deployment the app reads (see evidence/setup.md).
 export const ROLLUP_ID = "setoff-1";
 export const CHAIN_ID = "qorechain-diana";
-export const REST = "https://api-testnet.qore.host";
+
 export const REPO = "https://github.com/setoff-fi/setoff";
 export const POLL_MS = 20_000;
 

@@ -6,10 +6,11 @@ import {
   type ReceiptVerification, type RollupView, type SettlementReceipt,
 } from "@qorechain/rdk";
 import type { InboxEntry } from "@setoff/core";
-import { CHAIN_ID, REST, ROLLUP_ID } from "./config.ts";
+import { CHAIN_ID, ROLLUP_ID } from "./config.ts";
+import { UPSTREAM, getJson, netFetch } from "./net.ts";
 import { hex } from "./format.ts";
 
-export const rdk = createRdkClient({ endpoints: { rest: REST } });
+export const rdk = createRdkClient({ endpoints: { rest: UPSTREAM }, fetch: netFetch });
 
 export interface ChainEntry extends InboxEntry {
   txHash: string;
@@ -92,10 +93,9 @@ const keyCache = new Map<string, Promise<Uint8Array | undefined>>();
 export function pqcKey(address: string): Promise<Uint8Array | undefined> {
   if (!keyCache.has(address)) {
     keyCache.set(address, (async () => {
-      const res = await fetch(`${REST}/qorechain/pqc/v1/account/${address}`);
+      const res = await getJson<{ account?: { public_key?: string; algorithm_id?: string | number; possession_proven?: boolean | string } }>(`/qorechain/pqc/v1/account/${address}`);
       if (!res.ok) return undefined;
-      const j = (await res.json()) as { account?: { public_key?: string; algorithm_id?: string | number; possession_proven?: boolean | string } };
-      const a = j.account;
+      const a = res.body.account;
       if (!a?.public_key || String(a.algorithm_id) !== "1" || String(a.possession_proven).toLowerCase() !== "true") return undefined;
       return b64(a.public_key);
     })());
@@ -117,7 +117,7 @@ export async function readSnapshot(): Promise<Snapshot> {
     rdk.rest.getInbox(ROLLUP_ID),
     rdk.rest.listBatches(ROLLUP_ID).catch(() => [] as BatchView[]),
     rdk.rest.getAnchors(ROLLUP_ID).catch(() => [] as AnchorView[]),
-    fetch(`${REST}/cosmos/base/tendermint/v1beta1/blocks/latest`).then((r) => r.json() as Promise<{ block?: { header?: { height?: string } } }>),
+    getJson<{ block?: { header?: { height?: string } } }>("/cosmos/base/tendermint/v1beta1/blocks/latest").then((r) => r.body),
   ]);
   return { rollup, inbox, batches: [...batches].sort((a, b) => a.batchIndex - b.batchIndex), anchors, height: Number(block.block?.header?.height ?? 0) };
 }

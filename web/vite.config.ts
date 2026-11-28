@@ -1,12 +1,22 @@
 import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
 
+// The public testnet REST sends no CORS headers: dev and preview forward /rest to it.
+const rest = {
+  "/rest": {
+    target: "https://api-testnet.qore.host",
+    changeOrigin: true,
+    rewrite: (p: string) => p.replace(/^\/rest/, ""),
+  },
+};
+
 // SETOFF_BASE lets the static build live under a sub-path (for example "/setoff/" on GitHub Pages).
 export default defineConfig({
   base: process.env.SETOFF_BASE ?? "./",
   plugins: [react()],
   build: { target: "es2022", chunkSizeWarningLimit: 4000 },
   optimizeDeps: { esbuildOptions: { target: "es2022" } },
-  server: { port: 5199, strictPort: true },
+  server: { port: 5199, strictPort: true, proxy: rest },
+  preview: { port: 5198, strictPort: true, proxy: rest },
   test: { environment: "node" },
 } as never);
