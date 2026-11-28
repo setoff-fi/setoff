@@ -1,0 +1,121 @@
+// AnchorRegistry: a public notary of the post-quantum anchors of every rollup on qorechain-diana.
+//
+//   tsx src/registry.ts record [--dry-run]   for every active rollup, verify and record its latest REGISTRY_N anchors
+//                                            (default 3) not yet recorded (the contract checks each creator's
+//                                            ML-DSA-87 signature with pqcVerify)
+//   tsx src/registry.ts final  [--dry-run]   for every recorded anchor whose RDK batch is finalized with the same state
+//                                            root, both Setoff watchtowers sign the "SETOFF/v1/final" attestation and
+//                                            the relayer submits attestFinal (quorum 2)
+//
+// The relayer only pays gas; its EVM window must list the registry (`npm run relayer -- window <targets>`).
+// Layer height = batch index for RDK rollups: the script checks it against /qorechain/rdk/v1/batch/<id>/<height> and
+// skips any anchor whose batch is missing or carries another root.
+import { readFileSync } from "node:fs";
+import { createWalletClient, http, type Hex } from "viem";
+import { privateKeyToAccount } from "viem/accounts";
+import { bytesToHex, evmAddress, finalMessage, sign } from "@setoff/core";
+import { anchorRegistryAbi } from "./abi/AnchorRegistry.ts";
+import { CHAIN_ID, connectRole, getJson } from "./chain.ts";
+import { pub } from "./court.ts";
+import { relayerAccount, EVM_RPC } from "./evm.ts";
+import { log, sleep } from "./util.ts";
+
+const dep = JSON.parse(readFileSync(new URL("../../deployments/qorechain-diana.json", import.meta.url), "utf8"));
+const REGISTRY = dep.anchorRegistry?.address as Hex | undefined;
+if (!REGISTRY) {
+  console.error("deployments/qorechain-diana.json has no anchorRegistry.address: deploy contracts/script/DeployAnchorRegistry.s.sol first");
+  process.exit(2);
+}
+const N = Number(process.env.REGISTRY_N ?? 3);
+const DRY = process.argv.includes("--dry-run");
+const b64hex = (s: string | null | undefined) => (`0x${s ? Buffer.from(s, "base64").toString("hex") : ""}`) as Hex;
+
+interface RawRollup { rollup_id: string; creator: string; status: string }
+interface RawAnchor { layer_height: string; state_root: string; validator_set_hash: string | null; transaction_count: string; compressed_state_proof: string | null; pqc_aggregate_signature: string }
+
+async function rollups(): Promise<RawRollup[]> {
+  const j = await getJson<{ rollups: RawRollup[] }>(`/qorechain/rdk/v1/rollups?pagination.limit=200`);
+  return (j?.rollups ?? []).filter((r) => r.status === "active");
+}
+
+async function latestAnchors(id: string): Promise<RawAnchor[]> {
+  const j = await getJson<{ anchors: RawAnchor[] }>(`/qorechain/multilayer/v1/anchors/${id}`);
+  return (j?.anchors ?? []).sort((a, b) => Number(b.layer_height) - Number(a.layer_height)).slice(0, N);
+}
+
+async function entry(layer: string, creator: Hex, h: bigint) {
+  const [stateRoot, recordedAt, isFinal, conflicted] = (await pub.readContract({
+    address: REGISTRY!, abi: anchorRegistryAbi, functionName: "anchorOf", args: [layer, creator, h],
+  })) as [Hex, bigint, boolean, boolean];
+  return { stateRoot, recordedAt, isFinal, conflicted };
+}
+
+async function wallet() {
+  const account = privateKeyToAccount((await relayerAccount()).privateKey as Hex);
+  return { account, client: createWalletClient({ chain: pub.chain, transport: http(EVM_RPC), account }) };
+}
+
+async function send(functionName: "recordAnchor" | "attestFinal", args: readonly unknown[], what: string) {
+  if (DRY) return log(`[dry-run] ${what}`);
+  const { account, client } = await wallet();
+  try {
+    const { request } = await pub.simulateContract({ address: REGISTRY!, abi: anchorRegistryAbi, functionName, args: args as never, account });
+    const hash = await client.writeContract(request);
+    const rc = await pub.waitForTransactionReceipt({ hash });
+    log(`${what}: ${hash} status ${rc.status} gas ${rc.gasUsed}`);
+  } catch (e) {
+    log(`${what}: not sent (${(e as Error).message.split("\n")[0].slice(0, 160)})`);
+  }
+}
+
+async function record() {
+  let found = 0;
+  for (const r of await rollups()) {
+    const creator = evmAddress(r.creator);
+    for (const a of await latestAnchors(r.rollup_id)) {
+      found++;
+      const h = BigInt(a.layer_height);
+      if ((await entry(r.rollup_id, creator, h)).recordedAt !== 0n) continue;
+      await send(
+        "recordAnchor",
+        [r.rollup_id, creator, h, b64hex(a.state_root), b64hex(a.validator_set_hash), BigInt(a.transaction_count), b64hex(a.compressed_state_proof), b64hex(a.pqc_aggregate_signature)],
+        `record ${r.rollup_id} #${h} (root ${b64hex(a.state_root).slice(0, 14)}…, creator ${r.creator.slice(0, 12)}…)`,
+      );
+      await sleep(300);
+    }
+  }
+  const count = await pub.readContract({ address: REGISTRY!, abi: anchorRegistryAbi, functionName: "recordedCount" });
+  log(`${found} anchors seen across active rollups; ${count} recorded in ${REGISTRY}`);
+}
+
+async function final() {
+  const w1 = await connectRole("watchtower");
+  const w2 = await connectRole("watchtower-2");
+  const signers = [evmAddress(w1.address), evmAddress(w2.address)];
+  for (const r of await rollups()) {
+    const creator = evmAddress(r.creator);
+    for (const a of await latestAnchors(r.rollup_id)) {
+      const h = BigInt(a.layer_height);
+      const e = await entry(r.rollup_id, creator, h);
+      if (e.recordedAt === 0n || e.isFinal || e.conflicted) continue;
+      const batch = (await getJson<{ batch?: { status: string; state_root: string } }>(`/qorechain/rdk/v1/batch/${r.rollup_id}/${h}`))?.batch;
+      const root = b64hex(a.state_root);
+      if (!batch || batch.status !== "finalized") continue;
+      if (`0x${batch.state_root}` !== root.toLowerCase() || root.toLowerCase() !== e.stateRoot.toLowerCase()) {
+        log(`${r.rollup_id} #${h}: anchor root ${root.slice(0, 14)}… does not match batch ${h}'s root ${batch.state_root.slice(0, 12)}…; not attested`);
+        continue;
+      }
+      const message = finalMessage({ chainId: CHAIN_ID, layerId: r.rollup_id, creator, height: h, stateRoot: Buffer.from(root.slice(2), "hex") });
+      const sigs = [w1, w2].map((w) => `0x${bytesToHex(sign(w.pqcKeypair.secretKey, message))}` as Hex);
+      await send("attestFinal", [r.rollup_id, creator, h, root, signers, sigs], `final ${r.rollup_id} #${h} (2 of 2 watchtowers)`);
+      await sleep(300);
+    }
+  }
+  const count = await pub.readContract({ address: REGISTRY!, abi: anchorRegistryAbi, functionName: "finalCount" });
+  log(`${count} anchors marked final in ${REGISTRY}`);
+}
+
+const cmd = process.argv[2];
+if (cmd === "record") await record();
+else if (cmd === "final") await final();
+else console.error("usage: registry.ts record|final [--dry-run]");
