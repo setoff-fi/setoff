@@ -13,6 +13,7 @@ RELAYER_EVM = "0xf0bb13b306db54a66c6289a5b6c3189848875080"
 V2 = "0xa0d0254976df3a71cd7b169b0719b157826b6366"
 V3 = "0x1b7aad7641a6417006fb50d74eddaf2978726bc1"
 V4 = "0xced7212d62f89582f2c13c8cc0c0c8c0eb19a5ab"
+V5 = "0x9f4ab698bc49af261aec930a070ab687a6d5d535"
 AV = "0xfeb1da6d66e5298eb188034341a0d051b4e19988"
 AV2 = "0x0fcb82042b2faa232cfe66c269dd62844cb44ded"
 RDK = "/qorechain.rdk.v1."
@@ -32,9 +33,11 @@ def n(req, claim, tx, ev, typ, signer, kind=None, events=None, qledger=False):
     claims.append({"requirement": req, "claim": claim, "lane": "native", "tx": tx, "evidence": ev, "check": check})
 
 
-def e(req, claim, tx, ev, to, fn):
-    claims.append({"requirement": req, "claim": claim, "lane": "evm", "tx": tx, "evidence": ev,
-                   "check": {"to": to, "function": fn, "from": RELAYER_EVM}})
+def e(req, claim, tx, ev, to, fn, event=None):
+    check = {"to": to, "function": fn, "from": RELAYER_EVM}
+    if event:
+        check["event"] = {"name": event[0], "args": event[1]}
+    claims.append({"requirement": req, "claim": claim, "lane": "evm", "tx": tx, "evidence": ev, "check": check})
 
 
 n("other", "Rollup setoff-1 created: custom profile, optimistic, qledger-v1, based sequencing, 10,000 QOR stake",
@@ -99,7 +102,7 @@ n("withdrawal", "member-b signs a 10 QOR qledger-v1 withdrawal to its own L1 add
   "89A2B7D846424683FB3F54BF2EFF5800EAD45DA2806DC4514976B9D497064705", "withdrawal.md", "MsgPostRollupData", B, qledger=True)
 n("withdrawal", "After finality, MsgExecuteWithdrawal pays 10 QOR to member-b on L1",
   "4D7A9C0536C389DFF6A5BB56C93847813CFA3B8BBE52CAAD5C088DDF7094A4B1", "withdrawal.md", "MsgExecuteWithdrawal", OP,
-  events=[{"type": "rdk_withdrawal_executed"}])
+  events=[{"type": "rdk_withdrawal_executed", "attrs": {"amount": "10000000uqor", "recipient": B}}])
 n("other", "The EVM relayer registers its ML-DSA-87 key with proof of possession",
   "7EF377C75372C950A3E90CADF0686ABF197C40EC25A6B4E30243E6D7EF14F807", "pqc-precompile-probe.md",
   PQC + "MsgRegisterPQCKeyV2", RELAYER)
@@ -137,19 +140,26 @@ n("ml-dsa-batches", "Batch 7 (epoch 4) submitted with the operator's ML-DSA-87 a
   "FA87DA1F170C172C32A3B5D991208AEE1C226BBF32629ED5724F5224AF31413E", "epoch-4-demo.md", "MsgSubmitBatch", OP)
 
 e("court", "Epoch 5 claim executed on court v3: 7 QOR from the defaulter's margin to its creditor",
-  "0xc3412a8d73e2d7e976db7fa2e83081ffb8c5bb1bb6b340e63897372b38362a02", "court.md", V3, "execute(bytes32)")
+  "0xc3412a8d73e2d7e976db7fa2e83081ffb8c5bb1bb6b340e63897372b38362a02", "court.md", V3, "execute(bytes32)", ("ClaimExecuted", {"paidWei": "7000000000000000000"}))
 e("court", "Operator equivocation slashed on court v4: 30 QOR to the reporter, 270 QOR burned",
-  "0xeec5c85fe912ad3e7596127f961c15d1db7e40e23f229529e6b3fe13d8e384c4", "court.md", V4, "slashEquivocation(bytes,bytes,bytes,bytes)")
+  "0xeec5c85fe912ad3e7596127f961c15d1db7e40e23f229529e6b3fe13d8e384c4", "court.md", V4, "slashEquivocation(bytes,bytes,bytes,bytes)", ("EquivocationSlashed", {"epoch": "2", "amount": "300000000000000000000"}))
 e("receipt", "Anchor of batch 14 recorded in the AnchorVerifier with the conflict latch, after pqcVerify",
   "0x94285fa75db61b7f01c7efa3081a1d33a265defbf84b4137e37741a9ace8144d", "anchor-verifier.md", AV2,
   "recordAnchor(uint64,bytes,bytes,uint64,bytes,bytes)")
 
 e("court", "Court v4: a paid debtor's claim cancelled by 2-of-2 watchtower attestations (pqcVerify)",
-  "0x181db7306b1974698960b532febbdf5d356f201cb72ab107ee5f54553d8df256", "court.md", V4, "disprove(bytes32,bytes,address[],bytes[])")
+  "0x181db7306b1974698960b532febbdf5d356f201cb72ab107ee5f54553d8df256", "court.md", V4, "disprove(bytes32,bytes,address[],bytes[])", ("ClaimDisproved", {"batchIndex": "11"}))
 e("court", "Court v4: an unpaid net executed from the debtor's margin after the dispute window",
-  "0x50af1ff17f5288954899e66ea19e530a02cf40f8f9b00b9260b0162058f4bc0b", "court.md", V4, "execute(bytes32)")
+  "0x50af1ff17f5288954899e66ea19e530a02cf40f8f9b00b9260b0162058f4bc0b", "court.md", V4, "execute(bytes32)", ("ClaimExecuted", {"paidWei": "3500000000000000000"}))
 e("court", "Court v4: the creditor collects what it is owed (pull payment)",
-  "0x4376c4996d0f6bf7c2bb9c7eacae58b83600d303557159b353cef615f19972cf", "court.md", V4, "withdrawOwed(address)")
+  "0x4376c4996d0f6bf7c2bb9c7eacae58b83600d303557159b353cef615f19972cf", "court.md", V4, "withdrawOwed(address)", ("OwedWithdrawn", {"amount": "3500000000000000000"}))
+
+e("court", "Court v5 deployed: firstEpoch 13 (older evidence cannot be replayed), 2-of-3 watchtowers incl. watchtower-3 (own seed), per-payment locks",
+  "0x23011ff9484992c6e28a8fa710b6a96b17d9eef8347825779a3c6ee8afab91d2", "court.md", None, None)
+e("court", "Court v5: member-a's 40 QOR margin, its ML-DSA-87 key pinned on deposit",
+  "0xc1a924ebcfdbdf1a4543c62332e6a707bb64776dc61a20914a64beeac56a15fa", "court.md", V5, "depositMargin(address)", ("MarginDeposited", {"amount": "40000000000000000000"}))
+e("court", "Court v3's bond recovered by our own report before anyone else could take it (same epoch-2 evidence)",
+  "0x81253a358f11af465bb2f13ff0ad696ce128953e434b2cdbd54ea918b10c2c58", "court.md", V3, "slashEquivocation(bytes,bytes,bytes,bytes)")
 
 out = [{"id": f"C{i + 1}", **c} for i, c in enumerate(claims)]
 with open("evidence/claims.json", "w") as f:

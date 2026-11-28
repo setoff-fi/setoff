@@ -378,7 +378,11 @@
     "signer": "qor1svla8sel903wmht50367j4m6w8xxuy693ys9k5",
     "events": [
      {
-      "type": "rdk_withdrawal_executed"
+      "type": "rdk_withdrawal_executed",
+      "attrs": {
+       "amount": "10000000uqor",
+       "recipient": "qor1jud6h285leqqpy282c5l7su96xrcveuuvutpue"
+      }
      }
     ]
    }
@@ -598,7 +602,13 @@
    "check": {
     "to": "0x1b7aad7641a6417006fb50d74eddaf2978726bc1",
     "function": "execute(bytes32)",
-    "from": "0xf0bb13b306db54a66c6289a5b6c3189848875080"
+    "from": "0xf0bb13b306db54a66c6289a5b6c3189848875080",
+    "event": {
+     "name": "ClaimExecuted",
+     "args": {
+      "paidWei": "7000000000000000000"
+     }
+    }
    }
   },
   {
@@ -611,7 +621,14 @@
    "check": {
     "to": "0xced7212d62f89582f2c13c8cc0c0c8c0eb19a5ab",
     "function": "slashEquivocation(bytes,bytes,bytes,bytes)",
-    "from": "0xf0bb13b306db54a66c6289a5b6c3189848875080"
+    "from": "0xf0bb13b306db54a66c6289a5b6c3189848875080",
+    "event": {
+     "name": "EquivocationSlashed",
+     "args": {
+      "epoch": "2",
+      "amount": "300000000000000000000"
+     }
+    }
    }
   },
   {
@@ -637,7 +654,13 @@
    "check": {
     "to": "0xced7212d62f89582f2c13c8cc0c0c8c0eb19a5ab",
     "function": "disprove(bytes32,bytes,address[],bytes[])",
-    "from": "0xf0bb13b306db54a66c6289a5b6c3189848875080"
+    "from": "0xf0bb13b306db54a66c6289a5b6c3189848875080",
+    "event": {
+     "name": "ClaimDisproved",
+     "args": {
+      "batchIndex": "11"
+     }
+    }
    }
   },
   {
@@ -650,7 +673,13 @@
    "check": {
     "to": "0xced7212d62f89582f2c13c8cc0c0c8c0eb19a5ab",
     "function": "execute(bytes32)",
-    "from": "0xf0bb13b306db54a66c6289a5b6c3189848875080"
+    "from": "0xf0bb13b306db54a66c6289a5b6c3189848875080",
+    "event": {
+     "name": "ClaimExecuted",
+     "args": {
+      "paidWei": "3500000000000000000"
+     }
+    }
    }
   },
   {
@@ -663,6 +692,57 @@
    "check": {
     "to": "0xced7212d62f89582f2c13c8cc0c0c8c0eb19a5ab",
     "function": "withdrawOwed(address)",
+    "from": "0xf0bb13b306db54a66c6289a5b6c3189848875080",
+    "event": {
+     "name": "OwedWithdrawn",
+     "args": {
+      "amount": "3500000000000000000"
+     }
+    }
+   }
+  },
+  {
+   "id": "C50",
+   "requirement": "court",
+   "claim": "Court v5 deployed: firstEpoch 13 (older evidence cannot be replayed), 2-of-3 watchtowers incl. watchtower-3 (own seed), per-payment locks",
+   "lane": "evm",
+   "tx": "0x23011ff9484992c6e28a8fa710b6a96b17d9eef8347825779a3c6ee8afab91d2",
+   "evidence": "court.md",
+   "check": {
+    "to": null,
+    "function": null,
+    "from": "0xf0bb13b306db54a66c6289a5b6c3189848875080"
+   }
+  },
+  {
+   "id": "C51",
+   "requirement": "court",
+   "claim": "Court v5: member-a's 40 QOR margin, its ML-DSA-87 key pinned on deposit",
+   "lane": "evm",
+   "tx": "0xc1a924ebcfdbdf1a4543c62332e6a707bb64776dc61a20914a64beeac56a15fa",
+   "evidence": "court.md",
+   "check": {
+    "to": "0x9f4ab698bc49af261aec930a070ab687a6d5d535",
+    "function": "depositMargin(address)",
+    "from": "0xf0bb13b306db54a66c6289a5b6c3189848875080",
+    "event": {
+     "name": "MarginDeposited",
+     "args": {
+      "amount": "40000000000000000000"
+     }
+    }
+   }
+  },
+  {
+   "id": "C52",
+   "requirement": "court",
+   "claim": "Court v3's bond recovered by our own report before anyone else could take it (same epoch-2 evidence)",
+   "lane": "evm",
+   "tx": "0x81253a358f11af465bb2f13ff0ad696ce128953e434b2cdbd54ea918b10c2c58",
+   "evidence": "court.md",
+   "check": {
+    "to": "0x1b7aad7641a6417006fb50d74eddaf2978726bc1",
+    "function": "slashEquivocation(bytes,bytes,bytes,bytes)",
     "from": "0xf0bb13b306db54a66c6289a5b6c3189848875080"
    }
   }
