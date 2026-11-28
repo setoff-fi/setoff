@@ -90,7 +90,8 @@ npm run verify       # outsider vs member view of the inbox, every batch re-exec
 npm run proof:check            # the 58 numbered claims of PROOF.md, re-read from the chain
 (cd ../contracts && forge build) && npm run bytecode   # the deployed contracts are exactly the code in contracts/src
 cd .. && python3 -m venv .venv && .venv/bin/pip install dilithium-py==1.5.1 && .venv/bin/python tools/independent_check.py
-                               # a second implementation, no shared code: every signature and anchor
+                               # a second implementation, no shared code: every signature and anchor, and qledger-v1
+                               # re-executed in Python (ML-DSA-44 included) to every batch's state and withdrawals root
 ```
 
 What the public sees, and what a member sees, from the same inbox:
@@ -202,7 +203,7 @@ independent operators (a third watchtower has its own seed, but it is still ours
 | [`contracts/`](contracts) | `ClearingCourt`, `AnchorVerifier`, `AnchorRegistry`, fail-closed `pqcVerify` / `pqcKeyStatus` | 137 Foundry, incl. invariants and fuzzing |
 | [`ops/`](ops) | operator, members, watchtowers, mempool sentinel, fleet watch, court client, drills, `verify`, `proof`, daemon, MCP | 6 + live checks |
 | [`web/`](web) | the app | 25 |
-| [`tools/`](tools) | the independent Python check | 86 live checks |
+| [`tools/`](tools) | the independent Python check, with qledger-v1 re-executed in Python | 11 unit (RDK vectors) + 471 live checks |
 | [`docs/`](docs) | [protocol](docs/PROTOCOL.md), [metrics](docs/METRICS.md), [CBOM](docs/cbom.cdx.json) | |
 | [`evidence/`](evidence) | every drill and deployment, [`claims.json`](evidence/claims.json), the checked inbox archive | 58 claims |
 
