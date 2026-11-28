@@ -208,6 +208,24 @@ ol.plain { list-style: decimal; padding-left: 1.3em; }
 .threat-tries { font-weight: 600; }
 .limits { max-width: var(--measure); padding-left: 1.2em; display: grid; gap: 6px; margin: 0; }
 .evidence li { max-width: var(--measure); }
+.court-sub { font-size: 1rem; margin: 22px 0 8px; }
+
+/* forge it, on-chain anchor check */
+.forge { background: var(--sheet); border: 1px solid var(--rule); padding: 16px 18px; margin-top: 14px; }
+.forge h4 { margin-bottom: 4px; }
+.forge-list { list-style: none; margin: 10px 0 0; padding: 0; display: grid; gap: 8px; }
+.forge-list li { display: grid; grid-template-columns: minmax(0, 1.2fr) auto minmax(0, 2fr); gap: 12px; align-items: baseline; padding: 8px 0; border-top: 1px solid var(--rule); font-size: 0.92rem; }
+.onchain { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin: 0 0 14px; font-size: 0.92rem; }
+.forge-statement { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 24px; }
+
+/* drills */
+.drills { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+.drill { border: 1px solid var(--rule); background: var(--sheet); padding: 14px 16px; display: grid; gap: 6px; align-content: start; }
+.drill h3 { font-size: 1rem; }
+.drill dl { margin: 0; display: grid; grid-template-columns: 9.5em minmax(0, 1fr); gap: 4px 10px; font-size: 0.9rem; }
+.drill dt { color: var(--mute); }
+.drill dd { margin: 0; }
+.drill .pending { color: var(--warn); }
 
 .footer { border-top: 1px solid var(--rule); padding: 24px 0 40px; font-size: 0.85rem; color: var(--mute); }
 
@@ -215,12 +233,15 @@ ol.plain { list-style: decimal; padding-left: 1.3em; }
   .hero { grid-template-columns: 1fr; gap: 32px; }
   .facts { grid-template-columns: repeat(2, 1fr); }
   .timeline { grid-template-columns: repeat(2, 1fr); }
-  .cols, .threats, .receipt-grid { grid-template-columns: 1fr; }
+  .cols, .threats, .receipt-grid, .drills, .forge-statement { grid-template-columns: 1fr; }
+  .forge-list li { grid-template-columns: 1fr; gap: 4px; }
   .batch-row { grid-template-columns: 1fr 1fr; }
   .seed-form { grid-template-columns: 1fr; }
 }
 @media (max-width: 620px) {
   :root { font-size: 16px; }
+  .drill dl { grid-template-columns: 1fr; }
+  .drill dd { margin-bottom: 6px; }
   .facts { grid-template-columns: 1fr; }
   .timeline { grid-template-columns: 1fr; }
   .views-head { display: none; }
