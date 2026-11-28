@@ -13,16 +13,22 @@ of a statement, the operator's signature over it, the debtor's co-signature and 
 
 ## Flows
 
-1. Members `depositMargin()`; the operator `bondOperator()`.
-2. After an epoch's `settleBy`, the creditor of an unpaid payment calls
-   `claim(statement, operatorSig, debtorCosig, index)`. The court checks the chain id and rollup id, the operator's
+Members are native (coin type 118) accounts and cannot send EVM transactions, so nothing depends on `msg.sender`: a
+relayer submits every call, the authorization is an ML-DSA-87 signature, and money leaves only to the member's or
+operator's own address.
+
+1. Anyone funds `depositMargin(member)` and `bondOperator()`.
+2. After an epoch's `settleBy`, anyone submits for an unpaid payment
+   `claim(statement, operatorSig, debtorCosig, index)`; the payout goes to that payment's creditor. The court checks the chain id and rollup id, the operator's
    signature over the statement and the debtor's signature over `"SETOFF/v1/cosign" | sha256(statement)`.
 3. During `disputeWindow`, anyone can cancel the claim with `disprove(claimId, paid, watchtowerSig)`: the watchtower's
    attestation that the payment appeared in a finalized `qledger-v1` batch.
 4. After the window, `execute(claimId)` pays the creditor from the debtor's margin, up to the amount (uqor × 10¹²
    wei).
-5. `requestWithdrawal(amount)` then `withdrawMargin()` after `withdrawalDelay`, refused while a claim against the
-   member is open. Margin stays claimable during the delay.
+5. `requestWithdrawal(member, amountWei, nonce, sig)`, signed by the member over `SETOFF/v1/withdraw`
+   (docs/PROTOCOL.md §3.8), then `withdrawMargin(member)` after `withdrawalDelay`, refused while a claim against the
+   member is open. Margin stays claimable during the delay. The operator's bond leaves the same way with
+   `requestBondWithdrawal(amountWei, nonce, sig)` over `SETOFF/v1/bondout` and `withdrawBond()`.
 6. `slashEquivocation(a, sigA, b, sigB)`: two different statements signed by the operator for the same chain, rollup
    and epoch send the whole bond to the caller.
 

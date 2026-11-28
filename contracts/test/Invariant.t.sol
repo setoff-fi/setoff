@@ -31,7 +31,7 @@ contract CourtHandler is Test {
         amount = bound(amount, 1, 100 ether);
         vm.deal(m, m.balance + amount);
         vm.prank(m);
-        court.depositMargin{value: amount}();
+        court.depositMargin{value: amount}(m);
     }
 
     function bond(uint256 amount) external {
@@ -41,16 +41,29 @@ contract CourtHandler is Test {
         court.bondOperator{value: amount}();
     }
 
+    function requestAndWithdrawBond(uint256 amount) external {
+        uint256 b = court.bond();
+        if (b == 0) return;
+        amount = bound(amount, 1, b);
+        uint64 nonce = court.bondNonce();
+        bytes memory message =
+            SetoffCodec.bondOutMessage(bytes("qorechain-diana"), bytes("setoff-1"), address(court), amount, nonce);
+        court.requestBondWithdrawal(amount, nonce, base.signFor(operator, message));
+        vm.warp(block.timestamp + court.withdrawalDelay());
+        court.withdrawBond();
+    }
+
     function requestAndWithdraw(uint256 who, uint256 amount) external {
         address m = members[who % 3];
         uint256 margin = court.marginOf(m);
         if (margin == 0 || court.openClaimsOf(m) != 0) return;
         amount = bound(amount, 1, margin);
-        vm.prank(m);
-        court.requestWithdrawal(amount);
+        uint64 nonce = court.withdrawNonce(m);
+        bytes memory message =
+            SetoffCodec.withdrawMessage(bytes("qorechain-diana"), bytes("setoff-1"), address(court), m, amount, nonce);
+        court.requestWithdrawal(m, amount, nonce, base.signFor(m, message));
         vm.warp(block.timestamp + court.withdrawalDelay());
-        vm.prank(m);
-        court.withdrawMargin();
+        court.withdrawMargin(m);
     }
 
     function claim(uint256 debtorSeed, uint64 amount) external {

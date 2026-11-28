@@ -122,6 +122,22 @@ alert = "SETOFF/v1/alert" | str8 rollupId | epoch u64 | code u8 | H(evidence)
 
 Codes: 1 statement does not match the obligations, 2 equivocation, 3 missing epoch key, 4 ledger fraud.
 
+### 3.8 Court authorizations
+
+Members are native accounts (coin type 118) and cannot send EVM transactions, so the `ClearingCourt` never relies on
+`msg.sender`. Moving money out of it needs an ML-DSA-87 signature by the account's registered key, submitted by any
+relayer:
+
+```
+withdraw = "SETOFF/v1/withdraw" | str8 chainId | str8 rollupId | court addr | member addr
+           | amountWei (32 bytes, big-endian uint256) | nonce u64
+bondout  = "SETOFF/v1/bondout"  | str8 chainId | str8 rollupId | court addr | amountWei (32 bytes) | nonce u64
+```
+
+`withdraw` is signed by the member, `bondout` by the operator. `court` is the contract's 20-byte address, so a request
+cannot be replayed on another deployment. `nonce` must equal the court's `withdrawNonce(member)` (resp. `bondNonce()`)
+and is consumed by the request. Amounts here are in wei (18 decimals), unlike statement amounts (uqor).
+
 ## 4. Settlement on the ledger
 
 Each debtor posts one `qledger-v1` transfer per payment of the plan, from its account to the creditor's account. The
@@ -133,11 +149,18 @@ with a wrong state root or withdrawals root is challenged with `MsgChallengeBatc
 The `ClearingCourt` contract holds margin in QOR and settles disputes using only ML-DSA-87 signatures checked with
 `pqcVerify` against keys read with `pqcKeyStatus` (registered and possession proven). It never sees an obligation.
 
-- `depositMargin()` / `requestWithdrawal(amount)` / `withdrawMargin()`: margin leaves after `withdrawalDelay` and only
-  when no claim against the member is open.
-- `bondOperator()`: the operator's bond, slashable for equivocation.
-- `claim(statement, operatorSig, debtorCosig, index)`: by the creditor of payment `index`, after `settleBy`. Opens a
-  claim that can be executed after `disputeWindow`.
+No function depends on who sends the transaction: members are native accounts, so a relayer submits every action and
+money only ever leaves to the member's or the operator's own address (the same 20 bytes as its `qor1` address).
+
+- `depositMargin(member)`: anyone adds to `member`'s margin.
+- `requestWithdrawal(member, amountWei, nonce, sig)` with the member's `withdraw` signature (§3.8), then
+  `withdrawMargin(member)`: margin leaves to `member` after `withdrawalDelay` and only when no claim against it is
+  open. Margin stays claimable during the delay.
+- `bondOperator()`: anyone adds to the operator's bond, slashable for equivocation.
+- `requestBondWithdrawal(amountWei, nonce, sig)` with the operator's `bondout` signature (§3.8), then `withdrawBond()`:
+  the bond returns to the operator after `withdrawalDelay`; it stays slashable in full until it has left.
+- `claim(statement, operatorSig, debtorCosig, index)`: anyone, after `settleBy`, for payment `index`; the payout goes
+  to that payment's creditor. Opens a claim that can be executed after `disputeWindow`.
 - `disprove(claimId, paid, watchtowerSig)`: the debtor (or anyone) shows the watchtower's attestation for that payment
   and the claim is cancelled.
 - `execute(claimId)`: pays the creditor from the debtor's margin, up to the amount.
