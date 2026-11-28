@@ -1,0 +1,102 @@
+import { useEffect, useState } from "react";
+import { ChainProvider, useChain } from "./data.tsx";
+import { relative } from "./format.ts";
+import { Batches } from "./pages/Batches.tsx";
+import { Epochs } from "./pages/Epochs.tsx";
+import { Inbox } from "./pages/Inbox.tsx";
+import { Overview } from "./pages/Overview.tsx";
+import { Trust } from "./pages/Trust.tsx";
+import { REPO } from "./config.ts";
+
+const ROUTES = [
+  { path: "/", label: "Overview", page: Overview },
+  { path: "/inbox", label: "Two views", page: Inbox },
+  { path: "/epochs", label: "Epochs", page: Epochs },
+  { path: "/batches", label: "Batches and receipts", page: Batches },
+  { path: "/trust", label: "Trust", page: Trust },
+] as const;
+
+function useRoute(): string {
+  const read = () => window.location.hash.replace(/^#/, "") || "/";
+  const [route, setRoute] = useState(read);
+  useEffect(() => {
+    const on = () => {
+      setRoute(read());
+      window.scrollTo(0, 0);
+    };
+    window.addEventListener("hashchange", on);
+    return () => window.removeEventListener("hashchange", on);
+  }, []);
+  return route;
+}
+
+function Masthead({ route }: { route: string }) {
+  const { snapshot, updatedAt, error } = useChain();
+  const [, force] = useState(0);
+  useEffect(() => {
+    const id = setInterval(() => force((x) => x + 1), 5000);
+    return () => clearInterval(id);
+  }, []);
+  return (
+    <header className="masthead">
+      <div className="masthead-inner">
+        <a href="#/" className="wordmark" aria-label="Setoff, overview">
+          <span className="mark" aria-hidden="true">
+            <i />
+            <i />
+          </span>
+          Setoff
+        </a>
+        <p className="live" aria-live="polite">
+          <span className={`pulse ${error ? "down" : ""}`} aria-hidden="true" />
+          {snapshot ? (
+            <>
+              setoff-1 on qorechain-diana, inbox {snapshot.inbox.headSequence}, block {snapshot.height.toLocaleString()}
+              {updatedAt && <span className="muted">, read {relative(new Date(updatedAt).toISOString())}</span>}
+            </>
+          ) : error ? (
+            "The testnet did not answer"
+          ) : (
+            "Connecting to qorechain-diana"
+          )}
+        </p>
+      </div>
+      <nav aria-label="Pages">
+        <ul>
+          {ROUTES.map((r) => (
+            <li key={r.path}>
+              <a href={`#${r.path}`} aria-current={route === r.path ? "page" : undefined}>
+                {r.label}
+              </a>
+            </li>
+          ))}
+        </ul>
+      </nav>
+    </header>
+  );
+}
+
+export function App() {
+  const route = useRoute();
+  const Page = (ROUTES.find((r) => r.path === route) ?? ROUTES[0]).page;
+  return (
+    <ChainProvider>
+      <a className="skip" href="#main">
+        Skip to content
+      </a>
+      <Masthead route={route} />
+      <main id="main" tabIndex={-1}>
+        <Page />
+      </main>
+      <footer className="footer">
+        <p>
+          Setoff runs on the QoreChain testnet. Built for Build Before Q-Day, Protocol Builders.{" "}
+          <a href={REPO} target="_blank" rel="noreferrer">
+            Source on GitHub
+          </a>
+          .
+        </p>
+      </footer>
+    </ChainProvider>
+  );
+}
