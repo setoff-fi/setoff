@@ -17,7 +17,8 @@
     "verify": "tsx src/verify.ts",
     "sentinel": "tsx src/sentinel.ts",
     "cbom:report": "qorescan report --framework finma --cbom ../docs/cbom.cdx.json",
-    "demo": "tsx src/demo.ts"
+    "demo": "tsx src/demo.ts",
+    "metrics": "tsx src/metrics.ts"
   },
   "dependencies": {
     "@cosmjs/crypto": "^0.39.0",
