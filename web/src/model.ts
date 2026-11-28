@@ -1,7 +1,7 @@
 // Pure derivations from a replay and the chain snapshot: what each inbox entry is, what each epoch netted, and how far
 // an epoch has travelled from opening to finality.
 import { QLEDGER_DEPOSIT_POSTER_PREFIX, QLEDGER_KIND_TRANSFER, decodeQledgerDeposit, decodeQledgerTx, type BatchView } from "@qorechain/rdk";
-import { KIND, parsePost, type EpochView } from "@setoff/core";
+import { KIND, bytesToHex, parsePost, type EpochView } from "@setoff/core";
 import type { ChainEntry } from "./chain.ts";
 
 export type EntryKind =
@@ -34,8 +34,21 @@ export interface EpochNumbers {
   gross?: bigint; // what the obligations add up to (members only)
 }
 
+/**
+ * The statement the epoch settles on: for a member, the one equal to the statement it recomputes; for anyone, the one
+ * the members co-signed (a misstated statement gets no co-signature); otherwise the first.
+ */
+export function agreedStatement(v: EpochView) {
+  if (v.expected) {
+    const mine = v.statements.find((s) => bytesToHex(s.hash) === bytesToHex(v.expected!.hash));
+    if (mine) return mine;
+  }
+  const votes = (s: (typeof v.statements)[number]) => [...v.cosigns.values()].filter((c) => c.valid && c.statementHash === bytesToHex(s.hash)).length;
+  return [...v.statements].sort((a, b) => votes(b) - votes(a))[0];
+}
+
 export function epochNumbers(v: EpochView): EpochNumbers {
-  const s = v.statements[0]?.statement;
+  const s = agreedStatement(v)?.statement;
   const valid = v.obligations.filter((o) => o.status === "valid");
   const gross = v.readable ? valid.reduce((t, o) => t + o.obligation.amount, 0n) : undefined;
   return {
@@ -58,7 +71,7 @@ export interface Step {
 export function epochTimeline(v: EpochView, entries: ChainEntry[], batches: BatchView[]): Step[] {
   const after = (seq: bigint | undefined) => entries.filter((e) => seq !== undefined && e.seq > seq);
   const opened = v.openingSeq;
-  const firstStmt = v.statements[0];
+  const firstStmt = agreedStatement(v);
   const keys = entries.filter((e) => opened !== undefined && e.seq > opened && entryKind(e) === "epoch key" && (!firstStmt || e.seq < firstStmt.seq));
   const sealed = entries.filter((e) => opened !== undefined && e.seq > opened && entryKind(e) === "sealed obligation" && (!firstStmt || e.seq < firstStmt.seq));
   const transfers = firstStmt ? after(firstStmt.seq).filter((e) => entryKind(e) === "ledger transfer") : [];
@@ -75,7 +88,7 @@ export function epochTimeline(v: EpochView, entries: ChainEntry[], batches: Batc
     { name: "Sealed obligations", detail: `${sealed.length} posts nobody else can read`, seqs: sealed.map((s) => s.seq) },
     { name: "Statement", detail: firstStmt ? `${firstStmt.statement.count} obligations → ${firstStmt.statement.payments.length} payment${firstStmt.statement.payments.length === 1 ? "" : "s"}` : "Not published", seqs: firstStmt ? [firstStmt.seq] : [] },
     { name: "Co-signed", detail: `${cosigned} of ${members} members`, seqs: [...v.cosigns.values()].map((c) => c.seq) },
-    { name: "Paid on the ledger", detail: `${transfers.length} qledger transfers`, seqs: transfers.map((t) => t.seq) },
+    { name: "Paid on the ledger", detail: `${transfers.length} qledger transfer${transfers.length === 1 ? "" : "s"}`, seqs: transfers.map((t) => t.seq) },
     { name: "Batched", detail: batch ? `Batch ${batch.batchIndex}, anchored with ML-DSA-87` : "Waiting for a batch", seqs: [] },
     { name: "Final", detail: final ? `Batch ${batch!.batchIndex} is final` : batch ? "Inside the one-hour challenge window" : "", seqs: [] },
   ];
