@@ -263,6 +263,7 @@ The guest (`prover/methods/guest`, relation in `prover/netting/src/lib.rs`) read
 
 ```
 input = u32 len | opening | u32 len | statement | u32 n | n * (u32 len | obligation) | u32 k | k * pk[2592]
+        | u32 len | salt (0 or 32 bytes)
 ```
 
 (the obligations are the exact signed bytes, without padding; `pk_i` is the registered ML-DSA-87 key of the `i`-th
@@ -279,9 +280,20 @@ party, a party being a member listed in the opening with a non-zero `accountId`,
 It then commits the public **journal**:
 
 ```
-journal = "SETOFF/v1/stark" | version u8 (1) | flags u8 | H(opening) | H(statement) | H(addr_1 | pk_1 | … | addr_k | pk_k)
-flags   = 1 when the signatures were checked (k = number of parties); 0 and H("") otherwise
+journal = "SETOFF/v1/stark" | version u8 (2) | flags u8 | H(opening) | H(statement) | H(addr_1 | pk_1 | … | addr_k | pk_k)
+          | C[32]
+flags   = 1: the signatures were checked (k = number of parties); else k = 0 and the keys hash is H("")
+        | 2: C is the salted Poseidon commitment of the same obligations (§3.13): Starknet Poseidon (Hades) over
+             Stark252, capacity = salt, absorbing the 16 slot values 16·amount + 4·debtorSlot + creditorSlot (slots in
+             opening order, zeros after the last obligation); C = 0 when no salt is given or the epoch exceeds
+             16 obligations or 4 parties
 ```
+
+`C` is the public input of the on-chain netting STARK (§3.13), which proves on the EVM lane that the statement's plan is
+the netting of the obligations committed by `C`. This journal proves, off chain, that `C` commits to the debtor-signed
+obligations folding to `obligationsHash`: together the two proofs cover the whole statement without the epoch key. The
+operator uses the salt `SHA-256("SETOFF/v1/stark-salt" | epochKey) mod p`, which every member can recompute; the guest
+does not need to know where the salt comes from.
 
 A verifier (`npm run stark -- verify <epoch>` in `ops/`, or the *Proofs* page of the web app, which runs the same
 RISC Zero verifier compiled to WASM) accepts the epoch when:
@@ -289,7 +301,9 @@ RISC Zero verifier compiled to WASM) accepts the epoch when:
 - the receipt is a valid succinct STARK receipt for the pinned guest image ID (`prover/IMAGE_ID`), with this journal;
 - `H(statement)` is the hash of a statement the operator posted and signed (ML-DSA-87) on the rollup's inbox;
 - `H(opening)` is the hash of that epoch's operator-signed opening;
-- `flags = 1` and the keys hash equals the one computed from the parties' keys in the chain's PQC registry.
+- the signature flag is set and the keys hash equals the one computed from the parties' keys in the chain's PQC
+  registry;
+- when the on-chain netting STARK verified this statement, its commitment equals the journal's `C`.
 
 What the proof adds: *there exist n obligations, each signed by its debtor's registered key, well formed under the
 epoch's opening, whose leaf hashes fold to the statement's `obligationsHash`, and whose deterministic net plan is the
