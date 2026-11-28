@@ -160,4 +160,38 @@ mod tests {
     fn pinned_image_id_is_this_build() {
         assert_eq!(include_str!("../../IMAGE_ID").trim(), super::image_id_hex());
     }
+
+    /// Proves the shared vector's epoch (4 obligations; signatures left out to keep it to a few minutes), then verifies
+    /// the succinct receipt, and checks that a receipt with another journal or for another image is refused.
+    /// Heavy (real proving): `cargo test --release -p setoff-stark -- --ignored`.
+    #[test]
+    #[ignore]
+    fn prove_then_verify_small_epoch() {
+        use risc0_zkvm::{default_prover, InnerReceipt, ProverOpts};
+        let v: serde_json::Value = serde_json::from_str(include_str!("../../../core/test/vectors/stark.json")).unwrap();
+        let h = |k: &str| hex::decode(v[k].as_str().unwrap()).unwrap();
+        let obligations: Vec<Vec<u8>> = v["obligations"].as_array().unwrap().iter().map(|x| hex::decode(x.as_str().unwrap()).unwrap()).collect();
+        let (opening, statement, salt) = (h("opening"), h("statement"), h("salt"));
+        let input = setoff_netting::encode_input(&setoff_netting::Input {
+            opening: &opening,
+            statement: &statement,
+            obligations: obligations.iter().map(|o| o.as_slice()).collect(),
+            keys: vec![],
+            salt: &salt,
+        });
+        let info = default_prover()
+            .prove_with_opts(super::env_for(&input), super::SETOFF_NETTING_GUEST_ELF, &ProverOpts::succinct())
+            .unwrap();
+        assert!(matches!(info.receipt.inner, InnerReceipt::Succinct(_)));
+        info.receipt.verify(super::SETOFF_NETTING_GUEST_ID).unwrap();
+        let j = setoff_netting::decode_journal(&info.receipt.journal.bytes).unwrap();
+        assert_eq!(j.flags, setoff_netting::FLAG_COMMITMENT);
+        assert_eq!(hex::encode(j.commitment), v["commitment"].as_str().unwrap());
+        // Another journal: the seal no longer matches the claim.
+        let mut forged = info.receipt.clone();
+        forged.journal.bytes[20] ^= 1;
+        assert!(forged.verify(super::SETOFF_NETTING_GUEST_ID).is_err());
+        // Another image ID.
+        assert!(info.receipt.verify([0u32; 8]).is_err());
+    }
 }
