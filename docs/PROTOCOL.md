@@ -64,6 +64,10 @@ opening = "SETOFF/v1/open" | str8 chainId | str8 rollupId | epoch u64 | settleBy
 receives settlement. `settleBy` is a unix time in seconds: debtors must have paid in a finalized batch by then. The
 watchtower is listed as a member with an all-zero `accountId`.
 
+An opening that lists a member twice is void (a member must have exactly one settlement account). Only the first
+opening the operator signs for an epoch counts; a later one is flagged. Before co-signing, each member checks that the
+opening lists it once, with its own `accountId`.
+
 ### 3.2 Obligation (sealed)
 
 ```
@@ -71,7 +75,9 @@ obligation = "SETOFF/v1/oblig" | str8 chainId | str8 rollupId | epoch u64 | seq 
              | addr debtor | addr creditor | amount u64 (uqor) | str8 memo | sig(debtor)
 ```
 
-The debtor signs everything before `sig`. `seq` is unique per debtor and epoch. The operator orders obligations by
+The debtor signs everything before `sig`. `seq` is unique per debtor and epoch. `amount` is at most 10^15 uqor, and the
+valid obligations of one epoch add up to at most 2^63 − 1 uqor; an obligation past either cap is void (`overflow`), so
+no statement can overflow its u64 fields. The operator orders obligations by
 their inbox position; an obligation whose epoch is not the current one, whose parties are not both members, or whose
 `(debtor, seq)` was already seen is void.
 
@@ -99,11 +105,13 @@ when there are none); `count` is their number. Any member can recompute both fro
 ### 3.5 Co-signature
 
 ```
-cosign = "SETOFF/v1/cosign" | H(statement)
+cosign = "SETOFF/v1/cosign" | addr court | H(statement)
 ```
 
-A member co-signs only after it has recomputed the statement itself. A co-signature is the member's agreement to pay
-its part of the plan.
+`court` is the EVM address of the ClearingCourt the co-signature is valid in, so the same agreement cannot be claimed
+in two courts. A member co-signs only after it has recomputed the statement itself. A co-signature is the member's
+agreement to pay its part of the plan. (Epochs 1 to 5 of `setoff-1` were co-signed in the earlier form
+`"SETOFF/v1/cosign" | H(statement)`; readers still accept it, court v4 does not.)
 
 ### 3.6 Payment attestation
 
@@ -118,7 +126,7 @@ one checks the ledger independently and signs these same bytes; the court needs 
 ### 3.7 Alert
 
 ```
-alert = "SETOFF/v1/alert" | str8 rollupId | epoch u64 | code u8 | H(evidence)
+alert = "SETOFF/v1/alert" | str8 chainId | str8 rollupId | epoch u64 | code u8 | H(evidence)
 ```
 
 Codes: 1 statement does not match the obligations, 2 equivocation, 3 missing epoch key, 4 ledger fraud.
@@ -157,21 +165,34 @@ The court binds the operator and a set of 1 to 8 watchtowers with a `quorum` (1 
 deployment: `watchtowers()`, `quorum()`, `isWatchtower(address)`. No single watchtower can cancel a claim on its own
 unless the quorum is 1.
 
+**Pinned keys (v4).** The operator's and the watchtowers' ML-DSA-87 keys are pinned at deployment
+(`keyHashOf(account)` = keccak256 of the key), a member's on its first margin deposit or first use. Every later
+signature is checked against the registered key only if it still equals the pinned one; otherwise the call reverts
+with `KeyChanged`. Rotating a key therefore cannot void a co-signature, a claim, an attestation or a slash. A member
+cannot re-pin in this version.
+
 - `depositMargin(member)`: anyone adds to `member`'s margin.
 - `requestWithdrawal(member, amountWei, nonce, sig)` with the member's `withdraw` signature (§3.8), then
-  `withdrawMargin(member)`: margin leaves to `member` after `withdrawalDelay` and only when no claim against it is
-  open. Margin stays claimable during the delay.
+  `withdrawMargin(member)`: margin leaves to `member` after `withdrawalDelay`, only when no claim against it is open
+  and after `lockedUntil(member)`. Margin stays claimable during the delay.
+- `lock(statement, operatorSig, debtorCosig, index)`: anyone, once the debtor has co-signed and until the claim window
+  closes, sets `lockedUntil(debtor)` to `settleBy + claimWindow` (never shortening a longer lock), so the margin backing
+  a payment cannot leave before the creditor can claim. Creditors or the watchtowers lock right after co-signatures.
 - `bondOperator()`: anyone adds to the operator's bond, slashable for equivocation.
 - `requestBondWithdrawal(amountWei, nonce, sig)` with the operator's `bondout` signature (§3.8), then `withdrawBond()`:
   the bond returns to the operator after `withdrawalDelay`; it stays slashable in full until it has left.
-- `claim(statement, operatorSig, debtorCosig, index)`: anyone, after `settleBy`, for payment `index`; the payout goes
-  to that payment's creditor. Opens a claim that can be executed after `disputeWindow`.
+- `claim(statement, operatorSig, debtorCosig, index)`: anyone, in `(settleBy, settleBy + claimWindow]`, for payment
+  `index`; the payout goes to that payment's creditor. The co-signature must name this court (§3.5). Opens a claim
+  that can be executed after `disputeWindow`.
 - `disprove(claimId, paid, signers, sigs)`: the debtor (or anyone) shows at least `quorum` attestations of that
   payment (§3.6), one `paid` message signed by distinct watchtowers of the set; the claim is cancelled. A signer outside
   the set, a repeated signer or any invalid signature reverts the whole call.
-- `execute(claimId)`: pays the creditor from the debtor's margin, up to the amount.
+- `execute(claimId)`: moves up to the amount from the debtor's margin to the creditor's `owed` balance;
+  `withdrawOwed(creditor)` (anyone) pays it to the creditor's own address. A creditor that cannot receive never keeps
+  a claim open.
 - `slashEquivocation(statementA, sigA, statementB, sigB)`: two different statements signed by the operator for the
-  same chain, rollup and epoch: the operator's bond goes to the caller.
+  same chain, rollup and epoch: 10% of the operator's bond goes to the caller and 90% is burned (sent to
+  `0x…dEaD`), so an operator gains nothing by reporting itself.
 
 ## 6. What is public, what is private
 
