@@ -8,7 +8,16 @@ bug.
 2. **Nets are public.** The payment plan and the settlement transfers are on chain (post-trade transparency). Gross
    flows, counterparties and memos are not.
 3. **The chain does not check netting.** `qledger-v1` fraud proofs cover the ledger only. Netting is checked by every
-   member before it co-signs and by the watchtower; a statement nobody co-signed has no effect in the court.
+   member before it co-signs and by the watchtower; a statement nobody co-signed has no effect in the court. Since
+   28 Nov, a proved epoch can also be checked by **anyone, without a key**, with a STARK (RISC Zero succinct receipt,
+   hash-based, no Groth16; `docs/PROTOCOL.md` §3.12, [`evidence/stark-netting.md`](evidence/stark-netting.md)): its net
+   plan is the netting of obligations that fold to the statement's `obligationsHash`, each well formed and signed
+   ML-DSA-87 by its debtor. This check is still **off chain** (CLI and browser): neither QoreChain nor the EVM lane
+   verifies the STARK, the chain only stores the operator's signed commitment to the receipt (post kind 9). The proof
+   does not show that the operator included every obligation it was given (§5), nor that the proven obligations are
+   the bytes inside the inbox's sealed posts (the epoch key is not on chain); members still check both. Proofs are made
+   after the fact, for the epochs listed in the evidence, not yet by the daemon for every epoch, and the guest image ID
+   is pinned from our build (`prover/IMAGE_ID`), not from a reproducible Docker build.
 4. **The court trusts a quorum of watchtowers for payment attestations.** An EVM contract cannot read the rollup's
    ledger, so a claim is cancelled with ML-DSA-87 attestations from `quorum` distinct watchtowers that the payment is in
    a finalized batch. Court v5 has three watchtower keys and a quorum of two (v3–v4: two of two): a single dishonest key cannot

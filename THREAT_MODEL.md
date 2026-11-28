@@ -38,6 +38,7 @@ Scope: the `setoff-1` rollup on `qorechain-diana`, the operator, members, watcht
 | **T10** A6 moves margin or bond | The court authorizes only ML-DSA-87 signatures (`requestWithdrawal`, `requestBondWithdrawal` with nonces); payouts go only to the member's or operator's own address; the relayer's EVM window is scoped to the court | contract tests; [court](evidence/court.md) |
 | **T11** A7 (stolen ECDSA key) | Native transactions are hybrid-signed (secp256k1 + ML-DSA-87); the court and every Setoff message check only ML-DSA-87; settlement transfers are ML-DSA-44 | by construction |
 | **T12** Inactive precompile returns empty data | `Pqc.sol` fails closed on empty or short return data; keys must be registered, ML-DSA-87, 2,592 bytes, possession proven | contract tests (`Pqc.t.sol`) |
+| **T14** A2 publishes a wrong net plan for a confidential epoch and outsiders cannot tell | A STARK (RISC Zero succinct receipt, hash-based) proves the plan is the netting of debtor-signed, well-formed obligations folding to the statement's `obligationsHash`; anyone verifies it with no key (CLI, browser WASM). Off chain only; does not cover censorship or the link to the sealed posts (LIMITS §3) | [stark-netting](evidence/stark-netting.md) |
 | **T13** Settlement receipt forged | `verifySettlementReceipt` re-reads every field from chain state; a tampered receipt fails | [`evidence/receipts/`](evidence/receipts) (`.tampered.json`) |
 
 ## Residual risks
@@ -102,6 +103,11 @@ any key, from the public inbox, ledger and court, an outsider learns:
 | The net plan: each net payment, debtor, creditor and amount | the statement, and the qledger transfers that settle it | the net is what settles on the public ledger; it is the only money that moves |
 | Who co-signed, who paid, who defaulted, margins and bonds | co-signature posts, PAID posts, the ClearingCourt | enforcement is public by design |
 | Everything in a demo epoch | the published observer seal seed | on purpose, so judges can open those epochs (LIMITS §17) |
+
+A netting STARK (`docs/PROTOCOL.md` §3.12) adds nothing to this list: its journal holds only `H(opening)`,
+`H(statement)` and a hash of the parties' public keys, all already public, and RISC Zero receipts are zero-knowledge
+by RISC Zero's design (we rely on that claim; we did not audit it). The receipt's public statistics (cycle count,
+segments) grow with the number of obligations, so they show roughly what `count` already shows.
 
 What stays private in a confidential epoch: every obligation's counterparties, amount and memo, so the gross flows and
 who traded with whom beyond the net. When an epoch has very few obligations, the net plan narrows the possibilities (two
