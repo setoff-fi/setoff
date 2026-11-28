@@ -144,6 +144,22 @@ abstract contract Base is Test {
 
     function deposit(address who, uint256 amount) internal {
         vm.prank(who);
-        court.depositMargin{value: amount}();
+        court.depositMargin{value: amount}(who);
+    }
+
+    function withdrawMessage(address member, uint256 amountWei, uint64 nonce) internal view returns (bytes memory) {
+        return SetoffCodec.withdrawMessage(bytes(CHAIN), bytes(ROLLUP), address(court), member, amountWei, nonce);
+    }
+
+    /// The member signs; any EVM account (here `mallory`) relays it.
+    function requestWithdrawalFor(address member, uint256 amountWei) internal {
+        uint64 nonce = court.withdrawNonce(member);
+        bytes memory sig = sign(member, withdrawMessage(member, amountWei, nonce));
+        vm.prank(mallory);
+        court.requestWithdrawal(member, amountWei, nonce, sig);
+    }
+
+    function bondOutMessage(uint256 amountWei, uint64 nonce) internal view returns (bytes memory) {
+        return SetoffCodec.bondOutMessage(bytes(CHAIN), bytes(ROLLUP), address(court), amountWei, nonce);
     }
 }

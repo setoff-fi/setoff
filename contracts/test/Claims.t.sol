@@ -117,12 +117,19 @@ contract ClaimsTest is Base {
         court.disprove(id, paid, sign(watchtower, paid));
     }
 
-    function test_wrongCreditorReverts() public {
+    function test_relayerSubmitsClaimCreditorIsPaid() public {
         vm.warp(settleBy + 1);
         bytes memory co = cosign(alice, stmt);
+        vm.prank(mallory); // any EVM account relays the creditor's claim
+        bytes32 id = court.claim(stmt, opSig, co, 0);
+        assertEq(court.getClaim(id).creditor, bob);
+        vm.warp(block.timestamp + DISPUTE);
+        uint256 bobBefore = bob.balance;
+        uint256 malloryBefore = mallory.balance;
         vm.prank(mallory);
-        vm.expectRevert(ClearingCourt.NotCreditor.selector);
-        court.claim(stmt, opSig, co, 0);
+        court.execute(id);
+        assertEq(bob.balance - bobBefore, 5 ether);
+        assertEq(mallory.balance, malloryBefore);
     }
 
     function test_claimBeforeSettleByReverts() public {
