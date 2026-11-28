@@ -43,6 +43,12 @@ inversions) and `pqcVerify` (0x0a01, ML-DSA-87).
 | Why staged | the public RPC refuses requests above about 128 KB (≈ 64 KB of calldata) and a transaction may ask for at most 30M gas, so the proof goes up in 5 chunks of at most 1200 words; it stays readable on chain (`stagedProof(relayer, H(statement))`) |
 | Full record | [`evidence/stark/onchain-epoch-19.json`](stark/onchain-epoch-19.json) |
 
+**A second epoch anyone can check.** Demo epoch 20 (8 obligations) was proven the same way:
+`proveStaged` **`0x4932e5cafbee1cdb08645a6e24ac4819134c6a51be41229a26fe0178b13e1593`** (block 10937847, 18,004,508 gas), commitment
+`0x0798e2981dfd4758d10ea4f2b3b5c81b19cc957a7a8d93d8932c9762985595ac` ([record](stark/onchain-epoch-20.json)). Its observer seal seed is published
+(`deployments/qorechain-diana.json`), so an outsider can open its obligations and recompute that commitment:
+`npm run stark:check -- observer` prints `✓ epoch 20`. For confidential epoch 19 only members can (`watchtower-3`, own seed: `✓` for both).
+
 Re-run: `cd ops && npm run stark:onchain -- <epoch> --tamper --gate` (operator machine; it holds the epoch keys).
 Members check the commitment: `npm run stark:check` (default role `watchtower-3`, which has its own seed).
 Anyone checks the bytecode: `(cd contracts && forge build) && npm run bytecode`.

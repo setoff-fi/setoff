@@ -1,0 +1,64 @@
+{
+  "epoch": 20,
+  "confidential": false,
+  "statementHash": "0x999595899d934827130de85d8ed38a2106a3812f38cf0b8637bb38e012ce3ded",
+  "obligationsHash": "0x58041b0a19f0d26d731a37568194bf18cc21c64693a1850dde93ecb1bb1bdb24",
+  "count": 8,
+  "members": [
+    "qor1hzlg85ctzu07v874mwjr0qmgtwtfzqxjz9q4ts",
+    "qor1jud6h285leqqpy282c5l7su96xrcveuuvutpue",
+    "qor1rega5keerdjfqr7rguvf2e80nenp5k8m6ppp7f",
+    ""
+  ],
+  "nets": [
+    "5270000",
+    "-4130000",
+    "-1140000",
+    "0"
+  ],
+  "commitment": "0x0798e2981dfd4758d10ea4f2b3b5c81b19cc957a7a8d93d8932c9762985595ac",
+  "proofBytes": 191712,
+  "provingSeconds": 146,
+  "security": {
+    "conjecturedBits": 130,
+    "queries": 36,
+    "blowup": 8,
+    "grindingBits": 22,
+    "field": "Stark252 (p = 2^251 + 17·2^192 + 1)",
+    "hash": "Keccak-256"
+  },
+  "verifier": "0x49e3f5bddb228d510a94b7311426dc5302b9d4b1",
+  "imageId": "0xf11b9e32782afecc9ab4d1771d4f3a38a2123565f0ba06ad654201d6a2a84c6e",
+  "stageTxs": [
+    {
+      "tx": "0x7f8b2fcaaad347bd71d102d416caa234859f0fb9e29265b3d8513af2d45f86aa",
+      "gasUsed": "27741756",
+      "block": "10937842"
+    },
+    {
+      "tx": "0x724bc82b03d8b13d9d44c924bab2c597bd1312a9ea56ee62d7b7169adf6c7c31",
+      "gasUsed": "27725292",
+      "block": "10937843"
+    },
+    {
+      "tx": "0xfa98de48034c5370b3aead63ec6ea2baf3fdbb1efe3917f1f969299cafe79119",
+      "gasUsed": "27725484",
+      "block": "10937844"
+    },
+    {
+      "tx": "0xad24a3ae3dfd50b81b49aabadb461b7052bf8b691566a3041a64204168e4485b",
+      "gasUsed": "27725448",
+      "block": "10937845"
+    },
+    {
+      "tx": "0xdcae62b12681e2439ed5129cce5b5cf0ffb8c632fa88660235849bff9aa91779",
+      "gasUsed": "27517554",
+      "block": "10937846"
+    }
+  ],
+  "verifyTx": "0x4932e5cafbee1cdb08645a6e24ac4819134c6a51be41229a26fe0178b13e1593",
+  "verifyBlock": "10937847",
+  "verifyGas": "18004508",
+  "operatorSignatureSha256": "0x037fc1306037be4d4d976eaeb6575baf97fef5b6b2deb987d632222a427e4d72",
+  "memberCheck": "npm run stark:check -- observer (published seal seed) and npm run stark:check (watchtower-3): the proven commitment equals their recomputation"
+}
