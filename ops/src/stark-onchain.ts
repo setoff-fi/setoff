@@ -83,13 +83,13 @@ if (!dry) {
   const wallet = createWalletClient({ chain, transport: http(EVM_RPC), account: privateKeyToAccount(acc.privateKey as Hex) });
   const id = hx(statementHash);
   const send = async (functionName: string, a: readonly unknown[]) => {
-    const { request } = await pub.simulateContract({ address, abi, functionName, args: a, account: wallet.account });
+    const { request } = await pub.simulateContract({ address, abi, functionName: functionName as never, args: a as never, account: wallet.account });
     const hash = await wallet.writeContract(request);
     const rc = await pub.waitForTransactionReceipt({ hash });
     if (rc.status !== "success") throw new Error(`${functionName} reverted ${hash}`);
     return { hash, gasUsed: rc.gasUsed, block: rc.blockNumber };
   };
-  const already = (await pub.readContract({ address, abi, functionName: "stagedLength", args: [acc.evm, id] })) as bigint;
+  const already = (await pub.readContract({ address, abi, functionName: "stagedLength", args: [acc.evm as Hex, id] })) as bigint;
   const stages = [];
   for (let i = Number(already); i < words.length; i += CHUNK) {
     const s = await send("stage", [id, words.slice(i, i + CHUNK)]);

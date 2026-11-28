@@ -14,8 +14,9 @@ const targets: [string, string][] = [
   ["ClearingCourt (v5)", dep.clearingCourt],
   ["AnchorVerifier", dep.anchorVerifier?.address],
   ["AnchorRegistry", dep.anchorRegistry?.address],
+  ["NettingVerifier", dep.nettingVerifier?.address],
 ];
-const artifactOf: Record<string, string> = { "ClearingCourt (v5)": "ClearingCourt", AnchorVerifier: "AnchorVerifier", AnchorRegistry: "AnchorRegistry" };
+const artifactOf: Record<string, string> = { "ClearingCourt (v5)": "ClearingCourt", AnchorVerifier: "AnchorVerifier", AnchorRegistry: "AnchorRegistry", NettingVerifier: "NettingVerifier" };
 
 function strip(code: string, refs: Record<string, { start: number; length: number }[]>) {
   const b = Buffer.from(code.replace(/^0x/, ""), "hex");
