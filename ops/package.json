@@ -37,7 +37,8 @@
     "qday": "tsx src/qday.ts",
     "redteam": "tsx src/redteam.ts",
     "judge": "tsx src/judge.ts",
-    "disclose": "tsx src/disclose.ts"
+    "disclose": "tsx src/disclose.ts",
+    "stark": "tsx src/stark.ts"
   },
   "dependencies": {
     "@cosmjs/crypto": "^0.39.0",

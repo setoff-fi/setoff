@@ -251,3 +251,59 @@ X25519 key, bound to the exact ML-KEM-1024 key it registered. The operator seals
 otherwise. A reader opens either; the mode is in the envelope. Cards were published for every member, watchtower and the
 observer on 28 Nov; epoch keys are hybrid from the next epoch on.
 
+
+### 3.12 Netting STARK (anyone checks a confidential epoch's netting)
+
+Members check a statement by recomputing it from the sealed obligations. Since 28 Nov an outsider can check it too,
+without any key, with a **STARK**: a hash-based (post-quantum) proof made by RISC Zero's zkVM, kept as a *succinct STARK
+receipt*. No Groth16, PLONK or other pairing/elliptic-curve step is involved anywhere: the receipt is never wrapped,
+and both verifiers refuse any receipt kind other than `Succinct`.
+
+The guest (`prover/methods/guest`, relation in `prover/netting/src/lib.rs`) reads a **private** input
+
+```
+input = u32 len | opening | u32 len | statement | u32 n | n * (u32 len | obligation) | u32 k | k * pk[2592]
+```
+
+(the obligations are the exact signed bytes, without padding; `pk_i` is the registered ML-DSA-87 key of the `i`-th
+party, a party being a member listed in the opening with a non-zero `accountId`, in opening order) and succeeds only if:
+
+1. the opening decodes strictly and lists no member twice;
+2. each obligation decodes strictly (exact length, UTF-8 strings), has the opening's `chainId`, `rollupId` and `epoch`,
+   `0 < amount ≤ 10^15`, `debtor ≠ creditor`, both parties in the opening with a settlement account, a `(debtor, seq)`
+   not seen before, and keeps the running gross ≤ 2^63 − 1;
+3. each obligation's ML-DSA-87 signature (FIPS 204, empty context) verifies under its debtor's key in the input;
+4. the statement is **byte for byte** `encodeStatement` of the opening's scope and `settleBy`,
+   `obligationsHash = H(H(o_1) | … | H(o_n))`, `count = n` and `paymentPlan(nets(o_1…o_n))` (§3.3).
+
+It then commits the public **journal**:
+
+```
+journal = "SETOFF/v1/stark" | version u8 (1) | flags u8 | H(opening) | H(statement) | H(addr_1 | pk_1 | … | addr_k | pk_k)
+flags   = 1 when the signatures were checked (k = number of parties); 0 and H("") otherwise
+```
+
+A verifier (`npm run stark -- verify <epoch>` in `ops/`, or the *Proofs* page of the web app, which runs the same
+RISC Zero verifier compiled to WASM) accepts the epoch when:
+
+- the receipt is a valid succinct STARK receipt for the pinned guest image ID (`prover/IMAGE_ID`), with this journal;
+- `H(statement)` is the hash of a statement the operator posted and signed (ML-DSA-87) on the rollup's inbox;
+- `H(opening)` is the hash of that epoch's operator-signed opening;
+- `flags = 1` and the keys hash equals the one computed from the parties' keys in the chain's PQC registry.
+
+What the proof adds: *there exist n obligations, each signed by its debtor's registered key, well formed under the
+epoch's opening, whose leaf hashes fold to the statement's `obligationsHash`, and whose deterministic net plan is the
+statement's plan.* What it does not prove: that the operator relayed **every** obligation it received (censorship,
+LIMITS §5), that the proven obligations are the ones in the sealed posts of the inbox (the epoch key is not committed
+on chain, so the proof cannot open the posts), or that they were posted before the statement.
+
+**Proof commitment (post kind 9).** Once a receipt exists, the operator may post
+
+```
+proof = "SETOFF/v1/proof" | str8 chainId | str8 rollupId | epoch u64 | H(statement) | imageId[32] | H(journal) | H(receipt)
+post kind 9 = proof | sig            (operator, ML-DSA-87)
+```
+
+so the chain fixes which receipt proves which statement, and when. The chain does **not** verify the STARK: QoreChain
+does not verify STARKs natively, and no Solidity verifier for these receipts exists on the EVM lane (see
+`evidence/stark-netting.md` for the estimate). Readers that predate kind 9 ignore it.
