@@ -26,7 +26,9 @@ import { submitNextBatch } from "./sequencer.ts";
 import { log } from "./util.ts";
 
 export const ROLLUP_ID = process.env.ROLLUP_ID ?? "setoff-1";
-const MEMBERS: Role[] = ["member-a", "member-b", "member-c"];
+// Trading members of the next epoch (override with MEMBERS=member-a,member-b to remove one) and non-trading readers.
+const MEMBERS = (process.env.MEMBERS?.split(",") ?? ["member-a", "member-b", "member-c"]) as Role[];
+const OBSERVERS: Role[] = ["observer"];
 const QOR = 1_000_000n;
 
 // The operator's epoch keys never leave this machine (they open every sealed post of the epoch).
@@ -74,15 +76,19 @@ async function open(settleIn = 7200) {
   const epoch = (latestEpoch(r) ?? 0n) + 1n;
   const members = await Promise.all(MEMBERS.map((m) => roleKeys(m)));
   const wt = await roleKeys("watchtower");
+  const observers = await Promise.all(OBSERVERS.map((m) => roleKeys(m)));
   const opening: Opening = {
     chainId: CHAIN_ID, rollupId: ROLLUP_ID, epoch, settleBy: BigInt(Math.floor(Date.now() / 1000) + settleIn),
-    members: [...members.map((m) => ({ member: m.address, accountId: m.qledger.accountId })), { member: wt.address, accountId: new Uint8Array(32) }],
+    members: [
+      ...members.map((m) => ({ member: m.address, accountId: m.qledger.accountId })),
+      ...[wt, ...observers].map((m) => ({ member: m.address, accountId: new Uint8Array(32) })),
+    ],
   };
   const bytes = encodeOpening(opening);
   await postAs(op, post(KIND.open, signedBody(bytes, sign(op.pqcKeypair.secretKey, bytes))), `EPOCH_OPEN ${epoch}`);
   const epochKey: EpochKey = { epoch, key: randomBytes(32) };
   saveKeys([...loadKeys().filter((k) => k.epoch !== epoch), epochKey]);
-  for (const m of [...members, wt]) {
+  for (const m of [...members, wt, ...observers]) {
     await postAs(op, epochKeyPost({ chainId: CHAIN_ID, rollupId: ROLLUP_ID, epochKey, member: m.address, recipient: recipientOf(m.seal) }), `EPOCH_KEY ${epoch} → ${m.role}`);
   }
 }
