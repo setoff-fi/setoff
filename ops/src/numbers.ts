@@ -1,0 +1,150 @@
+// The numbers the docs quote, read from the chain and the repo, written into README.md, JUDGES.md, EVIDENCE.md,
+// docs/METRICS.md (and any other file in DOCS) between `<!-- numbers:start -->` / `<!-- numbers:end -->` and inside
+// `<!-- n:key -->…<!-- /n -->`. The values are kept in docs/numbers.json with the block height they were read at.
+//
+//   tsx src/numbers.ts             read the chain (no key, ≤2 REST requests/s) and the repo; write numbers.json and the docs
+//   tsx src/numbers.ts --offline   recount the repo numbers only, keep the chain numbers of numbers.json; write the docs
+//   tsx src/numbers.ts --check     no network: exit 1 if the repo numbers changed since numbers.json or a doc is stale
+import { readFileSync, writeFileSync } from "node:fs";
+import { createPublicClient, formatEther, http, type Hex } from "viem";
+import { DOCS, NUMBERS_FILE, ROOT, loadNumbers, render, repoNumbers, type ChainNumbers, type Numbers } from "./numbers-lib.ts";
+
+const CHECK = process.argv.includes("--check");
+const OFFLINE = CHECK || process.argv.includes("--offline");
+
+async function chainNumbers(): Promise<ChainNumbers> {
+  const { REST } = await import("./chain.ts");
+  // Every REST call of this process, including the RDK's and the replay's, goes through one queue: ≤2 requests/s,
+  // with exponential back-off on 429.
+  const raw = globalThis.fetch;
+  let queue = Promise.resolve();
+  globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+    const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+    if (!url.startsWith(REST)) return raw(input, init);
+    for (let i = 0; ; i++) {
+      const slot = queue.then(() => new Promise<void>((r) => setTimeout(r, 500)));
+      queue = slot;
+      await slot;
+      const res = await raw(input, init);
+      if (res.status !== 429 || i >= 5) return res;
+      await new Promise((r) => setTimeout(r, 2000 * 2 ** i));
+    }
+  }) as typeof fetch;
+
+  const { CHAIN_ID, getJson } = await import("./chain.ts");
+  const { allBatches } = await import("./batches.ts");
+  const { pqcKey, readInboxOrArchive } = await import("./inbox.ts");
+  const { clearingCourtAbi } = await import("./abi/ClearingCourt.ts");
+  const { anchorRegistryAbi } = await import("./abi/AnchorRegistry.ts");
+  const { anchorVerifierAbi } = await import("./abi/AnchorVerifier.ts");
+  const { evmAddress, hexToBytes, replay } = await import("@setoff/core");
+  const { sealKeysFromSeed } = await import("@qorechain/qoreseal");
+
+  const dep = JSON.parse(readFileSync(`${ROOT}deployments/qorechain-diana.json`, "utf8"));
+  const ROLLUP: string = dep.rollupId;
+  const evm = createPublicClient({ transport: http("https://evm-testnet.qore.host") });
+
+  const tip = await getJson<{ block: { header: { height: string; time: string } } }>("/cosmos/base/tendermint/v1beta1/blocks/latest");
+  const nativeHeight = Number(tip!.block.header.height);
+  const evmBlock = Number(await evm.getBlockNumber());
+  console.log(`native height ${nativeHeight}, EVM block ${evmBlock}`);
+
+  const batches = await allBatches(ROLLUP);
+  const anchors = (await getJson<{ anchors: unknown[] }>(`/qorechain/multilayer/v1/anchors/${ROLLUP}`))?.anchors ?? [];
+  const rollup = { batches: batches.length, finalized: batches.filter((b) => b.status === "finalized").length, anchors: anchors.length };
+  console.log("rollup", rollup);
+
+  const recorded = Number(await evm.readContract({ address: dep.anchorVerifier.address, abi: anchorVerifierAbi, functionName: "recordedCount" }));
+  const anchorVerifier = { address: dep.anchorVerifier.address as string, recorded };
+
+  // AnchorRegistry: the contract's counters, and the rollups behind them from its events (≤10,000 blocks per query).
+  const reg = dep.anchorRegistry.address as Hex;
+  const from = (await evm.getTransactionReceipt({ hash: dep.anchorRegistry.deployTx })).blockNumber;
+  const recLayers = new Set<string>(), finLayers = new Set<string>();
+  for (let a = from; a <= BigInt(evmBlock); a += 10_000n) {
+    const b = a + 9_999n > BigInt(evmBlock) ? BigInt(evmBlock) : a + 9_999n;
+    for (const l of await evm.getContractEvents({ address: reg, abi: anchorRegistryAbi, eventName: "AnchorRecorded", fromBlock: a, toBlock: b })) recLayers.add((l.args as { layerId: string }).layerId);
+    for (const l of await evm.getContractEvents({ address: reg, abi: anchorRegistryAbi, eventName: "AnchorFinal", fromBlock: a, toBlock: b })) finLayers.add((l.args as { layerId: string }).layerId);
+  }
+  const [rc, fc] = await Promise.all((["recordedCount", "finalCount"] as const).map((f) => evm.readContract({ address: reg, abi: anchorRegistryAbi, functionName: f })));
+  const anchorRegistry = { recorded: Number(rc), recordedRollups: recLayers.size, final: Number(fc), finalRollups: finLayers.size };
+  console.log("registry", anchorRegistry);
+
+  // Epochs: every opening in the public inbox; demo epochs are the ones the published observer key opens.
+  const { entries } = await readInboxOrArchive(ROLLUP);
+  const observer = { address: dep.observer as string, keys: sealKeysFromSeed(hexToBytes(dep.observerSealSeedHex)) };
+  const r = await replay({ chainId: CHAIN_ID, rollupId: ROLLUP, operator: dep.operator, watchtower: dep.watchtower, pqcKey, reader: observer }, entries);
+  const opened = [...r.epochs.values()].filter((v) => v.opening);
+  const demo = opened.filter((v) => v.readable).length;
+  const epochs = { total: opened.length, demo, confidential: opened.length - demo, latest: Math.max(...opened.map((v) => Number(v.epoch))) };
+  console.log("epochs", epochs);
+
+  const ops = readFileSync(`${ROOT}evidence/operations.jsonl`, "utf8").split("\n").filter(Boolean).map((l) => JSON.parse(l) as { epoch: number });
+  const daemon = { cycles: ops.length, firstEpoch: ops[0]?.epoch ?? 0, lastEpoch: ops[ops.length - 1]?.epoch ?? 0 };
+
+  const w = await getJson<{ total: string }>(`/cosmos/tx/v1beta1/txs?query=${encodeURIComponent(`rdk_withdrawal_executed.rollup_id='${ROLLUP}'`)}&limit=1`);
+  const withdrawalsExecuted = Number(w?.total ?? 0);
+
+  const court = dep.clearingCourt as Hex;
+  const read = (functionName: string, args: unknown[] = []) => evm.readContract({ address: court, abi: clearingCourtAbi, functionName: functionName as "bond", args: args as [] });
+  const marginQor: Record<string, number> = {};
+  for (const [m, a] of Object.entries(dep.members as Record<string, string>)) marginQor[m] = Number(formatEther((await read("marginOf", [evmAddress(a)])) as bigint));
+  const courtNumbers = {
+    address: court,
+    bondQor: Number(formatEther((await read("bond")) as bigint)),
+    marginQor,
+    totalMarginQor: Number(formatEther((await read("totalMargin")) as bigint)),
+    watchtowers: ((await read("watchtowers")) as unknown as unknown[]).length,
+    quorum: Number(await read("quorum")),
+    firstEpoch: Number(await read("firstEpoch")),
+  };
+  console.log("court", courtNumbers);
+
+  return {
+    nativeHeight, evmBlock, at: `${tip!.block.header.time.slice(0, 16).replace("T", " ")} UTC`,
+    rollup, anchorVerifier, anchorRegistry, epochs, daemon, withdrawalsExecuted, court: courtNumbers,
+  };
+}
+
+const saved = loadNumbers();
+const repo = repoNumbers();
+const problems: string[] = [];
+
+if (CHECK) {
+  if (!saved) {
+    console.error("docs/numbers.json is missing: run `npm run docs:numbers`");
+    process.exit(1);
+  }
+  for (const k of Object.keys(repo) as (keyof typeof repo)[]) {
+    if (JSON.stringify(repo[k]) !== JSON.stringify(saved.repo[k])) problems.push(`${k}: repo now ${JSON.stringify(repo[k])}, docs/numbers.json has ${JSON.stringify(saved.repo[k])}`);
+  }
+}
+if (repo.claims.total !== repo.claims.checked) problems.push(`PROOF.md checks ${repo.claims.checked} claims, evidence/claims.json has ${repo.claims.total}: run \`npm run proof\``);
+if (OFFLINE && !saved) {
+  console.error("docs/numbers.json is missing: run `npm run docs:numbers` once with network");
+  process.exit(1);
+}
+const numbers: Numbers = { repo, chain: OFFLINE ? saved!.chain : await chainNumbers() };
+
+for (const f of DOCS) {
+  const path = `${ROOT}${f}`;
+  const before = readFileSync(path, "utf8");
+  const after = render(f, before, CHECK ? saved! : numbers);
+  if (after === before) continue;
+  if (CHECK) problems.push(`${f}: a numbers block or inline value differs from docs/numbers.json`);
+  else {
+    writeFileSync(path, after);
+    console.log(`updated ${f}`);
+  }
+}
+
+if (CHECK) {
+  if (problems.length) {
+    console.error(`docs are stale:\n  ${problems.join("\n  ")}\nRegenerate with \`npm run docs:numbers -- --offline\` (repo numbers only) or \`npm run docs:numbers\` (also the chain), then commit.`);
+    process.exit(1);
+  }
+  console.log(`docs numbers up to date (measured at height ${saved!.chain.nativeHeight}; tests ${repo.tests.total}, claims ${repo.claims.total})`);
+} else {
+  writeFileSync(NUMBERS_FILE, JSON.stringify(numbers, null, 2) + "\n");
+  console.log(`wrote docs/numbers.json (height ${numbers.chain.nativeHeight})`);
+}

@@ -1,0 +1,164 @@
+// The figures quoted in the docs, kept in one place (docs/numbers.json) and written into the docs between markers.
+//
+// A block:   <!-- numbers:start -->  …generated table…  <!-- numbers:end -->
+// An inline value:   <!-- n:claims.holding -->58/58<!-- /n -->
+//
+// The repo numbers (test counts, claims, fleet audit) are recomputed from the files on every run, with no network; the
+// chain numbers come from `npm run docs:numbers` and carry the block height they were read at. No module-level side
+// effects: metrics.ts imports this to keep the block in docs/METRICS.md.
+import { readFileSync, readdirSync, existsSync } from "node:fs";
+
+export const ROOT = new URL("../../", import.meta.url).pathname;
+export const NUMBERS_FILE = `${ROOT}docs/numbers.json`;
+/** The files whose blocks and inline values are generated. */
+export const DOCS = ["README.md", "JUDGES.md", "EVIDENCE.md", "docs/METRICS.md", "LIMITS.md", "THREAT_MODEL.md", "AI_USAGE.md"];
+
+export interface RepoNumbers {
+  tests: { core: number; ops: number; web: number; contracts: number; total: number };
+  claims: { total: number; holding: number; checked: number; height: number; at: string };
+  fleet: { reproduced: number; batches: number; rollups: number; otherReproduced: number; otherBatches: number; otherRollups: number; at: string };
+}
+export interface ChainNumbers {
+  nativeHeight: number;
+  evmBlock: number;
+  at: string;
+  rollup: { batches: number; finalized: number; anchors: number };
+  anchorVerifier: { address: string; recorded: number };
+  anchorRegistry: { recorded: number; recordedRollups: number; final: number; finalRollups: number };
+  epochs: { total: number; demo: number; confidential: number; latest: number };
+  daemon: { cycles: number; firstEpoch: number; lastEpoch: number };
+  withdrawalsExecuted: number;
+  court: { address: string; bondQor: number; marginQor: Record<string, number>; totalMarginQor: number; watchtowers: number; quorum: number; firstEpoch: number };
+}
+export interface Numbers { repo: RepoNumbers; chain: ChainNumbers }
+
+const read = (p: string) => readFileSync(`${ROOT}${p}`, "utf8");
+const files = (dir: string, re: RegExp) => (existsSync(`${ROOT}${dir}`) ? readdirSync(`${ROOT}${dir}`).filter((f) => re.test(f)).map((f) => `${dir}/${f}`) : []);
+/** Test cases declared in the files: `test(`/`it(` (node:test, vitest) or `function test…(`/`function invariant…(` (Foundry). */
+function countTests(paths: string[], re: RegExp): number {
+  return paths.reduce((n, p) => n + (read(p).match(re) ?? []).length, 0);
+}
+const TS_TEST = /^\s*(?:test|it)(?:\.\w+)?\(/gm;
+const SOL_TEST = /function\s+(?:test|invariant)\w*\s*\(/g;
+const int = (s: string) => Number(s.replace(/,/g, ""));
+
+/** Numbers derived from the repository alone (no network). */
+export function repoNumbers(): RepoNumbers {
+  const t = {
+    core: countTests(files("core/test", /\.test\.ts$/), TS_TEST),
+    ops: countTests(files("ops/test", /\.test\.ts$/), TS_TEST),
+    web: countTests(files("web/test", /\.test\.tsx?$/), TS_TEST),
+    contracts: countTests(files("contracts/test", /\.t\.sol$/), SOL_TEST),
+  };
+  const claimsTotal = (JSON.parse(read("evidence/claims.json")) as { claims: unknown[] }).claims.length;
+  const proof = read("PROOF.md").match(/\*\*(\d+) of (\d+) claims re-checked against [\w-]+ at height ([\d,]+)\*\* \(([^)]+)\)/);
+  if (!proof) throw new Error("PROOF.md: no '**N of M claims re-checked … at height H** (date)' line");
+  const fleet = read("evidence/fleet-audit.md");
+  const head = fleet.match(/\*\*(\d+) of (\d+) batches reproduced\*\*/);
+  const at = fleet.match(/`npm run fleet -- audit` \(([^)]+)\)/);
+  if (!head || !at) throw new Error("evidence/fleet-audit.md: no '**N of M batches reproduced**' line");
+  const rows = [...fleet.matchAll(/^\| `([\w-]+)` \| \d+ \| (\d+) \| (\d+) reproduced/gm)].map((m) => ({ id: m[1], batches: Number(m[2]), ok: Number(m[3]) }));
+  const withBatches = rows.filter((r) => r.batches > 0);
+  const other = withBatches.filter((r) => r.id !== "setoff-1");
+  return {
+    tests: { ...t, total: t.core + t.ops + t.web + t.contracts },
+    claims: { total: claimsTotal, holding: Number(proof[1]), checked: Number(proof[2]), height: int(proof[3]), at: proof[4] },
+    fleet: {
+      reproduced: Number(head[1]), batches: Number(head[2]), rollups: withBatches.length,
+      otherReproduced: other.reduce((n, r) => n + r.ok, 0), otherBatches: other.reduce((n, r) => n + r.batches, 0), otherRollups: other.length,
+      at: at[1],
+    },
+  };
+}
+
+const n = (x: number) => x.toLocaleString("en");
+const qor = (x: number) => `${n(x)} QOR`;
+
+/** Every inline value a doc can quote, by key. */
+export function inlineValues(v: Numbers): Record<string, string> {
+  const { repo: r, chain: c } = v;
+  const margins = Object.values(c.court.marginQor);
+  const sameMargin = margins.every((m) => m === margins[0]);
+  return {
+    "height": n(c.nativeHeight),
+    "claims.total": String(r.claims.total),
+    "claims.holding": `${r.claims.holding}/${r.claims.checked}`,
+    "claims.badge": `<a href="PROOF.md"><img alt="claims proven on chain" src="https://img.shields.io/badge/claims_on_chain-${r.claims.holding}%2F${r.claims.checked}-1E5A43"></a>`,
+    "tests.core": String(r.tests.core),
+    "tests.ops": String(r.tests.ops),
+    "tests.web": String(r.tests.web),
+    "tests.contracts": String(r.tests.contracts),
+    "tests.total": String(r.tests.total),
+    "fleet.reproduced": `${n(r.fleet.reproduced)}/${n(r.fleet.batches)}`,
+    "fleet.rollups": String(r.fleet.rollups),
+    "fleet.other": `${n(r.fleet.otherReproduced)} of ${n(r.fleet.otherBatches)}`,
+    "fleet.otherBatches": n(r.fleet.otherBatches),
+    "fleet.otherRollups": String(r.fleet.otherRollups),
+    "registry.recorded": String(c.anchorRegistry.recorded),
+    "registry.rollups": String(c.anchorRegistry.recordedRollups),
+    "registry.final": String(c.anchorRegistry.final),
+    "registry.finalRollups": String(c.anchorRegistry.finalRollups),
+    "rollup.batches": String(c.rollup.batches),
+    "rollup.finalized": String(c.rollup.finalized),
+    "rollup.anchors": String(c.rollup.anchors),
+    "verifier.recorded": String(c.anchorVerifier.recorded),
+    "epochs.total": String(c.epochs.total),
+    "epochs.demo": String(c.epochs.demo),
+    "epochs.confidential": String(c.epochs.confidential),
+    "daemon.cycles": String(c.daemon.cycles),
+    "withdrawals": String(c.withdrawalsExecuted),
+    "court.bond": qor(c.court.bondQor),
+    "court.margins": sameMargin ? `${qor(margins[0])} each` : margins.map(qor).join(", "),
+  };
+}
+
+/** The table between `<!-- numbers:start -->` and `<!-- numbers:end -->`. */
+export function block(v: Numbers): string {
+  const { repo: r, chain: c } = v;
+  const margins = Object.entries(c.court.marginQor).map(([m, q]) => `${m} ${n(q)}`).join(", ");
+  const rows: [string, string][] = [
+    ["`setoff-1` batches", `${n(c.rollup.batches)} submitted, ${n(c.rollup.finalized)} finalized; ${n(c.rollup.anchors)} ML-DSA-87 anchors on L1`],
+    ["AnchorVerifier (Solidity, `pqcVerify`)", `${n(c.anchorVerifier.recorded)} \`setoff-1\` anchors recorded (\`${c.anchorVerifier.address.slice(0, 10)}…\`)`],
+    ["AnchorRegistry (any rollup)", `${n(c.anchorRegistry.recorded)} anchors of ${c.anchorRegistry.recordedRollups} rollups recorded; ${n(c.anchorRegistry.final)} (${c.anchorRegistry.finalRollups} rollups) attested final by a watchtower quorum`],
+    ["Epochs opened", `${c.epochs.total} (latest ${c.epochs.latest}): ${c.epochs.demo} demo (readable with the published observer key), ${c.epochs.confidential} confidential`],
+    ["Daemon cycles logged", `${c.daemon.cycles} in [\`evidence/operations.jsonl\`](${rel("evidence/operations.jsonl")}) (epochs ${c.daemon.firstEpoch}–${c.daemon.lastEpoch})`],
+    ["Withdrawals executed on L1", `${c.withdrawalsExecuted} \`MsgExecuteWithdrawal\` for \`setoff-1\``],
+    ["ClearingCourt v5", `bond ${qor(c.court.bondQor)}; margins ${margins} QOR; ${c.court.quorum}-of-${c.court.watchtowers} watchtowers; \`firstEpoch\` ${c.court.firstEpoch}`],
+    ["Fleet audit", `${n(r.fleet.reproduced)}/${n(r.fleet.batches)} batches of ${r.fleet.rollups} qledger-v1 rollups reproduced (${n(r.fleet.otherBatches)} of ${r.fleet.otherRollups} other rollups), ${r.fleet.at} ([audit](${rel("evidence/fleet-audit.md")}))`],
+    ["Claims", `${r.claims.holding}/${r.claims.checked} hold at height ${n(r.claims.height)}, ${r.claims.at} ([PROOF.md](${rel("PROOF.md")}))`],
+    ["Tests (declared in the test files)", `core ${r.tests.core}, ops ${r.tests.ops}, web ${r.tests.web}, contracts ${r.tests.contracts} (Foundry); ${r.tests.total} in all`],
+  ];
+  return [
+    `Measured at native height ${n(c.nativeHeight)} (EVM block ${n(c.evmBlock)}), ${c.at}, by \`npm run docs:numbers\`; repo numbers re-counted by \`npm run docs:check\` in CI.`,
+    "",
+    "| What | Value |",
+    "|---|---|",
+    ...rows.map(([a, b]) => `| ${a} | ${b} |`),
+  ].join("\n");
+}
+
+// Links inside the block are written relative to the file being rendered.
+let currentFile = "README.md";
+function rel(target: string): string {
+  const depth = currentFile.split("/").length - 1;
+  return `${"../".repeat(depth)}${target}`;
+}
+
+const BLOCK = /<!-- numbers:start -->[\s\S]*?<!-- numbers:end -->/g;
+const INLINE = /<!-- n:([\w.]+) -->([\s\S]*?)<!-- \/n -->/g;
+
+/** `text` with every block and inline value regenerated; throws on an unknown key. */
+export function render(file: string, text: string, v: Numbers): string {
+  currentFile = file;
+  const values = inlineValues(v);
+  return text
+    .replace(BLOCK, () => `<!-- numbers:start -->\n${block(v)}\n<!-- numbers:end -->`)
+    .replace(INLINE, (_, key: string) => {
+      if (!(key in values)) throw new Error(`${file}: unknown number key ${key}`);
+      return `<!-- n:${key} -->${values[key]}<!-- /n -->`;
+    });
+}
+
+export function loadNumbers(): Numbers | undefined {
+  return existsSync(NUMBERS_FILE) ? (JSON.parse(readFileSync(NUMBERS_FILE, "utf8")) as Numbers) : undefined;
+}

@@ -41,7 +41,9 @@
     "stark": "tsx src/stark.ts",
     "stark:onchain": "tsx src/stark-onchain.ts",
     "stark:deploy": "tsx src/deploy-netting-verifier.ts",
-    "stark:check": "tsx src/stark-check.ts"
+    "stark:check": "tsx src/stark-check.ts",
+    "docs:numbers": "tsx src/numbers.ts",
+    "docs:check": "tsx src/numbers.ts --check"
   },
   "dependencies": {
     "@cosmjs/crypto": "^0.39.0",

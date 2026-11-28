@@ -9,6 +9,8 @@
   ],
   "scripts": {
     "test": "npm test --workspaces --if-present",
-    "typecheck": "npm run typecheck --workspaces --if-present"
+    "typecheck": "npm run typecheck --workspaces --if-present",
+    "docs:numbers": "npm run docs:numbers --workspace ops --",
+    "docs:check": "npm run docs:check --workspace ops"
   }
 }
