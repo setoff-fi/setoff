@@ -1,0 +1,200 @@
+// Run a Setoff clearing epoch on the testnet, one step per command.
+//
+//   tsx src/epoch.ts open [settleInSeconds]        operator opens the next epoch and sends each member its key
+//   tsx src/epoch.ts oblige <debtor> <creditor> <qor> [memo]
+//                                                  the debtor signs an obligation, the operator relays it sealed
+//   tsx src/epoch.ts close                         operator publishes the statement for the open epoch
+//   tsx src/epoch.ts cosign <member>               the member recomputes the statement itself, then co-signs it
+//   tsx src/epoch.ts deposit <member> <qor>        member deposits L1 QOR into its qledger account
+//   tsx src/epoch.ts pay <member>                  member pays its part of the plan with qledger transfers
+//   tsx src/epoch.ts batch                         operator submits the next batch (anchored with ML-DSA-87)
+//   tsx src/epoch.ts status [role]                 replay the inbox as a role (default: outsider)
+import { randomBytes } from "node:crypto";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { homedir } from "node:os";
+import { join } from "node:path";
+import { recipientOf, type EpochKey } from "@qorechain/qoreseal";
+import { signQledgerTx, encodeQledgerTx } from "@qorechain/rdk";
+import {
+  KIND, buildStatement, cosignMessage, cosignPost, encodeOpening, epochKeyPost, post, replay, sealedObligationPost, sign,
+  signObligation, signedBody, statementHash, bytesToHex, type Opening, type Replay,
+} from "@setoff/core";
+import { CHAIN_ID, connectRole, rdk, type RoleAccount } from "./chain.ts";
+import { roleKeys, type Role } from "./keys.ts";
+import { pqcKey, readInbox, ledgerAt } from "./inbox.ts";
+import { submitNextBatch } from "./sequencer.ts";
+import { log } from "./util.ts";
+
+export const ROLLUP_ID = process.env.ROLLUP_ID ?? "setoff-1";
+const MEMBERS: Role[] = ["member-a", "member-b", "member-c"];
+const QOR = 1_000_000n;
+
+// The operator's epoch keys never leave this machine (they open every sealed post of the epoch).
+const KEYS_FILE = join(homedir(), ".config", "setoff", `${ROLLUP_ID}.epoch-keys.json`);
+function loadKeys(): EpochKey[] {
+  if (!existsSync(KEYS_FILE)) return [];
+  return (JSON.parse(readFileSync(KEYS_FILE, "utf8")) as { epoch: string; key: string }[]).map((k) => ({ epoch: BigInt(k.epoch), key: Buffer.from(k.key, "hex") }));
+}
+function saveKeys(keys: EpochKey[]) {
+  writeFileSync(KEYS_FILE, JSON.stringify(keys.map((k) => ({ epoch: String(k.epoch), key: Buffer.from(k.key).toString("hex") }))), { mode: 0o600 });
+}
+
+async function addresses() {
+  const r = async (role: Role) => (await roleKeys(role)).address;
+  return { operator: await r("operator"), watchtower: await r("watchtower") };
+}
+
+export async function replayAs(role?: Role): Promise<Replay> {
+  const { operator, watchtower } = await addresses();
+  const reader = role && role !== "operator" ? await roleKeys(role) : undefined;
+  return replay(
+    {
+      chainId: CHAIN_ID, rollupId: ROLLUP_ID, operator, watchtower, pqcKey,
+      reader: reader ? { address: reader.address, keys: reader.seal } : undefined,
+      knownKeys: role === "operator" ? loadKeys() : undefined,
+    },
+    await readInbox(ROLLUP_ID),
+  );
+}
+
+async function postAs(acc: RoleAccount, payload: Uint8Array, what: string) {
+  const res = await acc.rollup.postRollupData({ rollupId: ROLLUP_ID, data: payload });
+  if (res.code !== 0) throw new Error(`${what}: ${res.rawLog}`);
+  log(`${acc.keys.role} posted ${what} (${payload.length} B) ${res.transactionHash}`);
+  return res.transactionHash;
+}
+
+function latestEpoch(r: Replay): bigint | undefined {
+  return [...r.epochs.keys()].filter((e) => r.epochs.get(e)!.opening).sort((a, b) => (a < b ? 1 : -1))[0];
+}
+
+async function open(settleIn = 7200) {
+  const op = await connectRole("operator");
+  const r = await replayAs("operator");
+  const epoch = (latestEpoch(r) ?? 0n) + 1n;
+  const members = await Promise.all(MEMBERS.map((m) => roleKeys(m)));
+  const wt = await roleKeys("watchtower");
+  const opening: Opening = {
+    chainId: CHAIN_ID, rollupId: ROLLUP_ID, epoch, settleBy: BigInt(Math.floor(Date.now() / 1000) + settleIn),
+    members: [...members.map((m) => ({ member: m.address, accountId: m.qledger.accountId })), { member: wt.address, accountId: new Uint8Array(32) }],
+  };
+  const bytes = encodeOpening(opening);
+  await postAs(op, post(KIND.open, signedBody(bytes, sign(op.pqcKeypair.secretKey, bytes))), `EPOCH_OPEN ${epoch}`);
+  const epochKey: EpochKey = { epoch, key: randomBytes(32) };
+  saveKeys([...loadKeys().filter((k) => k.epoch !== epoch), epochKey]);
+  for (const m of [...members, wt]) {
+    await postAs(op, epochKeyPost({ chainId: CHAIN_ID, rollupId: ROLLUP_ID, epochKey, member: m.address, recipient: recipientOf(m.seal) }), `EPOCH_KEY ${epoch} → ${m.role}`);
+  }
+}
+
+async function oblige(debtorRole: Role, creditorRole: Role, qor: string, memo = "") {
+  const r = await replayAs("operator");
+  const epoch = latestEpoch(r);
+  if (epoch === undefined) throw new Error("no open epoch");
+  const v = r.epochs.get(epoch)!;
+  if (v.statements.length) throw new Error(`epoch ${epoch} is closed`);
+  const debtor = await connectRole(debtorRole);
+  const creditor = await roleKeys(creditorRole);
+  const seq = BigInt(v.obligations.filter((o) => o.obligation.debtor === debtor.address).length + 1);
+  const amount = BigInt(Math.round(Number(qor) * 1e6));
+  const obligation = signObligation({ chainId: CHAIN_ID, rollupId: ROLLUP_ID, epoch, seq, debtor: debtor.address, creditor: creditor.address, amount, memo }, debtor.pqcKeypair.secretKey);
+  // The debtor hands the signed obligation to the operator, who relays it sealed under the epoch key.
+  const op = await connectRole("operator");
+  const epochKey = loadKeys().find((k) => k.epoch === epoch)!;
+  await postAs(op, sealedObligationPost({ rollupId: ROLLUP_ID, epochKey, index: v.sealedPosts.length, obligation }), `SEALED obligation (${debtorRole} owes ${creditorRole})`);
+}
+
+async function close() {
+  const op = await connectRole("operator");
+  const r = await replayAs("operator");
+  const epoch = latestEpoch(r);
+  if (epoch === undefined) throw new Error("no open epoch");
+  const v = r.epochs.get(epoch)!;
+  const valid = v.obligations.filter((o) => o.status === "valid").map((o) => o.obligation);
+  const { statement, bytes } = buildStatement({ chainId: CHAIN_ID, rollupId: ROLLUP_ID, opening: v.opening!, obligations: valid });
+  await postAs(op, post(KIND.statement, signedBody(bytes, sign(op.pqcKeypair.secretKey, bytes))), `STATEMENT ${epoch}`);
+  log(`epoch ${epoch}: ${valid.length} obligations → ${statement.payments.length} payments`, statement.payments.map((p) => `${p.debtor.slice(0, 10)}→${p.creditor.slice(0, 10)} ${Number(p.amount) / 1e6}`));
+}
+
+async function cosign(role: Role) {
+  const r = await replayAs(role);
+  const epoch = latestEpoch(r)!;
+  const v = r.epochs.get(epoch)!;
+  if (!v.readable) throw new Error(`${role} cannot read epoch ${epoch}`);
+  if (!v.statements.length) throw new Error("no statement yet");
+  if (!v.matches) throw new Error(`statement does not match the obligations ${role} can read: refusing to co-sign`);
+  const acc = await connectRole(role);
+  const h = v.statements[0].hash;
+  await postAs(acc, cosignPost(acc.address, h, sign(acc.pqcKeypair.secretKey, cosignMessage(h))), `COSIGN ${epoch} (${bytesToHex(h).slice(0, 12)}…)`);
+}
+
+async function deposit(role: Role, qor: string) {
+  const acc = await connectRole(role);
+  const res = await acc.rollup.depositToRollup({ rollupId: ROLLUP_ID, account: acc.keys.qledger.accountId, amount: BigInt(Math.round(Number(qor) * 1e6)) });
+  if (res.code !== 0) throw new Error(res.rawLog);
+  log(`${role} deposited ${qor} QOR to its qledger account ${res.transactionHash}`);
+}
+
+async function pay(role: Role) {
+  const r = await replayAs(role);
+  const epoch = latestEpoch(r)!;
+  const v = r.epochs.get(epoch)!;
+  const acc = await connectRole(role);
+  const s = v.statements[0]?.statement;
+  if (!s) throw new Error("no statement");
+  const inbox = await rdk.rest.getInbox(ROLLUP_ID);
+  // The nonce comes from the ledger including every transaction already in the inbox.
+  const ledger = await ledgerAt(ROLLUP_ID, inbox.headSequence);
+  let nonce = ledger.get(acc.keys.qledger.accountId).nonce;
+  const accountOf = new Map(v.opening!.members.map((m) => [m.member, m.accountId]));
+  for (const [i, p] of s.payments.entries()) {
+    if (p.debtor !== acc.address) continue;
+    const tx = signQledgerTx({
+      chainId: CHAIN_ID, rollupId: ROLLUP_ID, secretKey: acc.keys.qledger.secretKey, publicKey: acc.keys.qledger.publicKey,
+      nonce, amount: p.amount, to: accountOf.get(p.creditor)!,
+    });
+    nonce += 1n;
+    await postAs(acc, encodeQledgerTx(tx), `qledger transfer #${i}: ${Number(p.amount) / 1e6} QOR to ${p.creditor.slice(0, 12)}…`);
+  }
+}
+
+async function batch() {
+  const op = await connectRole("operator");
+  const out = await submitNextBatch(op, ROLLUP_ID);
+  if (!out) return log("nothing to batch");
+  log(`batch ${out.plan.input.batchIndex} submitted (${out.plan.entries.length} entries, withdrawals ${out.plan.result.withdrawals.length}) ${out.txHash}`);
+}
+
+async function status(role?: Role) {
+  const r = await replayAs(role);
+  console.log(`replayed as ${role ?? "outsider"}: ${r.epochs.size} epochs, ${r.other.length} other entries`);
+  for (const v of r.epochs.values()) {
+    console.log(`epoch ${v.epoch}: members ${v.members.length}, readable ${v.readable}, sealed ${v.sealedPosts.length + v.unreadableSealed.length}`);
+    for (const o of v.obligations) console.log(`  #${o.seq} ${o.status} ${o.obligation.debtor.slice(0, 12)} → ${o.obligation.creditor.slice(0, 12)} ${Number(o.obligation.amount) / 1e6} "${o.obligation.memo}"`);
+    for (const s of v.statements) console.log(`  statement #${s.seq} ${bytesToHex(s.hash).slice(0, 16)} payments ${s.statement.payments.length} count ${s.statement.count}`);
+    if (v.matches !== undefined) console.log(`  statement matches obligations: ${v.matches}`);
+    if (v.equivocation) console.log(`  EQUIVOCATION`);
+    for (const [m, c] of v.cosigns) console.log(`  cosign ${m.slice(0, 12)} valid ${c.valid}`);
+    for (const p of v.paid) console.log(`  paid #${p.paid.index} batch ${p.paid.batchIndex} valid ${p.valid}`);
+  }
+}
+
+const [cmd, ...args] = process.argv.slice(2);
+const commands: Record<string, (...a: string[]) => Promise<unknown>> = {
+  open: (s) => open(s ? Number(s) : undefined),
+  oblige: (d, c, q, m) => oblige(d as Role, c as Role, q, m),
+  close,
+  cosign: (m) => cosign(m as Role),
+  deposit: (m, q) => deposit(m as Role, q),
+  pay: (m) => pay(m as Role),
+  batch,
+  status: (r) => status(r as Role | undefined),
+};
+if (import.meta.url === `file://${process.argv[1]}`) {
+  if (!commands[cmd]) {
+    console.error(`usage: epoch.ts ${Object.keys(commands).join("|")} …`);
+    process.exit(1);
+  }
+  await commands[cmd](...args);
+}
+export { statementHash };
