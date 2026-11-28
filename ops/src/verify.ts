@@ -92,6 +92,13 @@ for (const [name, a] of Object.entries(dep.members as Record<string, string>)) {
   console.log(`  ${name}: margin ${formatEther((await read("marginOf", [e])) as bigint)} QOR, open claims ${await read("openClaimsOf", [e])}`);
 }
 
+console.log("\n5b. AnchorVerifier (Solidity check of the anchors' ML-DSA-87 signatures)");
+if (dep.anchorVerifier) {
+  const { anchorVerifierAbi } = await import("./abi/AnchorVerifier.ts");
+  const n = (await evm.readContract({ address: dep.anchorVerifier.address, abi: anchorVerifierAbi, functionName: "recordedCount" })) as bigint;
+  ok(n > 0n, `${n} setoff-1 anchors recorded by ${dep.anchorVerifier.address} after an on-chain pqcVerify`);
+}
+
 console.log("\n6. Every native transaction in evidence/ is hybrid-signed (QoreChain MCP get_pq_status)");
 {
   const dir = new URL("../../evidence/", import.meta.url).pathname;

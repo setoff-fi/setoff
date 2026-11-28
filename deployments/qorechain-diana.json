@@ -42,5 +42,10 @@
   "watchtowers": [
     "qor1mkd5kf4u0lp7enlzm3wm3s77uwn53rgkzwe9lv",
     "qor1m6cfrk2uvqdayyndaqdquzp80wp8vnmlxx0lhj"
-  ]
+  ],
+  "anchorVerifier": {
+    "address": "0xfeb1da6d66e5298eb188034341a0d051b4e19988",
+    "deployTx": "0x7ca04a15bf2e83bea9aca5c6fd401000ce791b494d2db51b462c7d58e1f7bafe",
+    "note": "records setoff-1 anchors after checking the creator's ML-DSA-87 signature with pqcKeyStatus + pqcVerify"
+  }
 }
