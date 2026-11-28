@@ -19,7 +19,7 @@ describe("format", () => {
 
   it("names known accounts and deposits", () => {
     expect(who("qor1svla8sel903wmht50367j4m6w8xxuy693ys9k5")).toBe("Operator");
-    expect(who("deposit:qor1hzlg85ctzu07v874mwjr0qmgtwtfzqxjz9q4ts")).toBe("Deposit from Member A");
+    expect(who("deposit:qor1hzlg85ctzu07v874mwjr0qmgtwtfzqxjz9q4ts")).toBe("Deposit from Halden Pay");
     expect(who("qor1zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz")).toBe("qor1zzzzz…zzzz");
   });
 
