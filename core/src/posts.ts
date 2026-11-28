@@ -1,0 +1,87 @@
+// Inbox posts (docs/PROTOCOL.md §3): "STF1" | kind | body.
+import { openBatch, openEpochKey, sealBatch, sealEpochKey, type EpochKey, type SealKeyPair, type SealRecipient } from "@qorechain/qoreseal";
+import { Reader, addr, concat, enc, equalBytes, u64, u8 } from "./bytes.ts";
+import { SIG_LEN, decodeObligation, type SignedObligation } from "./messages.ts";
+
+export const MAGIC = enc.encode("STF1");
+export const KIND = { open: 1, epochKey: 2, sealed: 3, statement: 4, cosign: 5, paid: 6, alert: 7 } as const;
+export type Kind = (typeof KIND)[keyof typeof KIND];
+
+/** qledger-v1 accepts posts of at most 6 KiB. */
+export const MAX_POST = 6 * 1024;
+
+export function post(kind: Kind, body: Uint8Array): Uint8Array {
+  const p = concat(MAGIC, u8(kind), body);
+  if (p.length > MAX_POST) throw new RangeError(`post of ${p.length} bytes exceeds ${MAX_POST}`);
+  return p;
+}
+
+export function parsePost(payload: Uint8Array): { kind: number; body: Uint8Array } | undefined {
+  if (payload.length < 5 || !equalBytes(payload.subarray(0, 4), MAGIC)) return undefined;
+  return { kind: payload[4], body: payload.subarray(5) };
+}
+
+/** "message | sig" bodies (opening, statement, paid, alert). */
+export function signedBody(message: Uint8Array, sig: Uint8Array): Uint8Array {
+  if (sig.length !== SIG_LEN) throw new Error("bad signature length");
+  return concat(message, sig);
+}
+
+export function splitSigned(body: Uint8Array): { message: Uint8Array; sig: Uint8Array } {
+  if (body.length <= SIG_LEN) throw new Error("body too short");
+  return { message: body.subarray(0, body.length - SIG_LEN), sig: body.subarray(body.length - SIG_LEN) };
+}
+
+// ---------- epoch keys ----------
+
+export const epochKeyPurpose = (rollupId: string) => `setoff-epoch-key:${rollupId}`;
+export const sealedContext = (rollupId: string) => `setoff/${rollupId}`;
+
+export function epochKeyPost(args: { chainId: string; rollupId: string; epochKey: EpochKey; member: string; recipient: SealRecipient }): Uint8Array {
+  const envelope = sealEpochKey({
+    chainId: args.chainId,
+    purpose: epochKeyPurpose(args.rollupId),
+    epochKey: args.epochKey,
+    recipients: [args.recipient],
+    mode: "mlkem",
+  });
+  return post(KIND.epochKey, concat(u64(args.epochKey.epoch), addr(args.member), envelope));
+}
+
+export function parseEpochKeyBody(body: Uint8Array): { epoch: bigint; member: string; envelope: Uint8Array } {
+  const r = new Reader(body);
+  return { epoch: r.u64(), member: r.addr(), envelope: r.rest() };
+}
+
+export function openEpochKeyPost(args: { chainId: string; rollupId: string; body: Uint8Array; keys: SealKeyPair }): EpochKey {
+  const { epoch, envelope } = parseEpochKeyBody(args.body);
+  const k = openEpochKey({ chainId: args.chainId, purpose: epochKeyPurpose(args.rollupId), envelope, keys: args.keys });
+  if (k.epoch !== epoch) throw new Error("epoch key post: header and envelope disagree");
+  return k;
+}
+
+// ---------- sealed obligations ----------
+
+export function sealedObligationPost(args: { rollupId: string; epochKey: EpochKey; index: bigint | number; obligation: SignedObligation }): Uint8Array {
+  const sealed = sealBatch({ epochKey: args.epochKey, context: sealedContext(args.rollupId), batchIndex: args.index, data: args.obligation.bytes });
+  return post(KIND.sealed, sealed.blob);
+}
+
+export function openSealedObligation(args: { rollupId: string; body: Uint8Array; keys: EpochKey[] }): { epoch: bigint; obligation: SignedObligation } {
+  const opened = openBatch({ blob: args.body, keys: args.keys });
+  if (opened.context !== sealedContext(args.rollupId)) throw new Error("sealed post for another rollup");
+  return { epoch: opened.epoch, obligation: decodeObligation(opened.data) };
+}
+
+// ---------- co-signature ----------
+
+export function cosignPost(member: string, stmtHash: Uint8Array, sig: Uint8Array): Uint8Array {
+  return post(KIND.cosign, concat(addr(member), stmtHash, sig));
+}
+
+export function parseCosignBody(body: Uint8Array): { member: string; statementHash: Uint8Array; sig: Uint8Array } {
+  const r = new Reader(body);
+  const out = { member: r.addr(), statementHash: r.bytes(32).slice(), sig: r.bytes(SIG_LEN).slice() };
+  r.done("co-signature");
+  return out;
+}
