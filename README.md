@@ -140,7 +140,7 @@ Every outcome is a transaction, including the races we lost.
   qledger-v1 rollups with batches re-executed and reproduced, every one on the testnet, including a 21,858-entry inbox
   and posts wrapped in authz `MsgExec` that the RDK's reader cannot see (our second reader, `ops/src/inbox2.ts`); the
   mempool watch covers every qledger-v1 rollup.
-- **Upstream.** [qorechain-docs#1](https://github.com/qorechain/qorechain-docs/pull/1): Foundry cannot simulate the PQC
+- **Upstream.** [build-before-qday#1](https://github.com/qorechain/build-before-qday/pull/1): a workshop example, check any rollup's ML-DSA-87 anchors from Solidity, with a no-key live check. [qorechain-docs#1](https://github.com/qorechain/qorechain-docs/pull/1): Foundry cannot simulate the PQC
   precompiles, and how to deploy and test anyway. [qorechain-rdk#4](https://github.com/qorechain/qorechain-rdk/issues/4):
   failover loses settlement receipts, and a proposal to delegate anchor signing.
 - **Out over IBC.** A member's settled QOR leaves QoreChain for Osmosis testnet over ICS-20, credited in about 15 s
