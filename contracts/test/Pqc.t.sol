@@ -56,7 +56,7 @@ contract PqcTest is Base {
 
     function test_unregisteredKeyRejected() public {
         address stranger = makeAddr("stranger");
-        ClearingCourt other = new ClearingCourt(CHAIN, ROLLUP, stranger, watchtower, DISPUTE, DELAY);
+        ClearingCourt other = new ClearingCourt(CHAIN, ROLLUP, stranger, one(watchtower), 1, DISPUTE, DELAY);
         vm.prank(bob);
         vm.expectRevert(abi.encodeWithSelector(Pqc.KeyNotRegistered.selector, stranger));
         other.claim(stmt, opSig, co, 0);

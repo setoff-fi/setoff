@@ -8,7 +8,7 @@ import {SetoffCodec} from "./SetoffCodec.sol";
 /// @notice Margin and disputes for one Setoff clearing rollup (docs/PROTOCOL.md §5).
 /// @dev The court never sees an obligation. It acts only on ML-DSA-87 signatures, checked with the
 ///      `pqcVerify` precompile against the keys `pqcKeyStatus` returns (registered, proven by possession):
-///      the operator's statement, the debtor's co-signature, the watchtower's payment attestation, and the
+///      the operator's statement, the debtor's co-signature, a quorum of watchtowers' payment attestations, and the
 ///      members' and operator's withdrawal requests. Members are native (coin-type 118) accounts that cannot send
 ///      EVM transactions, so no action depends on `msg.sender`: any relayer submits, and money only ever leaves to
 ///      the member's or operator's own address (the same 20 bytes as its `qor1` address).
@@ -47,7 +47,12 @@ contract ClearingCourt {
     bytes32 private immutable chainIdHash;
     bytes32 private immutable rollupIdHash;
     address public immutable operator;
-    address public immutable watchtower;
+    /// @notice Most watchtowers a court can bind.
+    uint256 public constant MAX_WATCHTOWERS = 8;
+    address[] private watchtowerList;
+    mapping(address => bool) public isWatchtower;
+    /// @notice Distinct watchtower attestations needed to disprove a claim.
+    uint8 public immutable quorum;
     uint64 public immutable disputeWindow;
     uint64 public immutable withdrawalDelay;
 
@@ -94,7 +99,13 @@ contract ClearingCourt {
     error NoBond();
     error BadOperatorSignature();
     error BadCosignature();
-    error BadAttestation();
+    error BadAttestation(address signer);
+    error NotWatchtower(address signer);
+    error DuplicateSigner(address signer);
+    error QuorumNotMet(uint256 signers, uint8 quorum);
+    error LengthMismatch();
+    error BadWatchtowerSet();
+    error BadQuorum();
     error IndexOutOfRange();
     error BadMemberSignature();
     error BadNonce(uint64 expected);
@@ -119,7 +130,8 @@ contract ClearingCourt {
         string memory chainId_,
         string memory rollupId_,
         address operator_,
-        address watchtower_,
+        address[] memory watchtowers_,
+        uint8 quorum_,
         uint64 disputeWindow_,
         uint64 withdrawalDelay_
     ) {
@@ -128,7 +140,16 @@ contract ClearingCourt {
         chainIdHash = keccak256(bytes(chainId_));
         rollupIdHash = keccak256(bytes(rollupId_));
         operator = operator_;
-        watchtower = watchtower_;
+        uint256 n = watchtowers_.length;
+        if (n == 0 || n > MAX_WATCHTOWERS) revert BadWatchtowerSet();
+        for (uint256 i = 0; i < n; i++) {
+            address w = watchtowers_[i];
+            if (w == address(0) || isWatchtower[w]) revert BadWatchtowerSet();
+            isWatchtower[w] = true;
+            watchtowerList.push(w);
+        }
+        if (quorum_ == 0 || quorum_ > n) revert BadQuorum();
+        quorum = quorum_;
         disputeWindow = disputeWindow_;
         withdrawalDelay = withdrawalDelay_;
     }
@@ -275,13 +296,24 @@ contract ClearingCourt {
         emit ClaimOpened(claimId, statementHash, index, st.epoch, pay.debtor, pay.creditor, amountWei, unlockAt);
     }
 
-    /// @notice Cancels a claim with the watchtower's attestation that the payment settled on the ledger.
-    function disprove(bytes32 claimId, bytes calldata paid, bytes calldata watchtowerSig) external {
+    /// @notice Cancels a claim with `quorum` distinct watchtowers' attestations that the payment settled on the
+    ///         ledger: each signs the same `paid` bytes (§3.6). Any invalid signature, non-watchtower or repeated
+    ///         signer reverts.
+    function disprove(bytes32 claimId, bytes calldata paid, address[] calldata signers, bytes[] calldata sigs) external {
         Claim storage c = claims[claimId];
         if (c.status != ClaimStatus.Open) revert ClaimNotOpen(claimId);
+        if (signers.length != sigs.length) revert LengthMismatch();
+        if (signers.length < quorum) revert QuorumNotMet(signers.length, quorum);
         SetoffCodec.Paid memory pd = SetoffCodec.parsePaid(paid);
         if (pd.statementHash != c.statementHash || pd.index != c.index) revert AttestationMismatch();
-        if (!Pqc.verifyBy(watchtower, watchtowerSig, paid)) revert BadAttestation();
+        for (uint256 i = 0; i < signers.length; i++) {
+            address s = signers[i];
+            if (!isWatchtower[s]) revert NotWatchtower(s);
+            for (uint256 j = 0; j < i; j++) {
+                if (signers[j] == s) revert DuplicateSigner(s);
+            }
+            if (!Pqc.verifyBy(s, sigs[i], paid)) revert BadAttestation(s);
+        }
         c.status = ClaimStatus.Cancelled;
         openClaimsOf[c.debtor] -= 1;
         emit ClaimDisproved(claimId, pd.batchIndex, msg.sender);
@@ -307,6 +339,11 @@ contract ClearingCourt {
 
     function claimIdOf(bytes32 statementHash, uint8 index) public pure returns (bytes32) {
         return keccak256(abi.encodePacked(statementHash, index));
+    }
+
+    /// @notice The watchtowers whose attestations count, in constructor order.
+    function watchtowers() external view returns (address[] memory) {
+        return watchtowerList;
     }
 
     function getClaim(bytes32 claimId) external view returns (Claim memory) {

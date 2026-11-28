@@ -77,7 +77,7 @@ contract ClaimsTest is Base {
         bytes32 id = _claimAsBob(0, alice);
         bytes memory paid = paidFor(stmt, 0, 42);
         vm.prank(alice);
-        court.disprove(id, paid, sign(watchtower, paid));
+        court.disprove(id, paid, two(watchtower, watchtower2), attest(two(watchtower, watchtower2), paid));
         assertEq(uint8(court.getClaim(id).status), uint8(ClearingCourt.ClaimStatus.Cancelled));
         assertEq(court.openClaimsOf(alice), 0);
         vm.warp(block.timestamp + DISPUTE);
@@ -90,7 +90,7 @@ contract ClaimsTest is Base {
         bytes32 id = _claimAsBob(0, alice);
         bytes memory paid = paidFor(stmt, 1, 42);
         vm.expectRevert(ClearingCourt.AttestationMismatch.selector);
-        court.disprove(id, paid, sign(watchtower, paid));
+        court.disprove(id, paid, two(watchtower, watchtower2), attest(two(watchtower, watchtower2), paid));
     }
 
     function test_disproveWithOtherStatementReverts() public {
@@ -98,14 +98,14 @@ contract ClaimsTest is Base {
         bytes memory other = statementFor(2, settleBy, defaultPlan());
         bytes memory paid = paidFor(other, 0, 42);
         vm.expectRevert(ClearingCourt.AttestationMismatch.selector);
-        court.disprove(id, paid, sign(watchtower, paid));
+        court.disprove(id, paid, two(watchtower, watchtower2), attest(two(watchtower, watchtower2), paid));
     }
 
     function test_disproveSignedByNonWatchtowerReverts() public {
         bytes32 id = _claimAsBob(0, alice);
         bytes memory paid = paidFor(stmt, 0, 42);
-        vm.expectRevert(ClearingCourt.BadAttestation.selector);
-        court.disprove(id, paid, sign(alice, paid));
+        vm.expectRevert(abi.encodeWithSelector(ClearingCourt.NotWatchtower.selector, alice));
+        court.disprove(id, paid, two(watchtower, alice), attest(two(watchtower, alice), paid));
     }
 
     function test_disproveAfterExecuteReverts() public {
@@ -114,7 +114,7 @@ contract ClaimsTest is Base {
         court.execute(id);
         bytes memory paid = paidFor(stmt, 0, 42);
         vm.expectRevert(abi.encodeWithSelector(ClearingCourt.ClaimNotOpen.selector, id));
-        court.disprove(id, paid, sign(watchtower, paid));
+        court.disprove(id, paid, two(watchtower, watchtower2), attest(two(watchtower, watchtower2), paid));
     }
 
     function test_relayerSubmitsClaimCreditorIsPaid() public {
@@ -196,7 +196,7 @@ contract ClaimsTest is Base {
     function test_claimAfterCancelStillBlocked() public {
         bytes32 id = _claimAsBob(0, alice);
         bytes memory paid = paidFor(stmt, 0, 1);
-        court.disprove(id, paid, sign(watchtower, paid));
+        court.disprove(id, paid, two(watchtower, watchtower2), attest(two(watchtower, watchtower2), paid));
         bytes memory co = cosign(alice, stmt);
         vm.prank(bob);
         vm.expectRevert(abi.encodeWithSelector(ClearingCourt.ClaimExists.selector, id));
