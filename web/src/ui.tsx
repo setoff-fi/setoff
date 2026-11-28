@@ -81,11 +81,30 @@ export function Section({ title, aside, children, id }: { title: string; aside?:
   );
 }
 
+/** Grey placeholder lines in the shape of the content to come. */
+export function Skeleton({ rows = 4 }: { rows?: number }) {
+  return (
+    <div className="skeleton" aria-hidden="true">
+      {Array.from({ length: rows }, (_, i) => (
+        <span key={i} style={{ width: `${92 - ((i * 37) % 40)}%`, animationDelay: `${i * 80}ms` }} />
+      ))}
+    </div>
+  );
+}
+
 export function Loading({ what }: { what: string }) {
   return (
-    <p className="state" role="status">
-      Reading {what} from qorechain-diana…
-    </p>
+    <div className="state loading" role="status">
+      <p>
+        <span className="spinner" aria-hidden="true" /> Reading {what} from qorechain-diana and checking every signature in
+        this browser…
+      </p>
+      <div className="skeleton-hero" aria-hidden="true">
+        <Skeleton rows={3} />
+        <span className="skeleton-card" />
+      </div>
+      <Skeleton rows={6} />
+    </div>
   );
 }
 

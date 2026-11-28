@@ -12,6 +12,7 @@ import { readCourts } from "../src/court.ts";
 import { recordedAnchor, verifyOnChain } from "../src/anchors.ts";
 import { receiptForgeries } from "../src/forge.ts";
 import { DEMO_READER } from "../src/demo-reader.ts";
+import { readRegistry } from "../src/registry.ts";
 import { seedBytes } from "../src/data.tsx";
 
 const responses = startRecording();
@@ -50,6 +51,9 @@ for (const c of await readCourts()) {
   if (c.state) console.log(`court ${c.info.version}: ${c.state.claims.length} claims, ${c.state.slashes.length} slash(es), ${c.state.logs.length} events`);
   else console.warn(`court ${c.info.version}: ${c.error}`);
 }
+// The Network page: the AnchorRegistry's counters and events.
+const reg = await readRegistry();
+console.log(`registry: ${reg.recorded} anchors of ${reg.rollups.length} rollups, ${reg.final} final, ${reg.conflicts} conflicts`);
 const out = join(dirname(fileURLToPath(import.meta.url)), "..", "public", "snapshot.json");
 mkdirSync(dirname(out), { recursive: true });
 writeFileSync(out, JSON.stringify({ recordedAt: new Date().toISOString(), responses }));

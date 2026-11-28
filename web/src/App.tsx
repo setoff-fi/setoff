@@ -5,6 +5,7 @@ import { Batches } from "./pages/Batches.tsx";
 import { Court } from "./pages/Court.tsx";
 import { Epochs } from "./pages/Epochs.tsx";
 import { Inbox } from "./pages/Inbox.tsx";
+import { Network } from "./pages/Network.tsx";
 import { Overview } from "./pages/Overview.tsx";
 import { Trust } from "./pages/Trust.tsx";
 import { REPO } from "./config.ts";
@@ -17,6 +18,7 @@ const ROUTES = [
   { path: "/batches", label: "Batches and receipts", page: Batches },
   { path: "/court", label: "Court", page: Court },
   { path: "/trust", label: "Trust", page: Trust },
+  { path: "/network", label: "Network", page: Network },
 ] as const;
 
 function useRoute(): string {
