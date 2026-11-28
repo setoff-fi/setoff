@@ -1,0 +1,28 @@
+# Limits
+
+What Setoff does not do, or does only under an assumption. Each is a design choice for this version, not a hidden
+bug.
+
+1. **The operator reads every obligation.** It relays them and holds every epoch key. Confidentiality is against the
+   public and against non-members, not against the operator.
+2. **Nets are public.** The payment plan and the settlement transfers are on chain (post-trade transparency). Gross
+   flows, counterparties and memos are not.
+3. **The chain does not check netting.** `qledger-v1` fraud proofs cover the ledger only. Netting is checked by every
+   member before it co-signs and by the watchtower; a statement nobody co-signed has no effect in the court.
+4. **The court trusts the watchtower's payment attestation.** An EVM contract cannot read the rollup's ledger, so it
+   accepts the watchtower's ML-DSA-87 attestation that a payment is in a finalized batch. A dishonest watchtower could
+   cancel a valid claim. Several watchtowers with a quorum would reduce this; this deployment has one.
+5. **Censorship of obligations.** The operator could refuse to relay an obligation. The debtor and creditor both know
+   it is missing and can refuse to co-sign, but the protocol cannot force its inclusion. (Direct posting by members is
+   possible on a based rollup but would reveal the poster.)
+6. **Margin bounds the default.** A creditor recovers at most the debtor's margin.
+7. **Relayer-funded margin in the demo.** Members are coin-type-118 accounts that do not send EVM transactions, so the
+   demo's margins were funded by the relayer on their behalf (`depositMargin(member)`). Withdrawals still require the
+   member's ML-DSA-87 signature.
+8. **Who caught the forged batch.** In fraud drill 1 an outside watcher challenged in the next block, before ours; we
+   record it as it happened.
+9. **Single operator, single watchtower, testnet parameters.** Challenge window 3,600 s (the mainnet default is 7
+   days); dispute window 4,200 s; no operator failover.
+10. **Epoch keys are kept by the operator** in a local file (`~/.config/setoff/<rollup>.epoch-keys.json`), not in an
+    HSM.
+11. **Testnet only.** The EVM precompiles are active on `qorechain-diana` only.
