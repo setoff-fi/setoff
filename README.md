@@ -245,6 +245,13 @@ Stated plainly in [`LIMITS.md`](LIMITS.md). The main ones:
 - **The netting STARK off chain too.** A RISC Zero succinct receipt for epoch 19 states that `C` commits to
   well-formed obligations folding to the statement's `obligationsHash`; it was proved without the debtors' signatures
   ([evidence](evidence/stark-netting.md)).
+- **[`WatchtowerBond`](evidence/watchtower-bonds.md): watchers whose word can be slashed.** Any account with a
+  registered ML-DSA-87 key (proof of possession) can bond QOR and sign verdicts on any rollup's batches
+  (`SETOFF/v1/attest`, honest or wrong). Anyone slashes a watcher that signs two verdicts for one batch, or one that
+  contradicts the creator's recorded anchor. The contract checks both with `pqcVerify`; the reporter gets 10% and 90%
+  is burned. watchtower-3, watchtower-4 and watchtower-ci bonded 50, 50 and 40 QOR from their own balances and
+  attest setoff-1 batches each cycle. A throwaway watcher that equivocated was slashed on chain (`0xfc200dc3…86d5`).
+  Every bond so far is ours (LIMITS §19).
 - **[`AnchorRegistry`](evidence/anchor-registry.md): a notary for any rollup.** Anyone can record any rollup's anchor:
   the contract rebuilds the v2 anchor bytes and checks the creator's ML-DSA-87 signature with `pqcVerify`. A
   watchtower quorum then attests that the batch **finalized**, so a contract can tell "signed" from "final"; a creator
@@ -288,6 +295,7 @@ cd web && npm run dev     # http://localhost:5199
 | ClearingCourt v10 (live) | `0x0e057831c8bf899a1006f30e8ecd73b51d6e2a6f`: `lock`/`claim` only for statements `NettingVerifierV5` proved, every signature judged by `MemberKeys`, `firstEpoch` 43, four watchtowers (`watchtower-ci` included), quorum 2 (`clearingCourt` in the deployments file); court v9 `0x2090ef4f…bc4f` (epochs 37–42), courts v1–v8: [History](docs/HISTORY.md) |
 | AnchorVerifier | `0xfb59232790d3ed23117c59e61d3d10c8bce35984` (creator key pinned at deployment, conflict latch) |
 | AnchorRegistry | `0x77c0b7128fe92b450cb0a87e98560749f549589d` |
+| WatchtowerBond | `0xb87c13c923ec887e7c1138c832669533f437551a` (open watcher bonds: attestations checked with `pqcVerify`, slashed for equivocation or contradicting an anchor, 3-day unbonding) |
 | NettingVerifierV5 | `0x9bf73f4289a65eff580be16469386e862571d1b9` (court v10's: V4's STARK with every obligation's leaf and debtor public; the operator's, every member's and every debtor's ML-DSA-87 signatures, keys from `MemberKeys`); `DebtorSignatures` `0xd7f12399dfa4df8c5d960b3488133cc8690baae1`; `RevertProbe` `0x9fae786877834f2bdb31f763e8ff584a162e2478`; `MemberKeys` `0x7ea028a55693ac66d87549e6540c77c246226759` |
 | NettingVerifierV4 | `0x5cc1176773e7af06d8573ec62d66181fc9182b2b` (court v9's, epochs 37–42: keys pinned); v1–V3: [History](docs/HISTORY.md) |
 | Operator | `qor1svla8sel903wmht50367j4m6w8xxuy693ys9k5` |
