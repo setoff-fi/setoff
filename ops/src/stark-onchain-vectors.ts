@@ -37,7 +37,7 @@ for (const epoch of process.argv.slice(2)) {
   }
   const p = await input(rec.verifyTx as Hex);
   if (p.functionName !== "proveStaged") throw new Error(`${rec.verifyTx} is not proveStaged`);
-  const [statement, members, nets, commitment] = p.args as readonly [Hex, readonly Hex[], readonly bigint[], bigint];
+  const [statement, members, nets, commitment] = p.args as unknown as readonly [Hex, readonly Hex[], readonly bigint[], bigint];
   if (sha256(statement).toLowerCase() !== rec.statementHash.toLowerCase()) throw new Error(`epoch ${epoch}: statement hash differs`);
   const out = {
     epoch: Number(epoch), source: { stageTxs: rec.stageTxs.map((s: { tx: string }) => s.tx), proveStaged: rec.verifyTx },
