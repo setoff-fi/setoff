@@ -3,7 +3,7 @@
 // it with the commitment the STARK was verified against, AND compares the proof's member slots with the opening's
 // trading members in opening order (audit H-1: C fixes slot indices, the member list says which address each slot is).
 // v1 (court v6): the members are read from the proveStaged calldata; v2 (court v7): from the verifier's record, which
-// every listed member co-signed (cosign2).
+// every listed member co-signed (cosign2); v3 (court v8): from NettingVerifierV3's record (eight slots, cosign3).
 //   npm run stark:check [-- <role>]      (default watchtower-3, which has its own seed)
 import { existsSync, readFileSync } from "node:fs";
 import { createPublicClient, decodeFunctionData, defineChain, http, type Hex } from "viem";
@@ -11,6 +11,7 @@ import { bytesToHex } from "@setoff/core";
 import { evmMember, memberSlots, nettingCommitment } from "@setoff/core/stark";
 import { nettingVerifierAbi } from "./abi/NettingVerifier.ts";
 import { nettingVerifierV2Abi } from "./abi/NettingVerifierV2.ts";
+import { nettingVerifierV3Abi } from "./abi/NettingVerifierV3.ts";
 import { replayAs } from "./epoch.ts";
 import { EVM_RPC } from "./evm.ts";
 import type { Role } from "./keys.ts";
@@ -22,6 +23,7 @@ const pub = createPublicClient({ chain, transport: http(EVM_RPC) });
 const verifiers = [
   { version: 1, address: dep.nettingVerifier?.address as Hex | undefined, abi: nettingVerifierAbi as readonly unknown[] },
   { version: 2, address: dep.nettingVerifierV2?.address as Hex | undefined, abi: nettingVerifierV2Abi as readonly unknown[] },
+  { version: 3, address: dep.nettingVerifierV3?.address as Hex | undefined, abi: nettingVerifierV3Abi as readonly unknown[] },
 ].filter((x) => x.address);
 if (!verifiers.length) throw new Error("no NettingVerifier deployed");
 
@@ -50,9 +52,9 @@ for (const [epoch, v] of [...r.epochs].sort((a, b) => Number(a[0] - b[0]))) {
     }
     const mine = nettingCommitment(v.opening, v.obligations.filter((o) => o.status === "valid").map((o) => o.obligation), key);
     const slots = memberSlots(v.opening);
-    const expected = [0, 1, 2, 3].map((i) => evmMember(slots[i] ?? "").toLowerCase());
-    const proven = nv.version === 2
-      ? ((await pub.readContract({ address: nv.address!, abi: nettingVerifierV2Abi, functionName: "provenDetail", args: [id] })) as unknown as readonly [readonly string[]])[0].map((a) => a.toLowerCase())
+    const expected = Array.from({ length: nv.version === 3 ? 8 : 4 }, (_, i) => evmMember(slots[i] ?? "").toLowerCase());
+    const proven = nv.version >= 2
+      ? ((await pub.readContract({ address: nv.address!, abi: nv.abi as never, functionName: "provenDetail" as never, args: [id] as never })) as unknown as readonly [readonly string[]])[0].map((a) => a.toLowerCase())
       : await v1Members(epoch);
     checked++;
     const sameC = mine === commitment;
