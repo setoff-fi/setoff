@@ -276,3 +276,43 @@ class V3(unittest.TestCase):
         self.assertEqual(m[:17], b"SETOFF/v1/cosign3")
         self.assertEqual(len(m), 293)
         self.assertNotEqual(m, sv.cosign2_message(court, honest["statementHash"], honest["commitment"], pub["members"], img))
+
+
+class V4(unittest.TestCase):
+    """NettingVerifierV4: v3's AIR with salted leaves, distinct query positions and the deployment in the seed."""
+
+    def test_layout_seed_and_domain(self):
+        self.assertEqual(sv.V4.words, 165 + 80 * 224)
+        _, pub, _ = load("stark-v4.json")
+        pub["domain"] = sv.VECTOR_DOMAIN
+        seed = sv.seed_bytes(sv.V4, pub)
+        self.assertEqual(seed[:23], b"SETOFF/v4/stark-netting")
+        self.assertEqual(int.from_bytes(seed[55:87], "big"), 31337)
+        self.assertEqual(seed[99:119], sv.VECTOR_DOMAIN[1])
+        with self.assertRaises(sv.Reject):
+            sv.seed_bytes(sv.V4, dict(pub, domain=None))
+
+    def test_honest_bound_salted_distinct(self):
+        statement, pub, words = load("stark-v4.json")
+        pub["domain"] = sv.VECTOR_DOMAIN
+        sv.check_binding(statement, pub, SCOPE)
+        positions = sv.verify_stark(pub, words, sv.V4)
+        self.assertEqual(len(set(positions)), 80)  # distinct
+        for chain, addr in ((9800, sv.VECTOR_DOMAIN[1]), (31337, bytes(19) + b"\x05")):
+            with self.assertRaises(sv.Reject):  # another chain, another verifier
+                sv.verify_stark(dict(pub, domain=(chain, addr)), words, sv.V4)
+        for i in (sv.V4.q0, sv.V4.q0 + 78):  # the trace and (H, R) salts of query 0
+            bad = list(words)
+            bad[i] ^= 1
+            with self.assertRaises(sv.Reject) as cm:
+                sv.verify_stark(pub, bad, sv.V4)
+            self.assertIn("Merkle path", str(cm.exception))
+        _, mal, mal_words = load("stark-malicious-v4.json")
+        mal["domain"] = sv.VECTOR_DOMAIN
+        with self.assertRaises(sv.Reject):
+            sv.verify_stark(mal, mal_words, sv.V4)
+
+    def test_daemon_epochs_are_on_record(self):
+        recs = dict(sv.evidence_records())
+        self.assertIn(35, recs)
+        self.assertTrue(any(r.get("fromDaemonLog") for r in recs.values()))  # e.g. epochs 27 and 31, from the daemon's log

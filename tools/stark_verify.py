@@ -186,6 +186,8 @@ class Params:
         self.seed_tag, self.shift = seed_tag, shift
         # v2: the seed carries keccak256 of the fixed parameters after the tag (core paramDigest, NettingStarkV2)
         self.param_digest, self.version = param_digest, version
+        # v4: salted trace and (H, R) leaves, distinct query positions, the verifier's chain id and address in the seed
+        self.hardened = version >= 4
         self.log_fri = log_trace + 1  # the DEEP polynomial f has degree < 2 · trace length
         self.log_lde = self.log_fri + log_blowup
         self.log_rem = self.log_fri - fri_layers
@@ -199,6 +201,8 @@ class Params:
         self.nonce = self.rem + (1 << self.log_rem)
         self.q0 = self.nonce + 1
         self.q_stride = width + self.log_lde + 2 + self.log_lde + sum(2 + self.log_lde - 1 - l for l in range(fri_layers))
+        if self.hardened:
+            self.q_stride += 2  # the two leaf salts
         self.words = self.q0 + queries * self.q_stride
 
     @property
@@ -235,7 +239,13 @@ V3 = Params("v3", log_trace=13, log_blowup=3, fri_layers=9, queries=80, grinding
 # Parameter sets by the verifier contract that checks them (lower-case address). New verifiers are added here or as a
 # `starkParams` entry of deployments/qorechain-diana.json.
 VERIFIER_PARAMS = {"0x49e3f5bddb228d510a94b7311426dc5302b9d4b1": V1}
-KNOWN_PARAMS = [V1, V2, V3]
+# NettingVerifierV4 (court v9): v3's AIR and knobs, salted leaves, distinct queries, the deployment in the seed.
+V4 = Params("v4", log_trace=13, log_blowup=3, fri_layers=9, queries=80, grinding_bits=26, seed_tag=b"SETOFF/v4/stark-netting",
+            param_digest=True, version=4, shape=SHAPE_V3)
+KNOWN_PARAMS = [V1, V2, V3, V4]
+# The tests' verifier for the v4 vectors (core/scripts/stark-vectors.ts VECTOR_VERIFIER) on Foundry's chain 31337.
+VECTOR_DOMAIN = (31337, bytes.fromhex("7e57000000000000000000000000000000000004"))
+EVM_CHAIN_ID = 9800
 
 
 def params_from(d, name):
@@ -247,7 +257,7 @@ def params_from(d, name):
     return Params(name, int(d.get("logTrace", 13 if version == 3 else 11)), int(log_blowup), int(d["friLayers"]), int(d["queries"]),
                   int(d["grindingBits"]), d.get("seedTag", "SETOFF/v1/stark-netting").encode(),
                   param_digest=flag is True or str(flag).lower() == "true", version=version,
-                  shape=SHAPE_V3 if version == 3 else SHAPE_V2)
+                  shape=SHAPE_V3 if version >= 3 else SHAPE_V2)
 
 
 def _deployed_params(verifier):
@@ -321,6 +331,11 @@ def param_digest(params):
 def seed_bytes(params, pub):
     """tag [‖ paramDigest] ‖ H(statement) ‖ C ‖ count ‖ int256 nets[M] ‖ uint256(address) members[M], 32-byte words."""
     out = params.seed_tag + (param_digest(params) if params.param_digest else b"")
+    if params.hardened:
+        if not pub.get("domain"):
+            raise Reject("a v4 proof is bound to a verifier: its chain id and address are needed")
+        chain, verifier = pub["domain"]
+        out += be32(chain) + bytes(12) + verifier
     out += pub["statementHash"] + be32(pub["commitment"]) + be32(pub["count"])
     out += b"".join(be32(n % (1 << 256)) for n in pub["nets"])
     out += b"".join(bytes(12) + m for m in pub["members"])
@@ -553,16 +568,23 @@ def verify_stark(pub, words, params):
     positions = []
     for q in range(pr.queries):
         idx = tx.draw() & (lde - 1)
+        while pr.hardened and idx in positions:  # v4: distinct positions, a repeat is redrawn
+            idx = tx.draw() & (lde - 1)
         positions.append(idx)
         o = pr.q0 + q * pr.q_stride
+        salt = []
+        if pr.hardened:  # v4: leaf = keccak256(salt ‖ values), the salt the word before them
+            salt, o = [words[o]], o + 1
         trace = [fe(o + k) for k in range(WIDTH)]
         o += WIDTH
-        if merkle_root(leaf_of(trace), idx, words[o:o + log_lde]) != trace_root:
+        if merkle_root(leaf_of(salt + trace), idx, words[o:o + log_lde]) != trace_root:
             raise Reject(f"query {q}: trace Merkle path")
         o += log_lde
+        if pr.hardened:
+            salt, o = [words[o]], o + 1
         hx, rx = fe(o), fe(o + 1)
         o += 2
-        if merkle_root(leaf_of([hx, rx]), idx, words[o:o + log_lde]) != hr_root:
+        if merkle_root(leaf_of(salt + [hx, rx]), idx, words[o:o + log_lde]) != hr_root:
             raise Reject(f"query {q}: (H, R) Merkle path")
         o += log_lde
         x = pr.shift * pow(w_lde, idx, P) % P
@@ -934,9 +956,13 @@ def check_vector_file(path: Path, scope=None):
     nets = [int(n) for n in v["nets"]]
     words = [_int(w) for w in v["proof"]]
     pub = pub_of(statement, members, nets, _int(v["commitment"]), v.get("count"))
+    params = params_for(words=len(words))
+    if params.hardened:
+        d = v.get("domain")
+        pub["domain"] = (int(d["chainId"]), hexb(d["verifier"])) if d else VECTOR_DOMAIN
     if v.get("statementHash") and hexb(v["statementHash"]) != pub["statementHash"]:
         raise Reject("the file's statementHash is not sha256(statement)")
-    return verify_all(statement, pub, words, params_for(words=len(words)), scope or deployment_scope()), v
+    return verify_all(statement, pub, words, params, scope or deployment_scope()), v
 
 
 def check_onchain(record, tampered=False, signature=True):
@@ -950,6 +976,7 @@ def check_onchain(record, tampered=False, signature=True):
     scope = (eth_call(verifier, "chainId()", "string"), eth_call(verifier, "rollupId()", "string"))
     params = params_for(verifier=verifier)
     pub = pub_of(call["statement"], call["members"], call["nets"], call["commitment"])
+    pub["domain"] = (int(rpc("eth_chainId", []), 16), hexb(verifier))  # v4 binds the deployment (ignored before)
     sig = None
     try:
         seconds = verify_all(call["statement"], pub, words, params, scope)
@@ -1033,12 +1060,25 @@ def chain_proven_records(known_txs):
 
 
 def evidence_records():
-    out = []
+    """Every proven epoch on record: evidence/stark/onchain-epoch-N.json, and every epoch the daemon proved in its
+    cycle (the `nettingProof` of each line of evidence/operations.jsonl: its stage and proveStaged transactions), for
+    the epochs that have no file. Either way the proof itself is rebuilt from the chain's calldata."""
+    out = {}
     for f in sorted((ROOT / "evidence/stark").glob("onchain-epoch-*.json")):
         stem = f.stem.replace("onchain-epoch-", "")
         if stem.isdigit():
-            out.append((int(stem), json.loads(f.read_text())))
-    return sorted(out, key=lambda x: x[0])
+            out[int(stem)] = json.loads(f.read_text())
+    ops = ROOT / "evidence/operations.jsonl"
+    if ops.exists():
+        for line in ops.read_text().splitlines():
+            try:
+                r = json.loads(line)
+            except ValueError:
+                continue
+            n = r.get("nettingProof") or {}
+            if n.get("ok") and n.get("verifyTx") and n.get("stageTxs") and r.get("epoch") not in out:
+                out[int(r["epoch"])] = {"verifyTx": n["verifyTx"], "stageTxs": [{"tx": t} for t in n["stageTxs"]], "fromDaemonLog": True}
+    return sorted(out.items(), key=lambda x: x[0])
 
 
 def main(argv):
@@ -1087,7 +1127,8 @@ def main(argv):
         targets += [("epoch", n, r) for n, r in sorted(recs + found, key=lambda x: x[0])]
         targets += [("file", ROOT / "contracts/test/vectors" / f, None)
                     for f in ("stark.json", "stark-malicious.json", "stark-v2.json", "stark-malicious-v2.json",
-                              "stark-v3.json", "stark-v3-small.json", "stark-malicious-v3.json")]
+                              "stark-v3.json", "stark-v3-small.json", "stark-malicious-v3.json",
+                              "stark-v4.json", "stark-v4-small.json", "stark-malicious-v4.json")]
     for a in args:
         if a.isdigit():
             recs = dict(evidence_records())
@@ -1098,7 +1139,7 @@ def main(argv):
             targets.append(("epoch", int(a), recs[int(a)]))
         else:
             targets.append(("file", Path(a), None))
-    for name in ("onchain-malicious-v2.json", "onchain-malicious-v3.json"):
+    for name in ("onchain-malicious-v2.json", "onchain-malicious-v3.json", "onchain-malicious-v4.json"):
         mal = ROOT / "evidence/stark" / name
         if "--all" in flags and mal.exists():
             targets.append(("malicious", mal, json.loads(mal.read_text())))
@@ -1108,12 +1149,14 @@ def main(argv):
                 call, words, verifier, verdict, block = proof_from_chain([s["tx"] for s in rec["stageTxs"]], rec["tx"])
                 scope = (eth_call(verifier, "chainId()", "string"), eth_call(verifier, "rollupId()", "string"))
                 pub = pub_of(call["statement"], call["members"], call["nets"], call["commitment"])
+                pub["domain"] = (int(rpc("eth_chainId", []), 16), hexb(verifier))
                 try:
                     verify_all(call["statement"], pub, words, params_for(verifier=verifier), scope)
                 except Reject as e:
                     raise Reject(f"{e}; on chain: {verdict}, block {block}") from None
                 return f"chain said {verdict}"
-            report(f"malicious prover's {'v3' if 'v3' in x.name else 'v2'} proof on chain (must be rejected)", False, malicious)
+            ver = "v4" if "v4" in x.name else "v3" if "v3" in x.name else "v2"
+            report(f"malicious prover's {ver} proof on chain (must be rejected)", False, malicious)
             continue
         if kind == "file":
             malicious = "malicious" in x.name or "tampered" in x.name
