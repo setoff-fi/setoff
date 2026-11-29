@@ -28,8 +28,8 @@ export interface ChainNumbers {
   epochs: { total: number; demo: number; confidential: number; latest: number };
   daemon: { cycles: number; firstEpoch: number; lastEpoch: number };
   withdrawalsExecuted: number;
-  netting: { address: string; proven: number; epochs: number[] };
-  court: { address: string; bondQor: number; marginQor: Record<string, number>; totalMarginQor: number; watchtowers: number; quorum: number; firstEpoch: number };
+  netting: { proven: number; epochs: number[]; verifiers: { key: string; address: string; proven: number; epochs: number[] }[] };
+  court: { address: string; version: string; bondQor: number; marginQor: Record<string, number>; totalMarginQor: number; watchtowers: number; quorum: number; firstEpoch: number };
 }
 export interface Numbers { repo: RepoNumbers; chain: ChainNumbers }
 
@@ -126,11 +126,11 @@ export function block(v: Numbers): string {
     ["`setoff-1` batches", `${n(c.rollup.batches)} submitted, ${n(c.rollup.finalized)} finalized; ${n(c.rollup.anchors)} ML-DSA-87 anchors on L1`],
     ["AnchorVerifier (Solidity, `pqcVerify`)", `${n(c.anchorVerifier.recorded)} \`setoff-1\` anchors recorded (\`${c.anchorVerifier.address.slice(0, 10)}…\`)`],
     ["AnchorRegistry (any rollup)", `${n(c.anchorRegistry.recorded)} anchors of ${c.anchorRegistry.recordedRollups} rollups recorded; ${n(c.anchorRegistry.final)} (${c.anchorRegistry.finalRollups} rollups) attested final by a watchtower quorum`],
-    ["Netting proven on chain (`NettingVerifier`)", `${c.netting.proven} statements, epochs ${c.netting.epochs.join(", ")} ([evidence](${rel("evidence/stark-onchain.md")}))`],
+    ["Netting proven on chain (every `NettingVerifier`)", `${c.netting.proven} statements: ${c.netting.verifiers.map((v) => `${v.key.replace(/^nettingVerifier/, "") || "V1"} epoch${v.epochs.length === 1 ? "" : "s"} ${v.epochs.join(", ") || "none"}`).join("; ")} ([evidence](${rel("evidence/stark-onchain.md")}))`],
     ["Epochs opened", `${c.epochs.total} (latest ${c.epochs.latest}): ${c.epochs.demo} demo (readable with the published observer key), ${c.epochs.confidential} confidential`],
     ["Daemon cycles logged", `${c.daemon.cycles} in [\`evidence/operations.jsonl\`](${rel("evidence/operations.jsonl")}) (epochs ${c.daemon.firstEpoch}–${c.daemon.lastEpoch})`],
     ["Withdrawals executed on L1", `${c.withdrawalsExecuted} \`MsgExecuteWithdrawal\` for \`setoff-1\``],
-    ["ClearingCourt v6", `\`lock\`/\`claim\` only for netting-proven statements; bond ${qor(c.court.bondQor)}; margins ${margins} QOR; ${c.court.quorum}-of-${c.court.watchtowers} watchtowers; \`firstEpoch\` ${c.court.firstEpoch}`],
+    [`ClearingCourt ${c.court.version} (live)`, `\`lock\`/\`claim\` only for netting-proven statements; bond ${qor(c.court.bondQor)}; margins ${margins} QOR; ${c.court.quorum}-of-${c.court.watchtowers} watchtowers; \`firstEpoch\` ${c.court.firstEpoch}`],
     ["Fleet audit", `${n(r.fleet.reproduced)}/${n(r.fleet.batches)} batches of ${r.fleet.rollups} qledger-v1 rollups reproduced (${n(r.fleet.otherBatches)} of ${r.fleet.otherRollups} other rollups), ${r.fleet.at} ([audit](${rel("evidence/fleet-audit.md")}))`],
     ["Claims", `${r.claims.holding}/${r.claims.checked} hold at height ${n(r.claims.height)}, ${r.claims.at} ([PROOF.md](${rel("PROOF.md")}))`],
     ["Tests (declared in the test files)", `core ${r.tests.core}, ops ${r.tests.ops}, web ${r.tests.web}, contracts ${r.tests.contracts} (Foundry), tools ${r.tests.tools} (Python); ${r.tests.total} in all`],

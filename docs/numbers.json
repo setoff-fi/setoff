@@ -26,17 +26,17 @@
     }
   },
   "chain": {
-    "nativeHeight": 10961641,
-    "evmBlock": 10961641,
-    "at": "2026-11-29 09:26 UTC",
+    "nativeHeight": 10972711,
+    "evmBlock": 10972711,
+    "at": "2026-11-29 13:57 UTC",
     "rollup": {
-      "batches": 48,
-      "finalized": 42,
-      "anchors": 47
+      "batches": 66,
+      "finalized": 62,
+      "anchors": 65
     },
     "anchorVerifier": {
       "address": "0xfb59232790d3ed23117c59e61d3d10c8bce35984",
-      "recorded": 47
+      "recorded": 64
     },
     "anchorRegistry": {
       "recorded": 41,
@@ -45,30 +45,83 @@
       "finalRollups": 14
     },
     "epochs": {
-      "total": 26,
-      "demo": 16,
-      "confidential": 10,
-      "latest": 26
+      "total": 39,
+      "demo": 24,
+      "confidential": 15,
+      "latest": 39
     },
     "daemon": {
-      "cycles": 17,
+      "cycles": 23,
       "firstEpoch": 8,
-      "lastEpoch": 26
+      "lastEpoch": 36
     },
-    "withdrawalsExecuted": 24,
+    "withdrawalsExecuted": 32,
     "netting": {
-      "address": "0x49e3f5bddb228d510a94b7311426dc5302b9d4b1",
-      "proven": 5,
+      "proven": 14,
       "epochs": [
         19,
         20,
         24,
         25,
-        26
+        26,
+        27,
+        28,
+        29,
+        31,
+        33,
+        34,
+        35,
+        36,
+        37
+      ],
+      "verifiers": [
+        {
+          "key": "nettingVerifier",
+          "address": "0x49e3f5bddb228d510a94b7311426dc5302b9d4b1",
+          "proven": 7,
+          "epochs": [
+            19,
+            20,
+            24,
+            25,
+            26,
+            27,
+            28
+          ]
+        },
+        {
+          "key": "nettingVerifierV2",
+          "address": "0xa1dda7ed9f0a4af7b1c42f59e11c0e082321b733",
+          "proven": 4,
+          "epochs": [
+            29,
+            31,
+            33,
+            34
+          ]
+        },
+        {
+          "key": "nettingVerifierV3",
+          "address": "0xcceee0453a1984243d7469c178c5f810e3f83f8b",
+          "proven": 2,
+          "epochs": [
+            35,
+            36
+          ]
+        },
+        {
+          "key": "nettingVerifierV4",
+          "address": "0x5cc1176773e7af06d8573ec62d66181fc9182b2b",
+          "proven": 1,
+          "epochs": [
+            37
+          ]
+        }
       ]
     },
     "court": {
-      "address": "0x0c5cd829c6d65dbcf01bce0a826f085a10928e26",
+      "address": "0x2090ef4f11dc71d3966c1b0ce52c8da6abf2bc4f",
+      "version": "v9",
       "bondQor": 300,
       "marginQor": {
         "member-a": 40,
@@ -78,7 +131,7 @@
       "totalMarginQor": 120,
       "watchtowers": 3,
       "quorum": 2,
-      "firstEpoch": 25
+      "firstEpoch": 37
     }
   }
 }

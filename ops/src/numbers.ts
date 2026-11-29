@@ -85,24 +85,30 @@ async function chainNumbers(): Promise<ChainNumbers> {
   const w = await getJson<{ total: string }>(`/cosmos/tx/v1beta1/txs?query=${encodeURIComponent(`rdk_withdrawal_executed.rollup_id='${ROLLUP}'`)}&limit=1`);
   const withdrawalsExecuted = Number(w?.total ?? 0);
 
-  // NettingVerifier: statements whose netting a STARK proved on chain, and their epochs (NettingProven events).
-  const nv = dep.nettingVerifier.address as Hex;
+  // Every netting verifier (v1 to the live one): statements whose netting a STARK proved on chain, and their epochs
+  // (NettingProven events; the same event in every version).
   const { nettingVerifierAbi } = await import("./abi/NettingVerifier.ts");
-  const nvFrom = (await evm.getTransactionReceipt({ hash: dep.nettingVerifier.deployTx })).blockNumber;
-  const provenEpochs: number[] = [];
-  for (let a = nvFrom; a <= BigInt(evmBlock); a += 10_000n) {
-    const b = a + 9_999n > BigInt(evmBlock) ? BigInt(evmBlock) : a + 9_999n;
-    for (const l of await evm.getContractEvents({ address: nv, abi: nettingVerifierAbi, eventName: "NettingProven", fromBlock: a, toBlock: b })) provenEpochs.push(Number((l.args as { epoch: bigint }).epoch));
+  const verifiers: { key: string; address: string; proven: number; epochs: number[] }[] = [];
+  for (const [key, v] of Object.entries(dep).filter(([k]) => /^nettingVerifier(V\d+)?$/.test(k)) as [string, { address: Hex; deployTx: Hex; block?: number }][]) {
+    const nvFrom = v.block ? BigInt(v.block) : (await evm.getTransactionReceipt({ hash: v.deployTx })).blockNumber;
+    const provenEpochs: number[] = [];
+    for (let a = nvFrom; a <= BigInt(evmBlock); a += 10_000n) {
+      const b = a + 9_999n > BigInt(evmBlock) ? BigInt(evmBlock) : a + 9_999n;
+      for (const l of await evm.getContractEvents({ address: v.address, abi: nettingVerifierAbi, eventName: "NettingProven", fromBlock: a, toBlock: b })) provenEpochs.push(Number((l.args as { epoch: bigint }).epoch));
+    }
+    verifiers.push({ key, address: v.address, proven: Number(await evm.readContract({ address: v.address, abi: nettingVerifierAbi, functionName: "provenCount" })), epochs: provenEpochs.sort((x, y) => x - y) });
   }
-  const netting = { address: nv as string, proven: Number(await evm.readContract({ address: nv, abi: nettingVerifierAbi, functionName: "provenCount" })), epochs: provenEpochs.sort((x, y) => x - y) };
+  const netting = { proven: verifiers.reduce((n, v) => n + v.proven, 0), epochs: verifiers.flatMap((v) => v.epochs).sort((x, y) => x - y), verifiers };
   console.log("netting", netting);
 
   const court = dep.clearingCourt as Hex;
   const read = (functionName: string, args: unknown[] = []) => evm.readContract({ address: court, abi: clearingCourtAbi, functionName: functionName as "bond", args: args as [] });
   const marginQor: Record<string, number> = {};
   for (const [m, a] of Object.entries(dep.members as Record<string, string>)) marginQor[m] = Number(formatEther((await read("marginOf", [evmAddress(a)])) as bigint));
+  const courtKey = Object.keys(dep).find((k) => /^clearingCourtV\d+$/.test(k) && String(dep[k].address).toLowerCase() === court.toLowerCase());
   const courtNumbers = {
     address: court,
+    version: courtKey ? `v${courtKey.slice("clearingCourtV".length)}` : "live",
     bondQor: Number(formatEther((await read("bond")) as bigint)),
     marginQor,
     totalMarginQor: Number(formatEther((await read("totalMargin")) as bigint)),
