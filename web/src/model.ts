@@ -86,7 +86,7 @@ export function epochTimeline(v: EpochView, entries: ChainEntry[], batches: Batc
   const steps: Omit<Step, "state">[] = [
     { name: "Opened", detail: v.opening ? `${members} members, signed by the operator` : "No opening yet", seqs: opened !== undefined ? [opened] : [] },
     { name: "Keys sent", detail: `${keys.length} ML-KEM-1024 envelopes`, seqs: keys.map((k) => k.seq) },
-    { name: "Sealed obligations", detail: `${sealed.length} posts nobody else can read`, seqs: sealed.map((s) => s.seq) },
+    { name: "Sealed obligations", detail: `${sealed.length} posts only epoch-key holders can read`, seqs: sealed.map((s) => s.seq) },
     { name: "Statement", detail: firstStmt ? `${firstStmt.statement.count} obligations → ${firstStmt.statement.payments.length} payment${firstStmt.statement.payments.length === 1 ? "" : "s"}` : "Not published", seqs: firstStmt ? [firstStmt.seq] : [] },
     { name: "Co-signed", detail: `${cosigned} of ${members} members`, seqs: [...v.cosigns.values()].map((c) => c.seq) },
     { name: "Paid on the ledger", detail: `${transfers.length} qledger transfer${transfers.length === 1 ? "" : "s"}`, seqs: transfers.map((t) => t.seq) },

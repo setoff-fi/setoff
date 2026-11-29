@@ -111,7 +111,7 @@ function Copy({ text, label = "Copy" }: { text: string; label?: string }) {
 }
 
 const captions = (v: DeployedVerifier) => [
-  { k: "Sealed", t: "Obligations travel under ML-KEM-1024 + X25519. The chain stores ciphertext and nothing else." },
+  { k: "Sealed", t: "Obligations travel under ML-KEM-1024 + X25519: amounts, creditors and memos are ciphertext on chain. Public: each epoch's members, the net plan, and since epoch 43 each obligation's debtor." },
   {
     k: "Proven",
     t: `A hash-based STARK proves the netting in (honest-verifier) zero knowledge: Keccak-256 FRI, ${v.queries}${v.distinctQueries ? " distinct" : ""} queries${v.saltedLeaves ? ", salted leaves" : ""}, no trusted setup.`,
@@ -270,7 +270,7 @@ const STEPS = [
   },
   {
     icon: "prove", title: "Prove the netting",
-    body: `An honest-verifier zero-knowledge, hash-based STARK (Keccak-256 FRI over Stark252, no elliptic curve) proves the plan is the netting of the committed obligations. ${LIVE_VERIFIER?.name ?? "The NettingVerifier"} verifies it on chain and checks each co-signature with pqcVerify.`,
+    body: `An honest-verifier zero-knowledge, hash-based STARK (Keccak-256 FRI over Stark252, no elliptic curve) proves the plan is the netting of the committed obligations, revealing each obligation's debtor but not its amount or creditor. ${LIVE_VERIFIER?.name ?? "The NettingVerifier"} verifies it on chain and checks each co-signature with pqcVerify.`,
     link: { href: "#/proofs", label: "The STARK explorer" },
   },
   {
@@ -285,7 +285,7 @@ function HowItWorks() {
     <section className="lp-sec" aria-labelledby="lp-how">
       <header className="lp-sec-head">
         <p className="lp-eyebrow">How it works</p>
-        <h2 id="lp-how">Four steps, one epoch every 30 minutes</h2>
+        <h2 id="lp-how">Four steps, one epoch per daemon cycle</h2>
       </header>
       <ol className="lp-steps">
         {STEPS.map((s, i) => (
@@ -361,7 +361,7 @@ const ATTACKS = [
   {
     verdict: "Refused on chain", title: "A forged debtor signature",
     body: `Epoch 43's proof with one obligation's leaf signed by another member's key, submitted as the debtor's. The STARK and every co-signature were valid; ${LIVE_VERIFIER?.name ?? "the live verifier"} refused it.`,
-    figure: "Reverted", figureNote: "BadDebtorSignature(member-a, leaf 0)",
+    figure: "Refused", figureNote: "BadDebtorSignature(member-a, leaf 0), recorded by RevertProbe (status 1)",
     tx: "0x90b6ca90c713c0ba298966e4ce86ca12fc58bc8b1eb1c5685f11e21a1114b8d0", evidence: "stark-onchain.md",
   },
   {

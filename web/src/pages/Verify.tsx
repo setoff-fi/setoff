@@ -23,7 +23,7 @@ const verifier = LIVE_VERIFIER?.name ?? "the live NettingVerifier";
 export const ROWS: Row[] = [
   {
     req: "ML-KEM data protection",
-    what: "Every obligation travels under an epoch key sealed to each member's ML-KEM-1024 key (hybrid with X25519); the chain holds ciphertext only.",
+    what: "Every obligation travels under an epoch key sealed to each member's ML-KEM-1024 key (hybrid with X25519): amounts, creditors and memos are ciphertext on chain; the epoch's members, the net plan and, since epoch 43, each obligation's debtor are public.",
     tx: { hash: "F4D1CEAF15C4CDBB62B4D54BBF4272947CF0ABD9B1672ACD17D9E1188AB514B9", label: "an epoch key envelope, sealed to every member" },
     judge: "5. ML-KEM data protection",
     live: { href: "#/inbox", label: "Two views of the inbox" },

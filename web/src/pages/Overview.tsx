@@ -47,11 +47,13 @@ export function Overview() {
           </a>
 
           <p className="lede">
-            {personaNames()} post every obligation sealed with ML-KEM-1024, so the chain learns
-            nothing about who paid whom. At the close, the members co-sign the netted plan with ML-DSA-87 and only the
+            {personaNames()} post every obligation sealed with ML-KEM-1024, so the chain does not learn
+            the gross flows: who owes whom, how much and why (it does see each epoch's members, the net plan and, since epoch
+            43, each obligation's debtor). At the close, the members co-sign the netted plan with ML-DSA-87 and only the
             net transfers reach a fraud-proof qledger-v1 rollup. The netting itself is <strong>proven by a post-quantum STARK,
-            verified on chain</strong> by a Solidity contract on QoreChain: no elliptic curve, no trusted setup, and the obligations
-            stay hidden from everyone but the members and the operator that relays them. A court with margin and slashing makes every promise enforceable, and its gate locks margin only for a proven plan.
+            verified on chain</strong> by a Solidity contract on QoreChain: no elliptic curve, no trusted setup, and the obligations'
+            amounts and creditors stay readable only with the epoch key, which the operator holds and seals to the members
+            and watchtowers. A court with margin and slashing makes every promise enforceable, and its gate locks margin only for a proven plan.
           </p>
           <p className="hero-links">
             <a className="button" href="#/demo">Watch one clearing cycle ▸</a>
@@ -84,7 +86,7 @@ export function Overview() {
           </article>
         ))}
         <p className="persona-note">
-          Fictional members, real testnet accounts: a daemon makes them trade every 30 minutes, and every post they make
+          Fictional members, real testnet accounts: a daemon makes them trade, one epoch per cycle (it pauses 30 minutes between cycles when it runs), and every post they make
           is on qorechain-diana.
         </p>
       </section>
