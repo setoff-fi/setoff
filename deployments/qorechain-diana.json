@@ -9,9 +9,10 @@
     "disputeWindow": 4200,
     "withdrawalDelay": 4200,
     "claimWindow": 86400,
-    "watchtowers": 2,
+    "watchtowers": 3,
     "quorum": 2,
-    "version": "v4 (red-team fixes: pinned keys, lock, court-bound co-signatures, claim deadline, burned slash, pull payments)"
+    "firstEpoch": 13,
+    "version": "v5 (v4's red-team fixes plus firstEpoch, one slash per epoch, per-payment locks, three watchtowers)"
   },
   "retiredClearingCourt": {
     "address": "0x00aeb54b291ff49d92b920b798f7513521a8d847",
@@ -80,7 +81,7 @@
   },
   "watchtower3": {
     "address": "qor1hy8yxz6esnvhkmukjhfkttjy4quc926sqyeldr",
-    "note": "third watchtower with its own seed (not derived from the shared testnet seed); member of every epoch from cycle 10; not in the court's quorum set"
+    "note": "third watchtower with its own seed (not derived from the shared testnet seed); member of every epoch from epoch 10; in court v5's quorum set (not in v3-v4)"
   },
   "clearingCourtV4": {
     "address": "0xCed7212d62f89582f2C13C8cc0c0C8c0EB19a5Ab",
