@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { QLEDGER_DEPOSIT_POSTER_PREFIX, encodeQledgerDeposit, encodeQledgerTx, qledgerKeypairFromSeed, signQledgerTx, type QledgerEntry } from "@qorechain/rdk";
 import { sha256, type EpochView, type SeenStatement } from "@setoff/core";
-import { assignPayments, executedTransfers } from "../src/payments.ts";
+import { assignPayments, executedTransfers, paymentOutcomes, skippedTransfers } from "../src/payments.ts";
 
 const env = { chainId: "qorechain-diana", rollupId: "setoff-test" };
 const D = qledgerKeypairFromSeed(new Uint8Array(32).fill(1)); // debtor
@@ -53,4 +53,29 @@ test("a transfer made before the statement, or too small, does not pay it", () =
     { seq: 13n, from: X.accountId, to: C.accountId, amount: 100n },
   ]);
   assert.equal(a.length, 0);
+});
+
+test("an earlier unpaid payment does not take a later epoch's exact transfer", () => {
+  // Epoch 1 owes 80 and was never paid; epoch 2 owes 369 and was paid exactly. The exact pass assigns the 369 to
+  // epoch 2; epoch 1 stays unpaid (a single "at least" pass gave it epoch 2's transfer: epochs 40 / 41 on setoff-1).
+  const a = assignPayments([epoch(1n, 10n, 80n), epoch(2n, 20n, 369n)], [{ seq: 30n, from: D.accountId, to: C.accountId, amount: 369n }]);
+  assert.deepEqual(a.map((x) => [x.epoch, x.transfer.seq]), [[2n, 30n]]);
+});
+
+test("skippedTransfers says why qledger skipped a transfer; paymentOutcomes reports the unapplied payment", () => {
+  const entries = [
+    deposit(D.accountId, 50n),
+    transfer(D, 0n, C.accountId, 80n), // balance 50 < 80
+    transfer(D, 5n, C.accountId, 10n), // nonce 5, the account's is 0
+  ];
+  const s = skippedTransfers(env, entries);
+  assert.deepEqual(s.map((x) => [x.seq, x.reason.split(" ")[0]]), [[2n, "balance"], [3n, "nonce"]]);
+  const o = paymentOutcomes(env, [epoch(1n, 1n, 80n)], entries);
+  assert.equal(o.length, 1);
+  assert.equal(o[0].applied, false);
+  assert.match(o[0].reason!, /^balance/);
+  const paid = paymentOutcomes(env, [epoch(1n, 1n, 80n)], [...entries, deposit(D.accountId, 50n), transfer(D, 0n, C.accountId, 80n)]);
+  assert.equal(paid[0].applied, true);
+  assert.equal(paid[0].seq, 5n);
+  assert.equal(paid[0].skipped.length, 1);
 });
