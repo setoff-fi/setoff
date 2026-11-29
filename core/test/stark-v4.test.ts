@@ -30,7 +30,7 @@ test("v4 (b): query positions are distinct; v3's draws may repeat", () => {
   // the first draws agree: a repeat is skipped, never reordered
   assert.equal(distinct[0], v3[0]);
   const full = vector("stark-v4.json");
-  assert.equal(new Set(full.proof.queries.map((q) => q.traceSalt)).size, 80, "80 distinct leaves opened");
+  assert.equal(new Set(full.proof.queries.map((q) => q.traceSalt)).size, 120, "120 distinct leaves opened");
 });
 
 test("v4 vectors: full capacity and a v2-sized epoch verify, bound to their verifier; the salts are in the leaves", () => {
@@ -41,7 +41,7 @@ test("v4 vectors: full capacity and a v2-sized epoch verify, bound to their veri
   assert.deepEqual(verify(small.pub, small.proof, PARAMS_V4), { ok: true });
   const v2 = JSON.parse(readFileSync(new URL("../../contracts/test/vectors/stark-v2.json", import.meta.url), "utf8"));
   assert.equal(small.pub.commitment, BigInt(v2.commitment), "v2's C");
-  assert.equal(proofWordCount(PARAMS_V4), 18_085);
+  assert.equal(proofWordCount(PARAMS_V4), 27_045);
   assert.deepEqual(proofWords(full.proof), full.words);
   // (c) another verifier address, another chain, or none: refused
   const other = Uint8Array.from(VERIFIER);
@@ -51,7 +51,7 @@ test("v4 vectors: full capacity and a v2-sized epoch verify, bound to their veri
   assert.equal(verify({ ...full.pub, domain: undefined }, full.proof, PARAMS_V4).ok, false, "no deployment");
   // (a) a changed salt (trace or (H, R)) breaks the opened leaf
   const q0 = 165;
-  for (const i of [q0, q0 + 78, q0 + 224 * 79]) {
+  for (const i of [q0, q0 + 78, q0 + 224 * 119]) {
     const w = full.words.slice();
     w[i] ^= 1n;
     assert.match((verify(full.pub, proofFromWords(w, PARAMS_V4), PARAMS_V4) as { reason: string }).reason, /path/, `word ${i}`);
@@ -64,8 +64,14 @@ test("v4 vectors: full capacity and a v2-sized epoch verify, bound to their veri
   assert.deepEqual(verify(rel.pub, rel.proof, PARAMS_V4), { ok: true }); // H-1: only the cosign3 over the order catches it
 });
 
-test("v4 parameters: v3's AIR and figures, the v4 seed with the deployment", () => {
-  assert.deepEqual(securityOf(PARAMS_V4), securityOf(PARAMS_V3));
+test("v4 parameters: v3's AIR, 120 queries (proven QROM FRI term > 100 bits, capped at 85), the v4 seed with the deployment", () => {
+  // 120 queries: the proven QROM FRI term passes 100 bits, so the QROM figures are both at the Keccak-256 (BHT) cap of 85
+  const s = securityOf(PARAMS_V4);
+  assert.equal(s.conjectured, 386);
+  assert.ok(s.proven > 205 && s.proven < 206);
+  assert.ok(s.qromProven > 102 && s.qromProven < 103);
+  assert.deepEqual(s.capped, { conjectured: 128, proven: 128, qromConjectured: 85, qromProven: 85 });
+  assert.ok(2 * PARAMS_V4.queries + 2 <= 4096, "zero knowledge: 242 evaluations per column ≤ 4096 random rows");
   const pub = { statementHash: new Uint8Array(32), commitment: 1n, count: 1, nets: new Array(8).fill(0n), members: Array.from({ length: 8 }, () => new Uint8Array(20)), domain: DOMAIN };
   const seed = seedBytes(pub, PARAMS_V4);
   assert.deepEqual(seed.subarray(0, 23), new TextEncoder().encode("SETOFF/v4/stark-netting"));

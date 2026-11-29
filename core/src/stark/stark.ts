@@ -58,13 +58,14 @@ export const PARAMS_V2: StarkParams = Object.freeze({ queries: 80, grindingBits:
 /** NettingVerifierV3 (court v8): v2's soundness knobs (80 queries, 26 bits) on the 8-member, 64-obligation AIR. */
 export const PARAMS_V3: StarkParams = Object.freeze({ queries: 80, grindingBits: 26, version: 3 });
 /**
- * NettingVerifierV4 (court v9): v3's AIR (8 members, 64 obligations) and soundness knobs, with three hardenings: every
+ * NettingVerifierV4 (court v9): v3's AIR (8 members, 64 obligations), 120 queries (v3: 80) so the proven QROM FRI term
+ * passes 100 bits ((120 · 1.4928 + 26) / 2 ≈ 102.5; the Keccak-256 cap of 85 stays), and three hardenings: every
  * trace and (H, R) leaf is keccak256(salt ‖ values) with a fresh 256-bit salt opened only at queried positions (the
  * commitments hide the unopened rows outside the random-oracle idealisation of unsalted leaves), the 80 query
  * positions are distinct (a repeated draw is redrawn from the transcript), and the seed carries the EVM chain id and
  * the verifier's address (a proof is for one deployment only).
  */
-export const PARAMS_V4: StarkParams = Object.freeze({ queries: 80, grindingBits: 26, version: 4 });
+export const PARAMS_V4: StarkParams = Object.freeze({ queries: 120, grindingBits: 26, version: 4 });
 export const PARAMS = PARAMS_V4;
 /** v4's hardenings: salted leaves, distinct queries, the deployment in the seed. */
 export const isV4 = (p: StarkParams): boolean => p.version === 4;
