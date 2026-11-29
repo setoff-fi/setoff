@@ -1,5 +1,6 @@
-// The independent watchtower: run by GitHub Actions on GitHub's machines (.github/workflows/watchtower.yml), with its
-// own seed (secret WATCHTOWER_CI_MNEMONIC), no operator key, no epoch key and no seat in the court. It re-checks from
+// The off-machine watchtower: run by GitHub Actions on GitHub's machines (.github/workflows/watchtower.yml), with its
+// own seed (secret WATCHTOWER_CI_MNEMONIC; the team that generated it keeps a local copy, so its key is not independent
+// of us), no operator key and no epoch key (court v10 gives it a watchtower seat). It re-checks from
 // the chain everything an outsider can check about setoff-1 and, when it finds fraud, acts with its own key:
 //
 //   1. batches: every batch re-executed from the public inbox (checked against the chain's inbox accumulator); a wrong

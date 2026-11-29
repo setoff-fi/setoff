@@ -119,7 +119,7 @@
   },
   "watchtowerCi": {
     "address": "qor1604alu0kh9xe37yvay4cvmcx8q6xc0q4lhh6z5",
-    "note": "independent challenger run by GitHub Actions (.github/workflows/watchtower.yml) with its own seed, stored only as a repository secret; no epoch key; in no watchtower set of courts v2-v9, the fourth watchtower of court v10 (signs no payment attestations yet); evidence/watchtower-ci.md"
+    "note": "challenger run by GitHub Actions (.github/workflows/watchtower.yml) with its own seed, stored as a repository secret and as a local copy on the team machine where it was generated (~/.config/setoff/watchtower-ci.mnemonic, mode 600), so its infrastructure is off our machine but its key is not independent of us; no epoch key; in no watchtower set of courts v2-v9, the fourth watchtower of court v10 (signs no payment attestations yet); evidence/watchtower-ci.md"
   },
   "nettingVerifier": {
     "address": "0x49e3f5bddb228d510a94b7311426dc5302b9d4b1",
