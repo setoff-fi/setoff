@@ -228,7 +228,7 @@
   {
    "id": "C17",
    "requirement": "watchtower",
-   "claim": "Drill 3: our watchtower's challenge, judged from the mempool, upheld in the next block (500 QOR reward)",
+   "claim": "Drill 3 (the forged batch from our own rogue submitter): our watchtower's challenge upheld in the next block (500 QOR reward); judged from the mempool per our sentinel's log",
    "lane": "native",
    "tx": "770E3EC1695F8AEEFC41D0009EDA193CFC3DFC491F80E561EDF926A1FFE79D95",
    "evidence": "fraud-drill-3.md",

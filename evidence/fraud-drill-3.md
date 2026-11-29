@@ -5,6 +5,11 @@ it polls `unconfirmed_txs`, decodes any `MsgSubmitBatch` for `setoff-1`, re-exec
 chain and, if it is wrong, broadcasts the fraud proof before the batch's block commits. CheckTx does not execute
 messages, so the challenge is admitted while the batch is still pending and executes right after it.
 
+The forger is **our own** `rogue` account (`qor1y7w5khdt75u8cfp5ahhy7aavhxem5u8gqed6wc`, in
+[`deployments/qorechain-diana.json`](../deployments/qorechain-diana.json)): a second bonded submitter that we run only
+for these drills. What the chain records is the forged batch, the upheld challenge and the slashed bond; the mempool
+timing (591 ms) is from our sentinel's log below, not from the chain.
+
 | Step | Height | Transaction |
 |---|---|---|
 | member-a posts a 1 QOR transfer to member-c | | `9E1177810945CB17F8A78AD40F8457B38DE56408F776E587B54CA3D6A9A8725B` |
@@ -12,7 +17,7 @@ messages, so the challenge is admitted while the batch is still pending and exec
 | **The Setoff watchtower's challenge, upheld**: `rdk_fraud_upheld` with challenger `qor1mkd5kf4u0lp7enlzm3wm3s77uwn53rgkzwe9lv` (our watchtower), the rogue's 1,000 QOR bond slashed, **500 QOR paid to our watchtower**, inbox rolled back | 10,920,329 | `770E3EC1695F8AEEFC41D0009EDA193CFC3DFC491F80E561EDF926A1FFE79D95` |
 | The operator resubmits the honest batch 8 (anchored with ML-DSA-87) | | `33580F774C2D25EE9D45D12441930B5D9A996979E820AB6C513CFCA56CEC0D5B` |
 
-Sentinel log:
+## Sentinel log
 
 ```
 16:45:33 sentinel on setoff-1: 73 inbox entries cached; watching the mempool and MsgSubmitBatch

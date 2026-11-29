@@ -16,9 +16,29 @@ each proved is read from their `NettingProven` events (`npm run judge`). Securit
 | `NettingVerifierV2` (court v7 `0x815ccb64…1a37`, `firstEpoch` 29) | `0xa1dda7ed…b733` | 29, 31, 33, 34 | 80 queries, 26 bits, and **every** listed member's cosign2 over the `C` it recomputed and the member order (audit H-1); still 4 members and 16 obligations |
 | `NettingVerifierV3` (court v8 `0x51102265…76d5`, `firstEpoch` 35) | `0xcceee045…8f8b` | 35, 36 | capacity 8 members and 64 obligations (audit M-1), cosign3; 80 queries, unsalted leaves; replaced for salted leaves, distinct queries and the deployment in the seed (V4) |
 
-Not proven by any verifier: epochs 1–18 (before the first verifier; 18 was refused by `NettingGate`, below), 21–23
-(court v5's epochs, which the daemon did not prove), 30 (two of its three co-signatures are the pre-v2 form, so V2
-cannot accept it), 32 (no statement) and 38 (its cosign3 name court v8, which V4 refuses).
+## Epochs not proven, and why
+
+The current list is read from the chain by `npm run judge` (each verifier's `NettingProven` events). Not proven by any
+verifier, as of epoch 43:
+
+| Epochs | Why |
+|---|---|
+| 1–18 | before the first verifier; epoch 18's lock was refused by `NettingGate` (below) |
+| 21–23 | court v5's epochs, which the daemon did not prove |
+| 30 | two of its three co-signatures are the court-v6 form (`cosign`), which V2 refuses |
+| 32 | no statement was posted |
+| 38 | its co-signatures (`cosign3`) name court v8, which V4 refuses |
+
+## Co-signature formats
+
+What each member signs over `C` changed with the verifiers; the current one is `cosign3`. The byte formats are in
+[`PROTOCOL.md`](PROTOCOL.md) §3.5.
+
+| Format | Read by | What it binds |
+|---|---|---|
+| `cosign` (68 bytes) | courts v4 to v6 (earlier courts: the same without the court address) | the court and the statement hash, not `C`: `NettingVerifier` v1 relied on the operator's signature over `C` |
+| `cosign2` (213 bytes) | `NettingVerifierV2`, court v7 | court, H(statement), `C`, four member slots, the RISC Zero image (audit H-1) |
+| `cosign3` (293 bytes) | `NettingVerifierV3` and `V4`, courts v8 and v9 | the same with eight member slots |
 
 **Court v7 / V2, epochs 29–34** ([evidence](../evidence/stark-onchain.md#epochs-2934-every-member-attests-c-nettingverifierv2-court-v7)):
 

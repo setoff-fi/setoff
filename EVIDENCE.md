@@ -35,7 +35,7 @@ requirements and `npm run proof:check` re-reads every transaction cited in [`PRO
 - [`evidence/fleet-audit.md`](evidence/fleet-audit.md): <!-- n:fleet.reproduced -->2,263/2,263<!-- /n --> batches of every qledger-v1 rollup reproduced (<!-- n:fleet.other -->2,235 of 2,235<!-- /n --> of the other rollups)
 - [`evidence/court.md`](evidence/court.md): payment attestations for the 2-of-3 watchtower quorum; a lying watchtower refused (`QuorumNotMet`); epoch 17's equivocation slashed, 90% burned
 - [`evidence/watchtower-3.md`](evidence/watchtower-3.md): a watchtower with its own seed
-- [`evidence/fraud-drill-3.md`](evidence/fraud-drill-3.md): our challenge, judged from the mempool, upheld (`770E3EC1…`, 500 QOR)
+- [`evidence/fraud-drill-3.md`](evidence/fraud-drill-3.md): a forged batch from our own `rogue` submitter (a drill); our challenge upheld (`770E3EC1…`, 500 QOR); the mempool timing is from our sentinel's log
 - [`evidence/statement-drill.md`](evidence/statement-drill.md): a false statement refused by every member, signed alerts
 
 **ML-KEM data protection**
@@ -73,6 +73,6 @@ Measured at native height 10,976,640 (EVM block 10,976,640), 2026-11-29 15:33 UT
 | ClearingCourt v9 (live) | `lock`/`claim` only for netting-proven statements; bond 300 QOR; margins member-a 40, member-b 40, member-c 40, member-d 20, member-e 20 QOR (total 160 QOR); 2-of-3 watchtowers; `firstEpoch` 37 |
 | Fleet audit | 2,263/2,263 batches of 16 qledger-v1 rollups reproduced (2,235 of 15 other rollups), 2026-11-28T20:01 UTC ([audit](evidence/fleet-audit.md)) |
 | Claims | 99/99 hold at height 10,975,776, 2026-11-29 15:12 UTC ([PROOF.md](PROOF.md)) |
-| Tests (declared in the test files) | core 64, ops 6, web 101, contracts 309 (Foundry), tools 38 (Python); 518 in all |
+| Tests (declared in the test files) | core 64, ops 6, web 105, contracts 309 (Foundry), tools 38 (Python); 522 in all |
 
 <!-- numbers:end -->
