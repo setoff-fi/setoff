@@ -27,6 +27,14 @@ The Court page reads the EVM JSON-RPC (`https://evm-testnet.qore.host`, no CORS 
 forward `/evm`, `VITE_EVM` points a live build at a CORS-enabled proxy, and the snapshot records each call by method
 and params.
 
+The Network page watches the whole testnet: every rollup the RDK module lists (any VM), its latest batch, its anchors
+(the newest three of each checked by an `eth_call` of `AnchorProbe`'s creation code against the real `pqcVerify`
+precompile, at most two calls a second with back-off, verdicts cached), every fraud challenge ever sent (upheld from
+`rdk_fraud_upheld` events, refused from the failed transactions of every known challenger) and the fleet watcher's
+verdicts from `evidence/fleet-audit.md` and `evidence/fleet-races.md` when present. `npm run snapshot:network` records
+it into `public/network.json`: the static build shows that recording, and a live read starts from it (its refused
+challenges kept, only later blocks scanned, its anchor verdicts reused).
+
 ## Member view
 
 The member view needs a member's address and QoreSeal seed (32 bytes, hex). The seed stays in the tab's memory.
@@ -37,6 +45,6 @@ The member view needs a member's address and QoreSeal seed (32 bytes, hex). The 
 ```bash
 npm run dev        # http://localhost:5199
 npm test           # vitest
-npm run snapshot   # refresh public/snapshot.json from the testnet
+npm run snapshot   # refresh public/snapshot.json (and network.json) from the testnet
 npm run build      # web/dist (set SETOFF_BASE=/sub/path/ for a sub-path)
 ```
