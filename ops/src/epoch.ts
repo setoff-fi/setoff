@@ -26,8 +26,10 @@ import { CHAIN_ID, connectRole, rdk, type RoleAccount } from "./chain.ts";
 /** The ClearingCourt that co-signatures name (§3.5): COURT=0x… to co-sign for another one. */
 const DEPLOYMENT = JSON.parse(readFileSync(new URL("../../deployments/qorechain-diana.json", import.meta.url), "utf8"));
 export const COURT: string = process.env.COURT ?? DEPLOYMENT.clearingCourt;
-/** Every other court of this deployment (v4, v3, v2): their co-signatures are still read, each tagged with its court. */
-export const EARLIER_COURTS: string[] = ["clearingCourtV5", "clearingCourtV4", "clearingCourtV3", "clearingCourtV2"]
+/** Every other court of this deployment (clearingCourtV2 … V6): their co-signatures are still read, each tagged with its court. */
+export const EARLIER_COURTS: string[] = Object.keys(DEPLOYMENT)
+  .filter((k) => /^clearingCourtV\d+$/.test(k))
+  .sort((a, b) => Number(b.slice(13)) - Number(a.slice(13)))
   .map((k) => DEPLOYMENT[k]?.address as string | undefined)
   .filter((a): a is string => !!a && a.toLowerCase() !== COURT.toLowerCase());
 import { loadMnemonic, roleIndex, roleKeys, type Role } from "./keys.ts";

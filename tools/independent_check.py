@@ -23,6 +23,7 @@ positive amounts, at most members - 1 payments) and flags two different statemen
 import base64
 import hashlib
 import json
+import re
 import struct
 import sys
 import time
@@ -294,7 +295,7 @@ def main():
     operator = get(f"/qorechain/rdk/v1/rollup/{ROLLUP}")["rollup"]["creator"]
     assert operator == DEP["operator"], "deployments.json names another operator than the chain"
     watchtowers = set(DEP.get("watchtowers") or [DEP["watchtower"]]) | ({DEP["watchtower3"]["address"]} if "watchtower3" in DEP else set())
-    courts = [DEP["clearingCourt"]] + [DEP[k]["address"] for k in ("clearingCourtV4", "clearingCourtV3", "clearingCourtV2") if k in DEP]
+    courts = [DEP["clearingCourt"]] + [DEP[k]["address"] for k in sorted(DEP) if re.fullmatch(r"clearingCourtV\d+", k) and DEP[k]["address"].lower() != DEP["clearingCourt"].lower()]
     try:
         entries, source = chain_inbox()
     except Exception as e:  # pruned or unreachable: the archive, still checked against the head accumulator

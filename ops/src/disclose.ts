@@ -50,7 +50,7 @@ async function check(file: string) {
   const res = verifyDisclosure(d, { operator: opKey!, debtor: (a) => keys.get(a) });
   // On chain: the statement was posted by the operator and co-signed by every debtor of the epoch.
   const { entries } = await readInboxOrArchive(d.rollupId);
-  const pub = await replay({ chainId: CHAIN_ID, rollupId: d.rollupId, operator, watchtower: dep.watchtower, pqcKey, court: dep.clearingCourt, courts: ["clearingCourtV4", "clearingCourtV3", "clearingCourtV2"].map((k) => dep[k]?.address).filter(Boolean) }, entries);
+  const pub = await replay({ chainId: CHAIN_ID, rollupId: d.rollupId, operator, watchtower: dep.watchtower, pqcKey, court: dep.clearingCourt, courts: Object.keys(dep).filter((k) => /^clearingCourtV\d+$/.test(k)).map((k) => dep[k]?.address).filter((a) => a && a.toLowerCase() !== dep.clearingCourt.toLowerCase()) }, entries);
   const v = pub.epochs.get(BigInt(d.epoch));
   const onChain = !!v?.statements.some((s) => bytesToHex(s.hash) === res.statementHash);
   const debtors = [...new Set(res.obligation ? (v?.statements.find((s) => bytesToHex(s.hash) === res.statementHash)?.statement.payments.map((p) => p.debtor) ?? []) : [])];
