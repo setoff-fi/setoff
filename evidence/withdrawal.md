@@ -47,14 +47,14 @@ testnet over IBC ([ibc-exit.md](ibc-exit.md)).
 endpoint answers 50 records and the script did not page, so the daemon's withdrawals of batches 51 to 72 were committed
 but not paid. It now pages with `start_index` and skips withdrawals already paid; the same run (18:03 UTC) paid those 18,
 16 by the operator (anyone may execute; the members of batches 51–69 now derive other addresses from their own seeds, so
-they were not the senders) and 2 by their recipients. `npm run judge` lists every one: **53 withdrawals executed on L1,
-102.25 QOR, as of height 10,982,789** (the count grows with each daemon cycle).
+they were not the senders) and 2 by their recipients. `npm run judge` lists every one: **<!-- n:withdrawals -->53<!-- /n --> withdrawals executed on L1
+as of height <!-- n:height -->10,983,974<!-- /n -->** (`npm run docs:numbers`; the count grows with each daemon cycle).
 
 ## Re-checked by a second implementation
 
 `tools/independent_check.py` re-executes qledger-v1 in Python ([`tools/qledger.py`](../tools/qledger.py), no RDK code,
 ML-DSA-44 through `dilithium-py`) from the inbox it reads off the chain, and checks the path carried by every
-`MsgExecuteWithdrawal` the chain paid against the withdrawals root it recomputed. Run of 29 Nov 2026: 42/42 batches of
-`setoff-1` reproduced (parent, state and withdrawals roots; 8 deposits, 65/65 qledger transactions with a valid
-ML-DSA-44 signature), 18 paid withdrawals' Merkle paths checked, batch 27's two leaves included; 471 checks, 0 failed,
-in about 17 s at 2 requests a second.
+`MsgExecuteWithdrawal` the chain paid against the withdrawals root it recomputed: every batch of `setoff-1` (parent,
+state and withdrawals roots, every qledger transaction's ML-DSA-44 signature) and every paid withdrawal's Merkle path,
+whatever their number when it runs (`python3 tools/independent_check.py`, about 2 requests a second). Its earlier
+runs, with the counts of their day: [History](../docs/HISTORY.md#earlier-runs-of-the-python-re-execution).

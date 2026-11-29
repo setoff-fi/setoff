@@ -117,7 +117,7 @@ claim C65). See the note in [`evidence/stark-onchain.md`](../evidence/stark-onch
 |---|---|---|
 | Fraud drill 1 | a forged batch rejected in the next block, bond slashed; an outside watcher challenged first | [`fraud-drill-1.md`](../evidence/fraud-drill-1.md) |
 | Fraud drill 2 | forged batch 6 (36 QOR) rejected; our sentinel's verdict in 614 ms, an outside watcher challenged first | [`fraud-drill-2.md`](../evidence/fraud-drill-2.md) |
-| Fraud drill 3 (current) | our watchtower's challenge upheld, 500 QOR reward | [`fraud-drill-3.md`](../evidence/fraud-drill-3.md) |
+| Fraud drill 3 (current) | a drill against our own `rogue` submitter: our watchtower's challenge upheld, 500 QOR reward | [`fraud-drill-3.md`](../evidence/fraud-drill-3.md) |
 | Statement drill | a false statement refused by every member, signed alerts; epoch 2's equivocation slashed on v2 | [`statement-drill.md`](../evidence/statement-drill.md) |
 | First epochs | epoch 1 end to end, epoch 4 in one command | [`epoch-1.md`](../evidence/epoch-1.md), [`epoch-4-demo.md`](../evidence/epoch-4-demo.md) |
 | PQC precompile probe | `pqcVerify` / `pqcKeyStatus` probed before the court was written | [`pqc-precompile-probe.md`](../evidence/pqc-precompile-probe.md) |
@@ -141,3 +141,11 @@ claim C65). See the note in [`evidence/stark-onchain.md`](../evidence/stark-onch
   #2 at batch 69 stay on chain; under the new rule that transfer pays epoch 41 #0.
 - 28 Nov 19:50 UTC: every daemon cycle makes two withdrawals per batch, each executed by its member
   ([withdrawal](../evidence/withdrawal.md)).
+
+## Earlier runs of the Python re-execution
+
+`tools/independent_check.py` ([withdrawal evidence](../evidence/withdrawal.md#re-checked-by-a-second-implementation)),
+run of 29 Nov 2026 (morning): 42/42 batches of `setoff-1` reproduced (parent, state and withdrawals roots; 8 deposits,
+65/65 qledger transactions with a valid ML-DSA-44 signature), 18 paid withdrawals' Merkle paths checked, batch 27's two
+leaves included; 471 checks, 0 failed, in about 17 s at 2 requests a second. Those were the batches and withdrawals on
+chain then; `npm run judge` gives today's counts.
