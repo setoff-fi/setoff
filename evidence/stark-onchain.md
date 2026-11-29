@@ -286,7 +286,8 @@ ML-DSA-87 co-signature per member) past the RPC's ≈ 64 KB: 8 members take 43,4
 
 **Security** (`securityOf(PARAMS_V3)`, tested equal to v2's): the FRI terms depend on the rate, the queries and the
 grinding, not on the trace length, so v3 keeps v2's figures: 266 conjectured / ≈ 145 proven classically, capped by
-Keccak-256 at **128 / 128**; the quantum heuristic (classical halved) 133 / ≈ 72.7, capped at **85 / ≈ 72.7**. The commit-phase
+Keccak-256 at **128 / 128**; the quantum heuristic (classical halved) 133 / ≈ 72.7, capped at **84 / ≈ 72.7** by the
+hash and the Poseidon binding of `C` ([derivation](../docs/SECURITY.md)). The commit-phase
 list-decoding error at n = 2^17 is below 2^−166. Zero knowledge: 162 evaluations per column ≤ 4096 random rows.
 Degree budget: transition quotients 2·8191 − 4095 = 12,287 and the last-row boundary 16,381, both < 16,384.
 
@@ -387,8 +388,8 @@ and rejects it too (out-of-domain check). Record: [`evidence/stark/onchain-malic
 | Conjectured (ethSTARK): 80·3 + 26 | **266 bits** | **133 bits** (Fiat–Shamir in the QROM loses a square: Chiesa–Manohar–Spooner) |
 | Proven (BCIKS20 to the Johnson radius, m = 100: 1.4928 bits per query): 80·1.4928 + 26 | **≈ 145 bits** | **≈ 72.7 bits** |
 | Keccak-256 collision resistance (Merkle trees, transcript) | 128 bits | ≈ 85 bits (BHT, needs 2^85 quantum memory) |
-| **Overall, capped by the hash** | **128 conjectured / 128 proven** | **85 / 72.7 (heuristic)** |
-| Binding of `C` (a separate cap) | Poseidon, ≈ 128 bits (design level, audit I-2) | |
+| Binding of `C` (Poseidon, one ≈ 252-bit field element of capacity) | ≈ 128 bits (design level, audit I-2) | ≈ 84 bits (BHT) |
+| **Overall: the minimum** ([derivation](../docs/SECURITY.md)) | **128 conjectured / 128 proven** | **84 / 72.7 (heuristic)** |
 | v1 for comparison (36 queries, 22 bits) | 128 (130 uncapped) / ≈ 75.7 | 65 / ≈ 37.8 |
 | Commit-phase list-decoding error | < 2^−170 | |
 | Zero knowledge | 2·80 + 2 = 162 evaluations per column ≤ 1024 random rows | |

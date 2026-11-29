@@ -374,9 +374,9 @@ positions, distinct (a repeat is redrawn from the next transcript word); (c) see
 `"SETOFF/v4/stark-netting" ‖ paramDigest ‖ chainid ‖ address(verifier) ‖ H(statement) ‖ C ‖ count ‖ nets[8] ‖
 members[8]`, so a proof verifies at one deployment only. Proof: 27,045 words (165 + 120 × 224; per query the trace
 salt, the row, its path, the (H, R) salt, H, R, its path, the FRI layers). Security: FRI terms 386 / ≈ 205 classically, capped at **128** by
-Keccak-256's collision resistance. Against a quantum adversary, a heuristic rather than a derived QROM bound: the
-classical terms halved (193 / ≈ 102.5), capped at **≈ 85** by BHT on Keccak-256. The binding of `C` is a separate cap:
-Poseidon (Starknet parameters) at its ≈ 128-bit design level. Zero
+Keccak-256's collision resistance. Against a quantum adversary, a heuristic rather than a derived QROM bound:
+min(FRI halved ≈ 102.5, Keccak-256 under BHT ≈ 85, the Poseidon binding of `C` under BHT ≈ 84) = **≈ 84**; the
+derivation is in [`SECURITY.md`](SECURITY.md). Zero
 knowledge: honest-verifier, statistical in the random-oracle model, with salted commitments (the argument is in
 `evidence/stark-onchain.md`); 242 evaluations per column ≤ 4096 random rows. Court v9 is the same `ClearingCourt`
 source; cosign3 names it.
@@ -408,7 +408,7 @@ from the verifier's record.
   (60 columns, log trace 13, LDE 2^17, 9 layers, 64 slots, 8 members). Proofs are 17,925 words (573,600 bytes), staged
   as 24 data contracts in 12 transactions. Security: the same figures as v2 (they depend on the rate, queries and
   grinding, not the trace length): 128 / 128 bits classically after the Keccak-256 cap; against a quantum adversary,
-  as a heuristic (classical halved), 85 / ≈ 72.7. Zero knowledge: 2·80 + 2 = 162 evaluations per column ≤ 4096 random rows.
+  as a heuristic, 84 / ≈ 72.7 ([`SECURITY.md`](SECURITY.md)). Zero knowledge: 2·80 + 2 = 162 evaluations per column ≤ 4096 random rows.
 - **Capacity.** At most 64 valid obligations and 8 trading members per epoch: the operator opens no larger epoch and
   relays no 65th obligation into one; members refuse to co-sign past it. The 8-member bound also keeps `proveStaged`'s
   calldata (8 co-signatures of 4,627 bytes) under the public RPC's request size.
@@ -451,7 +451,8 @@ enforced by court v6 or v7 (audit M-1).
 classically; against a quantum adversary we halve them (Fiat–Shamir loses at most a square in the QROM,
 Chiesa–Manohar–Spooner; a heuristic, not a bound derived for this protocol): **133 bits conjectured, ≈ 72.7 bits from
 the proven term**. Both rest on Keccak-256, whose collision resistance caps them: 128 bits classically
-(so 128 / 128), about 85 bits against BHT quantum collision search with 2^85 quantum memory (so 85 / 72.7 for the quantum heuristic). The binding of `C` is a separate cap: Poseidon, ≈ 128 bits.
+(so 128 / 128), about 85 bits against BHT quantum collision search; with the Poseidon binding of `C` (≈ 84 under BHT)
+the quantum heuristic is 84 / 72.7 ([`SECURITY.md`](SECURITY.md)).
 Zero knowledge: 2·80 + 2 = 162 evaluations per column ≤ 1024 random rows.
 
 The rest of this section describes v1 (court v6, epochs 25–28), unchanged on chain.
