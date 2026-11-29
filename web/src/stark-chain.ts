@@ -1,5 +1,5 @@
-// The netting STARKs as the chain holds them (docs/PROTOCOL.md §3.13): every NettingProven event of NettingVerifier v1
-// and v2, the proof each statement was proven with rebuilt from the calldata of its `stage` transactions (exactly the
+// The netting STARKs as the chain holds them (docs/PROTOCOL.md §3.13): every NettingProven event of NettingVerifier v1,
+// v2, v3 and v4, the proof each statement was proven with rebuilt from the calldata of its `stage` transactions (exactly the
 // words the verifier read back), the refusals (ProofProbe's ProveRefused, the courts' NettingNotProven) and the court
 // locks that followed. Same steps as tools/stark_verify.py, in the browser.
 //
@@ -15,12 +15,18 @@ export const VERIFIER_V2 = "0xa1dda7ed9f0a4af7b1c42f59e11c0e082321b733";
 export const PROBE_V1 = "0x3582b8de9ce389acc473266abbe631aba590f99f";
 export const PROBE_V2 = "0x7ebb1a18c9af5a2b34c7a21a55d75041ce8089f6";
 export const COURT_V7 = "0x815ccb6498c58b9ef67ea8bec1a542cd9ded1a37";
+export const VERIFIER_V3 = "0xcceee0453a1984243d7469c178c5f810e3f83f8b";
+export const PROBE_V3 = "0xc9dab6adf78f4838224f226b6eb8bec08272c079";
+export const COURT_V8 = "0x5110226596f0365961902737a0cd34f43e4176d5";
+export const VERIFIER_V4 = "0x5cc1176773e7af06d8573ec62d66181fc9182b2b";
+export const PROBE_V4 = "0x23dc5b4519b50771493b7133b8fb823dc215d9af";
+export const COURT_V9 = "0x2090ef4f11dc71d3966c1b0ce52c8da6abf2bc4f";
 export const COURT_V6 = "0x0c5cd829c6d65dbcf01bce0a826f085a10928e26";
 export const COURT_V5 = "0x9f4ab698bc49af261aec930a070ab687a6d5d535";
 export const NETTING_GATE = "0x546c46b64acec2e8f7b3b4f29ed5e4109f8d0a3b";
 
 export interface VerifierInfo {
-  version: 1 | 2;
+  version: 1 | 2 | 3 | 4;
   address: string;
   /** Deployment block (deploy receipts): logs are read from here. */
   fromBlock: bigint;
@@ -32,16 +38,22 @@ export interface VerifierInfo {
 export const VERIFIERS: VerifierInfo[] = [
   { version: 1, address: VERIFIER_V1, fromBlock: 10_937_400n, proofWords: 5991, queries: 36, grindingBits: 22 },
   { version: 2, address: VERIFIER_V2, fromBlock: 10_965_030n, proofWords: 13163, queries: 80, grindingBits: 26 },
+  { version: 3, address: VERIFIER_V3, fromBlock: 10_968_170n, proofWords: 17925, queries: 80, grindingBits: 26 },
+  { version: 4, address: VERIFIER_V4, fromBlock: 10_970_234n, proofWords: 27045, queries: 120, grindingBits: 26 },
 ];
 const PROBES = [
   { version: 1 as const, address: PROBE_V1, fromBlock: 10_961_400n },
   { version: 2 as const, address: PROBE_V2, fromBlock: 10_965_032n },
+  { version: 3 as const, address: PROBE_V3, fromBlock: 10_968_176n },
+  { version: 4 as const, address: PROBE_V4, fromBlock: 10_970_234n },
 ];
 /** Courts whose MarginLocked events show a proven statement being locked (v5 through NettingGate for epoch 19). */
 const LOCK_COURTS = [
   { name: "court v5 (via NettingGate)", address: COURT_V5, fromBlock: 10_937_400n, toBlock: 10_959_355n },
   { name: "court v6", address: COURT_V6, fromBlock: 10_959_355n },
   { name: "court v7", address: COURT_V7, fromBlock: 10_965_031n },
+  { name: "court v8", address: COURT_V8, fromBlock: 10_968_173n },
+  { name: "court v9", address: COURT_V9, fromBlock: 10_970_234n },
 ];
 
 export const ABI = parseAbi([
@@ -50,6 +62,8 @@ export const ABI = parseAbi([
   "function probe(bytes statement, address[4] members, int256[4] nets, uint256 commitment, bytes operatorSignature, bytes32 id)",
   "function proveStaged(bytes statement, address[4] members, int256[4] nets, uint256 commitment, bytes operatorSignature, bytes[4] memberSigs, bytes32 id)",
   "function probe(bytes statement, address[4] members, int256[4] nets, uint256 commitment, bytes operatorSignature, bytes[4] memberSigs, bytes32 id)",
+  "function proveStaged(bytes statement, address[8] members, int256[8] nets, uint256 commitment, bytes operatorSignature, bytes[8] memberSigs, bytes32 id)",
+  "function probe(bytes statement, address[8] members, int256[8] nets, uint256 commitment, bytes operatorSignature, bytes[8] memberSigs, bytes32 id)",
 ]);
 export const TOPIC = {
   proven: toEventSelector("NettingProven(bytes32,uint64,uint256,uint32,address)"),
@@ -129,9 +143,10 @@ export interface RawReceipt { status: Hex; gasUsed: Hex; blockNumber: Hex; trans
 
 export interface ProveCall {
   via: "proveStaged" | "probe";
-  version: 1 | 2;
+  /** 1, 2, or 3 for eight member slots (v3 and v4 share the calldata; the verifier tells them apart). */
+  version: 1 | 2 | 3 | 4;
   statement: Uint8Array;
-  members: Uint8Array[]; // 4 × 20 bytes, zeros for an unused slot
+  members: Uint8Array[]; // 4 (v1, v2) or 8 (v3, v4) × 20 bytes, zeros for an unused slot
   nets: bigint[];
   commitment: bigint;
   operatorSignature: Uint8Array;
@@ -148,8 +163,9 @@ export function decodeProveCall(input: Hex): ProveCall {
   if (d.functionName !== "proveStaged" && d.functionName !== "probe") throw new Error(`not a prove call: ${d.functionName}`);
   const a = d.args as readonly unknown[];
   const v2 = a.length === 7;
+  const eight = (a[1] as readonly string[]).length === 8;
   return {
-    via: d.functionName, version: v2 ? 2 : 1,
+    via: d.functionName, version: eight ? 3 : v2 ? 2 : 1,
     statement: bytes(a[0] as string),
     members: (a[1] as readonly string[]).map(bytes),
     nets: [...(a[2] as readonly bigint[])],
@@ -281,7 +297,7 @@ export async function readProvenEpochs(): Promise<ProvenEpoch[]> {
   for (const v of VERIFIERS) {
     for (const l of await logsIn(v.address, [TOPIC.proven], v.fromBlock, to)) {
       const [tx, rc] = [await txOf(l.transactionHash), await receiptOf(l.transactionHash)];
-      const call = decodeProveCall(tx.input);
+      const call = { ...decodeProveCall(tx.input), version: v.version };
       const st = decodeStatement(call.statement);
       const listed = call.members.map((m, i) => ({ m, net: call.nets[i] })).filter((x) => !ZERO20(x.m));
       const data = l.data.slice(2);
@@ -341,7 +357,7 @@ export function verifierPins(v: VerifierInfo, members: string[] = []): Promise<V
         imageId: word(await call(v.address, sel("imageId()"))),
         keyHashOf: {},
       };
-      if (v.version === 2) {
+      if (v.version >= 2) {
         p.court = `0x${(await call(v.address, sel("court()"))).slice(26, 66)}`;
         for (const m of members) p.keyHashOf[lc(m)] = word(await call(v.address, `${sel("keyHashOf(address)")}${"0".repeat(24)}${m.slice(2).toLowerCase()}`));
       }
@@ -356,7 +372,7 @@ export function verifierPins(v: VerifierInfo, members: string[] = []): Promise<V
 export async function rebuildProof(proveTx: Hex, v: VerifierInfo): Promise<Rebuilt & { call: ProveCall; tx: RawTx }> {
   const bucket = proveTx.toLowerCase();
   const tx = await txOf(proveTx, bucket);
-  const call = decodeProveCall(tx.input);
+  const call = { ...decodeProveCall(tx.input), version: v.version };
   const probe = call.via === "probe";
   const uploader = probe ? lc(tx.to) : lc(tx.from);
   const key = probe ? probeStagingKey(tx.from, call.id) : call.id;
@@ -370,7 +386,7 @@ export async function rebuildProof(proveTx: Hex, v: VerifierInfo): Promise<Rebui
 
 export interface ProbeRefusal {
   probe: string;
-  version: 1 | 2;
+  version: 1 | 2 | 3 | 4;
   tx: Hex;
   block: number;
   gasUsed: bigint;
@@ -387,12 +403,12 @@ export async function readProbeRefusals(): Promise<ProbeRefusal[]> {
   const to = await latest();
   const out: ProbeRefusal[] = [];
   for (const p of PROBES) {
-    for (const l of await logsIn(p.address, [p.version === 2 ? TOPIC.refusedV2 : TOPIC.refusedV1], p.fromBlock, to)) {
+    for (const l of await logsIn(p.address, [p.version >= 2 ? TOPIC.refusedV2 : TOPIC.refusedV1], p.fromBlock, to)) {
       const [tx, rc] = [await txOf(l.transactionHash), await receiptOf(l.transactionHash)];
       const c = decodeProveCall(tx.input);
       const selector = l.topics[2].slice(0, 10) as Hex;
       // data: offset, uint256 gasBefore (v2), then the revert bytes
-      const gasBefore = p.version === 2 ? n(`0x${l.data.slice(66, 130)}`) : undefined;
+      const gasBefore = p.version >= 2 ? n(`0x${l.data.slice(66, 130)}`) : undefined;
       out.push({
         probe: p.address, version: p.version, tx: l.transactionHash, block: Number(n(l.blockNumber)), gasUsed: n(rc.gasUsed),
         selector, error: ERRORS[selector] ?? selector, epoch: Number(decodeStatement(c.statement).epoch), statementHash: hex0x(sha256(c.statement)), gasBefore,

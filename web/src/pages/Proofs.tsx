@@ -149,7 +149,7 @@ async function buildCase(t: Target): Promise<{ c: ProofCase; rebuild: Rebuild }>
   const c: ProofCase = {
     version: r.call.version, statement: r.call.statement, members: r.call.members, nets: r.call.nets, commitment: r.call.commitment,
     operatorSignature: r.call.operatorSignature, memberSigs: r.call.memberSigs, words: r.words,
-    scope: { chainId: pins.chainId, rollupId: pins.rollupId }, imageId: hexToBytes(pins.imageId), court: pins.court,
+    scope: { chainId: pins.chainId, rollupId: pins.rollupId }, imageId: hexToBytes(pins.imageId), court: pins.court, verifier: v.address,
     operatorKey, operatorKeyHash: pins.operatorKeyHash, memberKeys,
     memberKeyHashes: r.call.members.map((m) => pins.keyHashOf[`0x${bytesToHex(m)}`]),
   };
@@ -183,7 +183,7 @@ function Verifier({ target, autoRun }: { target: Target; autoRun?: boolean }) {
   const seq = useRef(0);
   const zone = useRef<HTMLDivElement>(null);
   const v = verifierOf(target);
-  const steps = CHECKS.filter((c) => v.version === 2 || !c.v2only);
+  const steps = CHECKS.filter((c) => v.version >= 2 || !c.v2only);
   const expectRefusal = target.kind === "refusal";
   const reduced = typeof window !== "undefined" && window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
 
@@ -245,14 +245,14 @@ function Verifier({ target, autoRun }: { target: Target; autoRun?: boolean }) {
     if (out) requestAnimationFrame(() => reveal(zone.current, !reduced, startedOnLoad));
   }, [out, reduced, startedOnLoad]);
 
-  const title = target.kind === "epoch" ? `Epoch ${target.e.epoch}'s netting proof` : `The proof ProofProbe${target.r.version === 2 ? "V2" : ""} saw refused (${target.r.error})`;
+  const title = target.kind === "epoch" ? `Epoch ${target.e.epoch}'s netting proof` : `The proof ProofProbe${target.r.version >= 2 ? `V${target.r.version}` : ""} saw refused (${target.r.error})`;
   const passed = out ? steps.filter((s) => run?.steps[s.id]?.state === "ok").length : 0;
   const failedLabel = out?.failedAt ? CHECKS.find((c) => c.id === out.failedAt)?.label : undefined;
   const where = dataSource() === "snapshot" ? "from the recorded chain responses shipped with this page" : "from qorechain-diana, live";
-  const flips = FLIPS.filter((f) => v.version === 2 || !f.v2only);
+  const flips = FLIPS.filter((f) => v.version >= 2 || !f.v2only);
 
   let stamp: { cls: string; top: string; big: string; count: string } | undefined;
-  if (out?.ok) stamp = { cls: "verified", top: `NettingVerifier${v.version === 2 ? "V2" : ""} · Stark252`, big: "Verified", count: `${passed} / ${steps.length} checks` };
+  if (out?.ok) stamp = { cls: "verified", top: `NettingVerifier${v.version >= 2 ? `V${v.version}` : ""} · Stark252`, big: "Verified", count: `${passed} / ${steps.length} checks` };
   else if (out && !run?.flipped && expectRefusal) stamp = { cls: "refused", top: "as the chain refused it", big: "Refused", count: failedLabel ?? "" };
   else if (out) stamp = { cls: "refused", top: run?.flipped ? "one byte flipped" : "not the chain's verdict", big: "Refused", count: failedLabel ? `at ${failedLabel}` : "" };
 
@@ -264,7 +264,7 @@ function Verifier({ target, autoRun }: { target: Target; autoRun?: boolean }) {
           <p className="stamp-title">{title}</p>
           <p className="muted pf-sub">
             Rebuilt {where} from the calldata of its <code>stage</code> transactions, then checked by core's TypeScript verifier
-            (<code>core/src/stark</code>) in a Web Worker, in the order NettingVerifier{v.version === 2 ? "V2" : ""} checks it.
+            (<code>core/src/stark</code>) in a Web Worker, in the order NettingVerifier{v.version >= 2 ? `V${v.version}` : ""} checks it.
           </p>
           {run?.flipped && (
             <p className="stamp-diff">
@@ -387,7 +387,7 @@ function Members({ e }: { e: ProvenEpoch }) {
             {e.nets[i] > 0n ? "+" : ""}
             {qor(e.nets[i])}
           </span>
-          {e.verifier.version === 2 && e.call.memberSigs[i]?.length ? (
+          {e.verifier.version >= 2 && e.call.memberSigs[i]?.length ? (
             <span className="pf-cosign" title={`cosign2: ${e.call.memberSigs[i].length.toLocaleString("en-US")}-byte ML-DSA-87 signature in the proveStaged calldata`}>
               cosign2 ✓
             </span>
@@ -556,7 +556,7 @@ export function Proofs() {
     requestAnimationFrame(() => document.getElementById("verify")?.scrollIntoView({ block: "start", behavior: "smooth" }));
   };
   const e19 = data?.epochs.find((e) => e.epoch === 19);
-  const v2count = data?.epochs.filter((e) => e.verifier.version === 2).length ?? 0;
+  const v2count = data?.epochs.filter((e) => e.verifier.version >= 2).length ?? 0;
 
   return (
     <>
@@ -597,7 +597,7 @@ export function Proofs() {
       <Section
         title={data ? `${data.epochs.length} epochs proven on chain` : "Every proven epoch"}
         id="epochs"
-        aside={data && <span className="muted">{data.epochs.length - v2count} by NettingVerifier v1 · {v2count} by NettingVerifierV2 · read from NettingProven events</span>}
+        aside={data && <span className="muted">{data.epochs.length - v2count} by NettingVerifier v1 · {v2count} by NettingVerifierV2 or later · read from NettingProven events</span>}
       >
         {data ? (
           <ol className="pf-epochs">
@@ -628,7 +628,7 @@ export function Proofs() {
                 <li key={r.tx}>
                   <span className="pf-badge seal">{r.error}</span>
                   <span>
-                    {r.epoch === 1_000_000 ? "Malicious prover, drill epoch 1,000,000" : `Epoch ${r.epoch}, one word of the proof changed`} · ProofProbe{r.version === 2 ? "V2" : ""} · block {r.block.toLocaleString("en-US")}
+                    {r.epoch === 1_000_000 ? "Malicious prover, drill epoch 1,000,000" : `Epoch ${r.epoch}, one word of the proof changed`} · ProofProbe{r.version >= 2 ? `V${r.version}` : ""} · block {r.block.toLocaleString("en-US")}
                     {r.gasBefore !== undefined && ` · ${gas(r.gasBefore)} gas passed to the verifier`}
                   </span>
                   <EvmTx hash={r.tx} />
