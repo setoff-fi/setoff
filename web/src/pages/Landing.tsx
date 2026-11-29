@@ -1,0 +1,358 @@
+// The home page: what Setoff is in one screen, the live proof of it, and where to go next.
+import { useEffect, useState, type ReactNode } from "react";
+import { REPO, evidenceUrl, evmReceiptCurl } from "../config.ts";
+import { useChain } from "../data.tsx";
+import { HeroSequence, useHeroPhase } from "../HeroSequence.tsx";
+import { COURT_V7, RECORDED, REFUSED_PROOF_TX, VERIFIERS, gasLabel, readStarkStrip, type StarkStrip } from "../landing.ts";
+import { shortHash } from "../format.ts";
+import { TourButton } from "../Tour.tsx";
+import { TxLink } from "../ui.tsx";
+import "../landing.css";
+
+const BASE = import.meta.env.BASE_URL;
+
+function useStarkStrip(): StarkStrip {
+  const [strip, set] = useState<StarkStrip>(RECORDED);
+  useEffect(() => {
+    let live = true;
+    readStarkStrip()
+      .then((s) => live && set(s))
+      .catch(() => undefined); // the recorded figures stay
+    return () => {
+      live = false;
+    };
+  }, []);
+  return strip;
+}
+
+function Copy({ text, label = "Copy" }: { text: string; label?: string }) {
+  const [done, setDone] = useState(false);
+  return (
+    <button
+      type="button"
+      className="copy lp-copy"
+      aria-label={`${label}: ${text}`}
+      onClick={() =>
+        void navigator.clipboard?.writeText(text).then(() => {
+          setDone(true);
+          setTimeout(() => setDone(false), 1200);
+        })
+      }
+    >
+      {done ? "Copied" : label}
+    </button>
+  );
+}
+
+const CAPTIONS = [
+  { k: "Sealed", t: "Obligations travel under ML-KEM-1024 + X25519. The chain stores ciphertext and nothing else." },
+  { k: "Proven", t: "A hash-based STARK proves the netting in zero knowledge: Keccak-256 FRI, 80 queries, no trusted setup." },
+  { k: "Verified", t: "NettingVerifierV2 checks it on QoreChain's EVM, with every member's ML-DSA-87 co-signature." },
+];
+
+function Hero({ strip }: { strip: StarkStrip }) {
+  const { phase, ref, reduced } = useHeroPhase();
+  return (
+    <section className="lp-hero" aria-labelledby="lp-h">
+      <div className="lp-hero-grid">
+        <div className="lp-hero-copy">
+          <p className="lp-brand">
+            <img src={`${BASE}brand/setoff-mark-paper.svg`} alt="" aria-hidden="true" className="lp-mark" width="86" height="100" />
+            <span className="lp-name">Setoff</span>
+          </p>
+          <p className="lp-kicker">The confidential STARK rollup on QoreChain</p>
+          <h1 id="lp-h">
+            <span>Nobody sees the obligations.</span> <span className="lp-h-2">Anyone can verify the netting.</span>
+          </h1>
+          <p className="lp-lede">
+            Halden Pay, Corvid Remit and Tessel Wallet owe each other all day. They record every obligation sealed, co-sign
+            the net with ML-DSA-87, and the netting of every epoch is proven by a zero-knowledge STARK that QoreChain's EVM
+            verifies on chain. Only the difference moves.
+          </p>
+          <p className="lp-ctas">
+            <a className="lp-btn lp-btn-main" href="#/demo">Watch one clearing cycle <span aria-hidden="true">→</span></a>
+            <a className="lp-btn" href="#/proofs">Explore the proofs</a>
+            <TourButton className="lp-btn lp-btn-ghost" label="Judge tour, 6 steps" />
+          </p>
+        </div>
+        <figure className="lp-figure" ref={ref as React.RefObject<HTMLElement>}>
+          <HeroSequence phase={phase} epoch={strip.latest.epoch} />
+          <figcaption>
+            <ol className="lp-beats">
+              {CAPTIONS.map((c, i) => (
+                <li key={c.k} className={reduced || phase === i + 1 ? "on" : undefined}>
+                  <span className="lp-beat-n" aria-hidden="true">{i + 1}</span>
+                  <strong>{c.k}</strong>
+                  <span>{c.t}</span>
+                </li>
+              ))}
+            </ol>
+          </figcaption>
+        </figure>
+      </div>
+      <LiveStrip strip={strip} />
+    </section>
+  );
+}
+
+function Cell({ k, v, src, children }: { k: string; v: ReactNode; src: ReactNode; children?: ReactNode }) {
+  return (
+    <div className="lp-cell">
+      <dt>{k}</dt>
+      <dd>
+        <span className="lp-v">{v}</span>
+        {children}
+        <small className="lp-src">{src}</small>
+      </dd>
+    </div>
+  );
+}
+
+function LiveStrip({ strip }: { strip: StarkStrip }) {
+  const { snapshot } = useChain();
+  const verifier = VERIFIERS.find((v) => v.version === strip.latest.verifier) ?? VERIFIERS[1];
+  const batches = snapshot?.batches.length;
+  const finals = snapshot?.batches.filter((b) => b.status === "finalized").length;
+  return (
+    <div className="lp-live" aria-label="Read from the chain">
+      <p className="lp-live-head">
+        <span className={`pulse ${strip.source === "record" ? "rec" : ""}`} aria-hidden="true" />
+        {strip.source === "chain" ? "Read from QoreChain testnet: NettingProven events of both verifiers" : "Recorded figures (evidence/stark-onchain.md) until the chain answers"}
+      </p>
+      <dl className="lp-cells">
+        <Cell k="Latest proven epoch" v={`Epoch ${strip.latest.epoch}`} src={`NettingVerifierV${verifier.version} ${shortHash(verifier.address, 4)}, block ${strip.latest.block.toLocaleString("en-US")}`} />
+        <Cell k="Proof transaction" v={<code title={strip.latest.tx}>{shortHash(strip.latest.tx, 5)}</code>} src={<>proveStaged · <Copy text={evmReceiptCurl(strip.latest.tx)} label="RPC check" /></>} />
+        <Cell k="Gas charged" v={gasLabel(strip.latest.gas)} src="eth_getTransactionReceipt, STARK + ML-DSA-87 checks" />
+        <Cell k="Epochs proven on chain" v={strip.epochsProven} src="NettingProven, verifiers v1 and v2" />
+        <Cell k="Rollup batches" v={batches ?? "…"} src={finals !== undefined ? `setoff-1, ${finals} final` : "setoff-1, RDK REST"} />
+        <Cell k="ML-DSA-87 anchors" v={snapshot?.anchors.length ?? "…"} src="one per batch, rdk anchors" />
+      </dl>
+    </div>
+  );
+}
+
+const ICONS: Record<string, ReactNode> = {
+  seal: (
+    <svg viewBox="0 0 40 40" aria-hidden="true"><rect x="5" y="10" width="30" height="21" rx="1.5" /><path d="M5 11l15 11 15-11" /><circle cx="29" cy="28" r="6.5" className="fill" /><path d="M26.5 28h5M29 25.5v5" className="cut" /></svg>
+  ),
+  cosign: (
+    <svg viewBox="0 0 40 40" aria-hidden="true"><path d="M6 30c4-1 6-9 9-9s1 7 4 7 4-6 6-6 2 3 4 3" /><path d="M24 7l8 8-12 12h-8v-8z" /><path d="M6 35h28" /></svg>
+  ),
+  prove: (
+    <svg viewBox="0 0 40 40" aria-hidden="true"><path d="M4 9h32M9 16h22M14 23h12M18 30h4" /><path d="M20 30v5" /><circle cx="20" cy="35.5" r="1.6" className="fill" /></svg>
+  ),
+  settle: (
+    <svg viewBox="0 0 40 40" aria-hidden="true"><path d="M20 4l13 5v9c0 9-6 15-13 18C13 33 7 27 7 18V9z" /><path d="M13.5 19.5l5 5 8.5-9.5" /></svg>
+  ),
+};
+
+const STEPS = [
+  {
+    icon: "seal", title: "Seal every obligation",
+    body: "Each member posts what it owes under an epoch key sealed to every member's registered ML-KEM-1024 key (hybrid with X25519). Outsiders read ciphertext: no names, no amounts.",
+    link: { href: "#/inbox", label: "Two views of the inbox" },
+  },
+  {
+    icon: "cosign", title: "Net it and co-sign",
+    body: "At the close the operator publishes the net plan. Each member recomputes the commitment C from the obligations it opened and co-signs it with ML-DSA-87; a false plan gets no signature.",
+    link: { href: "#/epochs", label: "Every epoch" },
+  },
+  {
+    icon: "prove", title: "Prove the netting",
+    body: "A zero-knowledge, hash-based STARK (Keccak-256 FRI over Stark252, no elliptic curve) proves the plan is the netting of the committed obligations. NettingVerifierV2 verifies it on chain and checks each co-signature with pqcVerify.",
+    link: { href: "#/proofs", label: "The STARK explorer" },
+  },
+  {
+    icon: "settle", title: "Settle only the difference",
+    body: "Only net transfers reach setoff-1, a qledger-v1 rollup with ML-DSA-87 anchors and fraud proofs. Court v7 refuses to lock margin for a net that is not proven, and slashes what breaks the rules.",
+    link: { href: "#/court", label: "The court" },
+  },
+];
+
+function HowItWorks() {
+  return (
+    <section className="lp-sec" aria-labelledby="lp-how">
+      <header className="lp-sec-head">
+        <p className="lp-eyebrow">How it works</p>
+        <h2 id="lp-how">Four steps, one epoch every two hours</h2>
+      </header>
+      <ol className="lp-steps">
+        {STEPS.map((s, i) => (
+          <li key={s.title}>
+            <span className="lp-icon">{ICONS[s.icon]}</span>
+            <span className="lp-step-n">0{i + 1}</span>
+            <h3>{s.title}</h3>
+            <p>{s.body}</p>
+            <a href={s.link.href}>{s.link.label} →</a>
+          </li>
+        ))}
+      </ol>
+    </section>
+  );
+}
+
+function Code({ lines, copy, label = "shell" }: { lines: string[]; copy: string; label?: string }) {
+  return (
+    <div className="lp-code">
+      <div className="lp-code-bar"><span>{label}</span><Copy text={copy} /></div>
+      <pre><code>{lines.map((l, i) => <span key={i} className={l.startsWith("#") ? "c" : undefined}>{l}{"\n"}</span>)}</code></pre>
+    </div>
+  );
+}
+
+function VerifyYourself({ strip }: { strip: StarkStrip }) {
+  const judge = "git clone https://github.com/setoff-fi/setoff && cd setoff && npm ci && cd ops && npm run judge";
+  // Epoch 29 has a committed record (evidence/stark/onchain-epoch-29.json); --all re-checks every recorded one.
+  const py = `python3 tools/stark_verify.py ${RECORDED.latest.epoch}`;
+  return (
+    <section className="lp-sec" aria-labelledby="lp-verify" id="verify">
+      <header className="lp-sec-head">
+        <p className="lp-eyebrow">Verify it yourself</p>
+        <h2 id="lp-verify">No key, no wallet, no trust in us</h2>
+      </header>
+      <div className="lp-verify">
+        <article>
+          <h3><span className="lp-tag">10 s</span> The six requirements</h3>
+          <p>One command re-reads every requirement from the public testnet and prints PASS or FAIL for each.</p>
+          <Code lines={["git clone https://github.com/setoff-fi/setoff", "cd setoff && npm ci", "cd ops && npm run judge", "# exit code 0 when all six pass"]} copy={judge} />
+          <a href={`${REPO}/blob/main/JUDGES.md`} target="_blank" rel="noreferrer">JUDGES.md →</a>
+        </article>
+        <article>
+          <h3><span className="lp-tag">1 call</span> The STARK transaction</h3>
+          <p>
+            Epoch {strip.latest.epoch}'s proof, accepted by NettingVerifierV2 <code>{shortHash(VERIFIERS[1].address, 4)}</code>.
+            Ask the chain for its receipt: status 1, <code>NettingProven</code> in the logs.
+          </p>
+          <Code lines={[`# ${strip.latest.tx}`, "curl -s https://evm-testnet.qore.host \\", "  -d '{\"method\":\"eth_getTransactionReceipt\",…}'"]} copy={evmReceiptCurl(strip.latest.tx)} />
+          <a href={evidenceUrl("stark-onchain.md")} target="_blank" rel="noreferrer">Every proof transaction →</a>
+        </article>
+        <article>
+          <h3><span className="lp-tag">Python</span> A second verifier</h3>
+          <p>
+            No shared code: it rebuilds the proof from the staging calldata, re-runs the STARK, and checks the operator's and
+            every member's ML-DSA-87 signature.
+          </p>
+          <Code lines={[py, "# --all: every proven epoch, and the forged ones rejected"]} copy={py} />
+          <a href={`${REPO}/blob/main/tools/stark_verify.py`} target="_blank" rel="noreferrer">tools/stark_verify.py →</a>
+        </article>
+      </div>
+    </section>
+  );
+}
+
+const ATTACKS = [
+  {
+    verdict: "Race won", title: "A forged batch, caught from the mempool",
+    body: "A bonded submitter posted batch 8 moving Tessel Wallet's 43.5 QOR. Our watchtower judged it before its block committed; the fraud proof was upheld in the next block.",
+    figure: "591 ms", figureNote: "1,000 QOR bond slashed",
+    tx: "770E3EC1695F8AEEFC41D0009EDA193CFC3DFC491F80E561EDF926A1FFE79D95", evidence: "fraud-drill-3.md",
+  },
+  {
+    verdict: "Refused on chain", title: "A malicious STARK, everyone signing",
+    body: "A proof whose trace breaks one rule, with the operator and all three members signing it. Every check before the STARK passed; NettingVerifierV2 reverted.",
+    figure: "InvalidProof", figureNote: "selector 0x09bde339",
+    tx: REFUSED_PROOF_TX, evidence: "stark-onchain.md",
+  },
+  {
+    verdict: "Refused", title: "A false net plan",
+    body: "The operator published a plan where Corvid Remit owed 10 QOR instead of 5. All three members recomputed it from the sealed obligations and refused to co-sign; the watchtower raised a signed alert.",
+    figure: "0 of 3", figureNote: "co-signatures",
+    tx: "356B0918D2F68D0A333D1F5F979E56F09ED63D3C0FF79BEBC6D0C3F811041D39", evidence: "statement-drill.md",
+  },
+  {
+    verdict: "Slashed", title: "Two statements for one epoch",
+    body: "The operator then signed the honest plan too. The court checked both ML-DSA-87 signatures with pqcVerify and took the bond: equivocation costs everything.",
+    figure: "300 QOR", figureNote: "operator bond slashed",
+    tx: "0x276fc5cd3d9ee62858d519d14043f3c94bdc6b5e62c46363b59b5d82051ad1e3", evidence: "statement-drill.md",
+  },
+];
+
+function Attacks() {
+  return (
+    <section className="lp-sec" aria-labelledby="lp-attacks">
+      <header className="lp-sec-head">
+        <p className="lp-eyebrow">Attacked on testnet, on purpose</p>
+        <h2 id="lp-attacks">Every attack refused, with its transaction</h2>
+      </header>
+      <ul className="lp-attacks">
+        {ATTACKS.map((a) => (
+          <li key={a.title}>
+            <p className="lp-verdict">{a.verdict}</p>
+            <p className="lp-fig">
+              <strong>{a.figure}</strong>
+              <span>{a.figureNote}</span>
+            </p>
+            <h3>{a.title}</h3>
+            <p className="lp-attack-body">{a.body}</p>
+            <p className="lp-attack-foot">
+              <TxLink hash={a.tx} />
+              <a href={evidenceUrl(a.evidence)} target="_blank" rel="noreferrer">Evidence →</a>
+            </p>
+          </li>
+        ))}
+      </ul>
+      <p className="lp-more"><a href="#/trust">Every drill, the threat model and the known limits →</a></p>
+    </section>
+  );
+}
+
+const DESTINATIONS = [
+  { href: "#/demo", k: "Demo", t: "One clearing cycle, step by step, replayed from the chain." },
+  { href: "#/proofs", k: "Proofs", t: "Every netting STARK: its statement, commitment and on-chain verdict." },
+  { href: "#/court", k: "Court", t: `Margin, claims and slashes. Court v7 ${shortHash(COURT_V7, 4)} locks only proven nets.` },
+  { href: "#/network", k: "Network", t: "Every rollup on the testnet, re-executed by our watchers." },
+  { href: "#/overview", k: "Overview", t: "The rollup right now: inbox, batches, the latest epoch's timeline." },
+  { href: REPO, k: "GitHub", t: "The code, the evidence, every claim with its transaction.", ext: true },
+];
+
+function Explore() {
+  return (
+    <section className="lp-sec" aria-labelledby="lp-explore">
+      <header className="lp-sec-head">
+        <p className="lp-eyebrow">Go deeper</p>
+        <h2 id="lp-explore">Everything here is read from the chain</h2>
+      </header>
+      <ul className="lp-dest">
+        {DESTINATIONS.map((d) => (
+          <li key={d.k}>
+            <a href={d.href} {...(d.ext ? { target: "_blank", rel: "noreferrer" } : {})}>
+              <strong>{d.k} <span aria-hidden="true">{d.ext ? "↗" : "→"}</span></strong>
+              <span>{d.t}</span>
+            </a>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
+function Closing() {
+  return (
+    <section className="lp-close" aria-label="Start">
+      <div>
+        <img src={`${BASE}brand/setoff-mark-paper.svg`} alt="" aria-hidden="true" className="lp-close-mark" width="52" height="60" />
+        <p className="lp-close-line">Nobody sees the obligations. <span>Anyone can verify the netting.</span></p>
+        <p className="lp-ctas">
+          <a className="lp-btn lp-btn-main" href="#/demo">Watch one clearing cycle <span aria-hidden="true">→</span></a>
+          <a className="lp-btn" href={REPO} target="_blank" rel="noreferrer">Source on GitHub ↗</a>
+        </p>
+      </div>
+    </section>
+  );
+}
+
+export function Landing() {
+  const strip = useStarkStrip();
+  return (
+    <div className="lp">
+      <Hero strip={strip} />
+      <div className="lp-body">
+        <HowItWorks />
+        <VerifyYourself strip={strip} />
+        <Attacks />
+        <Explore />
+      </div>
+      <Closing />
+    </div>
+  );
+}
