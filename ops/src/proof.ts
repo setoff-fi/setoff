@@ -13,7 +13,10 @@ import { anchorVerifierAbi } from "./abi/AnchorVerifier.ts";
 import { nettingVerifierAbi } from "./abi/NettingVerifier.ts";
 import { proofProbeAbi } from "./abi/ProofProbe.ts";
 
-const EVENT_ABIS: Abi[] = [clearingCourtAbi as Abi, anchorVerifierAbi as Abi, nettingVerifierAbi as Abi, proofProbeAbi as Abi];
+import { nettingVerifierV2Abi } from "./abi/NettingVerifierV2.ts";
+import { proofProbeV2Abi } from "./abi/ProofProbeV2.ts";
+
+const EVENT_ABIS: Abi[] = [clearingCourtAbi as Abi, anchorVerifierAbi as Abi, nettingVerifierAbi as Abi, proofProbeAbi as Abi, nettingVerifierV2Abi as Abi, proofProbeV2Abi as Abi];
 import { decodeQledgerTx } from "@qorechain/rdk";
 import { REST } from "./chain.ts";
 import { sleep } from "./util.ts";
