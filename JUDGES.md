@@ -14,12 +14,12 @@ Check a transaction: native `curl https://api-testnet.qore.host/cosmos/tx/v1beta
 | Requirement | What we do | One transaction | `npm run judge` line |
 |---|---|---|---|
 | ML-DSA-signed batches | Every `setoff-1` batch carries the operator's ML-DSA-87 anchor; `AnchorVerifier` re-checks each with `pqcVerify` | batch 0 anchored: `561B7C12B59A944966231F5F7ADA6E7BD0A8F50A7913430F49290345AFEF51C6` (native) | `1. ML-DSA-signed batches` |
-| Withdrawal | Members withdraw from the rollup to L1 with a Merkle path after finality (<!-- n:withdrawals -->53<!-- /n --> paid so far) | batch 74, member-d's own key: `8401C1B83EC15A235DEC6983696E7B01B16F05973CFE5CF4900FA1A6E0E3FD34` (native) | `2. Withdrawal` (lists every one, and the IBC exits) |
+| Withdrawal | Members withdraw from the rollup to L1 with a Merkle path after finality (<!-- n:withdrawals -->55<!-- /n --> paid so far) | batch 74, member-d's own key: `8401C1B83EC15A235DEC6983696E7B01B16F05973CFE5CF4900FA1A6E0E3FD34` (native) | `2. Withdrawal` (lists every one, and the IBC exits) |
 | Verified settlement receipt | The RDK receipt's six checks, its root equal to the one the `AnchorRegistry` recorded; a tampered copy fails | batch 0 recorded in the `AnchorRegistry`: `0x6c8fc7cc5e8597b85761564de34672ec6e8450bb9753247b74ab9b89b019e6b1` (EVM) | `3. Verified settlement receipt` |
 | Watchtower | A fraud drill against our own `rogue` submitter: its forged batch 8 overturned by our watchtower in the next block | the upheld challenge: `770E3EC1695F8AEEFC41D0009EDA193CFC3DFC491F80E561EDF926A1FFE79D95` (native) | `4. Watchtower` (also re-executes the latest batch) |
 | ML-KEM data protection | Each epoch key sealed to every member's registered ML-KEM-1024 key (+ X25519 since epoch 19) | an epoch key envelope: `F4D1CEAF15C4CDBB62B4D54BBF4272947CF0ABD9B1672ACD17D9E1188AB514B9` (native) | `5. ML-KEM data protection` |
 | Threat model | [THREAT_MODEL.md](THREAT_MODEL.md): each threat with its defence and evidence; attacks run on testnet | a forged debtor signature refused (`BadDebtorSignature`): `0x90b6ca90c713c0ba298966e4ce86ca12fc58bc8b1eb1c5685f11e21a1114b8d0` (EVM) | `6. Threat model` (every row has a defence and an evidence link that resolves) |
-| STARK netting (beyond the six) | `NettingVerifierV5` checks the STARK, the operator's and every member's ML-DSA-87 signature and every debtor's; court v10 locks a payment only after | epoch 44, 6 members, 24 obligations: `0x0454c197ffa4d1dd0205c9dcffc674af1b2546f46dcba81ac19af5f0e0028f2d` (EVM) | `Netting proven on chain, per verifier` and `Debtor signatures` (<!-- n:netting.coverage -->24 of 48<!-- /n --> epochs) |
+| STARK netting (beyond the six) | `NettingVerifierV5` checks the STARK, the operator's and every member's ML-DSA-87 signature and every debtor's; court v10 locks a payment only after | epoch 44, 6 members, 24 obligations: `0x0454c197ffa4d1dd0205c9dcffc674af1b2546f46dcba81ac19af5f0e0028f2d` (EVM) | `Netting proven on chain, per verifier` and `Debtor signatures` (<!-- n:netting.coverage -->25 of 49<!-- /n --> epochs) |
 
 A second, separate implementation (Python, same team): `python3 tools/stark_verify.py --all` rebuilds every proof that
 emitted `NettingProven` on chain from its calldata and re-checks the STARK and every ML-DSA-87 signature. More
@@ -32,6 +32,6 @@ transactions per requirement: [EVIDENCE.md](EVIDENCE.md); 120 claims re-read by 
 3. **One team runs every role** (operator, members, watchtowers, the `rogue` submitter of the drills), except
    `watchtower-ci` on GitHub's runners; the EVM relayer signs with secp256k1 and only carries data and QOR (§9, §19).
 4. **A claim pays only what the margin holds**, and a posted transfer is not always applied by qledger:
-   <!-- n:payments.applied -->93 of 97<!-- /n --> payments applied, the rest listed by `npm run judge` (§6, §20).
+   <!-- n:payments.applied -->95 of 99<!-- /n --> payments applied, the rest listed by `npm run judge` (§6, §20).
 5. **Security ≈ 125 bits classically, ≈ 83.6 quantum as a heuristic** ([derivation](docs/SECURITY.md)); reviewed
    internally, not audited; testnet only (§11). Earlier courts and verifiers: [History](docs/HISTORY.md).

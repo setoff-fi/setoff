@@ -47,8 +47,8 @@ testnet over IBC ([ibc-exit.md](ibc-exit.md)).
 endpoint answers 50 records and the script did not page, so the daemon's withdrawals of batches 51 to 72 were committed
 but not paid. It now pages with `start_index` and skips withdrawals already paid; the same run (18:03 UTC) paid those 18,
 16 by the operator (anyone may execute; the members of batches 51–69 now derive other addresses from their own seeds, so
-they were not the senders) and 2 by their recipients. `npm run judge` lists every one: **<!-- n:withdrawals -->53<!-- /n --> withdrawals executed on L1
-as of height <!-- n:height -->10,983,974<!-- /n -->** (`npm run docs:numbers`; the count grows with each daemon cycle).
+they were not the senders) and 2 by their recipients. `npm run judge` lists every one: **<!-- n:withdrawals -->55<!-- /n --> withdrawals executed on L1
+as of height <!-- n:height -->10,985,073<!-- /n -->** (`npm run docs:numbers`; the count grows with each daemon cycle).
 
 ## Re-checked by a second implementation
 

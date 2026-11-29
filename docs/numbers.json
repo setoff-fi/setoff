@@ -12,8 +12,8 @@
       "total": 120,
       "holding": 120,
       "checked": 120,
-      "height": 10983217,
-      "at": "2026-11-29 18:14 UTC"
+      "height": 10985072,
+      "at": "2026-11-29 18:59 UTC"
     },
     "fleet": {
       "reproduced": 2731,
@@ -26,29 +26,29 @@
     }
   },
   "chain": {
-    "nativeHeight": 10983974,
-    "evmBlock": 10983974,
-    "at": "2026-11-29 18:33 UTC",
+    "nativeHeight": 10985073,
+    "evmBlock": 10985073,
+    "at": "2026-11-29 18:59 UTC",
     "rollup": {
-      "batches": 88,
-      "finalized": 80,
-      "anchors": 87
+      "batches": 90,
+      "finalized": 83,
+      "anchors": 89
     },
     "anchorVerifier": {
       "address": "0xfb59232790d3ed23117c59e61d3d10c8bce35984",
-      "recorded": 85
+      "recorded": 89
     },
     "anchorRegistry": {
-      "recorded": 52,
+      "recorded": 56,
       "recordedRollups": 16,
-      "final": 42,
+      "final": 45,
       "finalRollups": 15
     },
     "epochs": {
-      "total": 48,
+      "total": 49,
       "demo": 29,
-      "confidential": 19,
-      "latest": 48,
+      "confidential": 20,
+      "latest": 49,
       "demoList": [
         2,
         3,
@@ -86,12 +86,12 @@
       "firstEpoch": 8,
       "lastEpoch": 46
     },
-    "withdrawalsExecuted": 53,
+    "withdrawalsExecuted": 55,
     "payments": {
-      "payments": 97,
-      "applied": 93,
-      "plannedQor": 277.51,
-      "appliedQor": 262.51,
+      "payments": 99,
+      "applied": 95,
+      "plannedQor": 283.56,
+      "appliedQor": 268.56,
       "unapplied": [
         "5#0",
         "5#1",
@@ -101,7 +101,7 @@
       "late": 19
     },
     "netting": {
-      "proven": 24,
+      "proven": 25,
       "epochs": [
         19,
         20,
@@ -126,7 +126,8 @@
         45,
         46,
         47,
-        48
+        48,
+        49
       ],
       "verifiers": [
         {
@@ -178,14 +179,15 @@
         {
           "key": "nettingVerifierV5",
           "address": "0x9bf73f4289a65eff580be16469386e862571d1b9",
-          "proven": 6,
+          "proven": 7,
           "epochs": [
             43,
             44,
             45,
             46,
             47,
-            48
+            48,
+            49
           ]
         }
       ]
