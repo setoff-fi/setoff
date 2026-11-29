@@ -40,7 +40,7 @@ const acc = await connectRole(role);
 const amount = toBase(process.argv[2] ?? "1");
 const msg = ibc.transfer({
   sourcePort: "transfer", sourceChannel: CHANNEL, token: { denom: "uqor", amount }, sender: acc.address, receiver,
-  timeoutTimestamp: ibcTimeoutTimestamp(1800), memo: "Corvid Remit: settled net payout, cycle exit",
+  timeoutTimestamp: ibcTimeoutTimestamp(1800), memo: process.env.IBC_MEMO ?? (role === "member-b" ? "Corvid Remit: settled net payout, cycle exit" : `setoff-1 withdrawal exit (${role})`),
 });
 const res = await acc.tx.signAndBroadcast([msg], "auto");
 log(`${role} sent ${Number(amount) / 1e6} QOR over ${CHANNEL} to ${receiver}: ${res.transactionHash}`);
