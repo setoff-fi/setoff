@@ -149,3 +149,21 @@ statements.
 | **`slashEquivocation` on v5: `EquivocationSlashed(epoch 17, 300 QOR)`, 30 QOR to the reporter, 270 QOR burned** | `0xb56ccb2e034d38d311516b26c060c0549646fecac8e9e324d25cdadf442befa6` |
 | A new 300 QOR bond | `0x9d2770a5d7023854debc283f7ff05a618ea75811aa8e7c12eddc09c3cc39f1c8` |
 | The same two statements again: **reverted `AlreadySlashed(17)`** | simulated, nothing on chain |
+
+## Court v6: lock and claim require the netting proof
+
+Court v6 (`contracts/src/ClearingCourt.sol`, tests `test/V6.t.sol` and `test/NettingVerifier.t.sol`) reads
+`NettingVerifier.proven(sha256(statement))` in `lock` and `claim` and reverts `NettingNotProven` when it is false, before
+any signature check; the verifier is an immutable constructor argument. v5's rules are unchanged (`firstEpoch`,
+`AlreadySlashed`, per-payment locks, pinned keys); slashing, disproving and executing do not need the proof. Its
+watchtower set is `watchtower-3` and `watchtower-4`, which have their own seeds, and `watchtower`, with a quorum of 2,
+so every quorum includes an independently seeded key. Court v5 is history (`clearingCourtV5`), `NettingGate` is retired.
+
+| Step | Transaction |
+|---|---|
+| Court v6 deployed at `0x0c5cd829c6d65dbcf01bce0a826f085a10928e26` (firstEpoch 25, nettingVerifier `0x49e3f5bd…d4b1`, 3,769,203 gas) | `0x423d4859b2d48a8c53f2a81bb9cb77bcfa5cc295511552a43584627e7a0f4cc7` |
+| Operator bond, 300 QOR | `0x2fde55106171568606650ea53e14082c057320f69609bb7022a6d58ca7684ae8` |
+| Margins, 40 QOR each (member-a, b, c) | `0xda08bc84…cefd`, `0x88aa884f…dd28`, `0x274613d0…9930` |
+| Epoch 25 netting proven by the daemon (`proveStaged`) | `0x8bde4195a3ef3abced0fab02c8850a416633f19e915d1e57db29e33da10da7ae` |
+| **`lock` of epoch 25 payment 0 on v6, statement proven: `MarginLocked`** (558,231 gas) | `0x7720f0abf80cc1dcd031fc6e0e869e70c6bd31bdebda6ec068c6618168cebfa3` |
+| Deployed bytecode equals the source (`npm run bytecode`) | — |

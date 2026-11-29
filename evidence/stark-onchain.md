@@ -53,6 +53,34 @@ Re-run: `cd ops && npm run stark:onchain -- <epoch> --tamper --gate` (operator m
 Members check the commitment: `npm run stark:check` (default role `watchtower-3`, which has its own seed).
 Anyone checks the bytecode: `(cd contracts && forge build) && npm run bytecode`.
 
+## Court v6 requires the proof, and the daemon proves every epoch
+
+ClearingCourt v6 (`contracts/src/ClearingCourt.sol`) takes `NettingVerifier` as an immutable constructor argument;
+`lock` and `claim` revert `NettingNotProven(H(statement))` unless `proven(H(statement))` is true, before any signature
+is checked. Everything else of v5 is kept. `NettingGate` is retired (it stays in front of v5 for the epoch-19 record).
+Since epoch 25 the operations daemon (`ops/src/daemon.ts`) runs `stark:onchain` after the co-signatures and before the
+locks of every epoch; a failed proof is logged, the cycle goes on, and that epoch's locks are refused.
+
+| | |
+|---|---|
+| Court v6 | `0x0c5cd829c6d65dbcf01bce0a826f085a10928e26`, deploy tx `0x423d4859b2d48a8c53f2a81bb9cb77bcfa5cc295511552a43584627e7a0f4cc7` (block 10959355, 3,769,203 gas); `firstEpoch` 25; `nettingVerifier()` = `0x49e3f5bd…d4b1`; watchtowers `watchtower-3`, `watchtower-4` (own seeds) and `watchtower`, quorum 2 |
+| Bond and margins | 300 QOR `0x2fde55106171568606650ea53e14082c057320f69609bb7022a6d58ca7684ae8`; 40 QOR each: member-a `0xda08bc84…cefd`, member-b `0x88aa884f…dd28`, member-c `0x274613d0…9930` |
+| Bytecode | `npm run bytecode`: ✓ ClearingCourt (v6) 15,311 bytes, ✓ NettingVerifier 17,052 bytes match the source |
+
+**Epoch 25, the first epoch the daemon proved by itself** (confidential, 7 obligations, cycle started 08:31 UTC):
+
+| Step | Transaction | Gas | Result |
+|---|---|---|---|
+| stage the proof, 5 chunks | `0xfd4844f5…b371`, `0xb8689633…88f2`, `0x3ddf4be5…7dd3`, `0x85344429…ba30`, `0x2afd08ab…4489` | 138,435,294 | stored |
+| **`proveStaged`** (block 10959602) | **`0x8bde4195a3ef3abced0fab02c8850a416633f19e915d1e57db29e33da10da7ae`** | 17,992,638 | **statement `0x35bff24c…473a` netting proven** |
+| **court v6 `lock`, payment 0** (proven) | **`0x7720f0abf80cc1dcd031fc6e0e869e70c6bd31bdebda6ec068c6618168cebfa3`** | 558,231 | `MarginLocked` |
+| court v6 `lock`, payment 1 (proven) | `0xc6de7a064f428db04d3e957ead1ee6577e81e61cd277d272eeefaf4dc15a5f5f` | 558,447 | `MarginLocked` |
+
+Cost of the proof step in the cycle: 102.1 s (78.5 s of it proving, TypeScript, one thread), 156,427,932 gas, 17.6 QOR
+of relayer fees. The whole cycle took 9.1 min (before: about 7). Per-epoch records: `evidence/stark/onchain-epoch-<n>.json`
+and the `nettingProof` field of each line of `evidence/operations.jsonl`. The daemon re-opens the relayer's scoped EVM
+window (same targets) when fewer than 40 transactions, 3,000 blocks or 300 QOR remain.
+
 ## What is proven on chain, exactly
 
 `NettingVerifier.proveStaged` accepted only because all of the following hold:
@@ -81,8 +109,8 @@ Anyone checks the bytecode: `(cd contracts && forge build) && npm run bytecode`.
 - **Validity rules outside arithmetic**: signatures, `(debtor, seq)` freshness, scope and the epoch's gross cap stay
   checked by members and watchtowers (and by the RISC Zero guest).
 - **Inclusion**: the operator could still have left an obligation out (LIMITS §5).
-- **The court**: court v5 predates the proof and still accepts `lock`/`claim` directly; `NettingGate` is the path that
-  requires it.
+- **Earlier courts**: courts v2–v5 (epochs 1–24) predate the proof and accept `lock`/`claim` without it; court v6
+  (from epoch 25) requires it.
 
 ## Security
 
@@ -141,4 +169,8 @@ the statement). This argument is ours and not machine-checked.
   truncated and non-canonical proofs fail; a fuzz test changes one random word by a random XOR (256 runs, all
   rejected); `prove` checks scope, the deterministic plan, the operator's signature (forged, wrong message, rotated
   key) and records once; staged upload; the netproof bytes equal the TypeScript ones; `NettingGate` refuses an
-  unproven statement and then locks and claims through the court once it is proven.
+  unproven statement and then locks and claims through the court once it is proven; court v6 itself refuses `lock`
+  before the TypeScript proof is verified and accepts `lock` and `claim` after (`test_courtV6RequiresTheVerifiedProof`).
+- `contracts/test/V6.t.sol`: court v6 refuses `lock` and `claim` on an unproven statement, accepts a proven one, a
+  proof opens only its own statement bytes, a proven statement still needs both signatures, and v5's rules hold
+  (firstEpoch, one slash per epoch, unproven equivocations still slash, per-payment locks, quorum disproof, pinned keys).

@@ -1,0 +1,63 @@
+{
+  "epoch": 25,
+  "confidential": true,
+  "statementHash": "0x35bff24c378af8aa52b149f0d119d99112eaea6b628d2e6c6375dd772f2b473a",
+  "obligationsHash": "0x257241c829214ffb07aa2204a935e76a5266cd820aca5d3912c83b009c70fe41",
+  "count": 7,
+  "members": [
+    "qor1hzlg85ctzu07v874mwjr0qmgtwtfzqxjz9q4ts",
+    "qor1jud6h285leqqpy282c5l7su96xrcveuuvutpue",
+    "qor1rega5keerdjfqr7rguvf2e80nenp5k8m6ppp7f",
+    ""
+  ],
+  "nets": [
+    "-2700000",
+    "5710000",
+    "-3010000",
+    "0"
+  ],
+  "commitment": "0x064426c2c1196673e450e81691df74a40dd09cecb042d161418dad775b3c5589",
+  "proofBytes": 191712,
+  "provingSeconds": 78.5,
+  "security": {
+    "conjecturedBits": 130,
+    "queries": 36,
+    "blowup": 8,
+    "grindingBits": 22,
+    "field": "Stark252 (p = 2^251 + 17·2^192 + 1)",
+    "hash": "Keccak-256"
+  },
+  "verifier": "0x49e3f5bddb228d510a94b7311426dc5302b9d4b1",
+  "imageId": "0xf11b9e32782afecc9ab4d1771d4f3a38a2123565f0ba06ad654201d6a2a84c6e",
+  "stageTxs": [
+    {
+      "tx": "0xfd4844f5578d8ac3a866278ac4a243ce77a44b1af66997ac62dec39046a2b371",
+      "gasUsed": "27741912",
+      "block": "10959597"
+    },
+    {
+      "tx": "0xb868963359567464c95b5e771b045c593573ff89dd4dbc43dd82090d9a1688f2",
+      "gasUsed": "27725304",
+      "block": "10959598"
+    },
+    {
+      "tx": "0x3ddf4be54d8d8f0f9816ba2052d4df61e273339b23915f7d740a27fef65c7dd3",
+      "gasUsed": "27725148",
+      "block": "10959599"
+    },
+    {
+      "tx": "0x85344429a00a54177fb86ccc6d3dcb4ca1b406bbfbfce7e29c54d1eb5422ba30",
+      "gasUsed": "27725388",
+      "block": "10959600"
+    },
+    {
+      "tx": "0x2afd08ab62ace56553179167969a72188c236f16e1f6631c7b995b3943704489",
+      "gasUsed": "27517542",
+      "block": "10959601"
+    }
+  ],
+  "verifyTx": "0x8bde4195a3ef3abced0fab02c8850a416633f19e915d1e57db29e33da10da7ae",
+  "verifyBlock": "10959602",
+  "verifyGas": "17992638",
+  "operatorSignatureSha256": "0xd221dd55def212214895ffd733c1b2be81c945dec0a2526eb81fc984ea002a5d"
+}
