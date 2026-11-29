@@ -302,6 +302,18 @@ if (dep.revertProbe?.address) {
   console.log(`\nNetting proven on chain, per verifier (NettingProven events):\n${lines.join("\n")}`);
 }
 
+// Not a requirement: which net payments qledger-v1 APPLIED. A posted transfer is not a payment: the ledger skips one
+// it cannot apply (balance, nonce, signature) without a trace, so the whole inbox is re-executed here entry by entry
+// (src/payments.ts) and only applied transfers count, each for one payment.
+{
+  const { paymentOutcomes, publicStatement, summarize } = await import("./payments.ts");
+  const outside = await replay({ chainId: CHAIN_ID, rollupId: ROLLUP, operator: dep.operator, watchtower: dep.watchtower, pqcKey }, entries);
+  const list = paymentOutcomes({ chainId: CHAIN_ID, rollupId: ROLLUP }, outside.epochs.values(), entries, { statementOf: publicStatement, batches });
+  const s = summarize(list);
+  const late = existsSync(`${root}evidence/late-payments.jsonl`) ? readFileSync(`${root}evidence/late-payments.jsonl`, "utf8").split("\n").filter(Boolean).length : 0;
+  console.log(`\nNet payments applied by qledger (inbox re-executed here): ${s.applied} of ${s.payments} payments of the epochs' statements, ${s.appliedQor} of ${s.plannedQor} QOR${s.unapplied.length ? `; not applied: ${s.unapplied.join(", ")}` : ""}${late ? ` (${late} paid late, evidence/late-payments.jsonl)` : ""}`);
+}
+
 const failed = results.filter((r) => !r.pass).length;
 console.log(`\n${6 - failed}/6 requirements pass. Long forms: npm run verify, npm run proof:check, PROOF.md.`);
 process.exit(failed ? 1 : 0);

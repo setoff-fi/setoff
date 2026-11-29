@@ -5,7 +5,7 @@
 //   tsx src/numbers.ts             read the chain (no key, ≤2 REST requests/s) and the repo; write numbers.json and the docs
 //   tsx src/numbers.ts --offline   recount the repo numbers only, keep the chain numbers of numbers.json; write the docs
 //   tsx src/numbers.ts --check     no network: exit 1 if the repo numbers changed since numbers.json or a doc is stale
-import { readFileSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { createPublicClient, formatEther, http, type Hex } from "viem";
 import { DOCS, NUMBERS_FILE, ROOT, loadNumbers, render, repoNumbers, type ChainNumbers, type Numbers } from "./numbers-lib.ts";
 
@@ -80,6 +80,14 @@ async function chainNumbers(): Promise<ChainNumbers> {
   const epochs = { total: opened.length, demo, confidential: opened.length - demo, latest: Math.max(...opened.map((v) => Number(v.epoch))), demoList };
   console.log("epochs", epochs);
 
+  // Net payments qledger applied, from the public statements (src/payments.ts publicStatement) and the inbox.
+  const { paymentOutcomes, publicStatement, summarize } = await import("./payments.ts");
+  const outside = await replay({ chainId: CHAIN_ID, rollupId: ROLLUP, operator: dep.operator, watchtower: dep.watchtower, pqcKey }, entries);
+  const lateFile = `${ROOT}evidence/late-payments.jsonl`;
+  const late = existsSync(lateFile) ? readFileSync(lateFile, "utf8").split("\n").filter(Boolean).length : 0;
+  const payments = { ...summarize(paymentOutcomes({ chainId: CHAIN_ID, rollupId: ROLLUP }, outside.epochs.values(), entries, { statementOf: publicStatement, batches })), late };
+  console.log("payments", payments);
+
   const ops = readFileSync(`${ROOT}evidence/operations.jsonl`, "utf8").split("\n").filter(Boolean).map((l) => JSON.parse(l) as { epoch: number });
   const daemon = { cycles: ops.length, firstEpoch: ops[0]?.epoch ?? 0, lastEpoch: ops[ops.length - 1]?.epoch ?? 0 };
 
@@ -121,7 +129,7 @@ async function chainNumbers(): Promise<ChainNumbers> {
 
   return {
     nativeHeight, evmBlock, at: `${tip!.block.header.time.slice(0, 16).replace("T", " ")} UTC`,
-    rollup, anchorVerifier, anchorRegistry, epochs, daemon, withdrawalsExecuted, netting, court: courtNumbers,
+    rollup, anchorVerifier, anchorRegistry, epochs, daemon, withdrawalsExecuted, payments, netting, court: courtNumbers,
   };
 }
 

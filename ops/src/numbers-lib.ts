@@ -29,6 +29,11 @@ export interface ChainNumbers {
   epochs: { total: number; demo: number; confidential: number; latest: number; demoList?: number[] };
   daemon: { cycles: number; firstEpoch: number; lastEpoch: number };
   withdrawalsExecuted: number;
+  /**
+   * Net payments of the epochs' statements that qledger-v1 APPLIED, the inbox re-executed entry by entry
+   * (src/payments.ts); `unapplied` lists "epoch#index". Absent in files written before it was measured.
+   */
+  payments?: { payments: number; applied: number; plannedQor: number; appliedQor: number; unapplied: string[]; late: number };
   netting: { proven: number; epochs: number[]; verifiers: { key: string; address: string; proven: number; epochs: number[] }[] };
   court: { address: string; version: string; bondQor: number; marginQor: Record<string, number>; totalMarginQor: number; watchtowers: number; quorum: number; firstEpoch: number };
 }
@@ -151,6 +156,7 @@ export function inlineValues(v: Numbers): Record<string, string> {
     "epochs.confidentialRanges": c.epochs.demoList ? ranges(confidentialOf(c.epochs.demoList, c.epochs.latest)) : "see `npm run judge`",
     "daemon.cycles": String(c.daemon.cycles),
     "withdrawals": String(c.withdrawalsExecuted),
+    "payments.applied": c.payments ? `${c.payments.applied} of ${c.payments.payments}` : "see `npm run judge`",
     "netting.proven": String(c.netting.proven),
     "netting.coverage": coverage(c.netting.epochs, c.epochs.total),
     "netting.epochs": c.netting.epochs.join(", "),
@@ -172,6 +178,7 @@ export function block(v: Numbers): string {
     ["Netting proven on chain (every `NettingVerifier`)", `${coverage(c.netting.epochs, c.epochs.total)} epochs proven, ${c.netting.proven} statements (not proven: ${ranges(notProven(c.netting.epochs, c.epochs.latest))}): ${c.netting.verifiers.map((v) => `${v.key.replace(/^nettingVerifier/, "") || "V1"} epoch${v.epochs.length === 1 ? "" : "s"} ${v.epochs.join(", ") || "none"}`).join("; ")} ([evidence](${rel("evidence/stark-onchain.md")}))`],
     ["Epochs opened", `${c.epochs.total} (latest ${c.epochs.latest}): ${c.epochs.demo} demo (readable with the published observer key), ${c.epochs.confidential} confidential`],
     ["Daemon cycles logged", `${c.daemon.cycles} in [\`evidence/operations.jsonl\`](${rel("evidence/operations.jsonl")}) (epochs ${c.daemon.firstEpoch}–${c.daemon.lastEpoch})`],
+    ...(c.payments ? [["Net payments applied by qledger", `${c.payments.applied} of ${c.payments.payments} (${c.payments.appliedQor} of ${c.payments.plannedQor} QOR), inbox re-executed entry by entry; not applied: ${c.payments.unapplied.join(", ") || "none"}${c.payments.late ? `; ${c.payments.late} paid late ([late payments](${rel("evidence/late-payments.md")}))` : ""}`] as [string, string]] : []),
     ["Withdrawals executed on L1", `${c.withdrawalsExecuted} \`MsgExecuteWithdrawal\` for \`setoff-1\``],
     [`ClearingCourt ${c.court.version} (live)`, `\`lock\`/\`claim\` only for netting-proven statements; bond ${qor(c.court.bondQor)}; margins ${margins} QOR (total ${qor(c.court.totalMarginQor)}); ${c.court.quorum}-of-${c.court.watchtowers} watchtowers; \`firstEpoch\` ${c.court.firstEpoch}`],
     ["Fleet audit", `${n(r.fleet.reproduced)}/${n(r.fleet.batches)} batches of ${r.fleet.rollups} qledger-v1 rollups reproduced (${n(r.fleet.otherBatches)} of ${r.fleet.otherRollups} other rollups), ${r.fleet.at} ([audit](${rel("evidence/fleet-audit.md")}))`],
