@@ -40,13 +40,11 @@ transactions per requirement: [EVIDENCE.md](EVIDENCE.md); <!-- n:claims.total --
 3. **One team runs every role** (operator, members, watchtowers, the `rogue` submitter of the drills), `watchtower-ci`
    included: it runs on GitHub's runners, but we generated its seed and a copy stays on our machine, so it is not an
    independent watchtower (§4); the EVM relayer signs with secp256k1 and carries data (§9, §19).
-4. **A claim pays only what the margin holds**, and a posted transfer is not always applied by qledger:
-   <!-- n:payments.applied -->102 of 106<!-- /n --> payments applied, the rest listed by `npm run judge` (§6, §20).
-   - **5#0, 5#1, 6#0**: deliberate defaults in the early court drills (epochs 5 and 6, courts v3 and v4), left to the
-     court: member-a's unfunded 7 QOR executed from its margin (`0xc3412a8d…2a02`), member-c's unpaid 2 QOR claimed
-     (`0x9fb4972e…257d`), member-c's unpaid 3.5 QOR executed from its margin (`0x50af1ff1…4c0b`) ([court](evidence/court.md)).
-   - **47#1**: member-d's 2.5 QOR left unpaid on purpose to exercise court v10's claim, paid to member-e from member-d's
-     margin (`0x92e2f287…00b3`, [court v10](evidence/court-v10.md)).
+4. **A claim pays only what the margin holds**, and a posted transfer is not always applied by qledger. Every net
+   payment's settlement, read from the chain by `npm run judge` (the ledger re-executed, then every court's
+   `ClaimOpened`/`ClaimExecuted`/`ClaimDisproved` on the payment's statement and index): <!-- n:payments.accounted -->x<!-- /n -->
+   ([court](evidence/court.md), [court v10](evidence/court-v10.md); §6, §20). The drill defaults were left unpaid on
+   purpose in the early court drills (courts v3 and v4, retired); 47#1 on purpose to exercise court v10's claim.
    - **The secp256k1 relayer holds QOR in transit**: it funds and forwards margins and watcher bonds, so a stolen relayer
      key could take what is in transit, not what the court holds (§7, §19).
 5. **Security ≈ 125 bits classically, ≈ 83.6 quantum as a heuristic** ([derivation](docs/SECURITY.md)); reviewed

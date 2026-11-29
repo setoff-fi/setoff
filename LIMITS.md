@@ -199,8 +199,10 @@ bug.
     always the batch that holds them (epoch 45: batch 71, the transfers are in batch 72). The epochs run by hand for
     proofs and key rotation (35, 37, 40, 43, 44) never had their payments sent. Epoch 11's missing payment and those
     epochs' payments were paid late, from the accounts each epoch's opening names, under the same statement
-    ([`evidence/late-payments.md`](evidence/late-payments.md)). The court drill epochs 2, 5, 6 and 17 were not: their
-    defaults were the drills, epoch 5's was settled by a court claim, and their courts are retired. A
+    ([`evidence/late-payments.md`](evidence/late-payments.md)). The court drill epochs 2, 5, 6 and 17 were not paid late:
+    their defaults were the drills, and their courts are retired. Every payment's end, read from the chain (the
+    ledger, then each court's claims on the payment's statement and index; `npm run judge`):
+    <!-- n:payments.accounted -->106 of 106 net payments accounted for: 102 on the ledger (19 of them late), 1 by the court from margin (47#1: court v10 `0x92e2f287…00b3`), 3 drill defaults (court drills, each claim executed from the debtor's margin: 5#0 by court v3 `0xd54033c2…fe0c`; 5#1 by court v3 `0xc3412a8d…2a02` and again court v4 `0x5b57d3e2…be77`; 6#0 by court v4 `0x50af1ff1…bc0b`)<!-- /n -->. A
     replay checks an obligation against the debtor's current ML-DSA-87 key, so after member-f's rotation epoch 43's
     member-f obligations replay as badly signed; their payments are counted under the statement NettingVerifierV5
     proved (`evidence/stark/onchain-epoch-43.json`).

@@ -168,8 +168,7 @@ Stated plainly in [`LIMITS.md`](LIMITS.md). The main ones:
   a copy stays on our machine, so its key is not independent of us; court v10's 2-of-4 quorum shows the mechanism, not
   independent operators (LIMITS §4). The secp256k1 relayer holds QOR in transit (margins, watcher
   bonds);
-- not every posted transfer is applied by qledger (<!-- n:payments.applied -->102 of 106<!-- /n --> applied; LIMITS §20), and
-  a creditor recovers at most the debtor's margin;
+- not every posted transfer is applied by qledger, and a creditor recovers at most the debtor's margin: <!-- n:payments.accounted -->x<!-- /n --> (LIMITS §20);
 - courts v4 to v9 pin keys and refuse a rotated one; only court v10 reads `MemberKeys` (LIMITS §16).
 
 ## Run your own watchtower
