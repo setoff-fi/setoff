@@ -5,7 +5,7 @@ import { sha256 } from "@noble/hashes/sha2";
 import { concat, enc } from "../bytes.ts";
 import type { Opening, SignedObligation } from "../messages.ts";
 import { P, bytesToBig, feBytes } from "./field.ts";
-import { MEMBERS, SLOTS, packed, type SlotObligation } from "./air.ts";
+import { AIR_V2, AIR_V3, SMALL_SLOTS, type SlotObligation } from "./air.ts";
 import { saltedSponge } from "./poseidon.ts";
 
 export const SALT_TAG = enc.encode("SETOFF/v1/stark-salt");
@@ -16,15 +16,18 @@ export function starkSalt(epochKey: Uint8Array): bigint {
   return bytesToBig(sha256(concat(SALT_TAG, epochKey))) % P;
 }
 
-/** The member slots: the opening's trading members (with a qledger account), in opening order, padded to 4. */
-export function memberSlots(opening: Opening): string[] {
+/**
+ * The member slots: the opening's trading members (with a qledger account), in opening order. At most `max` of them
+ * (8, NettingVerifierV3's AIR, by default; 4 for v1 and v2).
+ */
+export function memberSlots(opening: Opening, max: number = AIR_V3.MEMBERS): string[] {
   const parties = opening.members.filter((m) => m.accountId.some((b) => b !== 0)).map((m) => m.member);
-  if (parties.length > MEMBERS) throw new RangeError(`the netting proof covers at most ${MEMBERS} trading members`);
+  if (parties.length > max) throw new RangeError(`the netting proof covers at most ${max} trading members`);
   return parties;
 }
 
-export function slotObligations(slots: string[], obligations: Pick<SignedObligation, "debtor" | "creditor" | "amount">[]): SlotObligation[] {
-  if (obligations.length > SLOTS) throw new RangeError(`the netting proof covers at most ${SLOTS} obligations`);
+export function slotObligations(slots: string[], obligations: Pick<SignedObligation, "debtor" | "creditor" | "amount">[], max: number = AIR_V3.SLOTS): SlotObligation[] {
+  if (obligations.length > max) throw new RangeError(`the netting proof covers at most ${max} obligations`);
   return obligations.map((o) => {
     const debtor = slots.indexOf(o.debtor), creditor = slots.indexOf(o.creditor);
     if (debtor < 0 || creditor < 0) throw new Error("obligation party is not a trading member");
@@ -33,15 +36,23 @@ export function slotObligations(slots: string[], obligations: Pick<SignedObligat
 }
 
 /**
- * C = salted Poseidon sponge of the 16 slot values v = 16·amount + 4·debtorSlot + creditorSlot, the epoch's valid
- * obligations in inbox order, then zeros. What a member recomputes to check the operator's commitment.
+ * C = salted Poseidon sponge of the slot values (air.ts: v = 16·amount + 4·debtorSlot + creditorSlot for the first four
+ * member slots, plus 2^54·(2·⌊debtor/4⌋ + ⌊creditor/4⌋) beyond them), the epoch's valid obligations in inbox order, then
+ * zeros: over 16 slots when the epoch has at most 16 obligations (the C of v1 and v2, and of the RISC Zero guest of
+ * §3.12, which computes it for at most 16 obligations and 4 trading members), over 64 slots (v3) otherwise. What a
+ * member recomputes to check the operator's commitment. Throws past 64 obligations or 8 trading members.
  */
 export function nettingCommitment(opening: Opening, obligations: Pick<SignedObligation, "debtor" | "creditor" | "amount">[], epochKey: Uint8Array): bigint {
   const slots = memberSlots(opening);
-  const vals = slotObligations(slots, obligations).map((o) => packed(o.amount, o.debtor, o.creditor));
-  while (vals.length < SLOTS) vals.push(0n);
+  const vals = slotObligations(slots, obligations).map((o) => AIR_V3.packed(o.amount, o.debtor, o.creditor));
+  const length = vals.length <= SMALL_SLOTS ? SMALL_SLOTS : AIR_V3.SLOTS;
+  while (vals.length < length) vals.push(0n);
   return saltedSponge(starkSalt(epochKey), vals);
 }
+
+/** Whether an epoch fits v1/v2's AIR (at most 16 obligations, 4 trading members), whose C nettingCommitment equals. */
+export const fitsV2 = (opening: Opening, obligations: number): boolean =>
+  obligations <= AIR_V2.SLOTS && memberSlots(opening).length <= AIR_V2.MEMBERS;
 
 /**
  * "SETOFF/v1/netproof" | H(statement) | C (32 bytes) | imageId (32 bytes): what the operator signs to stand behind a
