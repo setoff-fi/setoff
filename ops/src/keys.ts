@@ -35,6 +35,8 @@ export const ROLES = [
   "watchtower-ci", // an outside challenger with its own seed, run by GitHub Actions on GitHub's machines, not ours
                    // (secret WATCHTOWER_CI_MNEMONIC -> SETOFF_MNEMONIC_WATCHTOWER_CI): no epoch key, no court seat;
                    // re-checks everything public and challenges with its own key (ops/src/watchtower-ci.ts)
+  "member-d",   // two more trading members, each with its OWN seed (~/.config/setoff/member-d.mnemonic, mode 600),
+  "member-e",   // enrolled by src/enroll.ts for epochs past four trading members (NettingVerifierV3/V4: up to 8)
 ] as const;
 export type Role = (typeof ROLES)[number];
 
