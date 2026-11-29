@@ -6,7 +6,7 @@
 day. They record every obligation **sealed with ML-KEM-1024** to the current members; at the close they **co-sign the
 net plan with ML-DSA-87**; only the net transfers reach `setoff-1`, a native `qledger-v1` rollup protected by fraud
 proofs and ML-DSA-87 anchors. A **ClearingCourt** on the EVM lane enforces the promises with nothing but
-`pqcVerify`: margin for defaults, a 2-of-3 watchtower quorum for disproofs (court v5), slashing for an operator that signs
+`pqcVerify`: margin for defaults, a 2-of-3 watchtower quorum for disproofs (court v6, which also requires the netting proof), slashing for an operator that signs
 twice. A **zero-knowledge STARK of the netting**, verified by `NettingVerifier` on QoreChain's EVM (chain 9800), shows
 that a confidential epoch's plan nets its committed obligations, without revealing them.
 
@@ -38,7 +38,7 @@ cd .. && python3 -m venv .venv && .venv/bin/pip install dilithium-py==1.5.1 && .
 
 | # | What | Transaction |
 |---|---|---|
-| 0 | **Netting proven on chain**: `NettingVerifier` verifies the zero-knowledge STARK of confidential epoch 19's netting and the operator's ML-DSA-87 netproof signature (18.0M gas); a tampered copy reverts (`0x140d3051…3de1`), the gate refuses unproven epoch 18 (`0x5e049813…cac3`) | `0x79af99f63c2542a2cc9ec86ad1b98b4a1fdeb88926025250669d07cd86471016` |
+| 0 | **Netting proven on chain**: `NettingVerifier` verifies the zero-knowledge STARK of confidential epoch 19's netting and the operator's ML-DSA-87 netproof signature (18.0M gas); a tampered copy reverts (`0x140d3051…3de1`), the gate refuses unproven epoch 18 (`0x5e049813…cac3`). Court v6 (`0x0c5cd829…8e26`) refuses `lock`/`claim` itself without the proof, and the daemon proves every epoch from 25 (epoch 25 `0x8bde4195…a7ae`, then v6 locks its margin `0x7720f0ab…bfa3`; claims C62–C64) | `0x79af99f63c2542a2cc9ec86ad1b98b4a1fdeb88926025250669d07cd86471016` |
 | 1 | Rollup `setoff-1` created (custom, optimistic, `qledger-v1`, based) | `237C0A5AF144649CCC6D8F5730F71F7A44E7E694219B45EC0213BE5EBF69FFD1` |
 | 2 | A sealed obligation: 4.8 KB nobody outside the epoch can read | `3EEB1806A79CAC972644AB194E956D083BB980BBB43235A62D27BCEF1DABB5C3` |
 | 3 | Batch anchored with the creator's ML-DSA-87 key (receipt 6/6 checks) | `561B7C12B59A944966231F5F7ADA6E7BD0A8F50A7913430F49290345AFEF51C6` |
@@ -56,20 +56,20 @@ All of them, and the rest of the evidence, are indexed in [`EVIDENCE.md`](EVIDEN
 
 <!-- numbers:start -->
 
-Measured at native height 10,959,100 (EVM block 10,959,100), 2026-11-29 08:24 UTC, by `npm run docs:numbers`; repo numbers re-counted by `npm run docs:check` in CI.
+Measured at native height 10,959,907 (EVM block 10,959,907), 2026-11-29 08:44 UTC, by `npm run docs:numbers`; repo numbers re-counted by `npm run docs:check` in CI.
 
 | What | Value |
 |---|---|
-| `setoff-1` batches | 42 submitted, 42 finalized; 41 ML-DSA-87 anchors on L1 |
-| AnchorVerifier (Solidity, `pqcVerify`) | 41 `setoff-1` anchors recorded (`0xfb592327…`) |
+| `setoff-1` batches | 46 submitted, 42 finalized; 45 ML-DSA-87 anchors on L1 |
+| AnchorVerifier (Solidity, `pqcVerify`) | 45 `setoff-1` anchors recorded (`0xfb592327…`) |
 | AnchorRegistry (any rollup) | 41 anchors of 16 rollups recorded; 35 (14 rollups) attested final by a watchtower quorum |
-| Netting proven on chain (`NettingVerifier`) | 2 statements, epochs 19, 20 ([evidence](evidence/stark-onchain.md)) |
-| Epochs opened | 24 (latest 24): 15 demo (readable with the published observer key), 9 confidential |
+| Netting proven on chain (`NettingVerifier`) | 3 statements, epochs 19, 20, 25 ([evidence](evidence/stark-onchain.md)) |
+| Epochs opened | 25 (latest 25): 15 demo (readable with the published observer key), 10 confidential |
 | Daemon cycles logged | 14 in [`evidence/operations.jsonl`](evidence/operations.jsonl) (epochs 8–23) |
-| Withdrawals executed on L1 | 18 `MsgExecuteWithdrawal` for `setoff-1` |
-| ClearingCourt v5 | bond 300 QOR; margins member-a 40, member-b 40, member-c 40 QOR; 2-of-3 watchtowers; `firstEpoch` 13 |
+| Withdrawals executed on L1 | 24 `MsgExecuteWithdrawal` for `setoff-1` |
+| ClearingCourt v6 | `lock`/`claim` only for netting-proven statements; bond 300 QOR; margins member-a 40, member-b 40, member-c 40 QOR; 2-of-3 watchtowers; `firstEpoch` 25 |
 | Fleet audit | 2,263/2,263 batches of 16 qledger-v1 rollups reproduced (2,235 of 15 other rollups), 2026-11-28T20:01 UTC ([audit](evidence/fleet-audit.md)) |
-| Claims | 61/61 hold at height 10,938,098, 2026-11-28 23:54 UTC ([PROOF.md](PROOF.md)) |
+| Claims | 64/64 hold at height 10,959,863, 2026-11-29 08:43 UTC ([PROOF.md](PROOF.md)) |
 | Tests (declared in the test files) | core 30, ops 6, web 46, contracts 169 (Foundry), tools 11 (Python); 262 in all |
 
 <!-- numbers:end -->

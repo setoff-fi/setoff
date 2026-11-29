@@ -9,11 +9,11 @@
       "total": 262
     },
     "claims": {
-      "total": 61,
-      "holding": 61,
-      "checked": 61,
-      "height": 10938098,
-      "at": "2026-11-28 23:54 UTC"
+      "total": 64,
+      "holding": 64,
+      "checked": 64,
+      "height": 10959863,
+      "at": "2026-11-29 08:43 UTC"
     },
     "fleet": {
       "reproduced": 2263,
@@ -26,17 +26,17 @@
     }
   },
   "chain": {
-    "nativeHeight": 10959100,
-    "evmBlock": 10959100,
-    "at": "2026-11-29 08:24 UTC",
+    "nativeHeight": 10959907,
+    "evmBlock": 10959907,
+    "at": "2026-11-29 08:44 UTC",
     "rollup": {
-      "batches": 42,
+      "batches": 46,
       "finalized": 42,
-      "anchors": 41
+      "anchors": 45
     },
     "anchorVerifier": {
       "address": "0xfb59232790d3ed23117c59e61d3d10c8bce35984",
-      "recorded": 41
+      "recorded": 45
     },
     "anchorRegistry": {
       "recorded": 41,
@@ -45,27 +45,28 @@
       "finalRollups": 14
     },
     "epochs": {
-      "total": 24,
+      "total": 25,
       "demo": 15,
-      "confidential": 9,
-      "latest": 24
+      "confidential": 10,
+      "latest": 25
     },
     "daemon": {
       "cycles": 14,
       "firstEpoch": 8,
       "lastEpoch": 23
     },
-    "withdrawalsExecuted": 18,
+    "withdrawalsExecuted": 24,
     "netting": {
       "address": "0x49e3f5bddb228d510a94b7311426dc5302b9d4b1",
-      "proven": 2,
+      "proven": 3,
       "epochs": [
         19,
-        20
+        20,
+        25
       ]
     },
     "court": {
-      "address": "0x9f4ab698bc49af261aec930a070ab687a6d5d535",
+      "address": "0x0c5cd829c6d65dbcf01bce0a826f085a10928e26",
       "bondQor": 300,
       "marginQor": {
         "member-a": 40,
@@ -75,7 +76,7 @@
       "totalMarginQor": 120,
       "watchtowers": 3,
       "quorum": 2,
-      "firstEpoch": 13
+      "firstEpoch": 25
     }
   }
 }
