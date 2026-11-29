@@ -11,13 +11,13 @@ or an operator that rotates its QoreChain key was locked out of its court. [`Mem
 
 This run used a **throwaway account** with its own fresh seed (`~/.config/setoff/rotation-test.mnemonic`, never
 printed). It is not a Setoff role: no operator, member or watchtower key was touched, and court v8 has no pin for it
-(`keyHashOf` = 0). Rerun: `cd ops && npm run rotate -- demo` (reads only, once the transactions exist);
-`npm run rotate -- status qor1hm223kvedgdj8qr7wa9lz2d8jgtukkcztwerzr`. Raw record: [`key-rotation.json`](key-rotation.json).
+(`keyHashOf` = 0). Re-read:
+`npm run rotate -- status qor1hm223kvedgdj8qr7wa9lz2d8jgtukkcztwerzr 0x5110226596f0365961902737a0cd34f43e4176d5`. Raw record: [`key-rotation.json`](key-rotation.json).
 
 | | |
 |---|---|
 | MemberKeys | `0x7ea028a55693ac66d87549e6540c77c246226759`, deployed in `0x011683f5c0aed3da57a0b2a5da1895181639885242c69dc63b925b0f67b46010` (block 10,971,121) |
-| Court (scope of the re-pin) | court v8 `0x5110226596f0365961902737a0cd34f43e4176d5` |
+| Court (scope of the re-pin) | court v8 `0x5110226596f0365961902737a0cd34f43e4176d5` (`clearingCourt` in this deployment's file when the demo ran; court v9 `0x2090ef4f…bc4f` replaced it the same afternoon, and a re-pin for it is a separate `(court, account)` record) |
 | Test account | `qor1hm223kvedgdj8qr7wa9lz2d8jgtukkcztwerzr` (`0xbed4a8d9996a1b23807e774bf129a79217cb5b02`) |
 | K1 (old key, canonical address-bound derivation) | keccak256 `0x57c06dcc023a785405fd3efded5685b63af555bb12fcf189ece5ce572263b4aa` |
 | K2 (new key) | keccak256 `0xd821b5d8d5af47d17e428bef32d75f77c50b1405a719b1daf82730b1494d8879` |
