@@ -131,27 +131,91 @@ async function accountOf(address: string) {
 
 export interface BroadcastResult { code: number; hash: string; log: string; rpc: string; ms: number }
 
-/** `broadcast_tx_sync` to every RPC in parallel; the first answer wins (a node that already has the tx says so). */
+type RpcAnswer = { result?: { code: number; hash: string; log: string }; error?: { message: string; data?: string } };
+
+/**
+ * A websocket kept open per RPC for broadcasts only: a JSON-RPC call over an open socket skips the HTTP request (and
+ * the CDN in front of the public RPC, which answered drill 4's two HTTP broadcasts with an HTML page).
+ */
+const sockets = new Map<string, { ws: WebSocket; ready: Promise<void>; pending: Map<number, (a: RpcAnswer) => void> }>();
+let nextId = 1000;
+function socketFor(rpc: string) {
+  const have = sockets.get(rpc);
+  if (have && have.ws.readyState <= 1) return have;
+  const ws = new WebSocket(rpc.replace(/^http/, "ws").replace(/\/?$/, "/websocket"));
+  const pending = new Map<number, (a: RpcAnswer) => void>();
+  const ready = new Promise<void>((res, rej) => {
+    ws.onopen = () => res();
+    ws.onerror = () => rej(new Error("websocket error"));
+  });
+  ready.catch(() => undefined);
+  ws.onmessage = (m) => {
+    try {
+      const j = JSON.parse(String(m.data)) as RpcAnswer & { id?: number };
+      if (typeof j.id === "number") pending.get(j.id)?.(j), pending.delete(j.id);
+    } catch {
+      /* not ours */
+    }
+  };
+  ws.onclose = () => sockets.delete(rpc);
+  const s = { ws, ready, pending };
+  sockets.set(rpc, s);
+  return s;
+}
+/** Opens the broadcast sockets ahead of a race. */
+export function warmBroadcast() {
+  for (const rpc of RPCS) socketFor(rpc);
+}
+
+/**
+ * `broadcast_tx_sync` to every RPC in parallel, over its open websocket and over HTTP (retried at once when the
+ * answer is not JSON-RPC); the first accepted answer wins (a node that already has the tx says so).
+ */
 export async function broadcastAll(bytes: Uint8Array): Promise<BroadcastResult> {
   const tx = Buffer.from(bytes).toString("base64");
   const t0 = Date.now();
-  const one = async (rpc: string): Promise<BroadcastResult> => {
-    const r = await rawFetch(rpc, {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "broadcast_tx_sync", params: { tx } }),
-    });
-    const j = (await r.json()) as { result?: { code: number; hash: string; log: string }; error?: { message: string; data?: string } };
+  const read = (j: RpcAnswer, rpc: string): BroadcastResult => {
     if (j.error) {
       const already = /already exists in cache/i.test(`${j.error.data ?? ""} ${j.error.message}`);
       return { code: already ? 0 : -1, hash: txHash(bytes), log: `${j.error.message} ${j.error.data ?? ""}`, rpc, ms: Date.now() - t0 };
     }
     return { code: j.result!.code, hash: j.result!.hash, log: j.result!.log, rpc, ms: Date.now() - t0 };
   };
-  const all = RPCS.map((rpc) => one(rpc).catch((e) => ({ code: -1, hash: txHash(bytes), log: String((e as Error).message), rpc, ms: Date.now() - t0 })));
-  // The first accepted answer, else the first answer.
-  const first = await Promise.race(all.map((p) => p.then((r) => (r.code === 0 ? r : Promise.reject(r))))).catch(() => undefined);
-  return first ?? (await all[0]);
+  const http = async (rpc: string): Promise<BroadcastResult> => {
+    let last = "";
+    for (let attempt = 0; attempt < 4; attempt++) {
+      const r = await rawFetch(rpc, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "broadcast_tx_sync", params: { tx } }),
+      });
+      const text = await r.text();
+      try {
+        return read(JSON.parse(text) as RpcAnswer, `${rpc} (http)`);
+      } catch {
+        last = `HTTP ${r.status}: ${text.slice(0, 60).replace(/\s+/g, " ")}`;
+        await new Promise((res) => setTimeout(res, 120));
+      }
+    }
+    return { code: -1, hash: txHash(bytes), log: last, rpc: `${rpc} (http)`, ms: Date.now() - t0 };
+  };
+  const socket = async (rpc: string): Promise<BroadcastResult> => {
+    const s = socketFor(rpc);
+    await s.ready;
+    const id = nextId++;
+    const answer = new Promise<RpcAnswer>((res, rej) => {
+      s.pending.set(id, res);
+      setTimeout(() => rej(new Error("websocket broadcast: no answer in 5 s")), 5000);
+    });
+    s.ws.send(JSON.stringify({ jsonrpc: "2.0", id, method: "broadcast_tx_sync", params: { tx } }));
+    return read(await answer, `${rpc} (ws)`);
+  };
+  const fail = (rpc: string) => (e: unknown) => ({ code: -1, hash: txHash(bytes), log: String((e as Error).message), rpc, ms: Date.now() - t0 });
+  const all = RPCS.flatMap((rpc) => [socket(rpc).catch(fail(`${rpc} (ws)`)), http(rpc).catch(fail(`${rpc} (http)`))]);
+  const first = await Promise.any(all.map((p) => p.then((r) => (r.code === 0 ? r : Promise.reject(r))))).catch(() => undefined);
+  if (first) return first;
+  const answers = await Promise.all(all);
+  return answers.find((r) => r.code > 0) ?? answers[0];
 }
 
 export interface CommittedBlock {

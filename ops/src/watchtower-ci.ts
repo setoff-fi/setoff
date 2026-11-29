@@ -45,7 +45,7 @@ import { nettingVerifierV3Abi } from "./abi/NettingVerifierV3.ts";
 import { nettingVerifierV4Abi } from "./abi/NettingVerifierV4.ts";
 import { nettingVerifierV5Abi } from "./abi/NettingVerifierV5.ts";
 import { log, sleep } from "./util.ts";
-import { Challenger, HIGH_GAS_PRICE, blockFeed, challengeGas, feeOf, priceBelow, txHash, type CommittedBlock, type Signed } from "./race.ts";
+import { Challenger, HIGH_GAS_PRICE, blockFeed, challengeGas, feeOf, priceBelow, txHash, warmBroadcast, type CommittedBlock, type Signed } from "./race.ts";
 
 const ROLE = "watchtower-ci" as const;
 const root = new URL("../../", import.meta.url).pathname;
@@ -463,6 +463,7 @@ if (process.argv.includes("--watch-minutes") && minutes > 0) {
     });
   }
   if (wt) racer = await Challenger.open(ROLE);
+  warmBroadcast();
   const feed = blockFeed(onBlock);
   log(`watching the mempool and new blocks for setoff-1 batches for ${minutes} min`);
   for (let i = 0; Date.now() < until; i++) {

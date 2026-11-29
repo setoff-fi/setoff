@@ -21,7 +21,7 @@ import { createSubscriptionClient, pqcVerify } from "@qorechain/sdk";
 import { CHAIN_ID, client, getJson, rdk } from "./chain.ts";
 import { pqcKey } from "./inbox.ts";
 import { mnemonicFile } from "./keys.ts";
-import { Challenger, HIGH_GAS_PRICE, RPCS, feeOf, priceBelow, blockFeed, challengeGas, txHash, type CommittedBlock, type Signed } from "./race.ts";
+import { Challenger, HIGH_GAS_PRICE, RPCS, feeOf, priceBelow, warmBroadcast, blockFeed, challengeGas, txHash, type CommittedBlock, type Signed } from "./race.ts";
 import { log, sleep } from "./util.ts";
 
 const MAX_INBOX = Number(process.env.FLEET_MAX_INBOX ?? 100_000); // skip rollups whose public inbox is too long to fetch
@@ -187,6 +187,7 @@ interface Race {
 
 async function watch() {
   const [keyA, keyB] = await openChallengers();
+  warmBroadcast();
   say(`fleet: challengers ${keyA.role} ${keyA.address} (seq ${keyA.sequence}), ${keyB.role} ${keyB.address} (seq ${keyB.sequence}); gas price ${HIGH_GAS_PRICE} uqor for the next-block challenge; RPC ${RPCS.join(", ")}`);
   const caches = new Map<string, RollupCache>();
   const vms = new Map<string, string>();
