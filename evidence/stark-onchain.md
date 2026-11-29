@@ -113,6 +113,59 @@ of the same configuration at another address and by this one on chain 9800 (`tes
 verifier and fail for another address, another chain or none; a changed salt breaks the opened leaf; v4 is no v3; the
 seed layout. `tools/stark_verify.py` (class `V4`) and `web/test/starkProofs.test.ts` (v3 and v4) check the same.
 
+### V4 at capacity on chain: 5 trading members, 36 obligations (epoch 40), and a consistently committed forgery refused
+
+**Two more trading members, each with its own seed.** `member-d` (`qor13w7z56ch…`) and `member-e` (`qor1yxt6drp8…`) were
+enrolled with `ops/src/enroll.ts`: a fresh BIP-39 seed each (`~/.config/setoff/<role>.mnemonic`, mode 600, not derived
+from the shared testnet seed, never printed), 25 QOR from the operator (`D3073C1D…39DC`, `1084E551…26F9`), their
+ML-DSA-87 key registered, their ML-KEM-1024 key in the KEM registry (`7313C49A…A1A1`, `7F3331F8…F2E5`), a seal card
+(`19E6B95B…9350`, `10C2A4F9…13D8`) and a 20 QOR margin in court v9 (`0x5f0ce90d…f2b2`, `0xa3256f7d…abda4`).
+
+**Demo epoch 40 on court v9: 5 trading members, 36 obligations** (between two daemon cycles; the observer's seed is
+published, so anyone can open the obligations and recompute C):
+
+| Step | Transaction | Gas / size | Result |
+|---|---|---|---|
+| opening (5 trading members, 4 watchtowers, the observer) | `BFBDFCC0916C341BC79867E6A553805C762E313EAAEBEA208541654234A1510B` | 5,208 B | |
+| 36 sealed obligations (`epoch.ts oblige-batch`), statement | statement `834F36D6FC244BEB4521C63878E04DE1E810128C19EE1A1C52E8CADADDB8B964` | 4,916 B | count 36, 4 payments |
+| the operator announces C (kind 11) | `EE4A8B8684055CF004190344C1F4F6AAD2E3896804F08972EF4379D17671C665` | 4,746 B | `C = 0x0584f90b…` (64-slot commitment) |
+| five cosign3 (kind 12), each C recomputed by the member | member-a `E2BD63EF…DFA4`, member-b `1DEC04B2…915C`, member-c `103293BB…3261`, member-d `036C7BEC…2862`, member-e `D7D4A57D…F85E` | 4,908 B each | equal to the operator's |
+| court v9 `lock`, payment 0, before the proof | `0x9c05fbca1a7f634a537c45be629016f6bb71793f67750b2e8fe3a92cd3134345` | 300,000 (minimum charge) | **reverted** (`NettingNotProven`) |
+| stage the proof: 18 transactions | `0xb1367cce…a96c` … `0x89fcaf58…b9bf` | 192,124,478 | 36 data contracts, 27,045 words |
+| **`proveStaged`: STARK v4 + the operator's statement signature + all five members' cosign3** (block 10973757) | **`0xd07ad708dc4ad222681280555c3cc24d9d3a69733ba6b7c7b57ea9a2b4d25c60`** | **21,987,153** | **statement `0xe4c2795e…5798` netting proven, count 36, 5 members** |
+| court v9 `lock`, payments 0–3 (debtors member-e, member-d, member-b, member-b) | `0xc4f4a283be097f2b539cd5c36c51587ead3395d62011620f4d11aaf3f1326112`, `0x7ab2fb607326a997d00b4a59758c8cb20330f6272dbd7a2900e9decd6217ca03`, `0xb3ef20977b8df81a955c56c4884390f7b605571d2adc54bc5478ea7d16c37a6d`, `0x7a40f11633c9956b5d17f861992dbc7f152e38cccfc752bd8b393c92c492948d` | 589,034 / 589,166 / 554,762 / 551,538 | `MarginLocked` ×4 |
+
+Nets: member-a +5.00 QOR, member-b −5.80, member-c +3.20, member-d −1.60, member-e −0.80. Proving 296.3 s. Record:
+[`evidence/stark/onchain-epoch-40.json`](stark/onchain-epoch-40.json). `python3 tools/stark_verify.py 40`: ✓ 27,045
+words from 18 stage transactions, the v4 STARK, the operator's and **five** members' ML-DSA-87 cosign3 against the
+pinned keys. The daemon proves its own epochs on V4 since epoch 39 (`0x2772c7439370f869b80fc990eef787eca3febaa8c657033e1d47888a536c4df9`,
+21,310,691 gas, proving 207 s).
+
+**A false statement with fully consistent commitments, refused at the AIR identity (not at a Merkle path).**
+`npm run stark:malicious -- --v4`: 20 obligations between member-a, member-b and member-c, the public nets moved by 1
+uqor (the statement's plan is the plan of the forged nets, so the plan check passes), the operator signs the statement
+and all three members sign cosign3 for court v9 (everyone colluding). The prover builds the honest trace from the real
+obligations and, instead of refusing, commits to the low-degree part of the composition, so every commitment is
+consistent: before sending, the script re-opened **all 1,320 Merkle paths** of the proof (120 queries × the trace leaf,
+the (H, R) leaf and 9 FRI layers, at 120 distinct positions) against their roots, salts included, and the proof of
+work holds. Only the out-of-domain identity H(z)·Z(z) = Σ α^k C_k(z) fails, which the verifier checks before any query.
+
+| Step | Transaction | Gas | Result |
+|---|---|---|---|
+| stage the forged proof through ProofProbeV4, 18 transactions | | 192,434,362 | stored |
+| **`ProofProbeV4.probe` → `NettingVerifierV4.proveStaged`** (block 10974055) | **`0x4ffb21ec5d028660d6903801db90a11462b7edb6553ebb2c5fb57c61f1f920c9`** | 15,000,000 (minimum charge; 29,673,167 passed to the verifier) | **`ProveRefused(InvalidProof)`** |
+
+The refusal is located by the two independent verifiers on the same calldata: TypeScript (`verify`: "out-of-domain
+constraint check") and Python (`tools/stark_verify.py` rebuilds the proof from the 18 staging transactions: "out-of-
+domain: H(z) differs from the AIR's composition at z"); the Solidity verifier returns false at the same check
+(`_checkOod`, before `_query`), which is the only path to `InvalidProof` once the plan and every signature have
+passed. Record: [`evidence/stark/onchain-malicious-v4.json`](stark/onchain-malicious-v4.json) (with the consistency
+counts).
+
+**Key rotation is not yet enforced.** `npm run judge` now ends with a line read from the chain: MemberKeys
+(`0x7ea028a5…6759`) records re-pins, but the live court v9 and NettingVerifierV4 hold no reference to it in their
+code and refuse a rotated key with `KeyChanged` (LIMITS §16). No court was redeployed for it.
+
 ## Epochs 35–36: capacity 8 members and 64 obligations (NettingVerifierV3, court v8)
 
 **What changed.** The AIR of v1/v2 had 4 member slots and 16 obligation slots, so an epoch with a 5th trading member
