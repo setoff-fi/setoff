@@ -12,8 +12,8 @@
       "total": 130,
       "holding": 130,
       "checked": 130,
-      "height": 10990689,
-      "at": "2026-11-29 21:16 UTC"
+      "height": 10991311,
+      "at": "2026-11-29 21:31 UTC"
     },
     "fleet": {
       "reproduced": 2731,
@@ -26,9 +26,9 @@
     }
   },
   "chain": {
-    "nativeHeight": 10990697,
-    "evmBlock": 10990697,
-    "at": "2026-11-29 21:16 UTC",
+    "nativeHeight": 10991312,
+    "evmBlock": 10991312,
+    "at": "2026-11-29 21:31 UTC",
     "rollup": {
       "batches": 94,
       "finalized": 94,
@@ -44,19 +44,19 @@
     },
     "anchorVerifier": {
       "address": "0xfb59232790d3ed23117c59e61d3d10c8bce35984",
-      "recorded": 91
+      "recorded": 93
     },
     "anchorRegistry": {
-      "recorded": 58,
+      "recorded": 60,
       "recordedRollups": 16,
-      "final": 48,
+      "final": 54,
       "finalRollups": 15
     },
     "epochs": {
-      "total": 51,
+      "total": 52,
       "demo": 30,
-      "confidential": 21,
-      "latest": 51,
+      "confidential": 22,
+      "latest": 52,
       "demoList": [
         2,
         3,
@@ -293,14 +293,18 @@
         [
           51,
           6
+        ],
+        [
+          52,
+          6
         ]
       ]
     },
     "daemon": {
-      "cycles": 30,
+      "cycles": 31,
       "firstEpoch": 8,
-      "lastEpoch": 50,
-      "lastAt": "2026-11-29T19:29:50.175Z"
+      "lastEpoch": 51,
+      "lastAt": "2026-11-29T19:49:28.825Z"
     },
     "ibcExits": [
       {
@@ -425,7 +429,7 @@
       ]
     },
     "races": {
-      "height": 10990749,
+      "height": 10991366,
       "rejected": 13,
       "ours": 8,
       "others": 5,

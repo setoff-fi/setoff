@@ -41,7 +41,7 @@ bug.
      ([command](evidence/stark-onchain.md#replaying-a-refused-lock); `npm run proof:check` replays each).
    - **Capacity is not usage.** The AIR has 8 member and 64 obligation slots (Foundry-tested at full capacity; the
      operator opens no larger epoch and members refuse to co-sign past it); on chain so far, at most <!-- n:members.max -->6<!-- /n --> trading
-     members (epochs <!-- n:members.maxEpochs -->43–44, 51<!-- /n -->), and 36 obligations in demo epoch 40 (`0xd07ad708…5c60`). For at most 16 obligations the commitment is v2's, so the
+     members (epochs <!-- n:members.maxEpochs -->43–44, 51–52<!-- /n -->), and 36 obligations in demo epoch 40 (`0xd07ad708…5c60`). For at most 16 obligations the commitment is v2's, so the
      RISC Zero guest's `C` still composes; the member list is bound by every member's cosign3, not inside `C`.
    - **Security:** ≈ 125 bits classically: min(FRI ≈ 205, Keccak-256 128, the birthday bound on the one-field-element
      Poseidon commitment `C`, 2^(251/2) = 2^125.5); ≈ 83.6 bits against a quantum adversary as a heuristic, not a
@@ -151,7 +151,7 @@ bug.
     private to its members and the watchtowers ([`evidence/confidential-epoch.md`](evidence/confidential-epoch.md)).
     Read from the chain (`npm run judge` and `npm run docs:numbers` classify every opening by whether the published key
     opens it): <!-- n:epochs.demo -->30<!-- /n --> demo epochs (<!-- n:epochs.demoRanges -->2–6, 8, 10, 12, 14, 16–18, 20, 22, 24, 26, 28, 30, 32–36, 38, 40, 42, 46–48, 50<!-- /n -->) and
-    <!-- n:epochs.confidential -->21<!-- /n --> confidential (<!-- n:epochs.confidentialRanges -->1, 7, 9, 11, 13, 15, 19, 21, 23, 25, 27, 29, 31, 37, 39, 41, 43–45, 49, 51<!-- /n -->). The daemon opens
+    <!-- n:epochs.confidential -->22<!-- /n --> confidential (<!-- n:epochs.confidentialRanges -->1, 7, 9, 11, 13, 15, 19, 21, 23, 25, 27, 29, 31, 37, 39, 41, 43–45, 49, 51–52<!-- /n -->). The daemon opens
     the odd-numbered epochs it runs as confidential and the even ones as demo; an epoch opened by hand chose per run
     (so the lists above, not the parity, are the record: 17, the court v5 equivocation drill, 33 and 35 are odd and
     demo). **Epoch 9 is confidential on chain (the published key does not open it), but its obligations are public
