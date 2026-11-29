@@ -8,6 +8,8 @@
 // effects: metrics.ts imports this to keep the block in docs/METRICS.md.
 import { readFileSync, readdirSync, existsSync } from "node:fs";
 import { raceSummary, raceTable, type RaceRecord } from "./races-lib.ts";
+import type { Settled, Settlement } from "./settlement.ts";
+import type { PostedEpoch } from "./posted.ts";
 
 export const ROOT = new URL("../../", import.meta.url).pathname;
 export const NUMBERS_FILE = `${ROOT}docs/numbers.json`;
@@ -39,6 +41,13 @@ export interface ChainNumbers {
    * (src/payments.ts); `unapplied` lists "epoch#index". Absent in files written before it was measured.
    */
   payments?: { payments: number; applied: number; plannedQor: number; appliedQor: number; unapplied: string[]; late: number };
+  /**
+   * How every net payment settled (src/settlement.ts): on the ledger, by the live court's claim from margin, or a drill
+   * default settled by its drill's court; each court step read from the court's events. Absent in older files.
+   */
+  settlement?: Settlement & { text?: string };
+  /** Who posted the obligations NettingVerifierV5 proved (src/posted.ts). Absent in older files. */
+  posting?: { since?: number; obligations: number; posted: number; epochs: PostedEpoch[]; text?: string };
   netting: { proven: number; epochs: number[]; verifiers: { key: string; address: string; proven: number; epochs: number[] }[] };
   /** setoff-1's full race record (src/races.ts): every rejected batch and who won it. Absent in older files. */
   races?: RaceRecord;
@@ -188,6 +197,9 @@ export function inlineValues(v: Numbers): Record<string, string> {
     "ibc.exits": c.ibcExits ? `${c.ibcExits.length === 0 ? "none" : c.ibcExits.length === 1 ? "one" : c.ibcExits.length === 2 ? "two" : String(c.ibcExits.length)} so far${c.ibcExits.length ? ` (${c.ibcExits.map((x) => `\`${x.txhash.slice(0, 8)}…\` from ${x.role}`).join(", ")})` : ""}` : "see `npm run judge`",
     "withdrawals": String(c.withdrawalsExecuted),
     "payments.applied": c.payments ? `${c.payments.applied} of ${c.payments.payments}` : "see `npm run judge`",
+    "payments.accounted": c.settlement ? settlementText(c.settlement) : "see `npm run judge`",
+    "posting.since": c.posting?.since !== undefined ? String(c.posting.since) : "see `npm run judge`",
+    "posting.text": c.posting ? postingText(c.posting) : "see `npm run judge`",
     "netting.proven": String(c.netting.proven),
     "netting.coverage": coverage(c.netting.epochs, c.epochs.total),
     "netting.epochs": c.netting.epochs.join(", "),
@@ -201,6 +213,33 @@ export function inlineValues(v: Numbers): Record<string, string> {
     "court.bond": qor(c.court.bondQor),
     "court.margins": sameMargin ? `${qor(margins[0])} each` : margins.map(qor).join(", "),
   };
+}
+
+const shortTx = (h: string) => `\`${h.slice(0, 10)}…${h.slice(-4)}\``;
+const listOf = (xs: string[]) => (xs.length <= 1 ? xs.join("") : `${xs.slice(0, -1).join(", ")} and ${xs[xs.length - 1]}`);
+/** "court v3 `0xd54033c2…fe0c` and again court v4 `0x…`": the executed claims on the payment. */
+function executions(r: Settled): string {
+  const ex = r.steps.filter((x) => x.outcome === "executed" && x.tx);
+  return listOf(ex.map((x, i) => `${i ? "again " : ""}court ${x.version} ${shortTx(x.tx!)}`));
+}
+
+/** "106 of 106 net payments accounted for: 102 on the ledger (19 of them late), 1 by the court from margin (…), 3 …". */
+export function settlementText(s: Settlement): string {
+  const accounted = s.ledger + s.court.length + s.drills.length;
+  const court = s.court.map((r) => `${r.payment}: ${executions(r)}`).join("; ");
+  const drills = s.drills.map((r) => `${r.payment} by ${executions(r)}`).join("; ");
+  return [
+    `${accounted} of ${s.payments} net payments accounted for: ${s.ledger} on the ledger${s.late ? ` (${s.late} of them late)` : ""}`,
+    `${s.court.length} by the court from margin${court ? ` (${court})` : ""}`,
+    `${s.drills.length} drill default${s.drills.length === 1 ? "" : "s"} (court drills, each claim executed from the debtor's margin${drills ? `: ${drills}` : ""})`,
+  ].join(", ") + (s.unaccounted.length ? `; not accounted for: ${s.unaccounted.map((r) => r.payment).join(", ")}` : "");
+}
+
+/** "since epoch 52 each debtor posts its own obligation (10 of 10 proven obligations …)". */
+export function postingText(p: NonNullable<ChainNumbers["posting"]>): string {
+  return p.since === undefined
+    ? "every proven obligation so far was relayed by the operator"
+    : `since epoch ${p.since} each debtor posts its own obligation (${p.posted} of ${p.obligations} proven obligations posted by their own debtor, read from each sealed post's poster)`;
 }
 
 /** "; trading members: 6 in every epoch since 51, at most 6 (epochs 43, 44, 51)", from the openings. */
@@ -223,6 +262,8 @@ export function block(v: Numbers): string {
     ["Epochs opened", `${c.epochs.total} (latest ${c.epochs.latest}): ${c.epochs.demo} demo (readable with the published observer key), ${c.epochs.confidential} confidential${trading(c)}`],
     ["Daemon cycles logged", `${c.daemon.cycles} in [\`evidence/operations.jsonl\`](${rel("evidence/operations.jsonl")}) (epochs ${c.daemon.firstEpoch}–${c.daemon.lastEpoch}${c.daemon.lastAt ? `; last cycle started ${c.daemon.lastAt.slice(0, 16).replace("T", " ")} UTC` : ""})`],
     ...(c.payments ? [["Net payments applied by qledger", `${c.payments.applied} of ${c.payments.payments} (${c.payments.appliedQor} of ${c.payments.plannedQor} QOR), inbox re-executed entry by entry; not applied: ${c.payments.unapplied.join(", ") || "none"}${c.payments.late ? `; ${c.payments.late} paid late ([late payments](${rel("evidence/late-payments.md")}))` : ""}`] as [string, string]] : []),
+    ...(c.settlement ? [["Net payments settled (ledger or court, from the chain)", settlementText(c.settlement)] as [string, string]] : []),
+    ...(c.posting ? [["Who posted the proven obligations", `${postingText(c.posting)}${c.posting.since !== undefined && c.posting.epochs.some((e) => e.epoch < c.posting!.since!) ? `; V5 epochs ${c.posting.epochs[0].epoch}–${c.posting.since - 1}: relayed by the operator` : ""}`] as [string, string]] : []),
     ...(c.races ? [["Fraud races on `setoff-1`", `${c.races.rejected} batches rejected after a fraud proof: ${raceSummary(c.races)} ([every race](${rel("evidence/fleet-races.md")}))`] as [string, string]] : []),
     ["Withdrawals executed on L1", `${c.withdrawalsExecuted} \`MsgExecuteWithdrawal\` for \`setoff-1\``],
     [`ClearingCourt ${c.court.version} (live)`, `\`lock\`/\`claim\` only for netting-proven statements; bond ${qor(c.court.bondQor)}; margins ${margins} QOR (total ${qor(c.court.totalMarginQor)}); ${c.court.quorum}-of-${c.court.watchtowers} watchtowers; \`firstEpoch\` ${c.court.firstEpoch}`],

@@ -7,7 +7,7 @@
 //   tsx src/numbers.ts --check     no network: exit 1 if the repo numbers changed since numbers.json or a doc is stale
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { createPublicClient, formatEther, http, type Hex } from "viem";
-import { DOCS, NUMBERS_FILE, ROOT, loadNumbers, render, repoNumbers, type ChainNumbers, type Numbers } from "./numbers-lib.ts";
+import { DOCS, NUMBERS_FILE, ROOT, loadNumbers, postingText, render, repoNumbers, settlementText, type ChainNumbers, type Numbers } from "./numbers-lib.ts";
 
 const CHECK = process.argv.includes("--check");
 const OFFLINE = CHECK || process.argv.includes("--offline");
@@ -98,8 +98,20 @@ async function chainNumbers(): Promise<ChainNumbers> {
   const outside = await replay({ chainId: CHAIN_ID, rollupId: ROLLUP, operator: dep.operator, watchtower: dep.watchtower, pqcKey }, entries);
   const lateFile = `${ROOT}evidence/late-payments.jsonl`;
   const late = existsSync(lateFile) ? readFileSync(lateFile, "utf8").split("\n").filter(Boolean).length : 0;
-  const payments = { ...summarize(paymentOutcomes({ chainId: CHAIN_ID, rollupId: ROLLUP }, outside.epochs.values(), entries, { statementOf: publicStatement, batches })), late };
+  const outcomes = paymentOutcomes({ chainId: CHAIN_ID, rollupId: ROLLUP }, outside.epochs.values(), entries, { statementOf: publicStatement, batches });
+  const payments = { ...summarize(outcomes), late };
   console.log("payments", payments);
+  // How each payment settled: the ledger, else every court's claims on its statement and index (src/settlement.ts).
+  const { courtClaims, settlement: settle } = await import("./settlement.ts");
+  const claims = await courtClaims(evm, dep, (await evm.getTransactionReceipt({ hash: dep.clearingCourtV2.deployTx })).blockNumber);
+  const s = settle(outcomes, outside.epochs.values(), publicStatement, claims, dep.clearingCourt, late);
+  const settlement = { ...s, text: settlementText(s).replace(/`/g, "") };
+  console.log("settlement", settlement.text);
+  // Who posted the obligations NettingVerifierV5 proved (src/posted.ts): each slot's debtor against the sealed posts.
+  const { provenSlots, posting: postedBy } = await import("./posted.ts");
+  const p = postedBy(entries, outside, dep.operator, await provenSlots(evm, dep));
+  const posting = { ...p, text: postingText(p) };
+  console.log("posting", posting.text);
 
   const ops = readFileSync(`${ROOT}evidence/operations.jsonl`, "utf8").split("\n").filter(Boolean).map((l) => JSON.parse(l) as { epoch: number; startedAt?: string });
   const daemon = { cycles: ops.length, firstEpoch: ops[0]?.epoch ?? 0, lastEpoch: ops[ops.length - 1]?.epoch ?? 0, lastAt: ops[ops.length - 1]?.startedAt };
@@ -151,7 +163,7 @@ async function chainNumbers(): Promise<ChainNumbers> {
 
   return {
     nativeHeight, evmBlock, at: `${tip!.block.header.time.slice(0, 16).replace("T", " ")} UTC`,
-    rollup, anchorVerifier, anchorRegistry, epochs, daemon, ibcExits, withdrawalsExecuted, payments, netting, races, court: courtNumbers,
+    rollup, anchorVerifier, anchorRegistry, epochs, daemon, ibcExits, withdrawalsExecuted, payments, settlement, posting, netting, races, court: courtNumbers,
   };
 }
 
@@ -180,6 +192,9 @@ if (OFFLINE && !saved) {
   process.exit(1);
 }
 const numbers: Numbers = { repo, chain: OFFLINE ? saved!.chain : await chainNumbers() };
+// The plain-text forms the web app shows, re-rendered from the measured values (so --offline keeps them current).
+if (numbers.chain.settlement) numbers.chain.settlement.text = settlementText(numbers.chain.settlement).replace(/`/g, "");
+if (numbers.chain.posting) numbers.chain.posting.text = postingText(numbers.chain.posting);
 
 for (const f of DOCS) {
   const path = `${ROOT}${f}`;
