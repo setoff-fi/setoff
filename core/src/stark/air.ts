@@ -58,6 +58,9 @@ export interface AirPublic {
    */
   leaves?: bigint[];
   debtors?: bigint[];
+  /** v6 (prototype): C's second element, and the members' debt-set roots [R_0,1, R_0,2, R_1,1, …] (2 per member slot). */
+  commitment1?: bigint;
+  roots?: bigint[];
 }
 
 export interface SlotObligation {
@@ -111,7 +114,7 @@ export interface Air {
   packed: (a: bigint, d: number, c: number) => bigint;
   transitionConstraints: (c: bigint[], n: bigint[], per: bigint[], pub: AirPublic) => bigint[];
   boundaryConstraints: (r: bigint[], pub: AirPublic) => bigint[][];
-  buildRows: (obligations: SlotObligation[], salt: bigint) => bigint[][];
+  buildRows: (obligations: SlotObligation[], salt: bigint, memberSalts?: bigint[][]) => bigint[][];
   commitmentOf: (rows: bigint[][], count?: number) => bigint;
   periodicAt: (x: bigint) => bigint[];
   periodicOnCoset: (n: number, shift: bigint) => bigint[][];
