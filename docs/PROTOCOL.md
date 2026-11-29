@@ -52,6 +52,7 @@ Every Setoff post is `"STF1" | kind u8 | body`. Anything else in the inbox is ei
 | 9 | `PROOF` | operator | `proof | sig` (§3.12) |
 | 10 | `COSIGN2` | member | `addr member | H(statement) | C[32] | members[80] | imageId[32] | sig` (§3.5, court v7) |
 | 11 | `NETPROOF` | operator | `netproof | sig` (§3.13): the commitment C the operator announces, before co-signatures |
+| 12 | `COSIGN3` | member | `addr member | H(statement) | C[32] | members[160] | imageId[32] | sig` (§3.5, court v8) |
 
 One post per member is used for epoch keys because a `qledger-v1` post is at most 6 KiB and an ML-KEM-1024 entry
 costs 1,632 bytes per recipient.
@@ -137,6 +138,17 @@ the one it recomputes, the epoch has at most 16 obligations and 4 trading member
 plan (court v7 checks the debtor's) and its attestation of C (NettingVerifierV2 checks every listed member's). The
 tag `SETOFF/v1/cosign2` and the length (213 bytes against 68) keep it distinct from the v4 form, which court v7
 refuses. Readers keep reading kinds 5 and 10.
+
+**Court v8 (from epoch 35): cosign3.**
+
+```
+cosign3 = "SETOFF/v1/cosign3" | addr court | H(statement) | C[32] | members[8] (8 × 20 bytes) | imageId[32]
+```
+
+cosign2 for NettingVerifierV3's eight member slots: the same fields and the same rules, with `members` the opening's
+trading members in opening order zero-padded to 8, and capacity 64 obligations and 8 trading members (§3.13). A member
+co-signs only an epoch within that capacity. The tag and the length (293 bytes) keep it distinct from cosign2 and from
+the v4 form; court v8 refuses both. Posted as kind 12; readers read kinds 5, 10 and 12.
 
 ### 3.6 Payment attestation
 
@@ -314,6 +326,10 @@ flags   = 1: the signatures were checked (k = number of parties); else k = 0 and
              16 obligations or 4 parties
 ```
 
+The guest (image pinned on chain) is unchanged by NettingVerifierV3: for an epoch of at most 16 obligations and 4
+parties, its `C` is also the `C` of v3's two-length commitment (§3.13), so the composition below holds for those v3
+epochs too; for a larger epoch the guest gives `C = 0` and only the members' co-signatures attest `C`.
+
 `C` is the public input of the on-chain netting STARK (§3.13), which proves on the EVM lane that the statement's plan is
 the netting of the obligations committed by `C`. This journal proves, off chain, that `C` commits to the debtor-signed
 obligations folding to `obligationsHash`: together the two proofs cover the whole statement without the epoch key. The
@@ -348,7 +364,38 @@ does not verify STARKs natively, and no Solidity verifier for these receipts exi
 `evidence/stark-netting.md` for the estimate). Readers that predate kind 9 ignore it.
 ### 3.13 Netting proof (zero-knowledge STARK, verified on chain)
 
-**Since court v7 (epoch 29): NettingVerifierV2.** [`NettingVerifierV2`](../contracts/src/NettingVerifierV2.sol) marks a
+**Since court v8 (epoch 35): NettingVerifierV3, up to 8 trading members and 64 obligations.**
+[`NettingVerifierV3`](../contracts/src/NettingVerifierV3.sol) is NettingVerifierV2 (below) on a larger AIR, with every
+v2 rule kept: every listed member's co-signature (cosign3, §3.5, over C and the eight ordered member slots) checked with
+`pqcVerify` against pinned keys, the operator's signature over the statement bytes, scope, count and plan, then the
+STARK, before the record (C, the member list, `H(members, nets)`, where the proof is staged) is written. **Court v8** is
+the same `ClearingCourt` source as v7 deployed with this verifier; its `lock` and `claim` check the debtor's cosign3
+from the verifier's record.
+
+- **AIR** (`AIR_V3` in [`core/src/stark/air.ts`](../core/src/stark/air.ts), [`NettingStarkV3`](../contracts/src/NettingStarkV3.sol)):
+  64 obligation slots in 32 blocks of 128 rows (4096 constrained rows interleaved with 4096 random rows, an 8192-row
+  trace of 60 columns), each slot an amount, one-hot debtor and creditor over 8 member slots and the two 50-bit range
+  decompositions; 8 running balances, the count, and one Poseidon permutation per block. 114 transition and 23
+  boundary constraints, degree 2. Slot value
+  `v = 16·amount + 4·(debtor mod 4) + (creditor mod 4) + 2^54·(2·⌊debtor/4⌋ + ⌊creditor/4⌋)`, which is v1/v2's
+  `16·amount + 4·debtor + creditor` for the first four member slots.
+- **Two-length commitment.** For `count ≤ 16`, `C` is the sponge state after the first 16 slots, exactly v1/v2's C
+  (and the RISC Zero guest's, §3.12, whose image is pinned on chain): the AIR then also requires the count to be
+  complete at the end of block 7, so the 48 slots after the 16th are empty. For `count > 16`, `C` is the state after
+  all 64 slots: `C = sponge(salt, v_1 … v_n, 0 … 0)` over 64 values. The verifier derives which from the proven count;
+  members compute the same rule (`nettingCommitment`). The member list stays bound by the co-signatures, not inside
+  `C`: putting it in `C` would change the C the pinned guest computes (audit H-1, fix 1 not taken).
+- **Proof system**: as v2 (80 queries, 26 bits of proof of work, blowup 8, remainder of degree < 32), on an LDE of
+  131,072 points with 9 FRI layers; seed tag `SETOFF/v3/stark-netting` followed by the digest of v3's fixed parameters
+  (60 columns, log trace 13, LDE 2^17, 9 layers, 64 slots, 8 members). Proofs are 17,925 words (573,600 bytes), staged
+  as 24 data contracts in 12 transactions. Security: the same figures as v2 (they depend on the rate, queries and
+  grinding, not the trace length): 128 / 128 bits classically after the Keccak-256 cap, 85 conjectured / ≈ 72.7 proven
+  in the QROM. Zero knowledge: 2·80 + 2 = 162 evaluations per column ≤ 4096 random rows.
+- **Capacity.** At most 64 valid obligations and 8 trading members per epoch: the operator opens no larger epoch and
+  relays no 65th obligation into one; members refuse to co-sign past it. The 8-member bound also keeps `proveStaged`'s
+  calldata (8 co-signatures of 4,627 bytes) under the public RPC's request size.
+
+**Court v7 (epochs 29–34): NettingVerifierV2.** [`NettingVerifierV2`](../contracts/src/NettingVerifierV2.sol) marks a
 statement netting proven only when
 
 1. every member listed in the proof (its non-zero `members`) signed `cosign2` (§3.5) over this court, `H(statement)`,
@@ -376,7 +423,7 @@ the plan). Liveness: a proof needs every listed member's co-signature, so one me
 enforcement of that epoch in court v7 (visible on the inbox: its kind-10 post is missing), and the operator must have
 signed the statement.
 
-**Capacity.** At most 16 valid obligations and 4 trading members per epoch (the AIR's slots): the operator opens no
+**Capacity of v2 (court v7; v3's is 64 and 8, above).** At most 16 valid obligations and 4 trading members per epoch (the AIR's slots): the operator opens no
 epoch with more than 4 trading members and relays no 17th obligation into an epoch (the debtor signs it for the next
 one); members refuse to co-sign an epoch over capacity. An epoch the proof cannot cover could otherwise never be
 enforced by court v6 or v7 (audit M-1).
