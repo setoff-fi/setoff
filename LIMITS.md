@@ -89,14 +89,18 @@ bug.
    Court v10's one disproof on chain (epoch 47, [evidence](evidence/court-v10.md)) used `watchtower-3` and
    `watchtower-4`: two of our own keys on one machine.
    The trading members have their own seeds too: member-d, -e, -f since their enrolment, member-a, -b, -c since epoch
-   44 (until epoch 43 they derived from the operator's shared seed); all still run on our machine.
+   44 (until epoch 43 they derived from the operator's shared seed); all still run on our machine. The daemon's
+   epochs trade among all six (<!-- n:members.latest -->6<!-- /n --> trading members in every epoch since
+   <!-- n:members.since -->51<!-- /n -->, read from the openings).
 5. **Censorship of obligations.** The operator could refuse to relay an obligation. The debtor and creditor both know
    it is missing and can refuse to co-sign, but the protocol cannot force its inclusion. (Direct posting by members is
    possible on a based rollup but would reveal the poster.)
 6. **Margin bounds the default.** A creditor recovers at most the debtor's margin.
 7. **Relayer-funded margin in the demo.** Members are coin-type-118 accounts that do not send EVM transactions, so the
    demo's margins were funded by the relayer on their behalf (`depositMargin(member)`). Withdrawals still require the
-   member's ML-DSA-87 signature.
+   member's ML-DSA-87 signature. A lock counts against the margin until its claim window (24 h) closes and someone
+   calls `release`; each daemon cycle releases the expired ones and, before locking, tops a debtor's margin up (from
+   the relayer) to what is locked plus what it is about to lock (`npm run court -- cover`).
 8. **Who caught the forged batch.** Every forged batch was one of our drills, and not every race was ours. The full
    record, generated from the chain by `npm run races`: <!-- n:races.summary -->every forged batch is one of our drills; our watchers won 8 of 13, other watchers 5; since the gas-price ordering fix ours won 7 of 8<!-- /n -->
    ([every race](evidence/fleet-races.md)).
