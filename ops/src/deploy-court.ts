@@ -110,7 +110,7 @@ dep.nettingVerifierV4 = {
     paramDigest: true, version: 4, logTrace: d.air.LOG_TRACE, members: MEMBERS_V3, slots: SLOTS_V3, saltedLeaves: true, distinctQueries: true, deploymentInSeed: true,
   },
   security: securityOf(PARAMS_V4),
-  note: "NettingVerifierV4: v3's STARK (8 trading members, 64 obligations, 80 queries, 26 bits) with salted trace and (H, R) leaves, 80 distinct query positions and the chain id and verifier address in the seed; requires the operator's statement signature and every listed member's ML-DSA-87 cosign3 over (court v9, H(statement), C, members[8], imageId)",
+  note: "NettingVerifierV4: v3's AIR (capacity 8 trading members, 64 obligations, Foundry-tested) with salted trace and (H, R) leaves, 120 distinct query positions, 26 bits, and the chain id and verifier address in the seed; requires the operator's statement signature and every listed member's ML-DSA-87 cosign3 over (court v9, H(statement), C, members[8], imageId). Proven epochs: this address's NettingProven events",
 };
 dep.clearingCourtV9 = {
   ...court, firstEpoch: Number(firstEpoch), watchtowers, watchtowerRoles: roles, quorum, nettingVerifier: nv.address, bondTx, margins,
@@ -118,7 +118,7 @@ dep.clearingCourtV9 = {
 };
 dep.proofProbeV4 = { ...probe, verifier: nv.address, note: "ProofProbeV4: records why NettingVerifierV4 refused a proof (ProveRefused with the selector) in a successful transaction" };
 dep.clearingCourtParams = {
-  ...dep.clearingCourtParams, watchtowers: watchtowers.length, quorum,
+  ...dep.clearingCourtParams, watchtowers: watchtowers.length, quorum, firstEpoch: Number(firstEpoch),
   version: "v9 (NettingVerifierV4: 8 members, 64 obligations, salted leaves, distinct queries, the deployment in the seed, every member's cosign3 over C; v6's proof requirement and v5's rules)",
 };
 dep.relayerWindowRetired = retiredKeys;

@@ -11,7 +11,7 @@
     "claimWindow": 86400,
     "watchtowers": 3,
     "quorum": 2,
-    "firstEpoch": 13,
+    "firstEpoch": 37,
     "version": "v9 (NettingVerifierV4: 8 members, 64 obligations, salted leaves, distinct queries, the deployment in the seed, every member's cosign3 over C; v6's proof requirement and v5's rules)"
   },
   "retiredClearingCourt": {
@@ -191,7 +191,9 @@
         "proven": 128,
         "qromConjectured": 85,
         "qromProven": 72.7
-      }
+      },
+      "note": "QROM figures are a heuristic (the classical FRI terms halved), not a derived QROM bound; capped by Keccak-256 (128 classical, 85 BHT); the binding of C is a separate cap: Poseidon (Starknet parameters) at its ~128-bit design level",
+      "poseidonBinding": 128
     },
     "note": "NettingVerifierV2: STARK with 80 queries and 26 bits (v2 seed with parameter digest), proofs staged as data contracts; requires the operator's statement signature and every listed member's ML-DSA-87 cosign2 over (court v7, H(statement), C, members, imageId)"
   },
@@ -260,9 +262,11 @@
         "proven": 128,
         "qromConjectured": 85,
         "qromProven": 72.7
-      }
+      },
+      "note": "QROM figures are a heuristic (the classical FRI terms halved), not a derived QROM bound; capped by Keccak-256 (128 classical, 85 BHT); the binding of C is a separate cap: Poseidon (Starknet parameters) at its ~128-bit design level",
+      "poseidonBinding": 128
     },
-    "note": "NettingVerifierV3: STARK for up to 8 trading members and 64 obligations (two-length commitment: v2's C up to 16 obligations), 80 queries and 26 bits, proofs staged as data contracts; requires the operator's statement signature and every listed member's ML-DSA-87 cosign3 over (court v8, H(statement), C, members[8], imageId)"
+    "note": "NettingVerifierV3: STARK with a capacity of 8 trading members and 64 obligations (Foundry-tested; on chain: 3 members, at most 20 obligations) (two-length commitment: v2's C up to 16 obligations), 80 queries and 26 bits, proofs staged as data contracts; requires the operator's statement signature and every listed member's ML-DSA-87 cosign3 over (court v8, H(statement), C, members[8], imageId)"
   },
   "clearingCourtV8": {
     "address": "0x5110226596f0365961902737a0cd34f43e4176d5",
@@ -341,9 +345,11 @@
         "proven": 128,
         "qromConjectured": 85,
         "qromProven": 85
-      }
+      },
+      "note": "QROM figures are a heuristic (the classical FRI terms halved), not a derived QROM bound; capped by Keccak-256 (128 classical, 85 BHT); the binding of C is a separate cap: Poseidon (Starknet parameters) at its ~128-bit design level",
+      "poseidonBinding": 128
     },
-    "note": "NettingVerifierV4: v3's STARK (8 trading members, 64 obligations, 80 queries, 26 bits) with salted trace and (H, R) leaves, 80 distinct query positions and the chain id and verifier address in the seed; requires the operator's statement signature and every listed member's ML-DSA-87 cosign3 over (court v9, H(statement), C, members[8], imageId)"
+    "note": "NettingVerifierV4: v3's AIR (capacity 8 trading members, 64 obligations, Foundry-tested) with salted trace and (H, R) leaves, 120 distinct query positions, 26 bits, and the chain id and verifier address in the seed; requires the operator's statement signature and every listed member's ML-DSA-87 cosign3 over (court v9, H(statement), C, members[8], imageId). Proven epochs: this address's NettingProven events (37 the first, 3 trading members, 18 obligations)"
   },
   "clearingCourtV9": {
     "address": "0x2090ef4f11dc71d3966c1b0ce52c8da6abf2bc4f",
@@ -369,7 +375,7 @@
       "member-b": "0x2b07b08024bf32a2095897f46854e2494f6e6d41d976fed7d5852bdad20bdb04",
       "member-c": "0x814778980d75a87e47f8295611773ce08c6aa8ebeb2b16f53ea6fcdb0b91fb1d"
     },
-    "note": "court v9: the ClearingCourt source of v7 and v8 with NettingVerifierV4 (immutable, must name this court with the same operator, chain and rollup); the debtor's co-signature is the cosign3 of the verifier's record"
+    "note": "court v9: the ClearingCourt source of v7 and v8 with NettingVerifierV4 (immutable, must name this court with the same operator, chain and rollup); the debtor's co-signature is the cosign3 of the verifier's record; epoch 38's cosign3 name court v8, so it is not proven by V4 and cannot be locked here"
   },
   "proofProbeV4": {
     "address": "0x23dc5b4519b50771493b7133b8fb823dc215d9af",
@@ -384,6 +390,6 @@
     "deployTx": "0x011683f5c0aed3da57a0b2a5da1895181639885242c69dc63b925b0f67b46010",
     "block": 10971121,
     "gasUsed": "1500000",
-    "note": "MemberKeys: owner-less ML-DSA-87 key re-pinning per (court, account): the old key signs SETOFF/v1/rotate | court | account | oldKeyHash | newKeyHash | effectiveEpoch (pqcVerify), the new key must be the account's registry key (pqcKeyStatus, possession proven); courts and verifiers read keyHashFor / verifyAt"
+    "note": "MemberKeys: owner-less ML-DSA-87 key re-pinning per (court, account): the old key signs SETOFF/v1/rotate | court | account | oldKeyHash | newKeyHash | effectiveEpoch (pqcVerify), the new key must be the account's registry key (pqcKeyStatus, possession proven); a future court or verifier would read keyHashFor / verifyAt: no deployed court (v4-v9) or NettingVerifier (V1-V4) reads it yet"
   }
 }
