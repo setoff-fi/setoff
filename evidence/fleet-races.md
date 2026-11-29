@@ -75,6 +75,14 @@ What this does not show: a forger that pays a high gas price pushes our same-blo
 the held one at 1 uqor/gas still goes first unless another watcher pays more; and every drill is on our own rollup, so
 "any team's rollup" is the same code path, judged from the same mempool, not a race we have run there.
 
+## watchtower-ci's turn (not run yet)
+
+The same race path runs in [watchtower-ci](watchtower-ci.md)'s watch mode, with its own key on GitHub's runners. A drill
+it should win is `npm run fleet:drill -- 1 --ci` with `setoff-1` listed in `~/.config/setoff/fleet-stand-down` (the
+fleet watcher then only judges and logs setoff-1's batches). On 29 Nov at 17:24 UTC GitHub refused to start the
+dispatched run (46289452340: Actions spending limit or a failed payment), so the drill was stopped before any batch was
+forged. No result yet.
+
 ## Coverage
 
 - **VMs.** The 21 rollups on the chain: 17 active optimistic `qledger-v1` rollups (all watched), 4 zk rollups (one
