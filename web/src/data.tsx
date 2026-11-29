@@ -1,10 +1,13 @@
 // One shared, gently polled view of setoff-1: chain snapshot, verified inbox, outsider replay and (when a key is
 // given) the member replay. Polling stops while the tab is hidden.
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { sealKeysFromSeed } from "@qorechain/qoreseal";
-import { replay, type Replay } from "@setoff/core";
-import { pqcKey, readInbox, readSnapshot, type ChainEntry, type Snapshot } from "./chain.ts";
-import { CHAIN_ID, COSIGN_COURT, EARLIER_COURTS, POLL_MS, ROLLUP_ID, WATCHTOWER, WATCHTOWERS } from "./config.ts";
+import { pqcKeyFrom, readInbox, readSnapshot, type ChainEntry, type Snapshot } from "./chain.ts";
+import { dataSource, recordedFirst, recordingTime, type Source } from "./net.ts";
+import { POLL_MS } from "./config.ts";
+import type { Replay } from "@setoff/core";
+import { replayWith, seedBytes } from "./replayCtx.ts";
+import { decodeReplay, type RecordedReplay } from "./replayCodec.ts";
+import type { FromWorker, ToWorker } from "./replay-worker.ts";
 
 export interface Reader {
   address: string;
@@ -21,6 +24,8 @@ interface State {
   error?: string;
   loading: boolean;
   updatedAt?: number;
+  /** Where the data on screen came from: the recording shipped with the page (while the live read runs) or the chain. */
+  freshness?: Freshness;
   reader?: Reader;
   setReader(r: Reader | undefined): void;
   refresh(): void;
@@ -28,20 +33,111 @@ interface State {
 
 const Ctx = createContext<State | undefined>(undefined);
 
-export function seedBytes(hexSeed: string): Uint8Array {
-  const s = hexSeed.trim().replace(/^0x/, "");
-  if (!/^[0-9a-fA-F]{64}$/.test(s)) throw new Error("A QoreSeal seed is 32 bytes: 64 hexadecimal characters.");
-  return Uint8Array.from(s.match(/../g)!.map((b) => parseInt(b, 16)));
+/** "recorded": the recording shipped with the page, `recordedAt`; "live": read from the chain. */
+export interface Freshness {
+  source: "recorded" | "live";
+  recordedAt?: string;
+  /** A live read is under way (the recording is shown meanwhile). */
+  pending?: boolean;
 }
 
-export async function replayAs(entries: ChainEntry[], operator: string, reader?: Reader): Promise<Replay> {
-  return replay(
-    {
-      chainId: CHAIN_ID, rollupId: ROLLUP_ID, operator, watchtower: WATCHTOWER, watchtowers: WATCHTOWERS, court: COSIGN_COURT, courts: EARLIER_COURTS, pqcKey,
-      reader: reader ? { address: reader.address, keys: sealKeysFromSeed(seedBytes(reader.sealSeedHex)) } : undefined,
-    },
-    entries,
-  );
+/**
+ * Read twice when the page can: first from the recording shipped with it (instant; `show` gets it at once), then live in
+ * the background. A recorded pass that cannot answer (the recording lacks a read) is skipped silently. Returns the live
+ * result, or throws the live error.
+ */
+export async function recordedThenLive<T>(read: (source: Source) => Promise<T>, show: (value: T, f: Freshness) => void, firstPass = true): Promise<T> {
+  if (firstPass && recordedFirst()) {
+    try {
+      const [v, recordedAt] = await Promise.all([read("recorded"), recordingTime()]);
+      show(v, { source: "recorded", recordedAt, pending: true });
+    } catch {
+      // not in the recording: the live read below fills the page
+    }
+  }
+  const v = await read("auto");
+  // The static build has no live transport: what it reads is the recording.
+  show(v, dataSource() === "snapshot" ? { source: "recorded", recordedAt: await recordingTime().catch(() => undefined) } : { source: "live" });
+  return v;
+}
+
+export { seedBytes };
+
+// ---------- the replay, off the page's thread ----------
+
+let worker: Worker | undefined;
+let nextId = 0;
+const pending = new Map<number, { resolve(r: Replay): void; reject(e: Error): void; pqcKey(a: string): Promise<Uint8Array | undefined> }>();
+
+function replayWorker(): Worker | undefined {
+  if (worker || typeof window === "undefined" || typeof Worker === "undefined") return worker;
+  try {
+    worker = new Worker(new URL("./replay-worker.ts", import.meta.url), { type: "module" });
+  } catch {
+    return undefined;
+  }
+  worker.onmessage = (e: MessageEvent<FromWorker>) => {
+    const m = e.data;
+    if (m.type === "key") {
+      const job = pending.get(m.id);
+      const answer = (key?: Uint8Array) => worker!.postMessage({ type: "key", req: m.req, key } satisfies ToWorker);
+      if (!job) return answer(undefined);
+      void job.pqcKey(m.address).then(answer, () => answer(undefined));
+      return;
+    }
+    const job = pending.get(m.id);
+    pending.delete(m.id);
+    if (m.type === "done") job?.resolve(m.replay as Replay);
+    else job?.reject(new Error(m.message));
+  };
+  return worker;
+}
+
+// One replay per (source, inbox head, operator, reader): a poll that finds no new entry does not re-check every signature.
+const memo = new Map<string, Promise<Replay>>();
+
+let shipped: Promise<RecordedReplay | undefined> | undefined;
+/** public/replay.json (npm run snapshot:replay): the outsider's replay of the snapshot's inbox, if this build ships it. */
+function shippedReplay(): Promise<RecordedReplay | undefined> {
+  const base = String((import.meta as unknown as { env?: { BASE_URL?: string } }).env?.BASE_URL ?? "./");
+  shipped ??= fetch(`${base}replay.json`).then((r) => (r.ok ? (r.json() as Promise<RecordedReplay>) : undefined)).catch(() => undefined);
+  return shipped;
+}
+
+/**
+ * The inbox replayed as an outsider or as `reader`, keys read through `source`; in a browser, in a Web Worker. A
+ * recorded pass of the outsider uses the replay shipped with the page when it is of the same inbox (the live pass then
+ * re-checks every signature in this browser).
+ */
+export function replayAs(entries: ChainEntry[], operator: string, reader?: Reader, source: Source = "auto"): Promise<Replay> {
+  const last = entries.at(-1);
+  const k = `${source}|${entries.length}|${last?.txHash ?? ""}|${operator}|${reader?.address ?? ""}|${reader?.sealSeedHex ?? ""}`;
+  if (memo.has(k)) return memo.get(k)!;
+  if (source === "recorded" && !reader) {
+    const p = shippedReplay().then((s) =>
+      s && s.entries === entries.length && s.lastTx === (last?.txHash ?? "") && s.operator === operator ? decodeReplay(s.outsider) : computeReplay(entries, operator, undefined, source),
+    );
+    memo.set(k, p);
+    p.catch(() => memo.delete(k));
+    return p;
+  }
+  const p = computeReplay(entries, operator, reader, source);
+  memo.set(k, p);
+  p.catch(() => memo.delete(k));
+  if (memo.size > 12) memo.delete(memo.keys().next().value!);
+  return p;
+}
+
+function computeReplay(entries: ChainEntry[], operator: string, reader: Reader | undefined, source: Source): Promise<Replay> {
+  const pqcKey = pqcKeyFrom(source);
+  const readerKey = reader ? { address: reader.address, sealSeedHex: reader.sealSeedHex } : undefined;
+  const w = replayWorker();
+  if (!w) return replayWith(entries, operator, readerKey, pqcKey);
+  return new Promise<Replay>((resolve, reject) => {
+    const id = ++nextId;
+    pending.set(id, { resolve, reject, pqcKey });
+    w.postMessage({ type: "replay", id, entries, operator, reader: readerKey } satisfies ToWorker);
+  });
 }
 
 export function ChainProvider({ children }: { children: ReactNode }) {
@@ -49,23 +145,31 @@ export function ChainProvider({ children }: { children: ReactNode }) {
   const [reader, setReader] = useState<Reader | undefined>();
   const [tick, setTick] = useState(0);
   const busy = useRef(false);
+  const shown = useRef(false);
 
   const load = useCallback(async () => {
     if (busy.current) return;
     busy.current = true;
     try {
-      const snapshot = await readSnapshot();
-      const entries = await readInbox(snapshot.inbox);
-      const outsider = await replayAs(entries, snapshot.rollup.creator);
-      let member: Replay | undefined, memberError: string | undefined;
-      if (reader) {
-        try {
-          member = await replayAs(entries, snapshot.rollup.creator, reader);
-        } catch (e) {
-          memberError = (e as Error).message;
+      const read = async (source: Source) => {
+        const snapshot = await readSnapshot(source);
+        const entries = await readInbox(snapshot.inbox, source);
+        const outsider = await replayAs(entries, snapshot.rollup.creator, undefined, source);
+        let member: Replay | undefined, memberError: string | undefined;
+        if (reader) {
+          try {
+            member = await replayAs(entries, snapshot.rollup.creator, reader, source);
+          } catch (e) {
+            memberError = (e as Error).message;
+          }
         }
-      }
-      set({ snapshot, entries, outsider, member, memberError, loading: false, updatedAt: Date.now() });
+        return { snapshot, entries, outsider, member, memberError };
+      };
+      // Only the first read of the page goes through the recording; the polls after it read live.
+      await recordedThenLive(read, (v, freshness) => {
+        shown.current = true;
+        set({ ...v, loading: false, updatedAt: freshness.source === "live" ? Date.now() : undefined, freshness });
+      }, !shown.current);
     } catch (e) {
       set((p) => ({ ...p, loading: false, error: (e as Error).message }));
     } finally {
