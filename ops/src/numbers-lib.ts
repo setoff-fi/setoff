@@ -26,7 +26,7 @@ export interface ChainNumbers {
   anchorVerifier: { address: string; recorded: number };
   anchorRegistry: { recorded: number; recordedRollups: number; final: number; finalRollups: number };
   /** `demoList`: the epochs the published observer key opens (read since the field was added; absent in older files). */
-  epochs: { total: number; demo: number; confidential: number; latest: number; demoList?: number[] };
+  epochs: { total: number; demo: number; confidential: number; latest: number; demoList?: number[]; trading?: [number, number][] };
   daemon: { cycles: number; firstEpoch: number; lastEpoch: number };
   withdrawalsExecuted: number;
   /**
@@ -120,12 +120,32 @@ export function coverage(proven: number[], opened: number): string {
   return `${new Set(proven.filter((e) => e < 1_000_000)).size} of ${opened}`;
 }
 
+const WORDS = ["no", "one", "two", "three", "four", "five", "six", "seven", "eight"];
+/**
+ * Trading members per epoch (`[epoch, members]`, from the openings): the most any epoch had and which epochs, and the
+ * latest epoch's count with the first epoch of the run of epochs that have had it since.
+ */
+export function tradingMembers(trading: [number, number][]) {
+  const t = [...trading].sort((a, b) => a[0] - b[0]);
+  const max = Math.max(0, ...t.map(([, n]) => n));
+  const latest = t[t.length - 1]?.[1] ?? 0;
+  let since = t[t.length - 1]?.[0] ?? 0;
+  for (let i = t.length - 1; i >= 0 && t[i][1] === latest; i--) since = t[i][0];
+  return { max, maxEpochs: t.filter(([, n]) => n === max).map(([e]) => e), latest, latestWord: WORDS[latest] ?? String(latest), since };
+}
+
 /** Every inline value a doc can quote, by key. */
 export function inlineValues(v: Numbers): Record<string, string> {
   const { repo: r, chain: c } = v;
   const margins = Object.values(c.court.marginQor);
   const sameMargin = margins.every((m) => m === margins[0]);
+  const tm = c.epochs.trading ? tradingMembers(c.epochs.trading) : undefined;
   return {
+    "members.max": tm ? String(tm.max) : "see `npm run judge`",
+    "members.maxEpochs": tm ? ranges(tm.maxEpochs) : "see `npm run judge`",
+    "members.latest": tm ? String(tm.latest) : "see `npm run judge`",
+    "members.latestWord": tm ? tm.latestWord : "see `npm run judge`",
+    "members.since": tm ? String(tm.since) : "see `npm run judge`",
     "height": n(c.nativeHeight),
     "claims.total": String(r.claims.total),
     "claims.holding": `${r.claims.holding}/${r.claims.checked}`,
@@ -167,6 +187,14 @@ export function inlineValues(v: Numbers): Record<string, string> {
   };
 }
 
+/** "; trading members: 6 in every epoch since 51, at most 6 (epochs 43, 44, 51)", from the openings. */
+function trading(c: ChainNumbers): string {
+  if (!c.epochs.trading) return "";
+  const t = tradingMembers(c.epochs.trading);
+  const run = t.since === c.epochs.latest ? `epoch ${t.since}` : `every epoch since ${t.since}`;
+  return `; trading members (from the openings): ${t.latest} in ${run}, at most ${t.max} (epochs ${ranges(t.maxEpochs)})`;
+}
+
 /** The table between `<!-- numbers:start -->` and `<!-- numbers:end -->`. */
 export function block(v: Numbers): string {
   const { repo: r, chain: c } = v;
@@ -176,7 +204,7 @@ export function block(v: Numbers): string {
     ["AnchorVerifier (Solidity, `pqcVerify`)", `${n(c.anchorVerifier.recorded)} \`setoff-1\` anchors recorded (\`${c.anchorVerifier.address.slice(0, 10)}…\`)`],
     ["AnchorRegistry (any rollup)", `${n(c.anchorRegistry.recorded)} anchors of ${c.anchorRegistry.recordedRollups} rollups recorded; ${n(c.anchorRegistry.final)} (${c.anchorRegistry.finalRollups} rollups) attested final by a watchtower quorum`],
     ["Netting proven on chain (every `NettingVerifier`)", `${coverage(c.netting.epochs, c.epochs.total)} epochs proven, ${c.netting.proven} statements (not proven: ${ranges(notProven(c.netting.epochs, c.epochs.latest))}): ${c.netting.verifiers.map((v) => `${v.key.replace(/^nettingVerifier/, "") || "V1"} epoch${v.epochs.length === 1 ? "" : "s"} ${v.epochs.join(", ") || "none"}`).join("; ")} ([evidence](${rel("evidence/stark-onchain.md")}))`],
-    ["Epochs opened", `${c.epochs.total} (latest ${c.epochs.latest}): ${c.epochs.demo} demo (readable with the published observer key), ${c.epochs.confidential} confidential`],
+    ["Epochs opened", `${c.epochs.total} (latest ${c.epochs.latest}): ${c.epochs.demo} demo (readable with the published observer key), ${c.epochs.confidential} confidential${trading(c)}`],
     ["Daemon cycles logged", `${c.daemon.cycles} in [\`evidence/operations.jsonl\`](${rel("evidence/operations.jsonl")}) (epochs ${c.daemon.firstEpoch}–${c.daemon.lastEpoch})`],
     ...(c.payments ? [["Net payments applied by qledger", `${c.payments.applied} of ${c.payments.payments} (${c.payments.appliedQor} of ${c.payments.plannedQor} QOR), inbox re-executed entry by entry; not applied: ${c.payments.unapplied.join(", ") || "none"}${c.payments.late ? `; ${c.payments.late} paid late ([late payments](${rel("evidence/late-payments.md")}))` : ""}`] as [string, string]] : []),
     ["Withdrawals executed on L1", `${c.withdrawalsExecuted} \`MsgExecuteWithdrawal\` for \`setoff-1\``],

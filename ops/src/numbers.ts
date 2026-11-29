@@ -77,7 +77,9 @@ async function chainNumbers(): Promise<ChainNumbers> {
   const opened = [...r.epochs.values()].filter((v) => v.opening);
   const demo = opened.filter((v) => v.readable).length;
   const demoList = opened.filter((v) => v.readable).map((v) => Number(v.epoch)).sort((a, b) => a - b);
-  const epochs = { total: opened.length, demo, confidential: opened.length - demo, latest: Math.max(...opened.map((v) => Number(v.epoch))), demoList };
+  // Trading members of each epoch: the opening's members with a settlement account (watchtowers and the observer have none).
+  const trading = opened.map((v) => [Number(v.epoch), v.opening!.members.filter((m) => m.accountId.some((b) => b !== 0)).length] as [number, number]).sort((a, b) => a[0] - b[0]);
+  const epochs = { total: opened.length, demo, confidential: opened.length - demo, latest: Math.max(...opened.map((v) => Number(v.epoch))), demoList, trading };
   console.log("epochs", epochs);
 
   // Net payments qledger applied, from the public statements (src/payments.ts publicStatement) and the inbox.
