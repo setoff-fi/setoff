@@ -86,7 +86,7 @@ function Hero({ strip }: { strip: StarkStrip }) {
       <div className="lp-hero-grid">
         <div className="lp-hero-copy">
           <p className="lp-brand">
-            <img src={`${BASE}brand/setoff-mark-paper.svg`} alt="" aria-hidden="true" className="lp-mark" width="86" height="100" />
+            <img src={`${BASE}brand/setoff-mark-ink.svg`} alt="" aria-hidden="true" className="lp-mark" width="86" height="100" />
             <span className="lp-name">Setoff</span>
           </p>
           <p className="lp-kicker">The confidential STARK rollup on QoreChain</p>
@@ -382,7 +382,7 @@ function Closing() {
   return (
     <section className="lp-close" aria-label="Start">
       <div>
-        <img src={`${BASE}brand/setoff-mark-paper.svg`} alt="" aria-hidden="true" className="lp-close-mark" width="52" height="60" />
+        <img src={`${BASE}brand/setoff-mark-ink.svg`} alt="" aria-hidden="true" className="lp-close-mark" width="52" height="60" />
         <p className="lp-close-line">No outsider sees the obligations. <span>Anyone can verify the netting.</span></p>
         <p className="lp-ctas">
           <a className="lp-btn lp-btn-main" href="#/demo">Watch one clearing cycle <span aria-hidden="true">→</span></a>

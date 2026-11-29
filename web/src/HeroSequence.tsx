@@ -75,9 +75,15 @@ export function HeroSequence({ phase, epoch, verifier }: { phase: Phase; epoch: 
           <rect width="1.2" height="5" fill="rgba(255,255,255,0.22)" />
         </pattern>
         <radialGradient id="hs-glow" cx="50%" cy="50%" r="50%">
-          <stop offset="0" stopColor="#8fd0b0" stopOpacity="0.32" />
-          <stop offset="1" stopColor="#8fd0b0" stopOpacity="0" />
+          <stop offset="0" stopColor="#7e1d2a" stopOpacity="0.1" />
+          <stop offset="1" stopColor="#7e1d2a" stopOpacity="0" />
         </radialGradient>
+        {/* rubber-stamp ink: a speckled mask so the seal-red impression looks pressed, not printed */}
+        <filter id="hs-ink" x="-10%" y="-10%" width="120%" height="120%">
+          <feTurbulence type="fractalNoise" baseFrequency="0.9" numOctaves="2" seed="7" result="noise" />
+          <feColorMatrix in="noise" type="matrix" values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 -1.7 1.95" result="speck" />
+          <feComposite in="SourceGraphic" in2="speck" operator="in" />
+        </filter>
         <path id="hs-arc-top" d="M 180 444 A 60 60 0 0 1 300 444" />
         <path id="hs-arc-bottom" d="M 171 444 A 69 69 0 0 0 309 444" />
       </defs>
@@ -133,7 +139,7 @@ export function HeroSequence({ phase, epoch, verifier }: { phase: Phase; epoch: 
       <g className="hs-stamp-wrap">
         <circle cx="240" cy="444" r="96" fill="url(#hs-glow)" className="hs-glow" />
         <circle cx="240" cy="444" r="76" className="hs-slot" />
-        <g className="hs-stamp">
+        <g className="hs-stamp" filter="url(#hs-ink)">
           <circle cx="240" cy="444" r="76" className="hs-ring-outer" />
           <circle cx="240" cy="444" r="52" className="hs-ring-inner" />
           <text className="hs-ring-text" textAnchor="middle">
