@@ -19,6 +19,7 @@ import {SetoffCodec} from "../src/SetoffCodec.sol";
 contract NettingVerifierV4Test is Base {
     /// core/scripts/stark-vectors.ts VECTOR_VERIFIER
     address internal constant VERIFIER = 0x7e57000000000000000000000000000000000004;
+    address internal constant COURT_AT = 0x7E57000000000000000000000000000000000009;
     NettingVerifierV4 internal nv;
     ClearingCourt internal c9;
     bytes internal statement;
@@ -69,13 +70,19 @@ contract NettingVerifierV4Test is Base {
         count = v.count;
         commitment = v.commitment;
         proof = v.proof;
-        // The vectors are bound to VERIFIER on chain 31337: the verifier is placed there; it names the court created next.
+        // The vectors are bound to VERIFIER on chain 31337: the verifier is placed there, naming the court placed at
+        // COURT_AT (both by address, so nothing depends on this contract's nonce or on how deployCodeTo deploys).
         assertEq(block.chainid, 31337);
-        address next = vm.computeCreateAddress(address(this), vm.getNonce(address(this)));
-        deployCodeTo("NettingVerifierV4.sol:NettingVerifierV4", abi.encode(CHAIN, ROLLUP, operator, imageId, next), VERIFIER);
+        deployCodeTo("NettingVerifierV4.sol:NettingVerifierV4", abi.encode(CHAIN, ROLLUP, operator, imageId, COURT_AT), VERIFIER);
         nv = NettingVerifierV4(VERIFIER);
-        c9 = new ClearingCourt(CHAIN, ROLLUP, operator, watchtowerSet(), 2, DISPUTE, DELAY, CLAIM_WINDOW, 0, INettingVerifierV2(address(nv)));
-        assertEq(address(c9), next);
+        deployCodeTo(
+            "ClearingCourt.sol:ClearingCourt",
+            abi.encode(CHAIN, ROLLUP, operator, watchtowerSet(), uint8(2), DISPUTE, DELAY, CLAIM_WINDOW, uint64(0), address(nv)),
+            COURT_AT
+        );
+        c9 = ClearingCourt(payable(COURT_AT));
+        assertEq(nv.court(), address(c9));
+        assertEq(address(c9.nettingVerifier()), address(nv));
         vm.deal(address(this), 1_000 ether);
         for (uint256 i = 0; i < 8; i++) c9.depositMargin{value: 10 ether}(members[i]);
     }
