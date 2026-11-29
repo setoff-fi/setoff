@@ -49,3 +49,74 @@ the court) in the public inbox and posted its own signed alerts:
 ```
 
 Later runs find the same equivocations but do not post again: each alert is posted once per epoch.
+
+## Fraud drill against it, attempt 1 (run 46266861302, 29 Nov 2026, 13:22 UTC)
+
+`npm run drill` with the local watchtower's round turned off (`SENTINEL=1`), while the GitHub run watched the
+mempool (`watch_minutes=12`). The rogue, bonded 1,000 QOR, submits batch 62 with a forged root that moves member-c's
+70.08 QOR to itself.
+
+| Step | Height | Transaction |
+|---|---|---|
+| member-a posts a 1 QOR transfer to member-c | | `D663462CF82710805692000A2D9FF9D63E8A89ADCE53E09C94B03FA1354D8DC5` |
+| The rogue submits forged batch 62 | 10,971,279 | `0EA5B3AD0F0D5F32631F3A86815DB590FCF0C1ED69392BC9A3DF889201AF89A4` |
+| **watchtower-ci, on GitHub's runner, sees it in the mempool and finds it wrong 282 ms later** | | its challenge refused by the node at `CheckTx`: out of gas (below) |
+| Upheld challenge by `qor1ratyegj6…9vw`, a network watcher we do not run (the same one as in drill 1) | 10,971,280 | `D29A5CCD41BDB32E…` (not ours, so not in the hybrid-signature check) |
+| The operator resubmits the honest batch 62 | | `24FC0B95441AE939D1B79764FEDAF14C463A825856C31D75E32CBE9C00379779` |
+
+```
+13:21:17 watching the mempool for setoff-1 batches for 12 min
+13:22:20 mempool: MsgSubmitBatch for setoff-1 batch 62
+13:22:20 MEMPOOL batch 62 WRONG (d39adc5f54b6… vs ac567e35ff20…), challenging 282 ms after seeing it
+13:22:22 challenge batch 62 not accepted (another challenger may have won the race): Broadcasting transaction failed with code 11 (codespace: sdk). Log: out of gas in location: txSize; gasWanted: 1500000, gasUsed: 2369494: out of gas
+13:23:10 mempool: MsgSubmitBatch for setoff-1 batch 62
+13:23:10 mempool batch 62 honest (234 ms)
+```
+
+**What it found in our code.** The verdict was right and fast; the transaction was not. Every fixed-fee challenge path
+(`fleet.ts`, `sentinel.ts`, this one) used a flat 1.5M gas, set when `setoff-1`'s batches were small. Batch 62 holds
+50 entries, sealed posts of about 5 KB among them, and its fraud proof is 227 KB: the chain charges 10 gas per byte
+before executing anything, so the challenge ran out of gas at `txSize`. The fee is now sized from the proof
+(`challengeFee` in `ops/src/chain.ts`: 3M + 15 gas per byte), and the watch mode also judges new batches from the
+consensus websocket.
+
+## Fraud drill against it, attempt 2, with the fix (run 46268949381, 29 Nov 2026, 13:46 UTC)
+
+Same drill; the rogue re-bonded 1,000 QOR from the funding account (`EA3C4F5E135162ED059331838A160BF2AABB3EFC2BD354A3BF88725B18B5FCF9`)
+and forged batch 65 (74.89 QOR of member-c's to itself).
+
+| Step | Height (block time) | Transaction |
+|---|---|---|
+| member-a posts a 1 QOR transfer to member-c | | `3B5D6EC30C51E23ACE6A88DC1FA6C768FD6F991C3549694F8BCFCE149F87FA18` |
+| The rogue submits forged batch 65 | 10,972,249 (13:46:01.85) | `2991A1D46A368A6B27ABFCA6AD839B4056EA9A63EB7C5745C53E9EE0FD5037B9` |
+| Upheld challenge by `qor1ua2dl0nu…dj5`, a network watcher we do not run | 10,972,250 (13:46:03.33) | `B1563039BB490524…` (not ours, so not in the hybrid-signature check) |
+| **watchtower-ci's own challenge, from GitHub's runner, on chain**: found wrong 267 ms after it saw the batch, included one block after the winner and refused (`batch 65 is rejected`) | 10,972,251 (13:46:04.77) | `E3F80784D7F4B9B189A348EAA6A0A1FB044ED3CC2485B18E1D3785F01A9FFDDA` |
+| The operator resubmits the honest batch 65 | | `232DB396751D6DE956EA0A0B5422815C505CAED97AB352202D704E87BFFA46C2` |
+
+```
+13:45:21 watching the mempool and new blocks for setoff-1 batches for 10 min
+13:46:02 mempool: MsgSubmitBatch for setoff-1 batch 65
+13:46:02 MEMPOOL batch 65 WRONG (63c16604df88… vs eea44c673438…), challenging 267 ms after seeing it
+13:46:08 challenge batch 65 not accepted (another challenger may have won the race): transaction failed in module "rdk" with code 9: failed to execute message; message index: 0: batch 65 is rejected: batch already finalized (tx E3F80784D7F4B9B189A348EAA6A0A1FB044ED3CC2485B18E1D3785F01
+13:46:52 mempool: MsgSubmitBatch for setoff-1 batch 65
+13:46:53 mempool batch 65: honest (293 ms)
+```
+
+**What this shows, and what it does not.** A watchtower on machines we do not run, with a key nothing else holds,
+found the forged batch on its own from public data and put its own fraud proof on chain within three seconds of the
+forgery. It did not win the race: a runner polling the public RPC over the internet saw the batch about when its
+block committed, and the network watchers that react to committed blocks were one block (1.4 s) ahead. Had they not
+been there, its proof was the one in block 10,972,251, and the challenge window is 3,600 s, so a 15-minute schedule is
+enough when nobody else is watching. Its value is that it does not depend on our machine; speed is the job of the
+mempool sentinel next to the sequencer.
+
+## Limits
+
+- GitHub runs scheduled workflows late under load (this repository's 6-hourly `verify-testnet` has started up to 80
+  minutes after its slot), so "every 15 minutes" is a target, not a guarantee; the 3,600 s challenge window allows
+  several missed slots. A forced run is `gh workflow run watchtower.yml` (optionally `-f watch_minutes=N`).
+- The secret is held by GitHub and by whoever administers the repository; it is a separate key on separate
+  infrastructure, not a separate organization.
+- No epoch key, so it cannot check a confidential statement against its obligations (members and the court's
+  watchtowers do, and the netting proof covers outsiders, T14), and no court seat, so it cannot attest payments.
+- Each run costs about 2 minutes of Actions time; at 96 runs a day that is the main cost of keeping it on.
