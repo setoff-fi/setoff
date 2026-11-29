@@ -6,7 +6,7 @@
 //   tsx src/registry.ts setoff [height…]      setoff-1 only, run by the daemon every cycle: record its anchors at the
 //                                            given heights, or else its latest REGISTRY_SETOFF_N (default 4) not yet
 //                                            recorded, then have both watchtowers attest final every recorded one
-//                                            (among those and the latest 12) whose batch finalized with that root
+//                                            (among those and the latest 24) whose batch finalized with that root
 //   tsx src/registry.ts final  [--dry-run]   for every recorded anchor whose RDK batch is finalized with the same state
 //                                            root, both Setoff watchtowers sign the "SETOFF/v1/final" attestation and
 //                                            the relayer submits attestFinal (quorum 2)
@@ -123,7 +123,7 @@ async function setoff(heights: number[]) {
   const pick = heights.length ? all.filter((a) => heights.includes(Number(a.layer_height))) : all.slice(-n);
   let rec = 0, fin = 0;
   for (const a of pick) if (await recordOne(id, creator, a)) rec++;
-  const candidates = new Map([...all.slice(-12), ...pick].map((a) => [a.layer_height, a]));
+  const candidates = new Map([...all.slice(-24), ...pick].map((a) => [a.layer_height, a]));
   for (const a of candidates.values()) if (await finalOne(id, creator, a)) fin++;
   const latest = all[all.length - 1];
   const e = latest ? await entry(id, evmAddress(creator), BigInt(latest.layer_height)) : undefined;
