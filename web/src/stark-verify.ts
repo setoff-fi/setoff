@@ -26,6 +26,20 @@ export const CHECKS: { id: CheckId; label: string; why: string; v2only?: boolean
   { id: "fri", label: "FRI layers", why: "per query: the DEEP value, the folds by 2 (7 for v1/v2, 9 for v3/v4) and the remainder polynomial (degree < 32) agree" },
 ];
 
+/** What each check covers for a V5 proof (the live verifier), without the earlier versions' variants. */
+const WHY_V5: Partial<Record<CheckId, string>> = {
+  operator: "under the key MemberKeys assigns the operator for the epoch",
+  members: "each listed member signed cosign3 over C and the member order, under the key MemberKeys assigns for the epoch",
+  debtors: "for every proven obligation slot, its debtor signed \"SETOFF/v2/leaf\" | chain | rollup | epoch | L, L the slot's leaf the STARK exposes, under the key MemberKeys assigns",
+  transcript: "Keccak-256 seeded with the public inputs, the parameter digest, the chain id and the verifier's address: challenges α, z, γ and the FRI β",
+  constraints: "the AIR's 142 transition, 27 boundary and 4 leaf constraints at the out-of-domain point equal H(z)",
+  merkle: "per query: the trace row, (H, R) with salted leaves at distinct positions, and the FRI layers open against their committed roots",
+  fri: "per query: the DEEP value, the folds by 2 and the remainder polynomial (degree < 32) agree",
+};
+
+/** What a check covers for a proof of `version`. */
+export const whyOf = (c: { id: CheckId; why: string }, version: number): string => (version >= 5 ? WHY_V5[c.id] : undefined) ?? c.why;
+
 export interface ProofCase {
   version: 1 | 2 | 3 | 4 | 5;
   statement: Uint8Array;

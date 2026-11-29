@@ -17,7 +17,7 @@ import {
   VERIFIERS, debtorSignatures, listedMembers, provenAtOf, readProbeRefusals, readProvenEpochs, rebuildProof, receiptSummary, storedKey, verifierPins,
   type ProbeRefusal, type ProvenEpoch, type VerifierInfo,
 } from "../stark-chain.ts";
-import { CHECKS, FLIPS, flipOneByte, type CheckEvent, type CheckId, type FlipTarget, type Outcome, type ProofCase } from "../stark-verify.ts";
+import { CHECKS, FLIPS, flipOneByte, whyOf, type CheckEvent, type CheckId, type FlipTarget, type Outcome, type ProofCase } from "../stark-verify.ts";
 import { confidentialOf, courtRefusals, type CourtRefusal } from "../stark-facts.ts";
 import { DEPLOYED_COURTS, DEPLOYED_VERIFIERS, LIVE_COURT, LIVE_VERIFIER, cosignFormOf } from "../deployment.ts";
 import type { WorkerMessage } from "../stark-worker.ts";
@@ -369,7 +369,7 @@ function Verifier({ target, autoRun }: { target: Target; autoRun?: boolean }) {
                     "not reached: the chain stops at the first failed check"
                   ) : (
                     <>
-                      {s.why}
+                      {whyOf(s, v.version)}
                       {progress}
                     </>
                   )}
@@ -613,6 +613,15 @@ export function Proofs({ scope = "live" }: { scope?: Scope }) {
   // The target picked on load (the latest proven epoch, or the one the link names) is verified right away.
   const [autoKey, setAutoKey] = useState<string>();
   const latest = useMemo(() => (data?.epochs.length ? data.epochs.reduce((a, b) => (b.block > a.block ? b : a)) : undefined), [data]);
+  // The latest epoch picked from the recording moves on to the live latest when the chain has a newer one, unless the
+  // reader picked a proof or the link named one.
+  const autoPicked = useRef(false);
+  useEffect(() => {
+    if (!data || !target || !autoPicked.current || !latest || target.kind !== "epoch" || latest.block <= target.e.block) return;
+    const t: Target = { kind: "epoch", e: latest };
+    setTarget(t);
+    setAutoKey(targetKey(t));
+  }, [data, target, latest]);
   useEffect(() => {
     if (!data || target) return;
     const deep = data.epochs.find((e) => e.epoch === deepEpoch);
@@ -626,8 +635,10 @@ export function Proofs({ scope = "live" }: { scope?: Scope }) {
     const t: Target = { kind: "epoch", e };
     setTarget(t);
     if (scope === "live" ? !deep || deepVerify : deepVerify) setAutoKey(targetKey(t));
+    autoPicked.current = scope === "live" && !deep;
   }, [data, target, latest, deepEpoch, deepVerify, scope]);
   const pick = (t: Target) => {
+    autoPicked.current = false;
     setTarget(t);
     requestAnimationFrame(() => document.getElementById("verify")?.scrollIntoView({ block: "start", behavior: "smooth" }));
   };
