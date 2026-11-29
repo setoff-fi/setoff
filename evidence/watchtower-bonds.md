@@ -60,6 +60,10 @@ relays it to the contract, and any account could do the same, because the contra
 | 75 | `0x780b528d…e82f` honest | `0x5675e123…7fa9` | `0x2d087a0c…8269` | |
 | 76 | `0xdc92a8dd…9a63` honest | `0x23ca0b1c…57f5` | `0x0d8f1067…5c61` | |
 
+The next daemon cycle, with no hand involved, attested batches 79 and 78 for both: watchtower-3 `0x944f784e…b900` and
+`0xba9157af…ac07`, watchtower-4 `0x2f8920b2…b153` and `0x41a7f34e…cb84`. Batch 77 was never attested, because each
+round takes only the two newest batches.
+
 watchtower-ci's posts came from workflow run 46286587592 (on demand, 29 Nov 16:54 UTC). Since then the scheduled runs
 (minutes 7 and 37) post its next ones. Each `attest` used 750,000 gas. `npm run attest -- status` reads the bonds and
 counts from the chain.
