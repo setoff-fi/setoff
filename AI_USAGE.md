@@ -4,6 +4,10 @@ Setoff was built with **Claude Code** (Anthropic, model Claude Opus) as the main
 terminal on this repository and on the QoreChain testnet, with several Claude sub-agents running in parallel. This file
 records how, what was generated, how it was checked, and what the humans decided.
 
+The netting STARK that NettingVerifier verified on chain (`evidence/stark-onchain.md`) was built the same way: the
+AIR, the TypeScript prover, the Solidity verifier and their shared test vectors were written by the agents and checked
+by tests, tampered-proof runs on chain and the members' recomputation of the commitment.
+
 ## Workflow
 
 1. **Testnet research before any code.** An agent queried the testnet (rollups, batches, upheld fraud challenges) to
