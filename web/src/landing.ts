@@ -2,8 +2,9 @@
 // events), the latest one's transaction and gas. Read through the app's transport (proxy, snapshot or direct); when the
 // chain cannot be read, the page shows the recorded figures of evidence/stark-onchain.md instead.
 import { parseAbiItem, type Hex } from "viem";
-import { eventsSince, evmClient } from "./court.ts";
-import { DEPLOYED_VERIFIERS, courtByAddress, type DeployedVerifier } from "./deployment.ts";
+import { eventsSince, evmClientFor } from "./court.ts";
+import type { Source } from "./net.ts";
+import { DEPLOYED_VERIFIERS, LIVE_COURT, courtByAddress, type DeployedVerifier } from "./deployment.ts";
 
 /** Every NettingVerifier of deployments/qorechain-diana.json (`nettingVerifier`, `nettingVerifierV<n>`), oldest first. */
 export const VERIFIERS: (DeployedVerifier & { address: Hex; fromBlock: bigint; courtName?: string })[] = DEPLOYED_VERIFIERS.map((v) => ({
@@ -58,6 +59,10 @@ export interface StarkStrip {
   proven: number[];
   /** Whether the figures were read from the chain (or its recording), or are the recorded fallback. */
   source: "chain" | "record";
+  /** Only the live verifier's events read so far (the count still grows). */
+  partial?: boolean;
+  /** When the figures were recorded, for figures from the recording shipped with the page. */
+  recordedAt?: string;
 }
 
 /** An epoch's committed proof record (evidence/stark/onchain-epoch-<n>.json): the fields the fallback strip shows. */
@@ -119,22 +124,33 @@ export function gasLabel(gas: bigint): string {
   return `${(Number(gas) / 1e6).toFixed(1)}M`;
 }
 
-/** Every NettingProven event of every verifier, then the latest proof's receipt for its gas. */
-export async function readStarkStrip(): Promise<StarkStrip> {
+/**
+ * Every NettingProven event of every verifier, then the latest proof's receipt for its gas. The live court's verifier
+ * is read first: `onLatest` gets its latest proof (with the count so far) before the earlier verifiers' events arrive.
+ */
+export async function readStarkStrip(source: Source = "auto", onLatest?: (s: StarkStrip) => void): Promise<StarkStrip> {
+  const client = evmClientFor(source);
   const logs: { verifier: number; log: ProvenLog }[] = [];
-  for (const v of VERIFIERS) {
-    const raw = await eventsSince(v.fromBlock, (fromBlock, toBlock) => evmClient.getLogs({ address: v.address, event: nettingProven, fromBlock, toBlock }));
-    for (const l of raw) logs.push({ verifier: v.version, log: l as unknown as ProvenLog });
-  }
-  const epochs = provenEpochs(logs);
-  const top = epochs[0];
-  if (!top) throw new Error("No NettingProven event read.");
-  const receipt = await evmClient.getTransactionReceipt({ hash: top.tx as Hex });
-  return {
-    latest: { epoch: top.epoch, tx: top.tx, gas: receipt.gasUsed, block: top.block, verifier: top.verifier, count: top.count },
-    ...provenOf(epochs.map((e) => e.epoch)),
-    source: "chain",
+  const live = VERIFIERS.find((v) => v.address === LIVE_COURT.nettingVerifier || v.court === LIVE_COURT.address);
+  const order = live ? [live, ...VERIFIERS.filter((v) => v !== live)] : [...VERIFIERS].reverse();
+  let receiptOf: { tx: string; gas: bigint } | undefined;
+  const strip = async (): Promise<StarkStrip> => {
+    const epochs = provenEpochs(logs);
+    const top = epochs[0];
+    if (!top) throw new Error("No NettingProven event read.");
+    if (receiptOf?.tx !== top.tx) receiptOf = { tx: top.tx, gas: (await client.getTransactionReceipt({ hash: top.tx as Hex })).gasUsed };
+    return {
+      latest: { epoch: top.epoch, tx: top.tx, gas: receiptOf.gas, block: top.block, verifier: top.verifier, count: top.count },
+      ...provenOf(epochs.map((e) => e.epoch)),
+      source: "chain",
+    };
   };
+  for (const [i, v] of order.entries()) {
+    const raw = await eventsSince(v.fromBlock, (fromBlock, toBlock) => client.getLogs({ address: v.address, event: nettingProven, fromBlock, toBlock }), source);
+    for (const l of raw) logs.push({ verifier: v.version, log: l as unknown as ProvenLog });
+    if (i === 0 && onLatest && logs.length) onLatest({ ...(await strip()), partial: true });
+  }
+  return strip();
 }
 
 // ---------- the hero sequence: sealed obligations → STARK → verified on QoreChain ----------

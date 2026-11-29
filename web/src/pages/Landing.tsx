@@ -2,13 +2,14 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { REPO, evidenceUrl, evmReceiptCurl } from "../config.ts";
 import { useChain } from "../data.tsx";
-import { dataSource } from "../net.ts";
+import { dataSource, recordedFirst, recordingTime } from "../net.ts";
 import { HeroSequence, useHeroPhase } from "../HeroSequence.tsx";
-import { REFUSED_PROOF_TX, VERIFIERS, epochRanges, gasLabel, readStarkStrip, recordedStrip, unproven, type StarkStrip } from "../landing.ts";
+import { VERIFIERS, epochRanges, gasLabel, readStarkStrip, recordedStrip, unproven, type StarkStrip } from "../landing.ts";
 import { LIVE_COURT, LIVE_VERIFIER, verifierFacts, type DeployedVerifier } from "../deployment.ts";
 import { proofRecords } from "../stark-facts.ts";
-import { shortHash } from "../format.ts";
+import { relative, shortHash } from "../format.ts";
 import { TourButton } from "../Tour.tsx";
+import { TOUR } from "../tour.ts";
 import { TxLink } from "../ui.tsx";
 import numbers from "../../../docs/numbers.json";
 import "../landing.css";
@@ -32,15 +33,40 @@ const verifierOf = (version: number) => VERIFIERS.find((v) => v.version === vers
 /** "120 distinct queries, …": the parameters the verifier really checks, from the deployments file. */
 const paramsLine = (v: DeployedVerifier) => verifierFacts(v).join(" · ");
 
+/** Re-renders every `ms` (for "recorded N min ago"). */
+function useTick(ms: number) {
+  const [, force] = useState(0);
+  useEffect(() => {
+    const id = setInterval(() => force((x) => x + 1), ms);
+    return () => clearInterval(id);
+  }, [ms]);
+}
+
+/**
+ * The strip: the committed figures at once, the recording shipped with the page (labelled with its age) as soon as it
+ * loads, and the chain read live at the same time; the live verifier's latest proof lands first.
+ */
 function useStarkStrip(): StarkStrip {
   const [strip, set] = useState<StarkStrip>(RECORDED);
   useEffect(() => {
-    let live = true;
-    readStarkStrip()
-      .then((s) => live && set(s))
-      .catch(() => undefined); // the recorded figures stay
+    let alive = true;
+    let landed = false;
+    const live = (s: StarkStrip) => {
+      if (!alive) return;
+      landed = true;
+      set(s);
+    };
+    const recorded = recordedFirst()
+      ? Promise.all([readStarkStrip("recorded"), recordingTime()]).then(([s, recordedAt]) => {
+          if (alive && !landed) set({ ...s, recordedAt });
+          return recordedAt;
+        }).catch(() => undefined)
+      : Promise.resolve(undefined);
+    readStarkStrip("auto", dataSource() === "live" ? live : undefined)
+      .then(async (s) => (dataSource() === "snapshot" ? live({ ...s, recordedAt: await recorded }) : live(s)))
+      .catch(() => undefined); // the recorded figures stay, labelled as recorded
     return () => {
-      live = false;
+      alive = false;
     };
   }, []);
   return strip;
@@ -106,7 +132,7 @@ function Hero({ strip }: { strip: StarkStrip }) {
           <p className="lp-ctas">
             <a className="lp-btn lp-btn-main" href="#/demo">Watch one clearing cycle <span aria-hidden="true">→</span></a>
             <a className="lp-btn" href="#/proofs">Explore the proofs</a>
-            <TourButton className="lp-btn lp-btn-ghost" label="Judge tour, 6 steps" />
+            <TourButton className="lp-btn lp-btn-ghost" label={`Judge tour, ${TOUR.length} steps`} />
           </p>
         </div>
         <figure className="lp-figure" ref={ref as React.RefObject<HTMLElement>}>
@@ -143,21 +169,27 @@ function Cell({ k, v, src, children }: { k: string; v: ReactNode; src: ReactNode
 }
 
 function LiveStrip({ strip }: { strip: StarkStrip }) {
-  const { snapshot } = useChain();
+  const { snapshot: shown, headline, freshness } = useChain();
+  useTick(5000);
   const verifier = verifierOf(strip.latest.verifier);
+  // The rollup's figures: the live headline read as soon as it lands, else what the page shows (maybe recorded).
+  const snapshot = headline?.snapshot ?? shown;
+  const rollupRecorded = !headline && freshness?.source === "recorded";
   const batches = snapshot?.batches.length;
   const finals = snapshot?.batches.filter((b) => b.status === "finalized").length;
   const anchors = snapshot?.anchors.length;
-  const versions = VERIFIERS.map((v) => `v${v.version}`).join(", ");
+  const recorded = strip.source === "record" || !!strip.recordedAt;
   return (
     <div className="lp-live" aria-label="Read from the chain">
-      <p className="lp-live-head">
-        <span className={`pulse ${strip.source === "record" ? "rec" : ""}`} aria-hidden="true" />
+      <p className="lp-live-head" data-freshness={recorded ? "recorded" : "live"}>
+        <span className={`pulse ${recorded ? "rec" : ""}`} aria-hidden="true" />
         {strip.source === "record"
-          ? "Recorded figures (evidence/stark-onchain.md) until the chain answers"
-          : dataSource() === "snapshot"
-            ? `Recorded from QoreChain testnet (static copy): NettingProven events of NettingVerifier ${versions}`
-            : `Read from QoreChain testnet: NettingProven events of NettingVerifier ${versions}`}
+          ? `Recorded figures (evidence/stark-onchain.md, counted ${numbers.chain.at}); reading the chain…`
+          : strip.recordedAt
+            ? `Recorded ${relative(strip.recordedAt)}${dataSource() === "snapshot" ? " (static copy)" : "; reading the chain…"}`
+            : strip.partial
+              ? `Read from QoreChain testnet now: ${verifier.name}'s NettingProven events; counting the earlier ones…`
+              : "Read from QoreChain testnet now: NettingProven events"}
       </p>
       <dl className="lp-cells">
         <Cell
@@ -167,7 +199,7 @@ function LiveStrip({ strip }: { strip: StarkStrip }) {
         />
         <Cell k="Proof transaction" v={<code title={strip.latest.tx}>{shortHash(strip.latest.tx, 5)}</code>} src={<>proveStaged · <Copy text={evmReceiptCurl(strip.latest.tx)} label="RPC check" /></>} />
         <Cell k="Gas charged" v={gasLabel(strip.latest.gas)} src="tx receipt: the STARK and every ML-DSA-87 check" />
-        <Cell k="Epochs proven on chain" v={strip.epochsProven} src={`NettingProven, verifiers ${versions}`} />
+        <Cell k="Epochs proven on chain" v={strip.partial ? `${strip.epochsProven}+` : strip.epochsProven} src={<>NettingProven, every verifier since epoch {strip.proven[0] ?? "…"} (<a href="#/history">History</a>)</>} />
         <Cell
           k="Live court"
           v={`Court ${LIVE_COURT.name}`}
@@ -176,7 +208,11 @@ function LiveStrip({ strip }: { strip: StarkStrip }) {
         <Cell
           k="Rollup batches"
           v={batches ?? "…"}
-          src={finals !== undefined ? `setoff-1, ${finals} final, ${anchors ?? "…"} ML-DSA-87 anchors` : "setoff-1, RDK REST"}
+          src={
+            finals !== undefined
+              ? `setoff-1, ${finals} final, ${anchors ?? "…"} ML-DSA-87 anchors${rollupRecorded ? `, recorded ${relative(freshness?.recordedAt)}` : headline ? ", live" : ""}`
+              : "setoff-1, RDK REST"
+          }
         />
       </dl>
     </div>
@@ -300,10 +336,10 @@ const ATTACKS = [
     tx: "770E3EC1695F8AEEFC41D0009EDA193CFC3DFC491F80E561EDF926A1FFE79D95", evidence: "fraud-drill-3.md",
   },
   {
-    verdict: "Refused on chain", title: "A malicious STARK, everyone signing",
-    body: "A proof whose trace breaks one rule, with the operator and all three members signing it. Every check before the STARK passed; NettingVerifierV2 reverted.",
-    figure: "InvalidProof", figureNote: "selector 0x09bde339",
-    tx: REFUSED_PROOF_TX, evidence: "stark-onchain.md",
+    verdict: "Refused on chain", title: "A forged debtor signature",
+    body: `Epoch 43's proof with one obligation's leaf signed by another member's key, submitted as the debtor's. The STARK and every co-signature were valid; ${LIVE_VERIFIER?.name ?? "the live verifier"} refused it.`,
+    figure: "BadDebtorSignature", figureNote: "member-a, leaf 0",
+    tx: "0x90b6ca90c713c0ba298966e4ce86ca12fc58bc8b1eb1c5685f11e21a1114b8d0", evidence: "stark-onchain.md",
   },
   {
     verdict: "Refused", title: "A false net plan",
@@ -353,7 +389,7 @@ const DESTINATIONS = [
   { href: "#/proofs", k: "Proofs", t: "Every netting STARK: its statement, commitment and on-chain verdict." },
   { href: "#/court", k: "Court", t: `Margin, claims and slashes. Court ${LIVE_COURT.name} ${shortHash(LIVE_COURT.address, 4)} locks only proven nets.` },
   { href: "#/network", k: "Network", t: "Every rollup on the testnet, re-executed by our watchers." },
-  { href: "#/overview", k: "Overview", t: "The rollup right now: inbox, batches, the latest epoch's timeline." },
+  { href: "#/verify", k: "Verify it yourself", t: "The six requirements, one transaction each, and the one command that checks them." },
   { href: REPO, k: "GitHub", t: "The code, the evidence, every claim with its transaction.", ext: true },
 ];
 
