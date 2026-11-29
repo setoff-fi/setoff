@@ -4,7 +4,7 @@ import { Reader, addr, concat, enc, equalBytes, u64, u8 } from "./bytes.ts";
 import { SIG_LEN, decodeObligation, type SignedObligation } from "./messages.ts";
 
 export const MAGIC = enc.encode("STF1");
-export const KIND = { open: 1, epochKey: 2, sealed: 3, statement: 4, cosign: 5, paid: 6, alert: 7, card: 8, proof: 9 } as const;
+export const KIND = { open: 1, epochKey: 2, sealed: 3, statement: 4, cosign: 5, paid: 6, alert: 7, card: 8, proof: 9, cosign2: 10, netproof: 11 } as const;
 export type Kind = (typeof KIND)[keyof typeof KIND];
 
 /** qledger-v1 accepts posts of at most 6 KiB. */
@@ -92,6 +92,22 @@ export function openSealedObligation(args: { rollupId: string; body: Uint8Array;
 
 export function cosignPost(member: string, stmtHash: Uint8Array, sig: Uint8Array): Uint8Array {
   return post(KIND.cosign, concat(addr(member), stmtHash, sig));
+}
+
+/**
+ * Kind 10 (court v7): `addr member | H(statement) | C[32] | imageId[32] | sig`, sig over cosign2Message (the court is
+ * not repeated: a reader tries the courts it knows, as for kind 5).
+ */
+export function cosign2Post(member: string, stmtHash: Uint8Array, commitment: Uint8Array, imageId: Uint8Array, sig: Uint8Array): Uint8Array {
+  if (stmtHash.length !== 32 || commitment.length !== 32 || imageId.length !== 32) throw new RangeError("cosign2: 32-byte fields expected");
+  return post(KIND.cosign2, concat(addr(member), stmtHash, commitment, imageId, sig));
+}
+
+export function parseCosign2Body(body: Uint8Array): { member: string; statementHash: Uint8Array; commitment: Uint8Array; imageId: Uint8Array; sig: Uint8Array } {
+  const r = new Reader(body);
+  const out = { member: r.addr(), statementHash: r.bytes(32).slice(), commitment: r.bytes(32).slice(), imageId: r.bytes(32).slice(), sig: r.bytes(SIG_LEN).slice() };
+  r.done("co-signature v2");
+  return out;
 }
 
 export function parseCosignBody(body: Uint8Array): { member: string; statementHash: Uint8Array; sig: Uint8Array } {

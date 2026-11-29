@@ -9,7 +9,9 @@ import {
 } from "./messages.ts";
 import { obligationsHash, nets, paymentPlan } from "./netting.ts";
 import { decodeProofCommitment, type ProofCommitment } from "./stark.ts";
-import { KIND, openEpochKeyPost, openSealedObligation, parseCosignBody, parseEpochKeyBody, parsePost, splitSigned } from "./posts.ts";
+import { KIND, openEpochKeyPost, openSealedObligation, parseCosign2Body, parseCosignBody, parseEpochKeyBody, parsePost, splitSigned } from "./posts.ts";
+import { cosign2Message } from "./messages.ts";
+import { decodeNetproof, nettingCommitment } from "./stark/netting-proof.ts";
 
 export interface InboxEntry {
   seq: bigint;
@@ -70,8 +72,15 @@ export interface EpochView {
   /** The statement equal to the one the obligations imply, if the operator published it (members co-sign this one). */
   agreed?: SeenStatement;
   equivocation?: [SeenStatement, SeenStatement];
-  /** `form` is "court" for a co-signature naming `ctx.court`, "legacy" for the pre-v4 form. */
-  cosigns: Map<string, { seq: bigint; valid: boolean; statementHash: string; sig: Uint8Array; form: "court" | "legacy"; court?: string }>;
+  /**
+   * `form` is "court" for a co-signature naming a known court, "legacy" for the pre-v4 form, "cosign2" for the court-v7
+   * form that also signs the commitment C and the image ID (kind 10, §3.5).
+   */
+  cosigns: Map<string, Cosign>;
+  /** The operator's netproof posts (kind 11): the C and image ID it stands behind for a statement of this epoch. */
+  netproofs: { seq: bigint; statementHash: string; commitment: bigint; imageId: string; sig: Uint8Array }[];
+  /** The commitment C (§3.13) recomputed by this reader from the obligations it opened (readable epochs only). */
+  commitment?: bigint;
   paid: { seq: bigint; paid: Paid; valid: boolean; message: Uint8Array; sig: Uint8Array; by: string }[];
   /** STARK commitments the operator posted for this epoch (kind 9, §3.12), signature checked. */
   proofs: { seq: bigint; proof: ProofCommitment }[];
@@ -82,6 +91,18 @@ export interface EpochView {
   rejectedOpening?: boolean;
   /** The statement could not be recomputed (should not happen with the amount caps); `expected` is unset. */
   statementError?: string;
+}
+
+export interface Cosign {
+  seq: bigint;
+  valid: boolean;
+  statementHash: string;
+  sig: Uint8Array;
+  form: "court" | "legacy" | "cosign2";
+  court?: string;
+  /** cosign2 only: the commitment and image ID the member signed. */
+  commitment?: bigint;
+  imageId?: string;
 }
 
 export interface Replay {
@@ -102,7 +123,7 @@ function isParty(v: EpochView, member: string): boolean {
 function newEpoch(epoch: bigint): EpochView {
   return {
     epoch, members: [], readable: false, sealedPosts: [], unreadableSealed: [], obligations: [], statements: [],
-    cosigns: new Map(), paid: [], alerts: [], proofs: [],
+    cosigns: new Map(), netproofs: [], paid: [], alerts: [], proofs: [],
   };
 }
 
@@ -229,6 +250,35 @@ export async function replay(ctx: ReplayContext, entries: InboxEntry[]): Promise
           }
           break;
         }
+        case KIND.cosign2: {
+          const c = parseCosign2Body(p.body);
+          if (c.member !== e.poster) break;
+          const mk = await pk(c.member);
+          const commitment = BigInt(`0x${bytesToHex(c.commitment)}`);
+          const candidates = [ctx.court, ...(ctx.courts ?? [])].filter((x): x is string => !!x);
+          const named = mk ? candidates.find((ct) => verify(mk, cosign2Message(c.statementHash, ct, commitment, c.imageId), c.sig)) : undefined;
+          for (const v of epochs.values()) {
+            if (!v.statements.some((s) => equalBytes(s.hash, c.statementHash))) continue;
+            // A valid co-signature replaces any earlier one of the member (a v7 co-signature after a v6 one).
+            const prev = v.cosigns.get(c.member);
+            if (!prev || named || !prev.valid) {
+              v.cosigns.set(c.member, { seq: e.seq, valid: !!named, statementHash: bytesToHex(c.statementHash), sig: c.sig, form: "cosign2", court: named, commitment, imageId: bytesToHex(c.imageId) });
+            }
+          }
+          break;
+        }
+        case KIND.netproof: {
+          if (e.poster !== ctx.operator || !operatorKey) break;
+          const { message, sig } = splitSigned(p.body);
+          const np = decodeNetproof(message);
+          if (!verify(operatorKey, message, sig)) break;
+          for (const v of epochs.values()) {
+            if (v.statements.some((s) => equalBytes(s.hash, np.statementHash))) {
+              v.netproofs.push({ seq: e.seq, statementHash: bytesToHex(np.statementHash), commitment: np.commitment, imageId: bytesToHex(np.imageId), sig: sig.slice() });
+            }
+          }
+          break;
+        }
         case KIND.paid: {
           const wk = watchtowers.has(e.poster) ? await pk(e.poster) : undefined;
           if (!wk) break;
@@ -290,6 +340,14 @@ export async function replay(ctx: ReplayContext, entries: InboxEntry[]): Promise
     const first = v.statements[0];
     if (first) v.matches = equalBytes(first.hash, v.expected.hash);
     v.agreed = v.statements.find((s) => equalBytes(s.hash, v.expected!.hash));
+    const key = keys.find((k) => k.epoch === v.epoch)?.key;
+    if (key) {
+      try {
+        v.commitment = nettingCommitment(v.opening, valid, key);
+      } catch {
+        // more than 16 obligations or 4 trading members: outside the netting proof
+      }
+    }
   }
   return { epochs, epochKeys: keys, other, cards };
 }

@@ -198,6 +198,18 @@ export function cosignMessage(stmtHash: Uint8Array, court: string): Uint8Array {
   return concat(TAG.cosign, addr(court), stmtHash);
 }
 
+export const COSIGN2_TAG = enc.encode("SETOFF/v1/cosign2");
+
+/**
+ * `"SETOFF/v1/cosign2" | court (20) | H(statement) | C (32) | imageId (32)` (§3.5, court v7): the member agrees to the
+ * statement AND attests that C is the salted Poseidon commitment (§3.13) of the obligations it opened itself, for the
+ * RISC Zero guest `imageId`. NettingVerifier v2 requires it from every trading member; court v7 requires the debtor's.
+ */
+export function cosign2Message(stmtHash: Uint8Array, court: string, commitment: bigint, imageId: Uint8Array): Uint8Array {
+  if (stmtHash.length !== 32 || imageId.length !== 32) throw new RangeError("cosign2: 32-byte hashes expected");
+  return concat(COSIGN2_TAG, addr(court), stmtHash, u256(commitment), imageId);
+}
+
 /** The co-signature of protocol v1 before court v4 (`"SETOFF/v1/cosign" | H(statement)`), still read for epochs 1–5. */
 export function legacyCosignMessage(stmtHash: Uint8Array): Uint8Array {
   return concat(TAG.cosign, stmtHash);
