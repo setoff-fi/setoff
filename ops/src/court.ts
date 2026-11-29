@@ -84,10 +84,10 @@ else if (cmd === "slash") {
   if (!p) throw new Error(`no payment #${index}`);
   const claimId = (await pub.readContract({ address: COURT, abi: clearingCourtAbi, functionName: "claimIdOf", args: [hx(st.hash), index] })) as Hex;
   if (cmd === "claim" || cmd === "lock") {
-    // v4 accepts only a co-signature that names this court (§3.5).
+    // v4 accepts only a co-signature that names this court (§3.5); v7 only the cosign2 form (over C and the members).
     const cos = v.cosigns.get(p.debtor);
     if (!cos?.valid || cos.statementHash !== bytesToHex(st.hash)) throw new Error("the debtor has not co-signed this statement");
-    if (cos.form !== "court" || cos.court?.toLowerCase() !== COURT.toLowerCase()) throw new Error(`the debtor's co-signature does not name this court (${cos.court ?? "legacy form"})`);
+    if ((cos.form !== "court" && cos.form !== "cosign2") || cos.court?.toLowerCase() !== COURT.toLowerCase()) throw new Error(`the debtor's co-signature does not name this court (${cos.court ?? "legacy form"})`);
     log(`${cmd}: epoch ${x} payment #${index}, ${p.debtor.slice(0, 12)} owes ${p.creditor.slice(0, 12)} ${Number(p.amount) / 1e6} QOR (claim ${claimId.slice(0, 12)}…)`);
     await send(cmd, [hx(st.bytes), hx(st.sig), hx(cos.sig), index]);
   } else if (cmd === "disprove") {
