@@ -240,7 +240,7 @@ V3 = Params("v3", log_trace=13, log_blowup=3, fri_layers=9, queries=80, grinding
 # `starkParams` entry of deployments/qorechain-diana.json.
 VERIFIER_PARAMS = {"0x49e3f5bddb228d510a94b7311426dc5302b9d4b1": V1}
 # NettingVerifierV4 (court v9): v3's AIR and knobs, salted leaves, distinct queries, the deployment in the seed.
-V4 = Params("v4", log_trace=13, log_blowup=3, fri_layers=9, queries=80, grinding_bits=26, seed_tag=b"SETOFF/v4/stark-netting",
+V4 = Params("v4", log_trace=13, log_blowup=3, fri_layers=9, queries=120, grinding_bits=26, seed_tag=b"SETOFF/v4/stark-netting",
             param_digest=True, version=4, shape=SHAPE_V3)
 KNOWN_PARAMS = [V1, V2, V3, V4]
 # The tests' verifier for the v4 vectors (core/scripts/stark-vectors.ts VECTOR_VERIFIER) on Foundry's chain 31337.

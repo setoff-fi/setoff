@@ -282,7 +282,7 @@ class V4(unittest.TestCase):
     """NettingVerifierV4: v3's AIR with salted leaves, distinct query positions and the deployment in the seed."""
 
     def test_layout_seed_and_domain(self):
-        self.assertEqual(sv.V4.words, 165 + 80 * 224)
+        self.assertEqual(sv.V4.words, 165 + 120 * 224)
         _, pub, _ = load("stark-v4.json")
         pub["domain"] = sv.VECTOR_DOMAIN
         seed = sv.seed_bytes(sv.V4, pub)
@@ -297,7 +297,7 @@ class V4(unittest.TestCase):
         pub["domain"] = sv.VECTOR_DOMAIN
         sv.check_binding(statement, pub, SCOPE)
         positions = sv.verify_stark(pub, words, sv.V4)
-        self.assertEqual(len(set(positions)), 80)  # distinct
+        self.assertEqual(len(set(positions)), 120)  # distinct
         for chain, addr in ((9800, sv.VECTOR_DOMAIN[1]), (31337, bytes(19) + b"\x05")):
             with self.assertRaises(sv.Reject):  # another chain, another verifier
                 sv.verify_stark(dict(pub, domain=(chain, addr)), words, sv.V4)
