@@ -32,4 +32,8 @@ The attacker now holds member-a's secp256k1 key (in the demo we simply use it, a
 
 Every Setoff action that moves value or binds a member (obligations, co-signatures, statements, attestations, margin,
 bond, the operator's anchors) is signed with ML-DSA-87; the qledger-v1 settlement transfers with ML-DSA-44. A stolen
-classical key moves nothing.
+member's or operator's classical key moves nothing out of the court or on the native lane. One classical key does hold
+QOR: the EVM relayer's secp256k1 key (`0xf0bB13b3…5080`). It carries the court's transactions, funded the demo's
+margins (LIMITS §7), and holds a watcher's bond QOR between the watcher's `MsgSend` and the `bond` call (LIMITS §19).
+Stolen, it could keep its own balance and funds in transit, and withhold or reorder transactions; it cannot withdraw
+margin or a bond, which only an ML-DSA-87 signature releases (T10).

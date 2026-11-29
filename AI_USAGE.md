@@ -50,7 +50,7 @@ by tests, tampered-proof runs on chain and the members' recomputation of the com
   (a paid debtor could have lost margin before its payment was final). It was redeployed with 4,200 s before any
   funds went in ([`evidence/court.md`](evidence/court.md)).
 - The court v1 assumed members send EVM transactions; members are coin-type-118 accounts that cannot. v2 authorizes
-  every member and operator action by ML-DSA-87 signature instead, with a relayer that cannot move funds.
+  every member and operator action by ML-DSA-87 signature instead, with a relayer that cannot release margin or bond (it does hold its own balance and funds in transit).
 - The web app's totals first counted a misstated statement; fixed to count only the co-signed one.
 
 ## Human contribution
