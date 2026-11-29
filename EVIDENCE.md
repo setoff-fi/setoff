@@ -10,11 +10,12 @@ requirements and `npm run proof:check` re-reads every transaction cited in [`PRO
 
 ## By requirement (newest first)
 
-**Netting proven on chain**
-- [`evidence/stark-onchain.md`](evidence/stark-onchain.md#since-epoch-29-every-member-attests-c-nettingverifierv2-court-v7): since epoch 29, `NettingVerifierV2` proves a statement only with the STARK and every member's ML-DSA-87 co-signature over `C` (epoch 29 `0x3d2569bb…7146`); a malicious prover's proof, signed by everyone, refused by the STARK (`InvalidProof`, `0xa3681998…c332`); court v7 refuses epoch 29's `lock` before the proof (`0x7938816d…c6d5`) and accepts the identical lock after it (`0x64b30aaf…2ead`); the daemon proves every later epoch
-- [`evidence/stark-netting.md`](evidence/stark-netting.md): the RISC Zero receipt of epoch 19, its commitment equal to the one `NettingVerifier` proved
-- [`evidence/court.md`](evidence/court.md#court-v6-lock-and-claim-require-the-netting-proof): court v6 refuses epoch 26's `lock` before its proof (`0xf9b764c1…a954`), accepts it after (`0x87a7a58c…bf63`)
-- [`evidence/stark-onchain.md`](evidence/stark-onchain.md): the daemon proves every epoch from 25 (epoch 25 `0x8bde4195…a7ae`); a tampered proof refused with `InvalidProof` (`0x66e9ddf6…1b4a`); confidential epoch 19 proven (`0x79af99f6…1016`), demo epoch 20 (`0x4932e5ca…1593`); security bits and the honest-verifier zero-knowledge argument
+**Netting proven on chain** (which verifier proved which epoch: `npm run judge`, from the `NettingProven` events)
+- [`evidence/stark-onchain.md`](evidence/stark-onchain.md) (first section): court v9 / `NettingVerifierV4` from epoch 37: confidential epoch 37 (3 trading members, 18 obligations) proven `0x5b425ebe…2af2`; its `lock` refused before the proof (`0xa67f7a17…e292`), accepted after (`0x6dbd6b1b…94ba`); a one-word tamper of its proof refused at the first Merkle path (`0xfb7b003e…a40f`). Epoch 38 is not proven (its cosign3 name court v8)
+- [`evidence/stark-onchain.md`](evidence/stark-onchain.md) (second section): court v8 / `NettingVerifierV3`, epochs 35 (20 obligations, `0xbe0143f8…aa8b`) and 36; the AIR's 8-member, 64-obligation capacity tested in Foundry, used on chain with 3 trading members
+- [`evidence/stark-onchain.md`](evidence/stark-onchain.md) (third section): court v7 / `NettingVerifierV2`, epochs 29, 31, 33, 34 (epoch 29 `0x3d2569bb…7146`); a consistent false statement signed by everyone refused at the constraint check (`InvalidProof`, `0xa3681998…c332`); court v7 refuses epoch 29's `lock` before the proof (`0x7938816d…c6d5`) and accepts it after (`0x64b30aaf…2ead`)
+- [`evidence/stark-netting.md`](evidence/stark-netting.md): the RISC Zero receipt of epoch 19, proved without the debtors' signatures, its commitment equal to the one `NettingVerifier` proved
+- [`evidence/stark-onchain.md`](evidence/stark-onchain.md) (court v6 sections) and [`evidence/court.md`](evidence/court.md): court v6 / NettingVerifier v1, epochs 19, 20, 24–28 (epoch 19 `0x79af99f6…1016`); a tampered proof refused (`0x66e9ddf6…1b4a`); epoch 26's `lock` refused before its proof (`0xf9b764c1…a954`), accepted after (`0x87a7a58c…bf63`)
 
 **ML-DSA-signed batches**
 - [`evidence/failover.md`](evidence/failover.md): a bonded standby submitter while the operator is down (its batch is not anchored)
@@ -44,7 +45,7 @@ requirements and `npm run proof:check` re-reads every transaction cited in [`PRO
 - [`evidence/epoch-1.md`](evidence/epoch-1.md): epoch key sealed to each member's registered ML-KEM-1024 key (`F4D1CEAF…`)
 
 **Threat model**
-- [`evidence/key-rotation.md`](evidence/key-rotation.md): post-quantum key rotation with `MemberKeys` (`0x7ea028a5…6759`): a throwaway account rotates K1 → K2 on QoreChain (`D0D85CCD…EFE4`); the re-pin signed by K2 refused (`BadOldKeySignature`, `0xf9e427f1…4cc0`), signed by K1 accepted from epoch 37 (`0x2cb38da5…ce76`), its replay refused (`OldKeyMismatch`, `0xf8620d8d…068a`)
+- [`evidence/key-rotation.md`](evidence/key-rotation.md): post-quantum key rotation with `MemberKeys` (`0x7ea028a5…6759`): a throwaway account rotates K1 → K2 on QoreChain (`D0D85CCD…EFE4`); the re-pin signed by K2 refused (`BadOldKeySignature`, `0xf9e427f1…4cc0`), signed by K1 accepted from epoch 37 (`0x2cb38da5…ce76`), its replay refused (`OldKeyMismatch`, `0xf8620d8d…068a`); recorded, but no deployed court reads `MemberKeys` yet (LIMITS §16)
 - [`evidence/qday-twin.md`](evidence/qday-twin.md): a classical twin drained with a recovered key; the same key refused by the court and the chain
 - [`evidence/redteam.md`](evidence/redteam.md): 25 court and anchor attacks replayed against the deployed contracts
 - [`THREAT_MODEL.md`](THREAT_MODEL.md), [`LIMITS.md`](LIMITS.md)
