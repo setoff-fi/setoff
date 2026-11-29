@@ -48,7 +48,7 @@ export const TOUR: TourStep[] = [
   {
     requirement: "Watchtower",
     title: "Our watchtower won the race from the mempool",
-    body: "Fraud drill 3: a forged batch tried to move Tessel Wallet's 43.5 QOR. The sentinel judged it from the mempool in 591 ms; its fraud proof was upheld in the next block and the submitter lost its 1,000 QOR bond.",
+    body: "Fraud drill 3: our own rogue submitter forged a batch moving Tessel Wallet's 43.5 QOR. The sentinel judged it from the mempool in 591 ms (its log); its fraud proof was upheld in the next block and the rogue lost its 1,000 QOR bond (on chain).",
     action: "Read the race, second by second.",
     route: "/overview",
     target: "#drill",

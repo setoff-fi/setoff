@@ -295,7 +295,7 @@ function VerifyYourself({ strip }: { strip: StarkStrip }) {
 const ATTACKS = [
   {
     verdict: "Race won", title: "A forged batch, caught from the mempool",
-    body: "A bonded submitter posted batch 8 moving Tessel Wallet's 43.5 QOR. Our watchtower judged it before its block committed; the fraud proof was upheld in the next block.",
+    body: "In a drill, our own rogue submitter posted batch 8 moving Tessel Wallet's 43.5 QOR. Our watchtower judged it before its block committed (from our log); the fraud proof was upheld in the next block (on chain).",
     figure: "591 ms", figureNote: "1,000 QOR bond slashed",
     tx: "770E3EC1695F8AEEFC41D0009EDA193CFC3DFC491F80E561EDF926A1FFE79D95", evidence: "fraud-drill-3.md",
   },

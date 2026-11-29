@@ -60,8 +60,8 @@ interface Drill {
 const DRILLS: Drill[] = [
   {
     title: "Forged batch, drill 3",
-    tried: "A second bonded submitter posted batch 8 with a state root that moved Tessel Wallet's 43.5 QOR to itself, without Tessel Wallet's signature.",
-    stoppedBy: "Our watchtower judged the batch from the mempool in 591 ms and its fraud proof was upheld in the next block: QoreChain re-executed the batch and rejected it.",
+    tried: "Our own rogue account, a second bonded submitter we run only for drills, posted batch 8 with a state root that moved Tessel Wallet's 43.5 QOR to itself, without Tessel Wallet's signature.",
+    stoppedBy: "Our watchtower judged the batch from the mempool in 591 ms (from our sentinel's log) and its fraud proof was upheld in the next block (on chain): QoreChain re-executed the batch and rejected it.",
     cost: "1,000 QOR bond slashed: 500 burned, 500 paid to our watchtower.",
     tx: "770E3EC1695F8AEEFC41D0009EDA193CFC3DFC491F80E561EDF926A1FFE79D95",
     evidence: "fraud-drill-3.md",
