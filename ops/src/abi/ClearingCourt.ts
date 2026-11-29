@@ -47,6 +47,11 @@ export const clearingCourtAbi = [
     "name": "firstEpoch_",
     "type": "uint64",
     "internalType": "uint64"
+   },
+   {
+    "name": "nettingVerifier_",
+    "type": "address",
+    "internalType": "contract INettingVerifier"
    }
   ],
   "stateMutability": "nonpayable"
@@ -548,6 +553,19 @@ export const clearingCourtAbi = [
     "name": "",
     "type": "uint256",
     "internalType": "uint256"
+   }
+  ],
+  "stateMutability": "view"
+ },
+ {
+  "type": "function",
+  "name": "nettingVerifier",
+  "inputs": [],
+  "outputs": [
+   {
+    "name": "",
+    "type": "address",
+    "internalType": "contract INettingVerifier"
    }
   ],
   "stateMutability": "view"
@@ -1454,6 +1472,17 @@ export const clearingCourtAbi = [
  },
  {
   "type": "error",
+  "name": "NettingNotProven",
+  "inputs": [
+   {
+    "name": "statementHash",
+    "type": "bytes32",
+    "internalType": "bytes32"
+   }
+  ]
+ },
+ {
+  "type": "error",
   "name": "NoBond",
   "inputs": []
  },
@@ -1467,6 +1496,11 @@ export const clearingCourtAbi = [
     "internalType": "bytes32"
    }
   ]
+ },
+ {
+  "type": "error",
+  "name": "NoNettingVerifier",
+  "inputs": []
  },
  {
   "type": "error",
