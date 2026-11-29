@@ -245,7 +245,8 @@ async function obligeList(list: ObligationInput[]) {
     const amount = BigInt(Math.round(Number(x.qor) * 1e6));
     const obligation = signFor({ chainId: CHAIN_ID, rollupId: ROLLUP_ID, epoch, seq, debtor: debtor.address, creditor: creditor.address, amount, memo: x.memo ?? "" }, debtor.pqcKeypair.secretKey, v.opening!, epochKey.key);
     const payload = sealedObligationPost({ rollupId: ROLLUP_ID, epochKey, index: index++, obligation });
-    await postAs(op ?? debtor, payload, `SEALED obligation (${x.debtor} owes ${x.creditor}; ${op ? "relayed by the operator" : "posted by its debtor"})`);
+    // The label keeps its earlier form (the web's demo log reader parses it); the poster is the line's first word.
+    await postAs(op ?? debtor, payload, `SEALED obligation (${x.debtor} owes ${x.creditor})`);
   }
 }
 
