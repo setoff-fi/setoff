@@ -1,6 +1,76 @@
 # A post-quantum STARK of Setoff's netting, verified on chain
 
-## Since epoch 37: salted leaves, distinct queries, one deployment per proof (NettingVerifierV4, court v9)
+## Since epoch 43: every obligation's debtor signature checked on chain (NettingVerifierV5, court v10)
+
+`NettingVerifierV5` is NettingVerifierV4 (8 members, 64 obligations, 120 distinct queries, 26 bits, salted leaves, the
+deployment in the seed, every member's cosign3, the operator's statement signature) on `NettingStarkV5`, whose AIR also
+proves, for each obligation slot, its **leaf** `L = hades(v, x, 0)[0]` and its **debtor**, both public inputs
+(docs/PROTOCOL.md §3.2, §3.13). From court v10's first epoch obligations are v2: the debtor's ML-DSA-87 signature is
+over `"SETOFF/v2/leaf" | str8 chainId | str8 rollupId | epoch | L`, so the chain checks it without seeing the
+obligation. `DebtorSignatures.attestLeaves` checks those signatures with `pqcVerify` (through `MemberKeys.verifyAt`,
+under the key MemberKeys assigns for the epoch) before the proof; `proveStaged` refuses a slot whose proven debtor and
+leaf were not attested (`MissingDebtorSignature`), attested under a rotated-out key (`DebtorKeyRotated`) or repeated
+(`DuplicateLeaf`). Court v10 (`ClearingCourtV10.sol`) judges every signature by `MemberKeys.keyHashFor`. Refusals go
+through `RevertProbe`, whose `CallRefused` event keeps the revert data that a reverted transaction loses.
+
+**Why the leaves are signatures of the obligations themselves.** `x = SHA-256("SETOFF/v2/leaf-x" | blind | body) mod
+p` with `blind = SHA-256("SETOFF/v2/leaf-blind" | epochKey | body)`, `body` the whole obligation without its signature,
+so `L` binds amount, parties, sequence, scope and memo; without the epoch key `L` reveals nothing. What V5 makes public
+beyond V4: each slot's debtor (how many obligations each member owes in the epoch). The debtor's signature is the
+obligation's only signature, made when it is created; the RISC Zero guest of §3.12 reads v1 signatures and covers no
+V5 epoch.
+
+**Size and gas.** 18 more trace columns (78), 28 transition, 4 boundary and 4 leaf constraints; proof 29,241 words in
+39 data contracts (20 staging transactions, ≈ 208M gas). `proveStaged` 24.66M and 24.57M gas on chain (Foundry:
+25.16M with 8 members and 64 leaves, under the 30M cap). Each `attestLeaves` transaction carries 10 signatures (≈ 47 KB
+of calldata, under the RPC's request size); the chain charges at least half of its 13M limit. The contract is 24,558
+bytes (limit 24,576), which is why the signature checks live in `DebtorSignatures`. Security figures are V4's
+([SECURITY.md](../docs/SECURITY.md)): they depend on the rate, queries, grinding and hashes, not the width; each leaf's
+binding, like `C`'s, rests on Poseidon (≈ 125 bits classically).
+
+| Contract | Address | Deploy tx |
+|---|---|---|
+| DebtorSignatures | `0xd7f12399dfa4df8c5d960b3488133cc8690baae1` | `0xf16199b9adcb4988cc1876f0294fc704997d252f7991fb2957a62903a70ae1b3` |
+| NettingVerifierV5 (24,558 bytes) | `0x9bf73f4289a65eff580be16469386e862571d1b9` | `0x27cb4933cd1c74ff1ddbb396974622aa8f7db561ff36e46bf68aac86882c5508` |
+| ClearingCourt v10 (`firstEpoch` 43; watchtowers `watchtower-3`, `watchtower-4`, `watchtower`, `watchtower-ci`; quorum 2) | `0x0e057831c8bf899a1006f30e8ecd73b51d6e2a6f` | `0x2ed93d617e8da2da4eacbe0fb3bb3f16e161b20f8032003b2a14abba105d2936` |
+| RevertProbe | `0x9fae786877834f2bdb31f763e8ff584a162e2478` | `0xc932059455ae5237ea0eef7038142915212f045cfaba8b8b9e39ec9b2712ce37` |
+| Bond 300 QOR; margins | court v10 | `0x17e38477…660e`; member-a/b/c 40 QOR, member-d/e 20 QOR (the members of epoch 43); member-f 20 (`0x06398a47…9bd2`); member-a/b/c on their own seeds 40 each (`0x13bcff5f…0547`, `0x1a6e3441…5a38`, `0xd10df898…00cf`) |
+
+The relayer's EVM window stays at 16 targets: the four new contracts replace ProofProbeV2, courts v3 and v4 and
+NettingVerifier v1, which the relayer no longer sends to (`relayerWindowRetired`).
+
+**Confidential epoch 43 on court v10: 6 trading members, 30 obligations** (no observer; member-a … member-e and
+member-f, enrolled with its own seed for the rotation below):
+
+| Step | Transaction | Gas | Result |
+|---|---|---|---|
+| court v10 `lock`, payment 0, **before** the proof, through RevertProbe | `0x66b2b5b2d349f75681db91076b4393f560d684e4723b1dc8bfcef1f173df4ada` | | **`CallRefused`: `NettingNotProven(0x86e7fb8b…2905)`**, read from the event |
+| stage the proof: 20 transactions | `0xd5c7a225…7da0` … `0xd54f131e…3863` | 207,768,294 | 39 data contracts, 29,241 words |
+| **forged debtor signature**: slot 0's leaf (member-a's obligation) signed with member-b's key, submitted as member-a's | `0x90b6ca90c713c0ba298966e4ce86ca12fc58bc8b1eb1c5685f11e21a1114b8d0` | | **`BadDebtorSignature(member-a, L₀)`** |
+| the staged proof, every other input honest, **without the debtors' signatures** (`proveStagedFrom` through RevertProbe) | `0x880ce88c1e622373c2848a43ad9b3d47ef82e3bad67bea823b9af91f31b58a51` | | **`MissingDebtorSignature(0, member-a)`** |
+| the 30 debtors' signatures over their leaves | `0x1e2a7c45184c461f5f757a1dfc92c9e6336b1139109d917a02260f0bcb1babfa`, `0xbc8e9439dfc1e50637fb6990b79073d25fcc7a22e20fdf2f1e8cb0ce66a63537`, `0x695bb0e347eb91c1d018ef6385740163fea88a5cf11a69892d9f7cbac64bd836` | 6.5M each (minimum charge) | 30 `LeafAttested` |
+| **`proveStaged`: STARK v5 + the operator's statement signature + six cosign3 + 30 attested debtor signatures** (block 10,976,977) | **`0x56de493f991242a3f41b6fd4b8165678b7babd59d52ba69cb872e6e7c7426964`** | **24,662,064** | **statement `0x86e7fb8b…2905` netting proven, count 30; court v10's MemberKeys epoch floor 43** |
+| court v10 `lock`, payments 0–4 | `0x471660fb…c708`, `0x8a12a593…a445`, `0xf00f157f…1036`, `0xae76cbb3…9d37`, `0x291b0cec…9a26` | ≈ 0.6M each | `MarginLocked` ×5 |
+
+Proving 418.7 s. Record: [`evidence/stark/onchain-epoch-43.json`](stark/onchain-epoch-43.json).
+`python3 tools/stark_verify.py 43` (pure Python, with dilithium-py for ML-DSA-87) rebuilds the proof from the 20 staging
+transactions and accepts it: the v5 STARK, the operator's signature over the statement, the six cosign3 and the **30
+debtor signatures over their leaves**, each under the key `MemberKeys.keyHashFor` returns. Epoch 44 (below, the
+rotation) is proven the same way: `0x0454c197ffa4d1dd0205c9dcffc674af1b2546f46dcba81ac19af5f0e0028f2d` (24,569,540
+gas, 24 debtor signatures in `0x60e3cd8a…05cc`, `0x337ad0f6…ca3f`, `0x41c7e064…70bcb`; record
+[`onchain-epoch-44.json`](stark/onchain-epoch-44.json)).
+
+**Tests.** `contracts/test/NettingVerifierV5.t.sol` (16 tests on `stark-v5.json`, 8 members and 64 obligations, and
+`stark-v5-small.json`): honest epoch; missing debtor signature; wrong debtor key (another member's signature, also
+when valid for that member); a signature over another leaf or another epoch; a duplicated leaf; a leaf the trace does
+not hold (`InvalidProof`); the rotated key accepted and the old key refused, by the verifier and by the court; an
+attestation made before a rotation is stale; the court's refusal before the proof recorded by RevertProbe; the STARK
+refusing another leaf, swapped debtors or leaves, an active slot claimed empty, and a V4 proof.
+`core/test/stark-v5.test.ts`: v2 obligations (leaf, binding of every field, wrong key, other leaf, the replay marking a
+forged one `bad-signature`) and the vectors. `tools/test_stark_verify.py` (class `V5`) and
+`web/test/starkProofs.test.ts` (v5) check the same in Python and in the browser verifier.
+
+## Epochs 37–42: salted leaves, distinct queries, one deployment per proof (NettingVerifierV4, court v9)
 
 `NettingVerifierV4` is NettingVerifierV3 (capacity 8 members and 64 obligations, every rule below) on `NettingStarkV4`, which adds
 three hardenings reviewers asked for and raises the queries from 80 to **120**. Each changes the transcript, so v4 has
@@ -168,9 +238,8 @@ domain: H(z) differs from the AIR's composition at z"); the Solidity verifier re
 passed. Record: [`evidence/stark/onchain-malicious-v4.json`](stark/onchain-malicious-v4.json) (with the consistency
 counts).
 
-**Key rotation is not yet enforced.** `npm run judge` now ends with a line read from the chain: MemberKeys
-(`0x7ea028a5…6759`) records re-pins, but the live court v9 and NettingVerifierV4 hold no reference to it in their
-code and refuse a rotated key with `KeyChanged` (LIMITS §16). No court was redeployed for it.
+**Key rotation under court v9.** Court v9 and NettingVerifierV4 hold no reference to MemberKeys and refuse a rotated
+key with `KeyChanged`; court v10 and NettingVerifierV5 (above) read it ([key-rotation](key-rotation.md)).
 
 ### Replaying a refused lock
 

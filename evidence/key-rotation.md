@@ -1,5 +1,34 @@
 # Post-quantum key rotation on qorechain-diana (29 Nov 2026)
 
+## Enforced by court v10 and NettingVerifierV5: member-f, from epoch 44
+
+Court v10 (`0x0e057831…2a6f`) and NettingVerifierV5 (`0x9bf73f42…d1b9`, through `DebtorSignatures`) judge every
+signature against `MemberKeys.keyHashFor(court v10, account, epoch, provenAt)`, not a pin kept forever
+(docs/PROTOCOL.md §3.14). `member-f` is a trading member with its own seed (`~/.config/setoff/member-f.mnemonic`, mode
+600, never printed; enrolled with `ops/src/enroll.ts`: 25 QOR `08D16D5B…C607`, ML-KEM-1024 key `039003AF…FB6A`, seal
+card `FAFFEB3D…8DF6`, 20 QOR margin in court v10 `0x06398a47…9bd2`, which pinned its first key K1 there). It traded in
+confidential epoch 43 under K1, then (`npm run rotate -- member member-f 44`):
+
+| # | Step | Transaction | Result |
+|---|---|---|---|
+| 1 | `MsgRotatePQCKey` K1 → K2 on QoreChain (hybrid-signed with K1; both keys sign the chain's rotation bytes) | `401DC7179C80838C4636214368FE6C3D6AEECAA354299084CD5DB6E7EBA652B5` | `pqcKeyStatus` returns K2 (`0x846de245…2b6d`), possession proven |
+| 2 | `MemberKeys.rotate(court v10, member-f, K1, 44, K1's signature)`; epoch 43 was already proven, so MemberKeys' floor for court v10 was 43 | `0x34afe44a7300af90622b6c8cd2bacd5c6a252eb7737d4110f765f0d2fb7434f8` | `KeyRotated`, K2 from epoch 44 |
+| 3 | `DebtorSignatures.rememberKey(K1)`: epoch 43's signatures stay checkable after the registry stopped returning K1 | `0x580e75da9369eb6e34ef423a3bc06a18d97b16ec0c936751940dbcd603b05654` | K1 (`0x71b8ea7b…e151`) stored by hash |
+| 4 | confidential epoch 44 (6 trading members, 24 obligations): member-f's obligations and cosign3 signed with K2 | | |
+| 5 | **refused**: member-f's epoch-44 leaf signed with K1, through RevertProbe | `0x3a55404f0ed636d1d8b505a8a842b2225abc32550220e7253f1e4a6429ad430b` | **`BadDebtorSignature`** (MemberKeys assigns K2 for epoch 44) |
+| 6 | **accepted**: epoch 44 proven with member-f's 8 debtor signatures and its cosign3 under K2 | `0x0454c197ffa4d1dd0205c9dcffc674af1b2546f46dcba81ac19af5f0e0028f2d` | `NettingProven`, count 24 |
+| 7 | **refused**: court v10 `lock` of member-f's payment 2 with a cosign3 signed by K1, through RevertProbe | `0x424f853478f333afe7e32b39f0cb8738a6c3f2527dd2c0f96509f9a5b41632ef` | **`BadCosignature`** |
+| 8 | **accepted**: the same lock with member-f's posted cosign3 (K2) | `0x8bac6d948ff4859709b31dcc556163ba4ac68e7ba017e9203f05806abb3172d4` | `MarginLocked` |
+
+Reads afterwards: `keyHashAt(court v10, member-f, 43)` = K1, `keyHashAt(…, 44)` = K2. `python3 tools/stark_verify.py 44`
+re-verifies epoch 44's debtor signatures under K2 from `MemberKeys`. Records:
+[`key-rotation-v10.json`](key-rotation-v10.json), [`stark/onchain-epoch-44.json`](stark/onchain-epoch-44.json).
+What it does not show: a rotation of the operator or of a watchtower in court v10 (the same code path, Foundry-tested
+in `contracts/test/NettingVerifierV5.t.sol`), nor recovery of a lost key (LIMITS §16).
+
+## The first demo (court v8, a throwaway account): MemberKeys before any court read it
+
+
 Courts v4 to v9 pin every account's ML-DSA-87 key on first use and refuse a rotated one with `KeyChanged`, so a member
 or an operator that rotates its QoreChain key was locked out of its court. [`MemberKeys`](../contracts/src/MemberKeys.sol)
 (docs/PROTOCOL.md §3.14) re-pins an account per court:
@@ -54,10 +83,8 @@ that the refusal is on chain. The signed message of step 7 (hex) is in `key-rota
 
 ## What this does not show
 
-- No deployed court reads MemberKeys yet: courts v4 to v9 and NettingVerifiers V1 to V4 keep their own pins and refuse
-  a rotated key (`KeyChanged`); `npm run judge` checks that neither the live court's code nor its verifier's holds
-  MemberKeys' address. The rotation is recorded and
-  verifiable; enforcing it in a court needs a court that calls `keyHashFor` / `verifyAt` (LIMITS.md §16).
+- When this demo ran no court read MemberKeys: courts v4 to v9 and NettingVerifiers V1 to V4 keep their own pins and
+  refuse a rotated key (`KeyChanged`). Court v10 reads it (above).
 - The test account is not a member of setoff-1: no claim or lock of it exists to judge against either key.
 - `gasUsed` is reported by the chain as the gas limit's half for every transaction (1,500,000 of 3,000,000 for
   `rotate`), so it is not a measurement of MemberKeys' cost; the Foundry gas report measures it with mocked precompiles.
