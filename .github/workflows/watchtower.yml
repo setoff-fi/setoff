@@ -1,6 +1,6 @@
 name: watchtower-ci
 # An independent Setoff watchtower on GitHub's machines, not ours: its own seed (secret WATCHTOWER_CI_MNEMONIC, used
-# only here), no operator key, no epoch key, no seat in the court. Every 15 minutes it replays setoff-1 from the chain,
+# only here), no operator key, no epoch key, no seat in the court. Every 30 minutes it replays setoff-1 from the chain,
 # re-executes every batch, checks every anchor, statement and netting proof (ops/src/watchtower-ci.ts) and, if it finds
 # fraud, challenges with its own key: MsgChallengeBatch for a wrong batch, a signed ALERT for an equivocation.
 # With a bond in WatchtowerBond (bonded from its own balance), it also signs its verdict (SETOFF/v1/attest, honest or
