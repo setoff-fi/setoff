@@ -10,6 +10,9 @@
 //   tsx src/court.ts lock <epoch> <index>               lock the debtor's margin until the payment's claim window closes
 //   tsx src/court.ts execute <epoch> <index>            credit the creditor from the debtor's margin after the dispute window
 //   tsx src/court.ts collect <member>                   pay a creditor what executed claims credited to it (v4 pull payment)
+//   tsx src/court.ts release-expired                    release every lock whose claim window closed with no claim open
+//   tsx src/court.ts cover <member> <qor>               top the member's margin up (relayer-funded, LIMITS §7) so that
+//                                                       margin ≥ its locked amount + <qor> (the payments about to lock)
 import { readFileSync } from "node:fs";
 import { createPublicClient, createWalletClient, defineChain, http, formatEther, parseEther, type Hex } from "viem";
 import { privateKeyToAccount } from "viem/accounts";
@@ -19,6 +22,7 @@ import { clearingCourtAbi } from "./abi/ClearingCourt.ts";
 import { relayerAccount, EVM_RPC } from "./evm.ts";
 import { replayAs, ROLLUP_ID } from "./epoch.ts";
 import { roleKeys, type Role } from "./keys.ts";
+import { TRADING } from "./personas.ts";
 import { log } from "./util.ts";
 
 const deployment = JSON.parse(readFileSync(new URL("../../deployments/qorechain-diana.json", import.meta.url), "utf8")) as { clearingCourt: Hex; evmChainId: number };
@@ -58,10 +62,54 @@ async function agreed(epoch: bigint) {
 async function status() {
   const read = (fn: string, args: readonly unknown[] = []) => pub.readContract({ address: COURT, abi: clearingCourtAbi, functionName: fn as never, args: args as never });
   console.log(`court ${COURT}: bond ${formatEther((await read("bond")) as bigint)} QOR, total margin ${formatEther((await read("totalMargin")) as bigint)} QOR`);
-  for (const m of ["member-a", "member-b", "member-c"] as Role[]) {
+  for (const m of TRADING) {
     const a = evmAddress((await roleKeys(m)).address);
-    console.log(`  ${m} ${a}: margin ${formatEther((await read("marginOf", [a])) as bigint)} QOR, open claims ${await read("openClaimsOf", [a])}`);
+    console.log(`  ${m} ${a}: margin ${formatEther((await read("marginOf", [a])) as bigint)} QOR, locked ${formatEther((await read("lockedAmountOf", [a])) as bigint)} QOR, open claims ${await read("openClaimsOf", [a])}`);
   }
+}
+
+/**
+ * Releases every lock of the court whose claim window has closed with no claim open (or whose claim was cancelled or
+ * executed): `lockedAmountOf` only goes down through `release`, so without it every payment ever locked would stay
+ * counted against the debtor's margin. Locks are found from the court's MarginLocked events; a lock the court still
+ * holds (an open claim) fails the simulation and is left alone.
+ */
+async function releaseExpired() {
+  const dep = JSON.parse(readFileSync(new URL("../../deployments/qorechain-diana.json", import.meta.url), "utf8"));
+  const key = Object.keys(dep).find((k) => /^clearingCourtV\d+$/.test(k) && String(dep[k].address).toLowerCase() === COURT.toLowerCase());
+  const from = BigInt(key && dep[key].block ? dep[key].block : 0);
+  const head = await pub.getBlockNumber();
+  const ids = new Set<Hex>();
+  for (let a = from; a <= head; a += 9_000n) {
+    const b = a + 8_999n > head ? head : a + 8_999n;
+    const logs = (await pub.getContractEvents({ address: COURT, abi: clearingCourtAbi, eventName: "MarginLocked" as never, fromBlock: a, toBlock: b })) as unknown as { args: { statementHash: Hex; index: number } }[];
+    for (const l of logs) ids.add((await pub.readContract({ address: COURT, abi: clearingCourtAbi, functionName: "claimIdOf", args: [l.args.statementHash, l.args.index] })) as Hex);
+  }
+  const now = BigInt(Math.floor(Date.now() / 1000));
+  let released = 0;
+  for (const id of ids) {
+    const [, , until, done] = (await pub.readContract({ address: COURT, abi: clearingCourtAbi, functionName: "lockOf", args: [id] })) as unknown as [string, bigint, bigint, boolean];
+    if (done || until === 0n || until >= now) continue;
+    try {
+      await send("release", [id]);
+      released++;
+    } catch (e) {
+      log(`  lock ${id.slice(0, 12)}… not released: ${(e as Error).message.split("\n")[0].slice(0, 120)}`);
+    }
+  }
+  log(`release-expired: ${ids.size} locks in the court, ${released} released`);
+}
+
+/** Tops the member's margin up so that margin ≥ locked + `dueQor` (+ 6 QOR of headroom when it has to top up). */
+async function cover(role: Role, dueQor: string) {
+  const a = evmAddress((await roleKeys(role)).address);
+  const margin = (await pub.readContract({ address: COURT, abi: clearingCourtAbi, functionName: "marginOf", args: [a] })) as bigint;
+  const locked = (await pub.readContract({ address: COURT, abi: clearingCourtAbi, functionName: "lockedAmountOf", args: [a] })) as bigint;
+  const need = locked + parseEther(dueQor) - margin;
+  if (need <= 0n) return log(`cover ${role}: margin ${formatEther(margin)} QOR covers ${formatEther(locked)} locked + ${dueQor} due`);
+  const top = (need / 10n ** 18n + 6n).toString();
+  log(`cover ${role}: margin ${formatEther(margin)} QOR < ${formatEther(locked)} locked + ${dueQor} due, depositing ${top} QOR`);
+  await send("depositMargin", [a], top);
 }
 
 const [cmd, x, y] = import.meta.url === `file://${process.argv[1]}` ? process.argv.slice(2) : [];
@@ -116,6 +164,10 @@ else if (cmd === "slash") {
   const msg = withdrawMessage({ chainId: CHAIN_ID, rollupId: ROLLUP_ID, court: COURT, member, amountWei, nonce });
   log(`${x} signs a withdrawal of ${y} QOR (nonce ${nonce}) with ML-DSA-87`);
   await send("requestWithdrawal", [member, amountWei, nonce, hx(sign(m.pqcKeypair.secretKey, msg))]);
+} else if (cmd === "release-expired") {
+  await releaseExpired();
+} else if (cmd === "cover") {
+  await cover(x as Role, y);
 } else if (cmd === "withdraw") {
   await send("withdrawMargin", [evmAddress((await roleKeys(x as Role)).address)]);
-} else if (cmd) console.error("usage: court.ts status|bond|margin|slash|claim|disprove|execute|withdraw-request|withdraw …");
+} else if (cmd) console.error("usage: court.ts status|bond|margin|slash|claim|disprove|execute|release-expired|cover|withdraw-request|withdraw …");
