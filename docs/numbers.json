@@ -26,17 +26,17 @@
     }
   },
   "chain": {
-    "nativeHeight": 10972711,
-    "evmBlock": 10972711,
-    "at": "2026-11-29 13:57 UTC",
+    "nativeHeight": 10973245,
+    "evmBlock": 10973245,
+    "at": "2026-11-29 14:10 UTC",
     "rollup": {
-      "batches": 66,
+      "batches": 68,
       "finalized": 62,
-      "anchors": 65
+      "anchors": 67
     },
     "anchorVerifier": {
       "address": "0xfb59232790d3ed23117c59e61d3d10c8bce35984",
-      "recorded": 64
+      "recorded": 67
     },
     "anchorRegistry": {
       "recorded": 41,
@@ -45,10 +45,10 @@
       "finalRollups": 14
     },
     "epochs": {
-      "total": 39,
+      "total": 40,
       "demo": 24,
-      "confidential": 15,
-      "latest": 39
+      "confidential": 16,
+      "latest": 40
     },
     "daemon": {
       "cycles": 23,
@@ -57,7 +57,7 @@
     },
     "withdrawalsExecuted": 32,
     "netting": {
-      "proven": 14,
+      "proven": 15,
       "epochs": [
         19,
         20,
@@ -72,7 +72,8 @@
         34,
         35,
         36,
-        37
+        37,
+        39
       ],
       "verifiers": [
         {
@@ -112,9 +113,10 @@
         {
           "key": "nettingVerifierV4",
           "address": "0x5cc1176773e7af06d8573ec62d66181fc9182b2b",
-          "proven": 1,
+          "proven": 2,
           "epochs": [
-            37
+            37,
+            39
           ]
         }
       ]
@@ -128,7 +130,7 @@
         "member-b": 40,
         "member-c": 40
       },
-      "totalMarginQor": 120,
+      "totalMarginQor": 160,
       "watchtowers": 3,
       "quorum": 2,
       "firstEpoch": 37
