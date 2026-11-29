@@ -93,15 +93,18 @@ library SetoffCodec {
         return abi.encodePacked(COSIGN_PREFIX, court, statementHash);
     }
 
-    /// @notice `"SETOFF/v1/cosign2" | court (20) | H(statement) | C (32) | imageId (32)` (§3.5, court v7): the member's
-    ///         agreement to the statement and its attestation that C commits to the obligations it opened, for the
-    ///         RISC Zero guest `imageId`. NettingVerifierV2 requires it from every trading member, court v7 from the debtor.
-    function cosign2Message(address court, bytes32 statementHash, uint256 commitment, bytes32 imageId)
+    /// @notice `"SETOFF/v1/cosign2" | court (20) | H(statement) | C (32) | members[4] (4 × 20) | imageId (32)` (§3.5,
+    ///         court v7): the member's agreement to the statement and its attestation that C commits to the obligations
+    ///         it opened, the slots meaning these addresses in this order, for the RISC Zero guest `imageId`.
+    ///         NettingVerifierV2 requires it from every listed member, court v7 from the debtor.
+    function cosign2Message(address court, bytes32 statementHash, uint256 commitment, address[4] memory members, bytes32 imageId)
         internal
         pure
         returns (bytes memory)
     {
-        return abi.encodePacked(COSIGN2_PREFIX, court, statementHash, commitment, imageId);
+        return abi.encodePacked(
+            COSIGN2_PREFIX, court, statementHash, commitment, members[0], members[1], members[2], members[3], imageId
+        );
     }
 
     /// @notice `"SETOFF/v1/paid" | H(statement) | index u8 | batchIndex u64`.

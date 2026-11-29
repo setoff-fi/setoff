@@ -55,7 +55,11 @@ library NettingStarkV2 {
     uint256 internal constant INV_BLOCK = 0x07f0000000000010de0000000000000000000000000000000000000000000001;
     uint256 internal constant INV_2 = 0x0400000000000008800000000000000000000000000000000000000000000001;
 
-    bytes internal constant SEED_TAG = "SETOFF/v1/stark-netting";
+    bytes internal constant SEED_TAG = "SETOFF/v2/stark-netting";
+    uint256 internal constant LOG_TRACE = 11;
+    uint256 internal constant LOG_BLOWUP = 3;
+    uint256 internal constant SLOTS = 16;
+    uint256 internal constant MEMBERS = 4;
 
     /// Public inputs: the statement the proof is bound to and what it proves about it.
     struct Public {
@@ -337,10 +341,22 @@ library NettingStarkV2 {
 
     // ------------------------------------------------------------ the verifier
 
+    /// keccak256 of the fixed parameters (13 uint256 words, the order of core's paramDigest): a v2 transcript can never
+    /// be a transcript of other parameters, even ones with the same proof length.
+    function paramDigest() internal pure returns (bytes32) {
+        return keccak256(
+            abi.encode(
+                WIDTH, LOG_TRACE, LOG_BLOWUP, LOG_LDE, FRI_LAYERS, REMAINDER, QUERIES, GRINDING_BITS, ROUNDS, AMOUNT_BITS,
+                MAX_AMOUNT, SLOTS, MEMBERS
+            )
+        );
+    }
+
     function seed(Public memory pub) internal pure returns (bytes32) {
         return keccak256(
             abi.encodePacked(
                 SEED_TAG,
+                paramDigest(),
                 pub.statementHash,
                 pub.commitment,
                 pub.count,
@@ -366,6 +382,11 @@ library NettingStarkV2 {
     function verify(Public memory pub, uint256[] memory pr) internal view returns (bool) {
         if (pr.length != PROOF_WORDS) return false;
         if (pub.commitment >= P) return false;
+        // public inputs in range, so their seed encoding is the only one (audit I-4)
+        if (pub.count > SLOTS) return false;
+        for (uint256 m = 0; m < 4; m++) {
+            if (pub.nets[m] >= int256(1 << 128) || pub.nets[m] <= -int256(1 << 128)) return false;
+        }
         bytes32 s = seed(pub);
         s = _hash2(s, bytes32(pr[0]));
         s = _draw(s);
