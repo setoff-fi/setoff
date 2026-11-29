@@ -20,14 +20,14 @@ import {SetoffCodec} from "./SetoffCodec.sol";
 ///            every member and creditor already holds from the inbox, so anyone can submit the proof;
 ///         3. the statement's payment plan is exactly the deterministic plan of `nets` (§3.3) and its `count` is the
 ///            proven count;
-///         4. a zero-knowledge STARK (NettingStarkV4: 80 distinct queries, 26 bits of proof of work, 8 member and 64
+///         4. a zero-knowledge STARK (NettingStarkV4: 120 distinct queries, 26 bits of proof of work, 8 member and 64
 ///            obligation slots, salted leaves, bound to this deployment) shows that `count` obligations, each between two distinct listed members with
 ///            1 ≤ amount ≤ 10^15 uqor, whose salted Poseidon commitment is C, have per-member nets `nets`. For
 ///            count ≤ 16, C is the same 16-slot commitment as v1/v2 (and the RISC Zero guest's, §3.12).
 ///         So what the chain proves is: the netting of the obligations that every member attested to with ML-DSA-87
 ///         is correct. It does not prove that the operator relayed every obligation it received (inclusion), nor the
 ///         debtors' signatures on each obligation (members check those).
-/// @dev Proofs (18,085 words) are staged as data contracts (code = 0x00 ‖ words, at most 767 words each) and read back
+/// @dev Proofs (27,045 words: 165 + 120 queries × 224) are staged as data contracts (code = 0x00 ‖ words, at most 767 words each) and read back
 ///      with EXTCODECOPY. The co-signatures (8 × 4,627 bytes at most) travel in proveStaged's calldata.
 contract NettingVerifierV4 {
     /// @notice The verifier generation (cosign3 and NettingStarkV4).

@@ -10,9 +10,11 @@ pragma solidity ^0.8.24;
 ///         so a proof is for one deployment only. It is the Solidity twin of core/src/stark/stark.ts with PARAMS_V4
 ///         (air.ts `AIR_V3`): DEEP-ALI + FRI over the Stark252 field
 ///         p = 2^251 + 17·2^192 + 1, Keccak-256 Merkle trees and Fiat–Shamir. No elliptic curve, no pairing, no trusted
-///         setup: its soundness rests on Keccak-256 only. Same soundness knobs as v2 (80 queries, 26 bits of proof of
-///         work, blowup 8), so the same security: 266 / ≈ 145 bits classically and 133 / ≈ 72.7 in the QROM before the
-///         Keccak-256 cap (128 classical, ≈ 85 against BHT).
+///         setup: its soundness rests on Keccak-256 only. 120 distinct queries, 26 bits of proof of work, blowup 8:
+///         FRI terms 386 conjectured / ≈ 205 proven bits classically, capped by Keccak-256 collision resistance at 128.
+///         Quantum figures are a heuristic (the classical FRI terms halved, 193 / ≈ 102.5; no QROM bound is derived
+///         here), capped at ≈ 85 by BHT collision search on Keccak-256. The binding of C is a separate cap: Poseidon
+///         (Hades, Starknet parameters) at its ≈ 128-bit design level (a CICO problem, the salt in the capacity).
 /// @dev The AIR: 32 blocks of 128 rows, two obligation slots per block (a, one-hot debtor d[8] and creditor c[8], two
 ///      50-bit decompositions), 8 running balances, the count, and one Poseidon (Hades) permutation per block absorbing
 ///      the two packed slot values v = 16·a + 4·(d mod 4) + (c mod 4) + 2^54·(2·⌊d/4⌋ + ⌊c/4⌋) (v2's packing for the

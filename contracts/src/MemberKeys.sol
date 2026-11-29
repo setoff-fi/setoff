@@ -11,7 +11,8 @@ interface ICourtKeyPins {
     function nettingVerifier() external view returns (address);
 }
 
-/// @notice The view a court or verifier reads to learn which ML-DSA-87 key an account signs with for an epoch.
+/// @notice The view a future court or verifier would read to learn which ML-DSA-87 key an account signs with for an
+///         epoch. No deployed court or verifier (courts up to v9, NettingVerifiers up to V4) reads it yet.
 interface IMemberKeys {
     /// @notice keccak256 of the key `account` signs with in `court` for `epoch`, for a statement proven at
     ///         `provenAt` (unix seconds; 0 = not proven yet, i.e. judged now). bytes32(0) if the account is unknown.
@@ -32,7 +33,7 @@ interface IMemberKeys {
 /// @title MemberKeys
 /// @notice Post-quantum key re-pinning for Setoff courts: a member, a watchtower or the operator that rotated its
 ///         ML-DSA-87 key on QoreChain (MsgRotatePQCKey) re-pins it here, per court, from an epoch on.
-/// @dev Courts up to v8 pin each account's key on first use and refuse any other key forever (`KeyChanged`), so a
+/// @dev Courts up to v9 (and NettingVerifiers up to V4) pin each account's key on first use and refuse any other key forever (`KeyChanged`), so a
 ///      rotated QoreChain key bricks the account in that court. This owner-less registry keeps, per (court, account),
 ///      the key pinned first (the court's own pin, or the registry key at enrolment) and an append-only list of
 ///      rotations. A rotation needs both:

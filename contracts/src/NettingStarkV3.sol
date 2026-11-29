@@ -7,7 +7,8 @@ pragma solidity ^0.8.24;
 ///         core/src/stark/stark.ts with PARAMS_V3 (air.ts `AIR_V3`): DEEP-ALI + FRI over the Stark252 field
 ///         p = 2^251 + 17·2^192 + 1, Keccak-256 Merkle trees and Fiat–Shamir. No elliptic curve, no pairing, no trusted
 ///         setup: its soundness rests on Keccak-256 only. Same soundness knobs as v2 (80 queries, 26 bits of proof of
-///         work, blowup 8), so the same security: 266 / ≈ 145 bits classically and 133 / ≈ 72.7 in the QROM before the
+///         work, blowup 8), so the same security: 266 / ≈ 145 bits classically and, as a heuristic (classical halved, no
+///         derived QROM bound), 133 / ≈ 72.7 against a quantum adversary before the
 ///         Keccak-256 cap (128 classical, ≈ 85 against BHT).
 /// @dev The AIR: 32 blocks of 128 rows, two obligation slots per block (a, one-hot debtor d[8] and creditor c[8], two
 ///      50-bit decompositions), 8 running balances, the count, and one Poseidon (Hades) permutation per block absorbing
