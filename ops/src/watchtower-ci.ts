@@ -19,7 +19,7 @@
 // nothing sent. It never derives anything from the shared testnet seed.
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import {
-  QledgerLedger, buildQledgerFraudProof, checkQledgerFraud, createRdkRegistry, executeQledger, qledgerAccumulate,
+  QledgerLedger, buildQledgerFraudProof, checkQledgerFraud, createRdkRegistry, executeQledger, fetchQledgerEntries, qledgerAccumulate,
   EMPTY_INBOX_ACC, type QledgerEntry,
 } from "@qorechain/rdk";
 import { TxBody, TxRaw } from "cosmjs-types/cosmos/tx/v1beta1/tx";
@@ -253,10 +253,55 @@ if (process.argv.includes("--watch-minutes") && minutes > 0) {
   report.mempool.minutes = minutes;
   const registry = createRdkRegistry();
   const seen = new Set<string>();
+  const judged = new Set<string>();
   const until = Date.now() + minutes * 60_000;
+  // The inbox kept current every other loop (only new entries, checked against the chain's accumulator), so a batch
+  // seen in the mempool is judged at once.
   let cache = [...qe];
+  let cacheAcc: Uint8Array | string = qledgerAccumulate({ ...env, from: 0, accFrom: EMPTY_INBOX_ACC, entries: cache });
+  let consumed = Number((await rdk.rest.getInbox(ROLLUP)).consumedSequence);
+  const extend = async (head: number) => {
+    if (head <= cache.length) return;
+    const more = await fetchQledgerEntries(rdk.rest, { ...env, from: cache.length, to: head, accFrom: cacheAcc });
+    cacheAcc = qledgerAccumulate({ ...env, from: cache.length, accFrom: cacheAcc, entries: more });
+    cache = cache.concat(more);
+  };
+  type Claim = { batchIndex: string; inboxEnd: number; stateRoot: Uint8Array | string; prevStateRoot: Uint8Array | string; dataHash: Uint8Array | string; withdrawalsRoot: Uint8Array | string };
+  const judge = async (c: Claim, how: string, tSeen: number, startAt?: number) => {
+    const published = typeof c.stateRoot === "string" ? c.stateRoot : bytesToHex(c.stateRoot);
+    const key = `${c.batchIndex}/${published}`;
+    if (judged.has(key)) return;
+    judged.add(key);
+    report.mempool.batchesJudged++;
+    await extend(c.inboxEnd);
+    for (let attempt = 0; attempt < 2; attempt++) {
+      const start = startAt ?? consumed;
+      const parent = new QledgerLedger();
+      executeQledger(env, parent, cache.slice(0, start));
+      const accFrom = qledgerAccumulate({ ...env, from: 0, accFrom: EMPTY_INBOX_ACC, entries: cache.slice(0, start) });
+      const { proof, honest } = buildQledgerFraudProof(env, parent, accFrom, cache.slice(start, c.inboxEnd));
+      const claim = { inboxStart: start, inboxEnd: c.inboxEnd, dataHash: c.dataHash, prevStateRoot: c.prevStateRoot, stateRoot: c.stateRoot, withdrawalsRoot: c.withdrawalsRoot };
+      let fraud: boolean;
+      try {
+        fraud = checkQledgerFraud(env, claim, proof);
+      } catch (e) {
+        // Most likely a stale start (a batch landed meanwhile): re-read where the chain's inbox was consumed, once.
+        if (attempt === 0 && startAt === undefined) {
+          consumed = Number((await rdk.rest.getInbox(ROLLUP)).consumedSequence);
+          continue;
+        }
+        return log(`${how} batch ${c.batchIndex}: undecidable (${(e as Error).message.slice(0, 80)})`);
+      }
+      if (!fraud) return log(`${how} batch ${c.batchIndex}: honest (${Date.now() - tSeen} ms)`);
+      report.fraudFound = true;
+      report.mempool.wrong++;
+      report.batches.wrong.push({ index: Number(c.batchIndex), status: how, published, reexecuted: bytesToHex(honest.stateRoot) });
+      log(`${how.toUpperCase()} batch ${c.batchIndex} WRONG (${published.slice(0, 12)}… vs ${bytesToHex(honest.stateRoot).slice(0, 12)}…), challenging ${Date.now() - tSeen} ms after seeing it`);
+      return challenge(c.batchIndex, proof, `${how}, judged ${Date.now() - tSeen} ms after it was seen`);
+    }
+  };
   log(`watching the mempool for setoff-1 batches for ${minutes} min`);
-  while (Date.now() < until) {
+  for (let i = 0; Date.now() < until; i++) {
     try {
       const j = (await (await fetch(`${client.network.endpoints.rpc}/unconfirmed_txs?limit=100`)).json()) as { result?: { txs?: string[] | null } };
       for (const b64 of j.result?.txs ?? []) {
@@ -268,36 +313,28 @@ if (process.argv.includes("--watch-minutes") && minutes > 0) {
           if (any.typeUrl !== "/qorechain.rdk.v1.MsgSubmitBatch") continue;
           const m = registry.decode(any) as { rollupId: string; batchIndex: bigint; stateRoot: Uint8Array; prevStateRoot: Uint8Array; dataHash: Uint8Array; withdrawalsRoot: Uint8Array; inboxEnd: bigint };
           if (m.rollupId !== ROLLUP) continue;
-          report.mempool.batchesJudged++;
-          const start = Number((await rdk.rest.getInbox(ROLLUP)).consumedSequence);
-          const end = Number(m.inboxEnd);
-          if (cache.length < end) cache = (await readInboxOrArchive(ROLLUP)).entries.map((e) => ({ height: Number(e.height), poster: e.poster, payload: e.payload }) as unknown as QledgerEntry);
-          const parent = new QledgerLedger();
-          executeQledger(env, parent, cache.slice(0, start));
-          const accFrom = qledgerAccumulate({ ...env, from: 0, accFrom: EMPTY_INBOX_ACC, entries: cache.slice(0, start) });
-          const { proof, honest } = buildQledgerFraudProof(env, parent, accFrom, cache.slice(start, end));
-          const claim = { inboxStart: start, inboxEnd: end, dataHash: m.dataHash, prevStateRoot: m.prevStateRoot, stateRoot: m.stateRoot, withdrawalsRoot: m.withdrawalsRoot };
-          let fraud = false;
-          try {
-            fraud = checkQledgerFraud(env, claim, proof);
-          } catch (e) {
-            log(`mempool batch ${m.batchIndex}: undecidable (${(e as Error).message.slice(0, 80)})`);
-            continue;
-          }
-          if (!fraud) {
-            log(`mempool batch ${m.batchIndex}: honest (${Date.now() - tSeen} ms)`);
-            continue;
-          }
-          report.fraudFound = true;
-          report.mempool.wrong++;
-          log(`MEMPOOL batch ${m.batchIndex} WRONG (${bytesToHex(m.stateRoot).slice(0, 12)}… vs ${bytesToHex(honest.stateRoot).slice(0, 12)}…), challenging ${Date.now() - tSeen} ms after seeing it`);
-          await challenge(String(m.batchIndex), proof, `seen in the mempool, judged in ${Date.now() - tSeen} ms`);
+          log(`mempool: MsgSubmitBatch for ${ROLLUP} batch ${m.batchIndex}`);
+          await judge({ ...m, batchIndex: String(m.batchIndex), inboxEnd: Number(m.inboxEnd) }, "mempool", tSeen).catch((e) => log(`mempool judge failed: ${(e as Error).message.slice(0, 120)}`));
+        }
+      }
+      // Odd loops: the inbox head (keeps the cache current). Every tenth: the latest batch, the block path for a batch
+      // that never showed in a mempool poll.
+      if (i % 2 === 1) {
+        const ib = await rdk.rest.getInbox(ROLLUP);
+        consumed = Number(ib.consumedSequence);
+        await extend(Number(ib.headSequence));
+      } else if (i % 10 === 0) {
+        const lb = (await getJson<{ batch?: RawBatch }>(`/qorechain/rdk/v1/latest_batch/${ROLLUP}`))?.batch;
+        if (lb?.status === "submitted") {
+          // A batch on chain starts at its own inbox_start (the consumed position already includes it).
+          await judge({ batchIndex: lb.batch_index, inboxEnd: Number(lb.inbox_end), stateRoot: lb.state_root, prevStateRoot: lb.prev_state_root, dataHash: lb.data_hash, withdrawalsRoot: lb.withdrawals_root }, "block", Date.now(), Number(lb.inbox_start))
+            .catch((e) => log(`block judge failed: ${(e as Error).message.slice(0, 120)}`));
         }
       }
     } catch (e) {
-      log(`mempool read failed: ${(e as Error).message.slice(0, 80)}`);
+      log(`watch loop: ${(e as Error).message.slice(0, 80)}`);
     }
-    await sleep(700);
+    await sleep(400);
   }
 }
 
