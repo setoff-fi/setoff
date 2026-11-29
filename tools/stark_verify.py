@@ -1,0 +1,883 @@
+#!/usr/bin/env python3
+"""Second, independent verifier of Setoff's netting STARK (docs/PROTOCOL.md §3.13), sharing no code with the
+TypeScript prover/verifier (core/src/stark/) or the Solidity one (contracts/src/NettingStark.sol).
+
+It reads a proof exactly as NettingVerifier verified it on chain: the staged chunks are decoded from the calldata of
+the `stage` transactions (their ProofStaged events must chain up from an empty slot to the full proof), the public
+inputs and the operator's signature from the `proveStaged` (or ProofProbe `probe`) calldata. A committed vector
+(contracts/test/vectors/*.json) can be checked offline instead. Then it re-runs everything:
+
+  * the statement binding: scope, sha256(statement), count, members/nets sanity, and the deterministic plan (§3.3)
+    recomputed from the nets and compared with the statement's payments;
+  * the Fiat–Shamir transcript (Keccak-256, implemented here: hashlib's sha3_256 is not Keccak);
+  * the AIR's 78 transition and 13 boundary constraints at the out-of-domain point z (Poseidon/Hades round constants
+    recomputed from SHA-256("Hades" ‖ i), periodic columns by Lagrange on ⟨ω_128⟩), against H(z);
+  * the DEEP composition at every query, every Merkle path, every FRI fold, the remainder and the proof of work;
+  * with dilithium-py installed and the chain reachable, the operator's ML-DSA-87 signature over
+    "SETOFF/v1/netproof" | H(statement) | C | imageId under the key whose keccak256 the verifier pinned.
+
+The proof-system parameters (blowup, FRI layers, queries, grinding) are those of the verifier contract the proof was
+sent to (PARAMS below), never the ones a proof file claims; a file with no verifier is matched by its length.
+
+    python3 tools/stark_verify.py 19                 # epoch 19, rebuilt from the chain's calldata
+    python3 tools/stark_verify.py --all              # every evidence/stark/onchain-epoch-*.json (and tampered copies)
+    python3 tools/stark_verify.py contracts/test/vectors/stark.json   # offline
+Exit status 0 iff every honest proof is accepted and every tampered/malicious one is rejected.
+"""
+import base64
+import hashlib
+import json
+import sys
+import time
+import urllib.error
+import urllib.request
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+EVM_RPC = "https://evm-testnet.qore.host"
+REST = "https://api-testnet.qore.host"
+
+# ===================================================================================================== Keccak-256
+
+_M64 = (1 << 64) - 1
+
+
+def _keccak_tables():
+    rc, r = [], 1
+    for _ in range(24):
+        c = 0
+        for j in range(7):
+            if r & 1:
+                c |= 1 << ((1 << j) - 1)
+            r = ((r << 1) ^ 0x71) & 0xFF if r & 0x80 else r << 1
+        rc.append(c)
+    rot = [0] * 25
+    x, y = 1, 0
+    for t in range(24):
+        rot[x + 5 * y] = ((t + 1) * (t + 2) // 2) % 64
+        x, y = y, (2 * x + 3 * y) % 5
+    # rho + pi: lane (x, y) moves to (y, 2x + 3y)
+    pi = [(x + 5 * y, y + 5 * ((2 * x + 3 * y) % 5), rot[x + 5 * y]) for y in range(5) for x in range(5)]
+    return rc, pi
+
+
+_RC, _PI = _keccak_tables()
+
+
+def _keccak_f(a):
+    b = [0] * 25
+    for rc in _RC:
+        c = [a[x] ^ a[x + 5] ^ a[x + 10] ^ a[x + 15] ^ a[x + 20] for x in range(5)]
+        d = [c[(x - 1) % 5] ^ (((c[(x + 1) % 5] << 1) | (c[(x + 1) % 5] >> 63)) & _M64) for x in range(5)]
+        for src, dst, r in _PI:
+            v = a[src] ^ d[src % 5]
+            b[dst] = ((v << r) | (v >> (64 - r))) & _M64 if r else v
+        for y in (0, 5, 10, 15, 20):
+            b0, b1, b2, b3, b4 = b[y], b[y + 1], b[y + 2], b[y + 3], b[y + 4]
+            a[y] = b0 ^ (~b1 & b2)
+            a[y + 1] = b1 ^ (~b2 & b3)
+            a[y + 2] = b2 ^ (~b3 & b4)
+            a[y + 3] = b3 ^ (~b4 & b0)
+            a[y + 4] = b4 ^ (~b0 & b1)
+        a[0] ^= rc
+
+
+def keccak256(data: bytes) -> bytes:
+    """Keccak-256 as the EVM computes it (original Keccak padding 0x01 … 0x80, rate 136 bytes)."""
+    rate = 136
+    msg = bytearray(data)
+    msg.append(0x01)
+    msg.extend(b"\x00" * ((-len(msg)) % rate))
+    msg[-1] |= 0x80
+    a = [0] * 25
+    for off in range(0, len(msg), rate):
+        for i in range(rate // 8):
+            a[i] ^= int.from_bytes(msg[off + 8 * i:off + 8 * i + 8], "little")
+        _keccak_f(a)
+    return b"".join(a[i].to_bytes(8, "little") for i in range(4))
+
+
+def selector(sig: str) -> bytes:
+    return keccak256(sig.encode())[:4]
+
+
+# ===================================================================================================== the field
+
+P = 2**251 + 17 * 2**192 + 1  # Stark252
+GEN = 3
+MASK_251 = (1 << 251) - 1
+
+
+def inv(a):
+    a %= P
+    if a == 0:
+        raise Reject("inverse of zero")
+    return pow(a, P - 2, P)
+
+
+def root_of_unity(log_n):
+    return pow(GEN, (P - 1) >> log_n, P)
+
+
+def be32(v: int) -> bytes:
+    return v.to_bytes(32, "big")
+
+
+# ===================================================================================================== parameters
+
+
+class Reject(Exception):
+    """The proof (or its statement binding) is not valid; the message says where it failed."""
+
+
+class Params:
+    """A STARK parameter set. The AIR (40 columns, 1024 constrained rows interleaved with 1024 random rows) is fixed;
+    the proof system around it is not."""
+
+    def __init__(self, name, log_trace, log_blowup, fri_layers, queries, grinding_bits, seed_tag, shift=3):
+        self.name, self.log_trace, self.log_blowup = name, log_trace, log_blowup
+        self.fri_layers, self.queries, self.grinding_bits = fri_layers, queries, grinding_bits
+        self.seed_tag, self.shift = seed_tag, shift
+        self.log_fri = log_trace + 1  # the DEEP polynomial f has degree < 2 · trace length
+        self.log_lde = self.log_fri + log_blowup
+        self.log_rem = self.log_fri - fri_layers
+        if self.log_rem < 0:
+            raise ValueError("more FRI layers than the degree allows")
+        # word layout
+        self.n_roots = 2 + fri_layers
+        self.ood = self.n_roots
+        self.rem = self.ood + 2 * WIDTH + 1
+        self.nonce = self.rem + (1 << self.log_rem)
+        self.q0 = self.nonce + 1
+        self.q_stride = WIDTH + self.log_lde + 2 + self.log_lde + sum(2 + self.log_lde - 1 - l for l in range(fri_layers))
+        self.words = self.q0 + queries * self.q_stride
+
+    @property
+    def conjectured_bits(self):
+        return self.queries * self.log_blowup + self.grinding_bits
+
+    def __repr__(self):
+        return (f"{self.name}: blowup {1 << self.log_blowup}, LDE {1 << self.log_lde}, {self.fri_layers} FRI layers, "
+                f"remainder < {1 << self.log_rem}, {self.queries} queries, {self.grinding_bits}-bit grinding "
+                f"({self.conjectured_bits} bits conjectured), {self.words} words")
+
+
+# The AIR (§3.13): fixed shape.
+WIDTH = 40
+LOG_ROWS = 10
+ROWS = 1 << LOG_ROWS
+BLOCK = 128
+ROUNDS_FULL, ROUNDS_PARTIAL = 8, 83
+ROUNDS = ROUNDS_FULL + ROUNDS_PARTIAL
+AMOUNT_BITS = 50
+MAX_AMOUNT = 10**15
+COMMIT_ROW = (ROWS // BLOCK - 1) * BLOCK + ROUNDS
+N_TRANSITION, N_BOUNDARY = 2 * 29 + 20, 13
+
+V1 = Params("v1", log_trace=11, log_blowup=3, fri_layers=7, queries=36, grinding_bits=22, seed_tag=b"SETOFF/v1/stark-netting")
+# Parameter sets by the verifier contract that checks them (lower-case address). New verifiers are added here.
+VERIFIER_PARAMS = {"0x49e3f5bddb228d510a94b7311426dc5302b9d4b1": V1}
+KNOWN_PARAMS = [V1]
+
+
+def params_for(verifier=None, words=None):
+    if verifier:
+        p = VERIFIER_PARAMS.get(verifier.lower())
+        if p is None:
+            raise Reject(f"no parameter set registered for verifier {verifier}")
+        return p
+    matches = [p for p in KNOWN_PARAMS if p.words == words]
+    if len(matches) != 1:
+        raise Reject(f"no single known parameter set has {words} proof words")
+    return matches[0]
+
+
+# ===================================================================================================== transcript
+
+
+class Transcript:
+    """s = keccak(seed); absorb x: s = keccak(s ‖ x); draw: s = keccak(s)."""
+
+    def __init__(self, seed: bytes):
+        self.s = keccak256(seed)
+
+    def absorb(self, b: bytes):
+        self.s = keccak256(self.s + b)
+
+    def absorb_words(self, ws):
+        self.absorb(b"".join(be32(w) for w in ws))
+
+    def draw(self) -> int:
+        self.s = keccak256(self.s)
+        return int.from_bytes(self.s, "big")
+
+    def challenge(self) -> int:
+        return self.draw() & MASK_251
+
+    def proof_of_work(self, nonce: int, bits: int) -> bool:
+        h = keccak256(self.s + nonce.to_bytes(8, "big"))
+        if int.from_bytes(h, "big") >> (256 - bits):
+            return False
+        self.s = h
+        return True
+
+
+def seed_bytes(params, pub):
+    """tag ‖ H(statement) ‖ C ‖ count ‖ int256 nets[4] ‖ uint256(address) members[4], all 32-byte big-endian."""
+    out = params.seed_tag + pub["statementHash"] + be32(pub["commitment"]) + be32(pub["count"])
+    out += b"".join(be32(n % (1 << 256)) for n in pub["nets"])
+    out += b"".join(bytes(12) + m for m in pub["members"])
+    return out
+
+
+# ===================================================================================================== AIR at z
+
+_HADES = None
+
+
+def hades_constants():
+    """Round constant i of Starknet's Poseidon: SHA-256("Hades" ‖ decimal i) mod p; three per round."""
+    global _HADES
+    if _HADES is None:
+        flat = [int.from_bytes(hashlib.sha256(b"Hades" + str(i).encode()).digest(), "big") % P for i in range(3 * ROUNDS)]
+        _HADES = [flat[3 * r:3 * r + 3] for r in range(ROUNDS)]
+    return _HADES
+
+
+def full_round(r):
+    return r < ROUNDS_FULL // 2 or r >= ROUNDS_FULL // 2 + ROUNDS_PARTIAL
+
+
+def periodic_values(r):
+    """(k0, k1, k2, full, partial, idle, last, start, acc, chk) at row r of a 128-row block."""
+    k = hades_constants()[r] if r < ROUNDS else [0, 0, 0]
+    return [k[0], k[1], k[2], int(r < ROUNDS and full_round(r)), int(r < ROUNDS and not full_round(r)),
+            int(ROUNDS <= r < BLOCK - 1), int(r == BLOCK - 1), int(r == 0), int(r < AMOUNT_BITS - 1),
+            int(r == AMOUNT_BITS - 1)]
+
+
+def periodic_at(x):
+    """The periodic columns at x: each is q(x^(ROWS/BLOCK)), q interpolating its 128 values on ⟨ω_128⟩."""
+    y = pow(x, ROWS // BLOCK, P)
+    w = root_of_unity(7)
+    scale = (pow(y, BLOCK, P) - 1) * inv(BLOCK) % P
+    out = [0] * 10
+    wr = 1
+    for r in range(BLOCK):
+        lag = scale * wr % P * inv(y - wr) % P  # L_r(y) = (y^128 − 1)/128 · ω^r/(y − ω^r)
+        for k, v in enumerate(periodic_values(r)):
+            if v:
+                out[k] = (out[k] + v * lag) % P
+        wr = wr * w % P
+    return out
+
+
+def mds(a, b, c):
+    return (3 * a + b + c) % P, (a - b + c) % P, (a + b - 2 * c) % P
+
+
+class Cols:
+    """Column indices (§3.13 AIR): per slot x, 13 columns; then balances, count, Poseidon state and its powers."""
+    @staticmethod
+    def amount(x): return 13 * x
+    @staticmethod
+    def debtor(x, m): return 13 * x + 1 + m
+    @staticmethod
+    def creditor(x, m): return 13 * x + 5 + m
+    @staticmethod
+    def bit(x, j): return 13 * x + 9 + j           # j = 0: amount − 1, j = 1: 10^15 − amount
+    @staticmethod
+    def acc(x, j): return 13 * x + 11 + j
+    BAL, CNT, S, Q, W = 26, 30, 31, 34, 37
+
+
+def _packed(row, x):
+    v = 16 * row[Cols.amount(x)]
+    for m in range(4):
+        v += 4 * m * row[Cols.debtor(x, m)] + m * row[Cols.creditor(x, m)]
+    return v % P
+
+
+def _active(row, x):
+    return sum(row[Cols.debtor(x, m)] for m in range(4)) % P
+
+
+def _balance_step(row, m):
+    inv128 = inv(BLOCK)
+    s = sum(row[Cols.amount(x)] * (row[Cols.creditor(x, m)] - row[Cols.debtor(x, m)]) for x in (0, 1))
+    return s * inv128 % P
+
+
+def _count_step(row):
+    return (_active(row, 0) + _active(row, 1)) * inv(BLOCK) % P
+
+
+def transition_values(cur, nxt, per, valid):
+    """The 78 transition constraints, in the protocol's order (this order fixes the α powers)."""
+    k0, k1, k2, rf, rp, idle, last, start, acc, chk = per
+    out = []
+    boolean = lambda v: v * (v - 1) % P  # noqa: E731
+    inner = (1 - last) % P
+    for x in (0, 1):
+        sd = sc = dc = bad = 0
+        for m in range(4):
+            d, c = cur[Cols.debtor(x, m)], cur[Cols.creditor(x, m)]
+            out += [boolean(d), boolean(c)]
+            sd, sc, dc = sd + d, sc + c, dc + d * c
+            bad += (1 - valid[m]) * (d + c)
+        out += [boolean(sd % P), (sc - sd) % P, dc % P, bad % P]
+        amt = cur[Cols.amount(x)]
+        bx, by, ax, ay = Cols.bit(x, 0), Cols.bit(x, 1), Cols.acc(x, 0), Cols.acc(x, 1)
+        out += [boolean(cur[bx]), boolean(cur[by])]
+        out += [start * (cur[ax] - cur[bx]) % P, start * (cur[ay] - cur[by]) % P]
+        out += [acc * (nxt[ax] - 2 * cur[ax] - nxt[bx]) % P, acc * (nxt[ay] - 2 * cur[ay] - nxt[by]) % P]
+        out += [chk * (cur[ax] - (amt - sd)) % P, chk * (cur[ay] - (sd * MAX_AMOUNT - amt)) % P]
+        for k in range(9):  # amount, debtor flags, creditor flags stay constant inside a block
+            out.append(inner * (nxt[13 * x + k] - cur[13 * x + k]) % P)
+    y = [(cur[Cols.S + j] + kj) % P for j, kj in enumerate((k0, k1, k2))]
+    out += [(cur[Cols.Q + j] - y[j] * y[j]) % P for j in range(3)]
+    out += [(cur[Cols.W + j] - cur[Cols.Q + j] * y[j]) % P for j in range(3)]
+    sel = (rf + rp) % P
+    u = ((rf * cur[Cols.W] + rp * y[0]) % P, (rf * cur[Cols.W + 1] + rp * y[1]) % P, sel * cur[Cols.W + 2] % P)
+    mixed = mds(*u)
+    out += [(sel * nxt[Cols.S + j] - mixed[j]) % P for j in range(3)]
+    out += [idle * (nxt[Cols.S + j] - cur[Cols.S + j]) % P for j in range(3)]
+    out.append(last * (nxt[Cols.S] - cur[Cols.S] - _packed(nxt, 0)) % P)
+    out.append(last * (nxt[Cols.S + 1] - cur[Cols.S + 1] - _packed(nxt, 1)) % P)
+    out.append(last * (nxt[Cols.S + 2] - cur[Cols.S + 2]) % P)
+    out += [(nxt[Cols.BAL + m] - cur[Cols.BAL + m] - _balance_step(cur, m)) % P for m in range(4)]
+    out.append((nxt[Cols.CNT] - cur[Cols.CNT] - _count_step(cur)) % P)
+    assert len(out) == N_TRANSITION
+    return out
+
+
+def boundary_groups(cur, commitment, nets_fe, count):
+    """(row, constraints) — first row: sponge input and zero sums; commit row: s0 = C; last row: the public sums."""
+    first = [(cur[Cols.S] - _packed(cur, 0)) % P, (cur[Cols.S + 1] - _packed(cur, 1)) % P]
+    first += [cur[Cols.BAL + m] for m in range(4)] + [cur[Cols.CNT]]
+    commit = [(cur[Cols.S] - commitment) % P]
+    lastrow = [(cur[Cols.BAL + m] + _balance_step(cur, m) - nets_fe[m]) % P for m in range(4)]
+    lastrow.append((cur[Cols.CNT] + _count_step(cur) - count) % P)
+    return [(0, first), (COMMIT_ROW, commit), (ROWS - 1, lastrow)]
+
+
+def composition_at_z(z, ood_z, ood_zw, alpha, pub):
+    """Σ α^k C_k(z) / Z_k(z) over the transition constraints (vanishing on rows 0..1022) and the boundary groups."""
+    w_rows = root_of_unity(LOG_ROWS)
+    valid = [0 if m == bytes(20) else 1 for m in pub["members"]]
+    nets_fe = [n % P for n in pub["nets"]]
+    terms = transition_values(ood_z, ood_zw, periodic_at(z), valid)
+    a_pow, acc = 1, 0
+    for t in terms:
+        acc = (acc + a_pow * t) % P
+        a_pow = a_pow * alpha % P
+    last_point = pow(w_rows, ROWS - 1, P)
+    h = acc * (z - last_point) % P * inv(pow(z, ROWS, P) - 1) % P
+    n_bd = 0
+    for row, group in boundary_groups(ood_z, pub["commitment"], nets_fe, pub["count"] % P):
+        s = 0
+        for v in group:
+            s = (s + a_pow * v) % P
+            a_pow = a_pow * alpha % P
+            n_bd += 1
+        h = (h + s * inv(z - pow(w_rows, row, P))) % P
+    assert n_bd == N_BOUNDARY
+    return h
+
+
+# ===================================================================================================== the STARK
+
+
+def merkle_root(leaf: bytes, index: int, path):
+    h = leaf
+    for sib in path:
+        h = keccak256(be32(sib) + h) if index & 1 else keccak256(h + be32(sib))
+        index >>= 1
+    return h
+
+
+def leaf_of(values):
+    return keccak256(b"".join(be32(v) for v in values))
+
+
+def verify_stark(pub, words, params):
+    """Raises Reject unless `words` is a valid proof for `pub` under `params`. Returns the query positions."""
+    pr = params
+    if len(words) != pr.words:
+        raise Reject(f"proof has {len(words)} words, {pr.name} expects {pr.words}")
+    if any(not 0 <= w < 1 << 256 for w in words):
+        raise Reject("a word is not a uint256")
+    if pub["commitment"] >= P:
+        raise Reject("commitment is not a field element")
+
+    def fe(i):
+        if words[i] >= P:
+            raise Reject(f"word {i} is not a canonical field element")
+        return words[i]
+
+    lde, log_lde = 1 << pr.log_lde, pr.log_lde
+    tx = Transcript(seed_bytes(pr, pub))
+    trace_root, hr_root = be32(words[0]), be32(words[1])
+    fri_roots = [be32(words[2 + l]) for l in range(pr.fri_layers)]
+    tx.absorb(trace_root)
+    alpha = tx.challenge()
+    tx.absorb(hr_root)
+    z = tx.challenge()
+    if pow(z, ROWS, P) == 1:
+        raise Reject("z lies in the trace domain")
+    zw = z * root_of_unity(LOG_ROWS) % P
+    ood_z = [fe(pr.ood + k) for k in range(WIDTH)]
+    ood_zw = [fe(pr.ood + WIDTH + k) for k in range(WIDTH)]
+    ood_h = fe(pr.ood + 2 * WIDTH)
+    tx.absorb_words(ood_z + ood_zw + [ood_h])
+    gamma = tx.challenge()
+    if composition_at_z(z, ood_z, ood_zw, alpha, pub) != ood_h:
+        raise Reject("out-of-domain: H(z) differs from the AIR's composition at z")
+    betas = []
+    for r in fri_roots:
+        tx.absorb(r)
+        betas.append(tx.challenge())
+    remainder = [fe(pr.rem + i) for i in range(1 << pr.log_rem)]
+    tx.absorb_words(remainder)
+    nonce = words[pr.nonce]
+    if nonce >= 1 << 64:
+        raise Reject("nonce wider than 64 bits")
+    if not tx.proof_of_work(nonce, pr.grinding_bits):
+        raise Reject(f"proof of work: fewer than {pr.grinding_bits} leading zero bits")
+
+    g = [1]
+    for _ in range(2 * WIDTH):
+        g.append(g[-1] * gamma % P)
+    cz = sum(g[2 * k] * ood_z[k] for k in range(WIDTH)) % P
+    czw = sum(g[2 * k + 1] * ood_zw[k] for k in range(WIDTH)) % P
+    w_lde = root_of_unity(log_lde)
+    positions = []
+    for q in range(pr.queries):
+        idx = tx.draw() & (lde - 1)
+        positions.append(idx)
+        o = pr.q0 + q * pr.q_stride
+        trace = [fe(o + k) for k in range(WIDTH)]
+        o += WIDTH
+        if merkle_root(leaf_of(trace), idx, words[o:o + log_lde]) != trace_root:
+            raise Reject(f"query {q}: trace Merkle path")
+        o += log_lde
+        hx, rx = fe(o), fe(o + 1)
+        o += 2
+        if merkle_root(leaf_of([hx, rx]), idx, words[o:o + log_lde]) != hr_root:
+            raise Reject(f"query {q}: (H, R) Merkle path")
+        o += log_lde
+        x = pr.shift * pow(w_lde, idx, P) % P
+        left = (sum(g[2 * k] * trace[k] for k in range(WIDTH)) - cz + g[2 * WIDTH] * (hx - ood_h)) % P
+        right = (sum(g[2 * k + 1] * trace[k] for k in range(WIDTH)) - czw) % P
+        f = (left * inv(x - z) + right * inv(x - zw) + rx) % P  # DEEP value, masked by R
+        n_log, shift, i = log_lde, pr.shift, idx
+        for l in range(pr.fri_layers):
+            half = 1 << (n_log - 1)
+            leaf = i % half
+            lo, hi = fe(o), fe(o + 1)
+            o += 2
+            if merkle_root(leaf_of([lo, hi]), leaf, words[o:o + n_log - 1]) != fri_roots[l]:
+                raise Reject(f"query {q}: FRI layer {l} Merkle path")
+            o += n_log - 1
+            if (hi if i >= half else lo) != f:
+                raise Reject(f"query {q}: FRI layer {l} value differs from the previous fold")
+            xl = shift * pow(root_of_unity(n_log), leaf, P) % P
+            # g(x²) = (f(x) + f(−x))/2 + β (f(x) − f(−x))/(2x)
+            f = (lo + hi + betas[l] * (lo - hi) % P * inv(xl)) * inv(2) % P
+            i, n_log, shift = leaf, n_log - 1, shift * shift % P
+        xr = shift * pow(root_of_unity(n_log), i, P) % P
+        v = 0
+        for c in reversed(remainder):
+            v = (v * xr + c) % P
+        if v != f:
+            raise Reject(f"query {q}: remainder polynomial differs from the last fold")
+        assert o == pr.q0 + (q + 1) * pr.q_stride
+    return positions
+
+
+# ===================================================================================================== statement binding
+
+
+def parse_statement(b: bytes):
+    """"SETOFF/v1/stmt" | str8 chainId | str8 rollupId | epoch u64 | settleBy u64 | obligationsHash | count u32 |
+    u8 n | n × (debtor 20 | creditor 20 | amount u64), with no trailing byte."""
+    o = 0
+
+    def take(n):
+        nonlocal o
+        if o + n > len(b):
+            raise Reject("statement: short")
+        o += n
+        return b[o - n:o]
+    if take(14) != b"SETOFF/v1/stmt":
+        raise Reject("statement: prefix")
+    st = {"chainId": take(take(1)[0]).decode(), "rollupId": take(take(1)[0]).decode()}
+    st["epoch"] = int.from_bytes(take(8), "big")
+    st["settleBy"] = int.from_bytes(take(8), "big")
+    st["obligationsHash"] = take(32)
+    st["count"] = int.from_bytes(take(4), "big")
+    n = take(1)[0]
+    st["payments"] = [(take(20), take(20), int.from_bytes(take(8), "big")) for _ in range(n)]
+    if o != len(b):
+        raise Reject("statement: trailing bytes")
+    return st
+
+
+def plan_of(members, nets):
+    """§3.3: debtors and creditors by address ascending; pay min(debt, credit) from the first debtor still owing to the
+    first creditor still owed."""
+    debt = sorted((m, -n) for m, n in zip(members, nets) if n < 0)
+    cred = sorted((m, n) for m, n in zip(members, nets) if n > 0)
+    debt, cred = [list(x) for x in debt], [list(x) for x in cred]
+    out, i, j = [], 0, 0
+    while i < len(debt) and j < len(cred):
+        amt = min(debt[i][1], cred[j][1])
+        out.append((debt[i][0], cred[j][0], amt))
+        debt[i][1] -= amt
+        cred[j][1] -= amt
+        i += debt[i][1] == 0
+        j += cred[j][1] == 0
+    return out
+
+
+def check_binding(statement: bytes, pub, scope):
+    st = parse_statement(statement)
+    if (st["chainId"], st["rollupId"]) != scope:
+        raise Reject(f"statement scope {st['chainId']}/{st['rollupId']} is not {scope[0]}/{scope[1]}")
+    if hashlib.sha256(statement).digest() != pub["statementHash"]:
+        raise Reject("statementHash is not sha256(statement)")
+    if pub["count"] != st["count"]:
+        raise Reject("the proof's count is not the statement's")
+    u64 = (1 << 64) - 1
+    seen = set()
+    for m, n in zip(pub["members"], pub["nets"]):
+        if abs(n) > u64:
+            raise Reject("a net does not fit u64")
+        if m == bytes(20):
+            if n:
+                raise Reject("an unused member slot has a non-zero net")
+            continue
+        if m in seen:
+            raise Reject("a member is listed twice")
+        seen.add(m)
+    if plan_of(pub["members"], pub["nets"]) != st["payments"]:
+        raise Reject("the statement's payments are not the deterministic plan of the proven nets")
+    return st
+
+
+def netproof_message(statement_hash, commitment, image_id):
+    return b"SETOFF/v1/netproof" + statement_hash + be32(commitment) + image_id
+
+
+# ===================================================================================================== chain access
+
+_last_request = [0.0]
+
+
+def _throttled(fn, what):
+    """At most 2 requests a second, with back-off on 429 and transient errors."""
+    for attempt in range(7):
+        wait = _last_request[0] + 0.5 - time.monotonic()
+        if wait > 0:
+            time.sleep(wait)
+        _last_request[0] = time.monotonic()
+        try:
+            return fn()
+        except urllib.error.HTTPError as e:
+            time.sleep((5 if e.code == 429 else 1) * (attempt + 1))
+        except (urllib.error.URLError, TimeoutError, ConnectionError, json.JSONDecodeError):
+            time.sleep(1 + attempt)
+    raise RuntimeError(f"{what} failed after retries")
+
+
+def rpc(method, params):
+    body = json.dumps({"jsonrpc": "2.0", "id": 1, "method": method, "params": params}).encode()
+
+    def go():
+        req = urllib.request.Request(EVM_RPC, data=body, headers={"content-type": "application/json", "User-Agent": "setoff-stark-verify"})
+        with urllib.request.urlopen(req, timeout=60) as r:
+            out = json.loads(r.read())
+        if "error" in out:
+            raise RuntimeError(f"{method}: {out['error']}")
+        return out["result"]
+    return _throttled(go, method)
+
+
+def rest(path):
+    def go():
+        req = urllib.request.Request(REST + path, headers={"User-Agent": "setoff-stark-verify"})
+        with urllib.request.urlopen(req, timeout=30) as r:
+            return json.loads(r.read())
+    return _throttled(go, path)
+
+
+def hexb(s: str) -> bytes:
+    return bytes.fromhex(s[2:] if s.startswith("0x") else s)
+
+
+def _word(data, i):
+    return int.from_bytes(data[32 * i:32 * i + 32], "big")
+
+
+def _dyn_bytes(args, offset):
+    n = int.from_bytes(args[offset:offset + 32], "big")
+    return args[offset + 32:offset + 32 + n]
+
+
+SEL_STAGE = selector("stage(bytes32,uint256[])")
+PROVE_SIG = "(bytes,address[4],int256[4],uint256,bytes,bytes32)"
+SEL_PROVE_STAGED = selector("proveStaged" + PROVE_SIG)
+SEL_PROBE = selector("probe" + PROVE_SIG)
+TOPIC_STAGED = keccak256(b"ProofStaged(address,bytes32,uint256)")
+TOPIC_PROVEN = keccak256(b"NettingProven(bytes32,uint64,uint256,uint32,address)")
+TOPIC_REFUSED = keccak256(b"ProveRefused(bytes32,bytes4,bytes)")
+SEL_INVALID_PROOF = selector("InvalidProof()")
+
+
+def decode_prove(inp: bytes):
+    sel, a = inp[:4], inp[4:]
+    if sel not in (SEL_PROVE_STAGED, SEL_PROBE):
+        raise Reject(f"unknown prove selector 0x{sel.hex()}")
+    members = [a[32 * i + 12:32 * i + 32] for i in range(1, 5)]
+    nets = [_word(a, i) - (1 << 256) if _word(a, i) >> 255 else _word(a, i) for i in range(5, 9)]
+    return {"via": "probe" if sel == SEL_PROBE else "proveStaged", "statement": _dyn_bytes(a, _word(a, 0)),
+            "members": members, "nets": nets, "commitment": _word(a, 9), "signature": _dyn_bytes(a, _word(a, 10)),
+            "id": a[32 * 11:32 * 12]}
+
+
+def eth_call(to, sig, ret="bytes32"):
+    data = rpc("eth_call", [{"to": to, "data": "0x" + selector(sig).hex()}, "latest"])
+    b = hexb(data)
+    if ret == "string":
+        return _dyn_bytes(b, _word(b, 0)).decode()
+    if ret == "address":
+        return b[12:32]
+    return b[:32]
+
+
+def proof_from_chain(stage_txs, prove_tx):
+    """Rebuilds the proof exactly as the verifier read it from storage, from the transactions' calldata and events."""
+    ptx = rpc("eth_getTransactionByHash", [prove_tx])
+    prc = rpc("eth_getTransactionReceipt", [prove_tx])
+    call = decode_prove(hexb(ptx["input"]))
+    sender = hexb(ptx["from"])
+    if call["via"] == "probe":
+        probe = hexb(ptx["to"])
+        verifier = None
+        uploader, key = probe, keccak256(bytes(12) + sender + call["id"])  # ProofProbe.stagingKey
+    else:
+        verifier = ptx["to"].lower()
+        uploader, key = sender, call["id"]
+    words, length = [], 0
+    for h in stage_txs:
+        tx = rpc("eth_getTransactionByHash", [h])
+        rc = rpc("eth_getTransactionReceipt", [h])
+        if int(rc["status"], 16) != 1:
+            raise Reject(f"stage {h} reverted")
+        if hexb(tx["from"]) != sender or hexb(tx["to"]) != hexb(ptx["to"]):
+            raise Reject(f"stage {h} was not sent by the prover's sender to the same contract")
+        inp = hexb(tx["input"])
+        if inp[:4] != SEL_STAGE or inp[4:36] != call["id"]:
+            raise Reject(f"stage {h}: not stage(id, …) for this proof")
+        a = inp[4:]
+        n = _word(a, _word(a, 1) // 32)
+        chunk = [_word(a, _word(a, 1) // 32 + 1 + i) for i in range(n)]
+        logs = [lg for lg in rc["logs"] if lg["topics"][0] == "0x" + TOPIC_STAGED.hex()]
+        if len(logs) != 1:
+            raise Reject(f"stage {h}: expected one ProofStaged event")
+        lg = logs[0]
+        if verifier is None:
+            verifier = lg["address"].lower()
+        if lg["address"].lower() != verifier or hexb(lg["topics"][1])[12:] != uploader or hexb(lg["topics"][2]) != key:
+            raise Reject(f"stage {h}: staged under another (uploader, id) than the prove call reads")
+        length += n
+        if int(lg["data"], 16) != length:
+            raise Reject(f"stage {h}: staged length {int(lg['data'], 16)}, expected {length} (chunks missing or extra)")
+        if (int(rc["blockNumber"], 16), int(rc["transactionIndex"], 16)) >= (int(prc["blockNumber"], 16), int(prc["transactionIndex"], 16)):
+            raise Reject(f"stage {h} comes after the prove transaction")
+        words += chunk
+    verdict = "reverted"
+    if int(prc["status"], 16) == 1:
+        verdict = "success"
+        for lg in prc["logs"]:
+            if lg["topics"][0] == "0x" + TOPIC_PROVEN.hex() and lg["address"].lower() == verifier:
+                verdict = "NettingProven"
+            if lg["topics"][0] == "0x" + TOPIC_REFUSED.hex():
+                verdict = "ProveRefused(" + ("InvalidProof" if hexb(lg["topics"][2])[:4] == SEL_INVALID_PROOF else lg["topics"][2][:10]) + ")"
+    return call, words, verifier, verdict, int(prc["blockNumber"], 16)
+
+
+_bech = "qpzry9x8gf2tvdw0s3jn54khce6mua7l"
+
+
+def bech32(hrp, data: bytes):
+    acc, bits, five = 0, 0, []
+    for b in data:
+        acc, bits = (acc << 8) | b, bits + 8
+        while bits >= 5:
+            bits -= 5
+            five.append((acc >> bits) & 31)
+    if bits:
+        five.append((acc << (5 - bits)) & 31)
+
+    def polymod(vs):
+        gen, chk = [0x3B6A57B2, 0x26508E6D, 0x1EA119FA, 0x3D4233DD, 0x2A1462B3], 1
+        for v in vs:
+            top = chk >> 25
+            chk = (chk & 0x1FFFFFF) << 5 ^ v
+            for i in range(5):
+                chk ^= gen[i] if (top >> i) & 1 else 0
+        return chk
+    exp = [ord(c) >> 5 for c in hrp] + [0] + [ord(c) & 31 for c in hrp]
+    pm = polymod(exp + five + [0] * 6) ^ 1
+    return hrp + "1" + "".join(_bech[v] for v in five + [(pm >> 5 * (5 - i)) & 31 for i in range(6)])
+
+
+def check_operator_signature(verifier, call):
+    """ML-DSA-87 over the netproof message, under the operator key the verifier pinned (keccak256 of it)."""
+    try:
+        from dilithium_py.ml_dsa import ML_DSA_87
+    except ImportError:
+        return "skipped (dilithium-py not installed)"
+    image_id = eth_call(verifier, "imageId()")
+    op = eth_call(verifier, "operator()", "address")
+    pinned = eth_call(verifier, "operatorKeyHash()")
+    acct = rest(f"/qorechain/pqc/v1/account/{bech32('qor', op)}").get("account") or {}
+    pk = base64.b64decode(acct.get("public_key") or "")
+    if keccak256(pk) != pinned:
+        raise Reject("the operator's registered key is not the one the verifier pinned")
+    msg = netproof_message(hashlib.sha256(call["statement"]).digest(), call["commitment"], image_id)
+    if not ML_DSA_87.verify(pk, msg, call["signature"]):
+        raise Reject("the operator's ML-DSA-87 netproof signature does not verify")
+    return f"ML-DSA-87 ok (operator {bech32('qor', op)}, image 0x{image_id.hex()[:12]}…)"
+
+
+# ===================================================================================================== front end
+
+
+def _int(v):
+    return int(v, 0) if isinstance(v, str) else int(v)
+
+
+def pub_of(statement, members, nets, commitment, count=None):
+    st_count = parse_statement(statement)["count"]
+    return {"statementHash": hashlib.sha256(statement).digest(), "commitment": commitment,
+            "count": st_count if count is None else count, "members": members, "nets": nets}
+
+
+def deployment_scope():
+    d = json.loads((ROOT / "deployments/qorechain-diana.json").read_text())
+    return d["chainId"], d["rollupId"]
+
+
+def verify_all(statement, pub, words, params, scope):
+    """Statement binding, then the STARK. Returns a short summary or raises Reject."""
+    check_binding(statement, pub, scope)
+    t0 = time.monotonic()
+    verify_stark(pub, words, params)
+    return time.monotonic() - t0
+
+
+def check_vector_file(path: Path, scope=None):
+    v = json.loads(path.read_text())
+    statement = hexb(v["statement"])
+    members = [hexb(m) for m in v["members"]]
+    nets = [int(n) for n in v["nets"]]
+    words = [_int(w) for w in v["proof"]]
+    pub = pub_of(statement, members, nets, _int(v["commitment"]), v.get("count"))
+    if v.get("statementHash") and hexb(v["statementHash"]) != pub["statementHash"]:
+        raise Reject("the file's statementHash is not sha256(statement)")
+    return verify_all(statement, pub, words, params_for(words=len(words)), scope or deployment_scope()), v
+
+
+def check_onchain(record, tampered=False, signature=True):
+    """One epoch record (evidence/stark/onchain-epoch-N.json): the honest proof, or its tampered copy."""
+    if tampered:
+        t = record["tampered"]
+        stage, prove_tx = [s["tx"] for s in t["stageTxs"]], t["tx"]
+    else:
+        stage, prove_tx = [s["tx"] for s in record["stageTxs"]], record["verifyTx"]
+    call, words, verifier, chain_verdict, block = proof_from_chain(stage, prove_tx)
+    scope = (eth_call(verifier, "chainId()", "string"), eth_call(verifier, "rollupId()", "string"))
+    params = params_for(verifier=verifier)
+    pub = pub_of(call["statement"], call["members"], call["nets"], call["commitment"])
+    sig = None
+    seconds = verify_all(call["statement"], pub, words, params, scope)
+    if signature:
+        sig = check_operator_signature(verifier, call)
+    return {"words": words, "verifier": verifier, "chainVerdict": chain_verdict, "block": block, "params": params,
+            "seconds": seconds, "signature": sig, "pub": pub, "statement": call["statement"]}
+
+
+def evidence_records():
+    out = []
+    for f in sorted((ROOT / "evidence/stark").glob("onchain-epoch-*.json")):
+        stem = f.stem.replace("onchain-epoch-", "")
+        if stem.isdigit():
+            out.append((int(stem), json.loads(f.read_text())))
+    return sorted(out, key=lambda x: x[0])
+
+
+def main(argv):
+    args = [a for a in argv if not a.startswith("--")]
+    flags = {a for a in argv if a.startswith("--")}
+    if not args and "--all" not in flags:
+        print(__doc__)
+        return 2
+    signature = "--no-signature" not in flags
+    ok = True
+
+    def report(label, expect_ok, fn):
+        nonlocal ok
+        t0 = time.monotonic()
+        try:
+            detail = fn()
+            good = expect_ok
+            print(f"{'✓' if good else '✗'} {label}: ACCEPTED {detail} ({time.monotonic() - t0:.1f} s)")
+        except Reject as e:
+            good = not expect_ok
+            print(f"{'✓' if good else '✗'} {label}: REJECTED ({e}) ({time.monotonic() - t0:.1f} s)")
+        ok = ok and good
+
+    targets = []
+    if "--all" in flags:
+        targets += [("epoch", n, r) for n, r in evidence_records()]
+        targets += [("file", ROOT / "contracts/test/vectors" / f, None) for f in ("stark.json", "stark-malicious.json")]
+    for a in args:
+        if a.isdigit():
+            recs = dict(evidence_records())
+            if int(a) not in recs:
+                raise SystemExit(f"no evidence/stark/onchain-epoch-{a}.json")
+            targets.append(("epoch", int(a), recs[int(a)]))
+        else:
+            targets.append(("file", Path(a), None))
+    for kind, x, rec in targets:
+        if kind == "file":
+            malicious = "malicious" in x.name or "tampered" in x.name
+            report(f"{x.name}{' (must be rejected)' if malicious else ''}", not malicious,
+                   lambda x=x: "verified in %.1f s" % check_vector_file(x)[0])
+            continue
+
+        def honest(n=x, rec=rec):
+            r = check_onchain(rec, signature=signature)
+            extra = ""
+            committed = ROOT / f"contracts/test/vectors/onchain-epoch-{n}.json"
+            if committed.exists():
+                same = [_int(w) for w in json.loads(committed.read_text())["proof"]] == r["words"]
+                extra = ", committed vector " + ("identical" if same else "DIFFERS")
+                if not same:
+                    raise Reject("the committed vector differs from the chain's calldata")
+            return (f"{len(r['words'])} words from {len(rec['stageTxs'])} stage txs, chain: {r['chainVerdict']} "
+                    f"(block {r['block']}), STARK {r['seconds']:.1f} s, {r['params'].name}; signature {r['signature']}{extra}")
+        report(f"epoch {x} (on chain)", True, honest)
+        if rec.get("tampered", {}).get("stageTxs"):
+            def bad(rec=rec):
+                r = check_onchain(rec, tampered=True, signature=False)
+                return f"chain said {r['chainVerdict']}"
+            report(f"epoch {x} tampered copy (word {rec['tampered'].get('word')}, must be rejected)", False, bad)
+    print("all as expected" if ok else "UNEXPECTED RESULT")
+    return 0 if ok else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))
