@@ -120,9 +120,9 @@ function LiveStrip({ strip }: { strip: StarkStrip }) {
         {strip.source === "chain" ? "Read from QoreChain testnet: NettingProven events of both verifiers" : "Recorded figures (evidence/stark-onchain.md) until the chain answers"}
       </p>
       <dl className="lp-cells">
-        <Cell k="Latest proven epoch" v={`Epoch ${strip.latest.epoch}`} src={`NettingVerifierV${verifier.version} ${shortHash(verifier.address, 4)}, block ${strip.latest.block.toLocaleString("en-US")}`} />
+        <Cell k="Latest proven epoch" v={`Epoch ${strip.latest.epoch}`} src={<span title={verifier.address}>{`NettingVerifierV${verifier.version}, block ${strip.latest.block.toLocaleString("en-US")}`}</span>} />
         <Cell k="Proof transaction" v={<code title={strip.latest.tx}>{shortHash(strip.latest.tx, 5)}</code>} src={<>proveStaged · <Copy text={evmReceiptCurl(strip.latest.tx)} label="RPC check" /></>} />
-        <Cell k="Gas charged" v={gasLabel(strip.latest.gas)} src="eth_getTransactionReceipt, STARK + ML-DSA-87 checks" />
+        <Cell k="Gas charged" v={gasLabel(strip.latest.gas)} src="tx receipt: the STARK and every ML-DSA-87 check" />
         <Cell k="Epochs proven on chain" v={strip.epochsProven} src="NettingProven, verifiers v1 and v2" />
         <Cell k="Rollup batches" v={batches ?? "…"} src={finals !== undefined ? `setoff-1, ${finals} final` : "setoff-1, RDK REST"} />
         <Cell k="ML-DSA-87 anchors" v={snapshot?.anchors.length ?? "…"} src="one per batch, rdk anchors" />
@@ -133,7 +133,7 @@ function LiveStrip({ strip }: { strip: StarkStrip }) {
 
 const ICONS: Record<string, ReactNode> = {
   seal: (
-    <svg viewBox="0 0 40 40" aria-hidden="true"><rect x="5" y="10" width="30" height="21" rx="1.5" /><path d="M5 11l15 11 15-11" /><circle cx="29" cy="28" r="6.5" className="fill" /><path d="M26.5 28h5M29 25.5v5" className="cut" /></svg>
+    <svg viewBox="0 0 40 40" aria-hidden="true"><rect x="5" y="10" width="30" height="21" rx="1.5" /><path d="M5 11l15 11 15-11" /><circle cx="29" cy="28" r="7" className="fill" /><path d="M26.6 28.4h4.8v3.2h-4.8z M27.6 28.4v-1.4a1.4 1.4 0 0 1 2.8 0v1.4" className="cut" /></svg>
   ),
   cosign: (
     <svg viewBox="0 0 40 40" aria-hidden="true"><path d="M6 30c4-1 6-9 9-9s1 7 4 7 4-6 6-6 2 3 4 3" /><path d="M24 7l8 8-12 12h-8v-8z" /><path d="M6 35h28" /></svg>
@@ -220,7 +220,7 @@ function VerifyYourself({ strip }: { strip: StarkStrip }) {
         <article>
           <h3><span className="lp-tag">1 call</span> The STARK transaction</h3>
           <p>
-            Epoch {strip.latest.epoch}'s proof, accepted by NettingVerifierV2 <code>{shortHash(VERIFIERS[1].address, 4)}</code>.
+            Epoch {strip.latest.epoch}'s proof, accepted by NettingVerifierV{strip.latest.verifier} <code>{shortHash(VERIFIERS[strip.latest.verifier - 1].address, 4)}</code>.
             Ask the chain for its receipt: status 1, <code>NettingProven</code> in the logs.
           </p>
           <Code lines={[`# ${strip.latest.tx}`, "curl -s https://evm-testnet.qore.host \\", "  -d '{\"method\":\"eth_getTransactionReceipt\",…}'"]} copy={evmReceiptCurl(strip.latest.tx)} />
@@ -261,7 +261,7 @@ const ATTACKS = [
   },
   {
     verdict: "Slashed", title: "Two statements for one epoch",
-    body: "The operator then signed the honest plan too. The court checked both ML-DSA-87 signatures with pqcVerify and took the bond: equivocation costs everything.",
+    body: "The operator then signed the honest plan too. The court checked both ML-DSA-87 signatures with pqcVerify and slashed the operator's whole bond.",
     figure: "300 QOR", figureNote: "operator bond slashed",
     tx: "0x276fc5cd3d9ee62858d519d14043f3c94bdc6b5e62c46363b59b5d82051ad1e3", evidence: "statement-drill.md",
   },

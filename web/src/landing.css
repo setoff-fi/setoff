@@ -205,6 +205,14 @@ main.main-landing { max-width: none; padding: 0; }
   .lp-sec { padding-top: 64px; }
   .lp-steps, .lp-attacks, .lp-dest { grid-template-columns: 1fr; }
   .lp-verify article { box-shadow: 4px 4px 0 var(--ink); padding: 18px; }
+  .lp-steps { gap: 22px; }
+  .lp-steps li { grid-template-columns: 44px minmax(0, 1fr); column-gap: 16px; row-gap: 8px; padding-top: 16px; }
+  .lp-steps li > :not(.lp-icon) { grid-column: 2; }
+  .lp-steps .lp-icon { grid-row: 1 / span 4; }
+  .lp-icon svg { width: 40px; height: 40px; }
+  .lp-step-n { position: static; grid-row: 1; }
+  .lp-dest a { padding: 16px 18px 18px; }
+  .lp-dest strong { font-size: 1.25rem; }
   .lp-close { margin-top: 72px; }
   .lp-close > div { padding: 56px 20px; }
 }
