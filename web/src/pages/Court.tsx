@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { readCourts, type CourtInfo, type CourtState } from "../court.ts";
+import { LIVE_MEMBERS, readCourts, type CourtInfo, type CourtState } from "../court.ts";
 import { countdown, hashKey, weiToUqor, type ClaimRow } from "../courtModel.ts";
 import { explorerAddress, POLL_MS } from "../config.ts";
 import { recordedThenLive, useChain, type Freshness } from "../data.tsx";
@@ -98,13 +98,25 @@ function Facts({ c }: { c: CourtState }) {
           <small>
             {c.info.live ? (
               <>
-                Across {c.members.filter((m) => m.marginWei > 0n).length} trading member{c.members.filter((m) => m.marginWei > 0n).length === 1 ? "" : "s"}:{" "}
-                {c.members.filter((m) => m.marginWei > 0n).map((m, i) => (
+                {c.members.filter((m) => LIVE_MEMBERS.includes(m.member) && m.marginWei > 0n).length} trading members (deployments
+                file, own seeds from epoch 44):{" "}
+                {c.members.filter((m) => LIVE_MEMBERS.includes(m.member) && m.marginWei > 0n).map((m, i) => (
                   <span key={m.member}>
                     {i > 0 && ", "}
                     {who(m.member)} <Amount uqor={weiToUqor(m.marginWei)} />
                   </span>
                 ))}
+                {c.members.some((m) => !LIVE_MEMBERS.includes(m.member)) && (
+                  <>
+                    ; still holding margin from epoch 43 (accounts on the operator's shared seed):{" "}
+                    {c.members.filter((m) => !LIVE_MEMBERS.includes(m.member)).map((m, i) => (
+                      <span key={m.member}>
+                        {i > 0 && ", "}
+                        {who(m.member)} <Amount uqor={weiToUqor(m.marginWei)} />
+                      </span>
+                    ))}
+                  </>
+                )}
               </>
             ) : (
               <>Across {c.members.length} members</>
@@ -213,6 +225,7 @@ function Margins({ c, now }: { c: CourtState; now: number }) {
           <tr key={m.member}>
             <td>
               <Who address={m.member} />
+              {c.info.live && !LIVE_MEMBERS.includes(m.member) && <div className="row-meta">epoch 43 account, operator's shared seed</div>}
             </td>
             <td>
               <Amount uqor={weiToUqor(m.marginWei)} />
