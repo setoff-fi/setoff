@@ -1,19 +1,19 @@
 {
   "repo": {
     "tests": {
-      "core": 57,
+      "core": 59,
       "ops": 6,
-      "web": 71,
+      "web": 82,
       "contracts": 284,
       "tools": 38,
-      "total": 456
+      "total": 469
     },
     "claims": {
-      "total": 89,
-      "holding": 89,
-      "checked": 89,
-      "height": 10973190,
-      "at": "2026-11-29 14:09 UTC"
+      "total": 94,
+      "holding": 94,
+      "checked": 94,
+      "height": 10974278,
+      "at": "2026-11-29 14:35 UTC"
     },
     "fleet": {
       "reproduced": 2263,
