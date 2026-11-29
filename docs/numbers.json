@@ -1,12 +1,12 @@
 {
   "repo": {
     "tests": {
-      "core": 31,
+      "core": 39,
       "ops": 6,
       "web": 49,
-      "contracts": 175,
-      "tools": 29,
-      "total": 290
+      "contracts": 199,
+      "tools": 32,
+      "total": 325
     },
     "claims": {
       "total": 69,
