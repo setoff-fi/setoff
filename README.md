@@ -16,14 +16,16 @@
 
 Payment providers record what they owe each other as obligations sealed with ML-KEM-1024 (+ X25519), co-sign the net
 plan with ML-DSA-87, and settle only the net on `setoff-1`, a `qledger-v1` rollup with ML-DSA-87 anchors and fraud
-proofs. **Proven on chain (since epoch 29):** the netting of the obligations that every member attested to with
-ML-DSA-87 is correct. `NettingVerifierV2` on QoreChain's EVM (chain 9800) verifies an honest-verifier zero-knowledge, hash-based STARK
+proofs. **Proven on chain (since epoch 29; since epoch 35 for epochs of up to 8 trading members and 64 obligations):**
+the netting of the obligations that every member attested to with ML-DSA-87 is correct. `NettingVerifierV4` on
+QoreChain's EVM (chain 9800) verifies an honest-verifier zero-knowledge, hash-based STARK
 (Keccak-256 FRI over Stark252, no elliptic curve, no trusted setup) that the public plan is the netting of the
 obligations committed by a salted Poseidon commitment `C`, and checks with `pqcVerify` that **every** listed member
 signed `C` (which it recomputed from the obligations it opened) and the member order, and that the operator signed the
-statement; court v7 refuses `lock`/`claim` for any statement not proven. Security: 80 queries and 26 bits of proof of
-work; capped by Keccak-256, 128 bits classically and, against a quantum adversary (QROM), ≈ 85 conjectured and ≈ 73
-proven. The operator relays the obligations and reads them (LIMITS §1): "no outsider" means the public, the chain and
+statement; court v9 refuses `lock`/`claim` for any statement not proven. Security: 120 distinct queries and 26 bits of
+proof of work, salted Merkle leaves, the proof bound to the verifier's address; capped by Keccak-256, 128 bits
+classically and, against a quantum adversary (QROM), 85 conjectured and 85 proven (the FRI term alone ≈ 102.5
+proven). The operator relays the obligations and reads them (LIMITS §1): "no outsider" means the public, the chain and
 non-members.
 **Not proven on chain:** that the operator relayed every obligation (LIMITS §5), and each obligation's debtor signature
 (members check those; a [RISC Zero STARK receipt](evidence/stark-netting.md) for confidential epoch 19 binds the same
@@ -69,8 +71,19 @@ cd .. && python3 -m venv .venv && .venv/bin/pip install dilithium-py==1.5.1 && .
 A confidential epoch's obligations are readable only by its members. Its net plan is still checkable by anyone: every
 member co-signs, with ML-DSA-87, the commitment `C` it recomputed from the obligations it opened and the member order;
 the operator proves with an honest-verifier zero-knowledge STARK that the plan is the netting of the obligations committed by `C`;
-`NettingVerifierV2` checks the STARK and every member's co-signature on QoreChain's EVM and marks the statement netting
-proven, and court v7 requires it. So anyone can verify the netting of the obligations every member attested to.
+`NettingVerifierV4` checks the STARK and every member's co-signature on QoreChain's EVM and marks the statement netting
+proven, and court v9 requires it. So anyone can verify the netting of the obligations every member attested to, for
+epochs of up to 8 trading members and 64 obligations (court v7: 4 and 16).
+
+| Step (courts v8 and v9: 8 members, 64 obligations) | Transaction | Result |
+|---|---|---|
+| Court v8 and NettingVerifierV3 (`0xcceee045…3f8b`) deployed | `0x302a80faa4958182be8e8e92114618de035b8127bd7706b440683f3b5b4eb67f` | firstEpoch 35 |
+| Epoch 35, **20 obligations**: `proveStaged` with three members' cosign3 | `0xbe0143f8951040bc3e717b2be293461211fa9e6afed3ff7046edb192dfc8aa8b` | netting proven, 14.0M gas (127M staging) |
+| Court v9 and NettingVerifierV4 (`0x5cc11767…2b2b`: salted leaves, 120 distinct queries, bound to its address) deployed | `0xdca1b1f465962b5fafd117c31146dc04c788a1133f90ec5de2e3692c3307d9d6` | firstEpoch 37 |
+| Court v9 `lock`, epoch 37, **before** the proof | `0xa67f7a1717ddd8ded9180bf0d441fda82b84cff493e31dcd149562e88069e292` | reverted (`NettingNotProven`) |
+| A tampered v4 proof of epoch 37 through ProofProbeV4 | `0xfb7b003e1a9fcde04d6edbe5e03ed0d06f39fd35da74e046bf40845915cea40f` | refused: `InvalidProof` |
+| Confidential epoch 37, **18 obligations**: `proveStaged` (STARK v4 + operator + three cosign3) | `0x5b425ebe8575c4d9cffbb06923c0bdf6bb55978c021954f9481ab4628e202af2` | netting proven, 21.4M gas (192M staging) |
+| Court v9 `lock`, epoch 37 payment 0 | `0x6dbd6b1b466182f9114ba7bd422ecd17577cf6b49aa81356ff9149bcb39294ba` | margin locked |
 Hash-based only (Keccak-256, SHA-256, modexp and `pqcVerify`): no elliptic curve, no pairing, no trusted setup.
 
 | Step (court v7, NettingVerifierV2) | Transaction | Result |
@@ -252,11 +265,11 @@ cd web && npm run dev     # http://localhost:5199
 | | |
 |---|---|
 | Rollup | `setoff-1`: custom profile, optimistic, `qledger-v1`, based sequencing, 10,000 QOR stake |
-| ClearingCourt v7 | `0x815ccb6498c58b9ef67ea8bec1a542cd9ded1a37`: `lock`/`claim` only for statements `NettingVerifierV2` proved, `firstEpoch` 29, three watchtowers, quorum 2. The live court is `clearingCourt` in the deployments file |
+| ClearingCourt v9 (live) | `0x2090ef4f11dc71d3966c1b0ce52c8da6abf2bc4f`: `lock`/`claim` only for statements `NettingVerifierV4` proved, `firstEpoch` 37, three watchtowers, quorum 2. Court v8 `0x5110226596f0365961902737a0cd34f43e4176d5` (NettingVerifierV3, epochs 35–36); court v7 `0x815ccb6498c58b9ef67ea8bec1a542cd9ded1a37` (NettingVerifierV2, epochs 29–34). The live court is `clearingCourt` in the deployments file |
 | ClearingCourt v6 | `0x0c5cd829c6d65dbcf01bce0a826f085a10928e26`: the same rule with NettingVerifier v1, epochs 25–28; courts v2–v5 (epochs 1–24): [History](docs/HISTORY.md) |
 | AnchorVerifier | `0xfb59232790d3ed23117c59e61d3d10c8bce35984` (creator key pinned at deployment, conflict latch) |
 | AnchorRegistry | `0x77c0b7128fe92b450cb0a87e98560749f549589d` |
-| NettingVerifierV2 | `0xa1dda7ed9f0a4af7b1c42f59e11c0e082321b733` (court v7's: the netting STARK, the operator's and every member's ML-DSA-87 signatures, keys pinned) |
+| NettingVerifierV4 | `0x5cc1176773e7af06d8573ec62d66181fc9182b2b` (court v9's: 8 members, 64 obligations, salted leaves, 120 distinct queries, bound to its address; the operator's and every member's ML-DSA-87 signatures, keys pinned). V3 `0xcceee0453a1984243d7469c178c5f810e3f83f8b` (court v8), V2 `0xa1dda7ed9f0a4af7b1c42f59e11c0e082321b733` (court v7) |
 | NettingVerifier (v1) | `0x49e3f5bddb228d510a94b7311426dc5302b9d4b1` (court v6's: the netting STARK and the operator's signature over `C`) |
 | Operator | `qor1svla8sel903wmht50367j4m6w8xxuy693ys9k5` |
 | Watchtowers in courts v6 and v7 | `qor1hy8yxz6esnvhkmukjhfkttjy4quc926sqyeldr` (watchtower-3, own seed), `qor1l9mfl5mqtz7auf55lu4t4e0aa9j9r8yszyw86h` (watchtower-4, own seed), `qor1mkd5kf4u0lp7enlzm3wm3s77uwn53rgkzwe9lv` (shared seed) |
