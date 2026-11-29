@@ -1,0 +1,11 @@
+{
+  "note": "The demo scenario's trading members, in opening order: the daemon (ops/src/daemon.ts) opens every epoch with all of them, ops/src/epoch.ts uses them as its default MEMBERS, and the web app names and draws them from this list. Fictional payment providers on real testnet accounts (deployments/qorechain-diana.json `members`); 1 QOR stands for 1,000 EUR of settlement value.",
+  "members": [
+    { "member": "member-a", "name": "Halden Pay", "role": "Card acquirer", "short": "HP", "about": "a card acquirer: merchants' card payments, refunds, chargebacks" },
+    { "member": "member-b", "name": "Corvid Remit", "role": "Remittance operator, Europe → West Africa", "short": "CR", "about": "a remittance operator (Europe → West Africa corridor)" },
+    { "member": "member-c", "name": "Tessel Wallet", "role": "Consumer wallet", "short": "TW", "about": "a consumer wallet: top-ups by card, remittances and salaries received, cash-outs" },
+    { "member": "member-d", "name": "Marlow Bank", "role": "Merchant bank, merchants' and employers' accounts", "short": "MB", "about": "a merchant bank: holds merchants' settlement accounts and employers' payroll accounts" },
+    { "member": "member-e", "name": "Pellam Payroll", "role": "Payroll provider", "short": "PP", "about": "a payroll provider: salaries into wallets, contractor payouts abroad" },
+    { "member": "member-f", "name": "Quillon Exchange", "role": "Crypto off-ramp, stablecoins to EUR and XOF", "short": "QX", "about": "a crypto off-ramp: stablecoin cash-outs to bank accounts and wallets, corridor liquidity" }
+  ]
+}

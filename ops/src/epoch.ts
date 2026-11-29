@@ -40,6 +40,7 @@ export const EARLIER_COURTS: string[] = Object.keys(DEPLOYMENT)
 import { loadMnemonic, roleIndex, roleKeys, type Role } from "./keys.ts";
 import { pqcKey, readInbox, ledgerAt } from "./inbox.ts";
 import { submitNextBatch } from "./sequencer.ts";
+import { TRADING } from "./personas.ts";
 import { log } from "./util.ts";
 
 export const ROLLUP_ID = process.env.ROLLUP_ID ?? "setoff-1";
@@ -72,8 +73,9 @@ function signFor(o: Parameters<typeof signObligation>[0], secretKey: Uint8Array,
 export const PROOF_MEMBERS = LIVE_V8 ? MEMBERS_V3 : MEMBERS_V2;
 export const PROOF_SLOTS = LIVE_V8 ? SLOTS_V3 : SLOTS_V2;
 const IMAGE_ID = () => hexToBytes(readFileSync(new URL("../../prover/ONCHAIN_IMAGE_ID", import.meta.url), "utf8").trim());
-// Trading members of the next epoch (override with MEMBERS=member-a,member-b to remove one) and non-trading readers.
-const MEMBERS = (process.env.MEMBERS?.split(",") ?? ["member-a", "member-b", "member-c"]) as Role[];
+// Trading members of the next epoch: the scenario's members (deployments/personas.json, src/personas.ts), or
+// MEMBERS=member-a,member-b,… for another set.
+const MEMBERS = (process.env.MEMBERS?.split(",") ?? TRADING) as Role[];
 // Non-trading readers. The observer's seal seed is published so anyone can open demo epochs; OBSERVERS= (empty)
 // opens a confidential epoch that only the trading members and the watchtowers can read.
 const OBSERVERS = (process.env.OBSERVERS === undefined ? ["observer"] : process.env.OBSERVERS.split(",").filter(Boolean)) as Role[];
