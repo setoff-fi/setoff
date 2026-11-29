@@ -9,6 +9,7 @@
     "setup": "tsx src/setup.ts",
     "epoch": "tsx src/epoch.ts",
     "watchtower": "tsx src/watchtower.ts --loop",
+    "watchtower:ci": "tsx src/watchtower-ci.ts",
     "drill": "tsx src/drill.ts",
     "relayer": "tsx src/evm.ts",
     "court": "tsx src/court.ts",
