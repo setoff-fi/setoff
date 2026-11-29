@@ -23,7 +23,7 @@
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import {
   QledgerLedger, buildQledgerFraudProof, checkQledgerFraud, createRdkRegistry, executeQledger, fetchQledgerEntries, qledgerAccumulate,
-  EMPTY_INBOX_ACC, type QledgerEntry,
+  EMPTY_INBOX_ACC, challengeBatchMsg, type QledgerEntry,
 } from "@qorechain/rdk";
 import { TxBody, TxRaw } from "cosmjs-types/cosmos/tx/v1beta1/tx";
 import { createSubscriptionClient } from "@qorechain/sdk";
@@ -44,6 +44,7 @@ import { nettingVerifierV2Abi } from "./abi/NettingVerifierV2.ts";
 import { nettingVerifierV3Abi } from "./abi/NettingVerifierV3.ts";
 import { nettingVerifierV4Abi } from "./abi/NettingVerifierV4.ts";
 import { log, sleep } from "./util.ts";
+import { Challenger, HIGH_GAS_PRICE, blockFeed, challengeGas, feeOf, priceBelow, txHash, type CommittedBlock, type Signed } from "./race.ts";
 
 const ROLE = "watchtower-ci" as const;
 const root = new URL("../../", import.meta.url).pathname;
@@ -300,6 +301,63 @@ if (dep.watchtowerBond?.address && me) {
   }
 }
 
+/** Waits for a challenge of ours to be in a block (REST) and records what it did. */
+async function outcome(hash: string, what: string) {
+  for (let i = 0; i < 20; i++) {
+    await sleep(2000);
+    const t = await getJson<{ tx_response?: { code: number; height: string; raw_log?: string; events?: { type: string; attributes: { key: string; value: string }[] }[] } }>(`/cosmos/tx/v1beta1/txs/${hash}`);
+    const r = t?.tx_response;
+    if (!r) continue;
+    const up = r.events?.find((e) => e.type === "rdk_fraud_upheld");
+    const by = up?.attributes.find((a) => a.key === "challenger")?.value;
+    const result = r.code !== 0 ? `refused (code ${r.code}): ${(r.raw_log ?? "").slice(0, 120)}` : up ? (by === wt!.address ? `UPHELD for this watchtower, reward ${up.attributes.find((a) => a.key === "challenger_reward")?.value}` : `upheld for ${by}`) : "included, no fraud_upheld event";
+    report.actions.push({ what, tx: hash, code: r.code, height: Number(r.height), result });
+    return log(`${what}: ${hash} height ${r.height}: ${result}`);
+  }
+  report.actions.push({ what, tx: hash, result: "not found in a block within 40 s" });
+}
+
+/**
+ * The race path (ops/src/race.ts), for a wrong batch still in the mempool, with this watchtower's one key: a challenge
+ * priced just below the batch goes at once (the block orders by gas price, so it lands after the batch in the same
+ * block), and the next one in sequence, priced above the other watchers, is signed now and sent the instant the
+ * batch's block commits, in case the first missed that block.
+ */
+let racer: Challenger | undefined;
+const held = new Map<string, { index: string; proof: Uint8Array; same?: string; next: Signed; tSeen: number }>();
+async function race(index: string, proof: Uint8Array, batchBytes: Uint8Array, tSeen: number) {
+  racer ??= await Challenger.open(ROLE);
+  const { fee, gas } = await feeOf(batchBytes);
+  const below = gas ? priceBelow(fee, gas, challengeGas(proof.length)) : undefined;
+  let same: string | undefined;
+  if (below !== undefined) {
+    const t = await racer.signChallenge(ROLLUP, index, proof, below);
+    const r = await racer.send(t);
+    log(`batch ${index}: same-block challenge ${t.hash} at ${below.toFixed(7)} uqor/gas (batch ${(fee / gas).toFixed(7)}), CheckTx ${r.code}, ${Date.now() - tSeen} ms after seeing the batch`);
+    if (r.code === 0) {
+      same = t.hash;
+      void outcome(t.hash, `challenge batch ${index} (mempool, same block)`);
+    }
+  }
+  const next = await racer.signChallenge(ROLLUP, index, proof, HIGH_GAS_PRICE);
+  held.set(txHash(batchBytes), { index, proof, same, next, tSeen });
+}
+function onBlock(blk: CommittedBlock) {
+  for (const t of blk.txs) {
+    const h = held.get(t.hash);
+    if (!h) continue;
+    held.delete(t.hash);
+    if (t.code !== 0) return log(`batch ${h.index}: the forged batch itself failed (code ${t.code})`);
+    if (h.same && blk.txs.find((x) => x.hash === h.same)?.code === 0) return log(`batch ${h.index}: our same-block challenge executed in block ${blk.height}`);
+    void (async () => {
+      const t0 = Date.now();
+      const { tx, res } = await racer!.sendFresh(h.next, () => [challengeBatchMsg({ challenger: racer!.address, rollupId: ROLLUP, batchIndex: h.index, proof: h.proof })]);
+      log(`batch ${h.index}: committed at ${blk.height}; next-block challenge ${tx.hash} sent ${t0 - blk.seenAt} ms after NewBlock, CheckTx ${res.code}`);
+      if (res.code === 0) await outcome(tx.hash, `challenge batch ${h.index} (mempool, next block)`);
+    })().catch((e) => log(`batch ${h.index}: ${(e as Error).message.slice(0, 120)}`));
+  }
+}
+
 // ---- Optional: the mempool path, for drills (judge a MsgSubmitBatch before its block commits) ----
 const minutes = Number(process.argv[process.argv.indexOf("--watch-minutes") + 1] ?? 0);
 if (process.argv.includes("--watch-minutes") && minutes > 0) {
@@ -327,7 +385,7 @@ if (process.argv.includes("--watch-minutes") && minutes > 0) {
     return run;
   };
   type Claim = { batchIndex: string; inboxEnd: number; stateRoot: Uint8Array | string; prevStateRoot: Uint8Array | string; dataHash: Uint8Array | string; withdrawalsRoot: Uint8Array | string };
-  const judge = async (c: Claim, how: string, tSeen: number, startAt?: number) => {
+  const judge = async (c: Claim, how: string, tSeen: number, startAt?: number, batchBytes?: Uint8Array) => {
     const published = typeof c.stateRoot === "string" ? c.stateRoot : bytesToHex(c.stateRoot);
     const key = `${c.batchIndex}/${published}`;
     if (judged.has(key)) return;
@@ -357,6 +415,7 @@ if (process.argv.includes("--watch-minutes") && minutes > 0) {
       report.mempool.wrong++;
       report.batches.wrong.push({ index: Number(c.batchIndex), status: how, published, reexecuted: bytesToHex(honest.stateRoot) });
       log(`${how.toUpperCase()} batch ${c.batchIndex} WRONG (${published.slice(0, 12)}… vs ${bytesToHex(honest.stateRoot).slice(0, 12)}…), challenging ${Date.now() - tSeen} ms after seeing it`);
+      if (batchBytes && wt) return race(c.batchIndex, proof, batchBytes, tSeen);
       return challenge(c.batchIndex, proof, `${how}, judged ${Date.now() - tSeen} ms after it was seen`);
     }
   };
@@ -401,6 +460,8 @@ if (process.argv.includes("--watch-minutes") && minutes > 0) {
       error: (err) => log(`websocket (batches): ${String(err).slice(0, 80)}`),
     });
   }
+  if (wt) racer = await Challenger.open(ROLE);
+  const feed = blockFeed(onBlock);
   log(`watching the mempool and new blocks for setoff-1 batches for ${minutes} min`);
   for (let i = 0; Date.now() < until; i++) {
     try {
@@ -415,7 +476,7 @@ if (process.argv.includes("--watch-minutes") && minutes > 0) {
           const m = registry.decode(any) as { rollupId: string; batchIndex: bigint; stateRoot: Uint8Array; prevStateRoot: Uint8Array; dataHash: Uint8Array; withdrawalsRoot: Uint8Array; inboxEnd: bigint };
           if (m.rollupId !== ROLLUP) continue;
           log(`mempool: MsgSubmitBatch for ${ROLLUP} batch ${m.batchIndex}`);
-          await judge({ ...m, batchIndex: String(m.batchIndex), inboxEnd: Number(m.inboxEnd) }, "mempool", tSeen).catch((e) => log(`mempool judge failed: ${(e as Error).message.slice(0, 120)}`));
+          await judge({ ...m, batchIndex: String(m.batchIndex), inboxEnd: Number(m.inboxEnd) }, "mempool", tSeen, undefined, Buffer.from(b64, "base64")).catch((e) => log(`mempool judge failed: ${(e as Error).message.slice(0, 120)}`));
         }
       }
       // Every 20th loop, a safety read of the inbox (the websocket keeps the cache current between them).
@@ -431,6 +492,7 @@ if (process.argv.includes("--watch-minutes") && minutes > 0) {
   }
 }
 
+await sleep(held.size || report.actions.some((a) => !a.height) ? 30_000 : 0); // let a race in flight settle
 if (me) report.balanceQor = await balanceQor(me);
 report.ms = Date.now() - t0;
 writeFileSync(OUT, JSON.stringify(report, null, 2) + "\n");
