@@ -13,6 +13,7 @@ import {
 } from "@qorechain/rdk";
 import { CHAIN_ID, connectRole, getJson, rdk } from "./chain.ts";
 import { ledgerAt } from "./inbox.ts";
+import { chainBatchRecords, paidWithdrawals } from "./batches.ts";
 import { ROLLUP_ID } from "./epoch.ts";
 import { roleKeys, type Role } from "./keys.ts";
 import { log } from "./util.ts";
@@ -45,37 +46,38 @@ async function withdraw(role: Role, qor: string) {
   log(`${role} posted a ${qor} QOR withdrawal to ${acc.address} ${res.transactionHash} (code ${res.code})`);
 }
 
-interface RawBatch { batch_index: string; status: string; inbox_start: string; inbox_end: string; withdrawals_root: string }
-
 async function execute() {
   // Each withdrawal is executed by its recipient when the recipient is one of our members (it signs its own
   // MsgExecuteWithdrawal with its hybrid key and the Merkle proof it rebuilt from the public inbox); otherwise by the
   // operator, which anyone may stand in for.
   const op = await connectRole("operator");
   const byAddress = new Map<string, Role>();
-  for (const m of ["member-a", "member-b", "member-c"] as Role[]) byAddress.set((await roleKeys(m)).address, m);
+  for (const m of ["member-a", "member-b", "member-c", "member-d", "member-e"] as Role[]) byAddress.set((await roleKeys(m)).address, m);
   const env = { chainId: CHAIN_ID, rollupId: ROLLUP_ID };
-  const page = await getJson<{ batches: RawBatch[] }>(`/qorechain/rdk/v1/batches/${ROLLUP_ID}`);
-  const final = (page?.batches ?? []).filter((b) => b.status === "finalized" && b.withdrawals_root);
+  // Every batch record (the list endpoint answers 50 at a time, so page with start_index), and the withdrawals the
+  // chain already paid (rdk_withdrawal_executed events), which are skipped.
+  const paid = new Set((await paidWithdrawals(ROLLUP_ID)).map((w) => `${w.batchIndex}:${w.withdrawalIndex}`));
+  const final = (await chainBatchRecords(ROLLUP_ID)).filter((b) => b.status === "finalized" && b.withdrawalsRoot);
   if (!final.length) return log("no finalized batch with withdrawals");
-  const maxEnd = Math.max(...final.map((b) => Number(b.inbox_end)));
+  const maxEnd = Math.max(...final.map((b) => b.inboxEnd));
   const entries = await fetchQledgerEntries(rdk.rest, { ...env, from: 0, to: maxEnd, accFrom: EMPTY_INBOX_ACC });
   for (const b of final) {
     const parent = new QledgerLedger();
-    executeQledger(env, parent, entries.slice(0, Number(b.inbox_start)));
-    const result = executeQledger(env, parent, entries.slice(Number(b.inbox_start), Number(b.inbox_end)));
+    executeQledger(env, parent, entries.slice(0, b.inboxStart));
+    const result = executeQledger(env, parent, entries.slice(b.inboxStart, b.inboxEnd));
     for (const [i, w] of result.withdrawals.entries()) {
+      if (paid.has(`${b.batchIndex}:${w.index}`)) continue;
       const proof = qledgerWithdrawalProof(CHAIN_ID, ROLLUP_ID, result.withdrawals, i);
       const role = byAddress.get(w.recipient);
       const sender = role ? await connectRole(role) : op;
       try {
         const res = await sender.rollup.executeWithdrawal({
-          rollupId: ROLLUP_ID, batchIndex: b.batch_index, withdrawalIndex: w.index, recipient: w.recipient,
+          rollupId: ROLLUP_ID, batchIndex: b.batchIndex, withdrawalIndex: w.index, recipient: w.recipient,
           denom: "uqor", amount: w.amount, proof,
         });
-        log(`paid withdrawal ${w.index} of batch ${b.batch_index}: ${Number(w.amount) / 1e6} QOR to ${w.recipient}, executed by ${role ?? "operator"}, proof of ${proof.length} hash(es) over ${result.withdrawals.length} withdrawal(s) ${res.transactionHash} (code ${res.code})`);
+        log(`paid withdrawal ${w.index} of batch ${b.batchIndex}: ${Number(w.amount) / 1e6} QOR to ${w.recipient}, executed by ${role ?? "operator"}, proof of ${proof.length} hash(es) over ${result.withdrawals.length} withdrawal(s) ${res.transactionHash} (code ${res.code})`);
       } catch (e) {
-        log(`withdrawal ${w.index} of batch ${b.batch_index} not executed: ${(e as Error).message.slice(0, 160)}`);
+        log(`withdrawal ${w.index} of batch ${b.batchIndex} not executed: ${(e as Error).message.slice(0, 160)}`);
       }
     }
   }

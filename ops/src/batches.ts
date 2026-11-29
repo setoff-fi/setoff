@@ -16,7 +16,10 @@
 //   tsx src/batches.ts          archive batch records and receipts
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { buildSettlementReceipt, verifySettlementReceipt, type SettlementReceipt } from "@qorechain/rdk";
+import { createPublicClient, http, type Hex } from "viem";
+import { evmAddress } from "@setoff/core";
 import { REST, rdk } from "./chain.ts";
+import { anchorRegistryAbi } from "./abi/AnchorRegistry.ts";
 
 export interface BatchRecord {
   batchIndex: number;
@@ -147,6 +150,57 @@ export async function archiveBatches(rollupId: string) {
 export function loadReceipt(rollupId: string, i: number): SettlementReceipt | undefined {
   const f = RECEIPT_FILE(rollupId, i);
   return existsSync(f) ? (JSON.parse(readFileSync(f, "utf8")) as SettlementReceipt) : undefined;
+}
+
+/** Every withdrawal the chain paid out of `rollupId`: the rdk_withdrawal_executed events of successful transactions. */
+export async function paidWithdrawals(rollupId: string) {
+  type Ev = { type: string; attributes: { key: string; value: string }[] };
+  type Tx = { txhash: string; height: string; code: number; events?: Ev[] };
+  const query = encodeURIComponent(`rdk_withdrawal_executed.rollup_id='${rollupId}'`);
+  const out: { batchIndex: number; withdrawalIndex: number; amount: string; recipient: string; txhash: string; height: number }[] = [];
+  let seen = 0;
+  for (let page = 1; ; page++) {
+    await new Promise((r) => setTimeout(r, 500)); // ≤ 2 requests a second; fetch-retry backs off on 429
+    const { status, body } = await json<{ total?: string; tx_responses?: Tx[] }>(`/cosmos/tx/v1beta1/txs?query=${query}&limit=25&page=${page}`);
+    if (status !== 200) throw new Error(`withdrawal search: HTTP ${status}`);
+    const got = body?.tx_responses ?? [];
+    seen += got.length;
+    for (const t of got.filter((x) => x.code === 0)) {
+      for (const e of (t.events ?? []).filter((x) => x.type === "rdk_withdrawal_executed")) {
+        const a = Object.fromEntries(e.attributes.map((x) => [x.key, x.value]));
+        if (a.rollup_id !== rollupId) continue;
+        out.push({ batchIndex: Number(a.batch_index), withdrawalIndex: Number(a.withdrawal_index), amount: a.amount, recipient: a.recipient, txhash: t.txhash, height: Number(t.height) });
+      }
+    }
+    if (!got.length || seen >= Number(body?.total ?? 0)) break;
+  }
+  return out.sort((x, y) => x.batchIndex - y.batchIndex || x.withdrawalIndex - y.withdrawalIndex);
+}
+
+const REGISTRY_DEP = JSON.parse(readFileSync(new URL("../../deployments/qorechain-diana.json", import.meta.url), "utf8")).anchorRegistry as { address: Hex } | undefined;
+const evm = createPublicClient({ transport: http("https://evm-testnet.qore.host") });
+
+/** What the on-chain AnchorRegistry holds for (layer, creator, height): the root it recorded after pqcVerify, and whether a watchtower quorum attested it final. */
+export async function registryEntry(layerId: string, creator: string, height: number) {
+  if (!REGISTRY_DEP?.address) return undefined;
+  const [root, recordedAt, isFinal, conflicted] = (await evm.readContract({
+    address: REGISTRY_DEP.address, abi: anchorRegistryAbi, functionName: "anchorOf", args: [layerId, evmAddress(creator) as Hex, BigInt(height)],
+  })) as [Hex, bigint, boolean, boolean];
+  return { registry: REGISTRY_DEP.address, stateRoot: root.replace(/^0x/, "").toLowerCase(), recorded: recordedAt !== 0n, recordedAt: Number(recordedAt), isFinal, conflicted };
+}
+
+/**
+ * A settlement receipt checked against the notary: the state root the AnchorRegistry recorded on chain for the
+ * receipt's layer, creator and height must be the receipt's, recorded, not conflicted (and `isFinal` says whether the
+ * watchtower quorum attested the RDK batch final with that root).
+ */
+export async function receiptVsRegistry(receipt: SettlementReceipt) {
+  const e = await registryEntry(receipt.layerId, receipt.creator, receipt.layerHeight);
+  if (!e) return { ok: false, reason: "no AnchorRegistry in deployments" } as const;
+  if (!e.recorded) return { ok: false, reason: `AnchorRegistry ${e.registry} has no record for ${receipt.layerId} #${receipt.layerHeight}`, entry: e } as const;
+  if (e.conflicted) return { ok: false, reason: `AnchorRegistry latched ${receipt.layerId} #${receipt.layerHeight} as conflicted`, entry: e } as const;
+  const match = e.stateRoot === receipt.stateRoot.replace(/^0x/, "").toLowerCase();
+  return { ok: match, reason: match ? undefined : `registered root ${e.stateRoot.slice(0, 12)}… is not the receipt's ${receipt.stateRoot.slice(0, 12)}…`, entry: e } as const;
 }
 
 if (import.meta.url === `file://${process.argv[1]}`) {
