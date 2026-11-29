@@ -1,7 +1,9 @@
 # Failover drill: the rollup keeps moving without its operator (28 Nov 2026)
 
 `setoff-1` is a based `qledger-v1` rollup: anyone may post to the inbox, and any account holding a submitter bond may
-submit batches. `npm run failover` shows that the clearing house does not depend on the operator's liveness.
+submit batches. `npm run failover` shows that batch submission (and so withdrawals and transfers already posted) does not depend on the
+operator's liveness. Clearing a new epoch does: only the operator opens it, holds its key, signs its statement and
+proves its netting ([`LIMITS.md`](../LIMITS.md) §9).
 
 | Step | Transaction |
 |---|---|

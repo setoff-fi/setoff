@@ -26,7 +26,8 @@ The chain shows six posts of ~4.8 KB from the operator. Only the epoch's members
 | 11 | c owes b 6.75 QOR, "Bond coupon" | `62F5835DDFA7C2572EAF7827567BFAB53F600DEDAB4EED167145EF8A356A9EA1` |
 
 `npm run epoch -- status member-b` decrypts and verifies all six (each signed ML-DSA-87 by its debtor);
-`npm run epoch -- status` (no key) sees six sealed posts and nothing else.
+`npm run epoch -- status` (no key) sees six sealed posts it cannot open: their number, sizes and times, not their
+contents.
 
 ## Deposits, statement, co-signatures
 

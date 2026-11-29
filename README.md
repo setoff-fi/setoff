@@ -16,8 +16,8 @@
 </p>
 
 **What it is.** A rollup on QoreChain where payment companies record what they owe each other as encrypted
-obligations and pay only the net; an honest-verifier zero-knowledge STARK (it hides amounts and creditors; debtors and
-nets are public), checked on chain by court v10's `NettingVerifierV5`, shows the payments are the netting; every
+obligations and pay only the net; an honest-verifier zero-knowledge STARK (zero knowledge relative to its public inputs,
+[argued for V5](evidence/stark-onchain.md#zero-knowledge-for-v5-what-changes-from-v4s-argument): amounts and creditors stay hidden, each obligation's debtor and the nets are public), checked on chain by court v10's `NettingVerifierV5`, shows the payments are the netting; every
 signature it checks is ML-DSA-87 and every encryption ML-KEM-1024.
 
 ```bash
@@ -28,7 +28,7 @@ git clone https://github.com/setoff-fi/setoff && cd setoff && npm ci && cd ops &
 
 **Who it is for.** Payment providers that owe each other money every day; in the demo, the six fictional ones of
 [`deployments/personas.json`](deployments/personas.json) (Halden Pay, Corvid Remit, Tessel Wallet, Marlow Bank, Pellam
-Payroll, Quillon Exchange). A daemon clears a cycle every 30 minutes ([`evidence/operations.jsonl`](evidence/operations.jsonl)); 1 QOR stands for 1,000 EUR.
+Payroll, Quillon Exchange). A daemon clears one epoch per cycle and pauses 30 minutes between cycles when it runs; it is not always running: <!-- n:daemon.cycles -->28<!-- /n --> cycles logged in [`evidence/operations.jsonl`](evidence/operations.jsonl), the last one <!-- n:daemon.last -->epoch 46<!-- /n -->. 1 QOR stands for 1,000 EUR.
 
 ## How it works
 
@@ -155,7 +155,7 @@ Every outcome is a transaction, including the races we lost ([every race](eviden
 | One lying watchtower, a forged or replayed margin withdrawal | `QuorumNotMet`; `BadMemberSignature`, `BadNonce` | [court](evidence/court.md) |
 | **Q-Day**: a classical key recovered from its public key | drains a classical (ecrecover) twin in 36 s; **the same stolen key is refused by the court and by the chain** | [Q-Day twin](evidence/qday-twin.md) |
 | 25 more court and anchor attacks, replayed live | all 25 refused with the expected error, each next to an honest control | [red team](evidence/redteam.md) |
-| The operator goes down | a bonded standby submitter keeps the rollup moving (its batch carries no operator anchor) | [failover](evidence/failover.md) |
+| The operator goes down | a bonded standby submitter keeps batches moving (its batch carries no operator anchor); no new epoch clears until the operator is back (LIMITS §9) | [failover](evidence/failover.md) |
 
 ## What we do not claim
 
@@ -164,8 +164,9 @@ Stated plainly in [`LIMITS.md`](LIMITS.md). The main ones:
 - the STARK does not show that the operator relayed every obligation, and the operator reads every obligation; V5
   reveals each obligation's debtor, and the net payments are public;
 - **every role in this testnet deployment is run by us** (operator, members, watchtowers, the `rogue` of the drills,
-  the relayer), except that `watchtower-ci` runs on GitHub's runners with its own seed; court v10's 2-of-4 quorum shows
-  the mechanism, not independent operators (LIMITS §4). The secp256k1 relayer holds QOR in transit (margins, watcher
+  the relayer), `watchtower-ci` included: it runs on GitHub's runners with its own seed, but we generated that seed and
+  a copy stays on our machine, so its key is not independent of us; court v10's 2-of-4 quorum shows the mechanism, not
+  independent operators (LIMITS §4). The secp256k1 relayer holds QOR in transit (margins, watcher
   bonds);
 - not every posted transfer is applied by qledger (<!-- n:payments.applied -->102 of 106<!-- /n --> applied; LIMITS §20), and
   a creditor recovers at most the debtor's margin;

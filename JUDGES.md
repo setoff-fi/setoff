@@ -4,7 +4,8 @@ No outsider sees the obligations. Anyone can verify the netting.
 The chain sees the net payments and each obligation's debtor; not the amounts, creditors or memos. The operator reads every obligation.
 
 Payment companies record what they owe each other as encrypted **obligations** and pay only the net. An honest-verifier
-zero-knowledge STARK (it hides amounts and creditors; debtors and nets are public), checked on QoreChain's EVM, shows
+zero-knowledge STARK (zero knowledge relative to its public inputs, [argued for V5 here](evidence/stark-onchain.md#zero-knowledge-for-v5-what-changes-from-v4s-argument): amounts and creditors
+stay hidden, each obligation's debtor and the nets are public), checked on QoreChain's EVM, shows
 the payments are the netting of those obligations. Live contracts: court
 v10 `0x0e057831…2a6f` and `NettingVerifierV5` `0x9bf73f42…d1b9` (`deployments/qorechain-diana.json`, `clearingCourt`).
 
@@ -34,8 +35,9 @@ transactions per requirement: [EVIDENCE.md](EVIDENCE.md); <!-- n:claims.total --
 
 1. **The operator reads every obligation**, and nothing proves it relayed all of them ([LIMITS](LIMITS.md) §1, §5).
 2. **V5 reveals each obligation's debtor** (how many each member owes, not to whom or how much); nets are public (§2).
-3. **One team runs every role** (operator, members, watchtowers, the `rogue` submitter of the drills), except
-   `watchtower-ci` on GitHub's runners; the EVM relayer signs with secp256k1 and carries data (§9, §19).
+3. **One team runs every role** (operator, members, watchtowers, the `rogue` submitter of the drills), `watchtower-ci`
+   included: it runs on GitHub's runners, but we generated its seed and a copy stays on our machine, so it is not an
+   independent watchtower (§4); the EVM relayer signs with secp256k1 and carries data (§9, §19).
 4. **A claim pays only what the margin holds**, and a posted transfer is not always applied by qledger:
    <!-- n:payments.applied -->102 of 106<!-- /n --> payments applied, the rest listed by `npm run judge` (§6, §20).
    - **5#0, 5#1, 6#0**: deliberate defaults in the early court drills (epochs 5 and 6, courts v3 and v4), left to the

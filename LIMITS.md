@@ -103,7 +103,9 @@ bug.
    `watchtower` (§4); on GitHub's runners: `watchtower-ci`, court v10's fourth seat. A bonded standby keeps batches moving when the
    operator is down ([`evidence/failover.md`](evidence/failover.md)), but its batches are not anchored: the RDK takes
    anchors only from the rollup creator. Challenge window 3,600 s (the mainnet default is 7 days); dispute window
-   4,200 s; no operator failover.
+   4,200 s. Failover covers batch submission only (the standby drill above): nothing stands in for the operator's other
+   duties, since only the operator anchors, opens an epoch, holds its key, signs its statement and proves its netting
+   (the verifier checks the operator's signature), so while it is down no new epoch clears.
 10. **Epoch keys are kept by the operator** in a local file (`~/.config/setoff/<rollup>.epoch-keys.json`), not in an
     HSM. Since 28 Nov each key at rest is sealed to the operator's own ML-KEM-1024 key (one QoreSeal envelope per
     epoch), so the file alone opens nothing; whoever holds the operator's seed still does.
