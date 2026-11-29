@@ -213,6 +213,9 @@ async function cycle() {
   const owner = process.env.CYCLE_LOCK_OWNER ?? String(process.pid);
   for (let i = 0; i < 120 && existsSync(LOCK) && readFileSync(LOCK, "utf8").trim() !== owner; i++) await sleep(10_000);
   writeFileSync(LOCK, owner);
+  // The cycle's tools that take the lock themselves (watchtower rounds through src/attest.ts) accept it as theirs when
+  // SETOFF_LOCK_OWNER names it, or when it holds an ancestor's pid: with CYCLE_LOCK_OWNER only the first applies.
+  process.env.SETOFF_LOCK_OWNER = owner;
   try {
     await runCycle();
   } finally {
