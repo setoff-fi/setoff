@@ -8,6 +8,7 @@ zero-knowledge STARK (zero knowledge relative to its public inputs, [argued for 
 stay hidden, each obligation's debtor and the nets are public), checked on QoreChain's EVM, shows
 the payments are the netting of those obligations. Live contracts: court
 v10 `0x0e057831…2a6f` and `NettingVerifierV5` `0x9bf73f42…d1b9` (`deployments/qorechain-diana.json`, `clearingCourt`).
+Live app: [setoff-fi.github.io/setoff](https://setoff-fi.github.io/setoff/) (recorded from the chain hourly; "Verify it yourself" re-checks a proof in your browser).
 
 ```bash
 git clone https://github.com/setoff-fi/setoff && cd setoff && npm ci && cd ops && npm run judge   # no key, about a minute

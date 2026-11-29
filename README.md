@@ -24,7 +24,7 @@ signature it checks is ML-DSA-87 and every encryption ML-KEM-1024.
 git clone https://github.com/setoff-fi/setoff && cd setoff && npm ci && cd ops && npm run judge   # no key, about a minute
 ```
 
-**[The six requirements, one transaction and one `npm run judge` line each: JUDGES.md](JUDGES.md)**
+**[The six requirements, one transaction and one `npm run judge` line each: JUDGES.md](JUDGES.md)** · **[Live app: setoff-fi.github.io/setoff](https://setoff-fi.github.io/setoff/)** (a copy recorded from the chain every hour; it verifies the STARK proofs in your browser)
 
 **Who it is for.** Payment providers that owe each other money every day; in the demo, the six fictional ones of
 [`deployments/personas.json`](deployments/personas.json) (Halden Pay, Corvid Remit, Tessel Wallet, Marlow Bank, Pellam
