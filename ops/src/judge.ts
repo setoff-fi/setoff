@@ -203,7 +203,11 @@ await check("4. Watchtower", "C17", async () => {
   executeQledger(env, l, qe.slice(0, last.inboxStart));
   const rootHex = bytesToHex(executeQledger(env, l, qe.slice(last.inboxStart, last.inboxEnd)).stateRoot);
   must(rootHex === last.stateRoot, `batch ${last.batchIndex} not reproduced`);
-  return `fraud drill against our own rogue submitter (forged batch 8): our watchtower's fraud proof upheld (770E3EC1…, rdk_fraud_upheld); latest batch #${last.batchIndex} re-executed here and reproduced`;
+  // Every race, not only batch 8: every rdk_fraud_upheld of the rollup, the winner named ours only if the deployments file lists it.
+  const { raceRecord } = await import("./races.ts");
+  const { raceSummary } = await import("./races-lib.ts");
+  const races = await raceRecord(dep);
+  return `fraud drill against our own rogue submitter (forged batch 8): our watchtower's fraud proof upheld (770E3EC1…, rdk_fraud_upheld); all ${races.rejected} rejected batches: ${raceSummary(races)} (npm run races); latest batch #${last.batchIndex} re-executed here and reproduced`;
 });
 
 await check("5. ML-KEM data protection", "C5, C6", async () => {
