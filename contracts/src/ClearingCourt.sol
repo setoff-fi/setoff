@@ -3,7 +3,7 @@ pragma solidity ^0.8.24;
 
 import {Pqc} from "./Pqc.sol";
 import {SetoffCodec} from "./SetoffCodec.sol";
-import {INettingVerifier} from "./INettingVerifier.sol";
+import {INettingVerifierV2} from "./INettingVerifier.sol";
 
 /// @title ClearingCourt
 /// @notice Margin and disputes for one Setoff clearing rollup (docs/PROTOCOL.md §5).
@@ -18,6 +18,10 @@ import {INettingVerifier} from "./INettingVerifier.sol";
 ///      co-signature names this court, an equivocation slash burns 90%, and creditors pull their payouts.
 ///      v6: `lock` and `claim` require the statement's netting to be proven on chain: the NettingVerifier fixed at
 ///      deployment must have verified the epoch's netting STARK for exactly these statement bytes (§3.13).
+///      v7: the verifier is NettingVerifierV2, which proves a statement only with every listed member's cosign2
+///      (§3.5) over the commitment C and the ordered member list; the debtor's co-signature this court checks is that
+///      same cosign2 (the verifier's `cosignMessageOf`, built from the proven record), so the v4 form is refused. The
+///      constructor requires the verifier to name this court and to have this court's operator, chain and rollup.
 contract ClearingCourt {
     using SetoffCodec for bytes;
 
@@ -77,8 +81,10 @@ contract ClearingCourt {
     /// @notice The first epoch this court accepts (v5). Statements of earlier epochs, signed before the court existed,
     ///         can neither be claimed nor slash its bond: old evidence cannot be replayed against a new bond.
     uint64 public immutable firstEpoch;
-    /// @notice The verifier whose `proven` record `lock` and `claim` require (v6).
-    INettingVerifier public immutable nettingVerifier;
+    /// @notice The verifier whose `proven` record `lock` and `claim` require (v6; NettingVerifierV2 since v7).
+    INettingVerifierV2 public immutable nettingVerifier;
+    /// @notice The RISC Zero image ID the co-signatures name (read from the verifier at deployment, v7).
+    bytes32 public immutable imageId;
 
     uint256 public bond;
     uint256 public totalMargin;
@@ -169,6 +175,8 @@ contract ClearingCourt {
     error NoLock(bytes32 claimId);
     error NettingNotProven(bytes32 statementHash);
     error NoNettingVerifier();
+    error VerifierNamesAnotherCourt(address court);
+    error VerifierConfigMismatch();
 
     modifier nonReentrant() {
         if (locked != 1) revert Reentrancy();
@@ -187,10 +195,11 @@ contract ClearingCourt {
         uint64 withdrawalDelay_,
         uint64 claimWindow_,
         uint64 firstEpoch_,
-        INettingVerifier nettingVerifier_
+        INettingVerifierV2 nettingVerifier_
     ) {
         if (address(nettingVerifier_) == address(0)) revert NoNettingVerifier();
         nettingVerifier = nettingVerifier_;
+        imageId = nettingVerifier_.imageId();
         chainId = bytes(chainId_);
         rollupId = bytes(rollupId_);
         chainIdHash = keccak256(bytes(chainId_));
@@ -207,6 +216,13 @@ contract ClearingCourt {
             _pin(w);
         }
         if (quorum_ == 0 || quorum_ > n) revert BadQuorum();
+        // v7: the verifier is this court's (audit L-2)
+        address named = nettingVerifier_.court();
+        if (named != address(this)) revert VerifierNamesAnotherCourt(named);
+        if (
+            nettingVerifier_.operator() != operator_ || keccak256(bytes(nettingVerifier_.chainId())) != keccak256(bytes(chainId_))
+                || keccak256(bytes(nettingVerifier_.rollupId())) != keccak256(bytes(rollupId_))
+        ) revert VerifierConfigMismatch();
         quorum = quorum_;
         disputeWindow = disputeWindow_;
         withdrawalDelay = withdrawalDelay_;
@@ -469,7 +485,7 @@ contract ClearingCourt {
     // ---------------------------------------------------------------- internal
 
     /// @dev Parses `statement`, checks its scope and payment `index`, that its netting is proven on chain (v6), then
-    ///      the operator's signature and the debtor's co-signature for this court, all against pinned keys.
+    ///      the operator's signature and the debtor's cosign2 for this court over the proven C (v7), against pinned keys.
     function _checkPayment(bytes calldata statement, bytes calldata operatorSig, bytes calldata debtorCosig, uint8 index)
         private
         returns (SetoffCodec.Statement memory st, SetoffCodec.Payment memory pay, bytes32 statementHash)
@@ -482,7 +498,7 @@ contract ClearingCourt {
         (bool proven,,,,) = nettingVerifier.proven(statementHash);
         if (!proven) revert NettingNotProven(statementHash);
         if (!_verifyPinned(operator, operatorSig, statement)) revert BadOperatorSignature();
-        if (!_verifyPinned(pay.debtor, debtorCosig, SetoffCodec.cosignMessage(address(this), statementHash))) {
+        if (!_verifyPinned(pay.debtor, debtorCosig, nettingVerifier.cosignMessageOf(statementHash))) {
             revert BadCosignature();
         }
     }

@@ -3,7 +3,7 @@ pragma solidity ^0.8.24;
 
 import {Script, console2} from "forge-std/Script.sol";
 import {ClearingCourt} from "../src/ClearingCourt.sol";
-import {INettingVerifier} from "../src/INettingVerifier.sol";
+import {INettingVerifierV2} from "../src/INettingVerifier.sol";
 
 /// Deploys the ClearingCourt of one Setoff rollup.
 ///
@@ -23,7 +23,7 @@ contract Deploy is Script {
         uint64 claimWindow = uint64(vm.envUint("CLAIM_WINDOW"));
 
         vm.startBroadcast();
-        court = new ClearingCourt(chainId, rollupId, operator, watchtowers, quorum, disputeWindow, withdrawalDelay, claimWindow, uint64(vm.envOr("FIRST_EPOCH", uint256(0))), INettingVerifier(vm.envAddress("NETTING_VERIFIER")));
+        court = new ClearingCourt(chainId, rollupId, operator, watchtowers, quorum, disputeWindow, withdrawalDelay, claimWindow, uint64(vm.envOr("FIRST_EPOCH", uint256(0))), INettingVerifierV2(vm.envAddress("NETTING_VERIFIER")));
         vm.stopBroadcast();
 
         console2.log("ClearingCourt", address(court));
