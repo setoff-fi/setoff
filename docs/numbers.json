@@ -12,8 +12,8 @@
       "total": 130,
       "holding": 130,
       "checked": 130,
-      "height": 10986219,
-      "at": "2026-11-29 19:27 UTC"
+      "height": 10987768,
+      "at": "2026-11-29 20:05 UTC"
     },
     "fleet": {
       "reproduced": 2731,
@@ -26,29 +26,37 @@
     }
   },
   "chain": {
-    "nativeHeight": 10986220,
-    "evmBlock": 10986220,
-    "at": "2026-11-29 19:27 UTC",
+    "nativeHeight": 10987769,
+    "evmBlock": 10987769,
+    "at": "2026-11-29 20:05 UTC",
     "rollup": {
-      "batches": 90,
-      "finalized": 86,
-      "anchors": 89
+      "batches": 94,
+      "finalized": 90,
+      "anchors": 93,
+      "unanchored": [
+        {
+          "batch": 15,
+          "submitter": "qor166qka3q5k49cvmhmk5vvy4yw28zta5f7kaax0a",
+          "label": "the standby submitter",
+          "tx": "5302DF0865055FF3E8A35EE4307561735506634A4CD8142EC6C226F4ECF8464B"
+        }
+      ]
     },
     "anchorVerifier": {
       "address": "0xfb59232790d3ed23117c59e61d3d10c8bce35984",
-      "recorded": 89
+      "recorded": 91
     },
     "anchorRegistry": {
-      "recorded": 56,
+      "recorded": 58,
       "recordedRollups": 16,
-      "final": 45,
+      "final": 48,
       "finalRollups": 15
     },
     "epochs": {
-      "total": 49,
-      "demo": 29,
-      "confidential": 20,
-      "latest": 49,
+      "total": 51,
+      "demo": 30,
+      "confidential": 21,
+      "latest": 51,
       "demoList": [
         2,
         3,
@@ -78,7 +86,214 @@
         42,
         46,
         47,
-        48
+        48,
+        50
+      ],
+      "trading": [
+        [
+          1,
+          3
+        ],
+        [
+          2,
+          3
+        ],
+        [
+          3,
+          2
+        ],
+        [
+          4,
+          3
+        ],
+        [
+          5,
+          3
+        ],
+        [
+          6,
+          3
+        ],
+        [
+          7,
+          3
+        ],
+        [
+          8,
+          3
+        ],
+        [
+          9,
+          3
+        ],
+        [
+          10,
+          3
+        ],
+        [
+          11,
+          3
+        ],
+        [
+          12,
+          3
+        ],
+        [
+          13,
+          3
+        ],
+        [
+          14,
+          3
+        ],
+        [
+          15,
+          3
+        ],
+        [
+          16,
+          3
+        ],
+        [
+          17,
+          3
+        ],
+        [
+          18,
+          3
+        ],
+        [
+          19,
+          3
+        ],
+        [
+          20,
+          3
+        ],
+        [
+          21,
+          3
+        ],
+        [
+          22,
+          3
+        ],
+        [
+          23,
+          3
+        ],
+        [
+          24,
+          3
+        ],
+        [
+          25,
+          3
+        ],
+        [
+          26,
+          3
+        ],
+        [
+          27,
+          3
+        ],
+        [
+          28,
+          3
+        ],
+        [
+          29,
+          3
+        ],
+        [
+          30,
+          3
+        ],
+        [
+          31,
+          3
+        ],
+        [
+          32,
+          3
+        ],
+        [
+          33,
+          3
+        ],
+        [
+          34,
+          3
+        ],
+        [
+          35,
+          3
+        ],
+        [
+          36,
+          3
+        ],
+        [
+          37,
+          3
+        ],
+        [
+          38,
+          3
+        ],
+        [
+          39,
+          3
+        ],
+        [
+          40,
+          5
+        ],
+        [
+          41,
+          3
+        ],
+        [
+          42,
+          3
+        ],
+        [
+          43,
+          6
+        ],
+        [
+          44,
+          6
+        ],
+        [
+          45,
+          3
+        ],
+        [
+          46,
+          3
+        ],
+        [
+          47,
+          3
+        ],
+        [
+          48,
+          3
+        ],
+        [
+          49,
+          3
+        ],
+        [
+          50,
+          3
+        ],
+        [
+          51,
+          6
+        ]
       ]
     },
     "daemon": {
@@ -86,12 +301,12 @@
       "firstEpoch": 8,
       "lastEpoch": 46
     },
-    "withdrawalsExecuted": 55,
+    "withdrawalsExecuted": 59,
     "payments": {
-      "payments": 99,
-      "applied": 95,
-      "plannedQor": 283.56,
-      "appliedQor": 268.56,
+      "payments": 106,
+      "applied": 102,
+      "plannedQor": 303.76,
+      "appliedQor": 288.76,
       "unapplied": [
         "5#0",
         "5#1",
@@ -101,7 +316,7 @@
       "late": 19
     },
     "netting": {
-      "proven": 25,
+      "proven": 27,
       "epochs": [
         19,
         20,
@@ -127,7 +342,9 @@
         46,
         47,
         48,
-        49
+        49,
+        50,
+        51
       ],
       "verifiers": [
         {
@@ -179,7 +396,7 @@
         {
           "key": "nettingVerifierV5",
           "address": "0x9bf73f4289a65eff580be16469386e862571d1b9",
-          "proven": 7,
+          "proven": 9,
           "epochs": [
             43,
             44,
@@ -187,30 +404,15 @@
             46,
             47,
             48,
-            49
+            49,
+            50,
+            51
           ]
         }
       ]
     },
-    "court": {
-      "address": "0x0e057831c8bf899a1006f30e8ecd73b51d6e2a6f",
-      "version": "v10",
-      "bondQor": 300,
-      "marginQor": {
-        "member-a": 40,
-        "member-b": 40,
-        "member-c": 40,
-        "member-d": 17.5,
-        "member-e": 20,
-        "member-f": 20
-      },
-      "totalMarginQor": 297.5,
-      "watchtowers": 4,
-      "quorum": 2,
-      "firstEpoch": 43
-    },
     "races": {
-      "height": 10987091,
+      "height": 10987805,
       "rejected": 13,
       "ours": 8,
       "others": 5,
@@ -396,6 +598,23 @@
           "forgedHeight": 10983852
         }
       ]
+    },
+    "court": {
+      "address": "0x0e057831c8bf899a1006f30e8ecd73b51d6e2a6f",
+      "version": "v10",
+      "bondQor": 300,
+      "marginQor": {
+        "member-a": 40,
+        "member-b": 40,
+        "member-c": 40,
+        "member-d": 17.5,
+        "member-e": 20,
+        "member-f": 20
+      },
+      "totalMarginQor": 297.5,
+      "watchtowers": 4,
+      "quorum": 2,
+      "firstEpoch": 43
     }
   }
 }

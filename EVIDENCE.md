@@ -10,7 +10,7 @@ requirements and `npm run proof:check` re-reads every transaction cited in [`PRO
 
 ## By requirement (newest first)
 
-**Netting proven on chain** (which verifier proved which epoch: `npm run judge`, from the `NettingProven` events; <!-- n:netting.coverage -->25 of 49<!-- /n --> epochs proven so far, not <!-- n:netting.notProven -->1–18, 21–23, 30, 32, 38<!-- /n -->). Court v10's refusals go through RevertProbe, whose `CallRefused` event records the reason on chain. An earlier refused `lock` below is a reverted transaction with no revert data on chain: `NettingNotProven` is what an `eth_call` replay at the block before returns ([how](evidence/stark-onchain.md#replaying-a-refused-lock); `npm run proof:check` replays each)
+**Netting proven on chain** (which verifier proved which epoch: `npm run judge`, from the `NettingProven` events; <!-- n:netting.coverage -->27 of 51<!-- /n --> epochs proven so far, not <!-- n:netting.notProven -->1–18, 21–23, 30, 32, 38<!-- /n -->). Court v10's refusals go through RevertProbe, whose `CallRefused` event records the reason on chain. An earlier refused `lock` below is a reverted transaction with no revert data on chain: `NettingNotProven` is what an `eth_call` replay at the block before returns ([how](evidence/stark-onchain.md#replaying-a-refused-lock); `npm run proof:check` replays each)
 - [`evidence/stark-onchain.md`](evidence/stark-onchain.md) (first section): court v10 / `NettingVerifierV5` from epoch 43: confidential epoch 43 (6 trading members, 30 obligations) proven `0x56de493f…6964` after its 30 debtor signatures were checked on chain (`0x1e2a7c45…abfa`, `0xbc8e9439…3537`, `0x695bb0e3…d836`); its `lock` refused before the proof with `NettingNotProven` recorded on chain by RevertProbe (`0x66b2b5b2…4ada`); a forged debtor signature refused (`0x90b6ca90…b8d0`, `BadDebtorSignature`); the proof without the debtors' signatures refused (`0x880ce88c…8a51`, `MissingDebtorSignature`); five payments locked after. Disclosed: in epoch 43, member-a, b and c still derived from the operator's seed; from epoch 44 they have their own
 - [`evidence/key-rotation.md`](evidence/key-rotation.md) (first section): member-f's key rotated on QoreChain (`401DC717…52B5`) and in MemberKeys from epoch 44 (`0x34afe44a…34f8`); confidential epoch 44 (6 trading members, each on its own seed, 24 obligations) proven with the new key (`0x0454c197…8f2d`, 24.6M gas: STARK, operator, six co-signatures over `C`), its 24 debtor signatures attested before it (`0x60e3cd8a…05cc`, `0x337ad0f6…ca3f`, `0x41c7e064…0bcb`); the old key refused by DebtorSignatures (`0x3a55404f…430b`) and by court v10 (`0x424f8534…32ef`, `BadCosignature`); the new key's lock accepted (`0x8bac6d94…72d4`)
 - [`evidence/stark-onchain.md`](evidence/stark-onchain.md) (second section): court v9 / `NettingVerifierV4`, epochs 37–42: confidential epoch 37 (3 trading members, 18 obligations) proven `0x5b425ebe…2af2`; its `lock` refused before the proof (`0xa67f7a17…e292`), accepted after (`0x6dbd6b1b…94ba`); a one-word tamper of its proof refused at the first Merkle path (`0xfb7b003e…a40f`); demo epoch 40 (5 trading members, 36 obligations) proven `0xd07ad708…5c60`, its lock refused before (`0x9c05fbca…4345`) and its four payments locked after; a forged proof with every commitment consistent refused (`0x4ffb21ec…20c9`: the chain records `InvalidProof`; the TypeScript and Python verifiers locate it at the out-of-domain check). Epoch 38 is not proven (its cosign3 name court v8)
@@ -65,22 +65,22 @@ requirements and `npm run proof:check` re-reads every transaction cited in [`PRO
 
 <!-- numbers:start -->
 
-Measured at native height 10,986,220 (EVM block 10,986,220), 2026-11-29 19:27 UTC, by `npm run docs:numbers`; repo numbers re-counted by `npm run docs:check` in CI.
+Measured at native height 10,987,769 (EVM block 10,987,769), 2026-11-29 20:05 UTC, by `npm run docs:numbers`; repo numbers re-counted by `npm run docs:check` in CI.
 
 | What | Value |
 |---|---|
-| `setoff-1` batches | 90 submitted, 86 finalized; 89 ML-DSA-87 anchors on L1 |
-| AnchorVerifier (Solidity, `pqcVerify`) | 89 `setoff-1` anchors recorded (`0xfb592327…`) |
-| AnchorRegistry (any rollup) | 56 anchors of 16 rollups recorded; 45 (15 rollups) attested final by a watchtower quorum |
-| Netting proven on chain (every `NettingVerifier`) | 25 of 49 epochs proven, 25 statements (not proven: 1–18, 21–23, 30, 32, 38): V1 epochs 19, 20, 24, 25, 26, 27, 28; V2 epochs 29, 31, 33, 34; V3 epochs 35, 36; V4 epochs 37, 39, 40, 41, 42; V5 epochs 43, 44, 45, 46, 47, 48, 49 ([evidence](evidence/stark-onchain.md)) |
-| Epochs opened | 49 (latest 49): 29 demo (readable with the published observer key), 20 confidential |
+| `setoff-1` batches | 94 submitted, 90 finalized; 93 ML-DSA-87 anchors on L1; every batch the operator submitted is anchored (93 of 94; without an anchor: batch 15, submitted by the standby submitter `qor166qka3q5…`) |
+| AnchorVerifier (Solidity, `pqcVerify`) | 91 `setoff-1` anchors recorded (`0xfb592327…`) |
+| AnchorRegistry (any rollup) | 58 anchors of 16 rollups recorded; 48 (15 rollups) attested final by a watchtower quorum |
+| Netting proven on chain (every `NettingVerifier`) | 27 of 51 epochs proven, 27 statements (not proven: 1–18, 21–23, 30, 32, 38): V1 epochs 19, 20, 24, 25, 26, 27, 28; V2 epochs 29, 31, 33, 34; V3 epochs 35, 36; V4 epochs 37, 39, 40, 41, 42; V5 epochs 43, 44, 45, 46, 47, 48, 49, 50, 51 ([evidence](evidence/stark-onchain.md)) |
+| Epochs opened | 51 (latest 51): 30 demo (readable with the published observer key), 21 confidential; trading members (from the openings): 6 in epoch 51, at most 6 (epochs 43–44, 51) |
 | Daemon cycles logged | 28 in [`evidence/operations.jsonl`](evidence/operations.jsonl) (epochs 8–46) |
-| Net payments applied by qledger | 95 of 99 (268.56 of 283.56 QOR), inbox re-executed entry by entry; not applied: 5#0, 5#1, 6#0, 47#1; 19 paid late ([late payments](evidence/late-payments.md)) |
+| Net payments applied by qledger | 102 of 106 (288.76 of 303.76 QOR), inbox re-executed entry by entry; not applied: 5#0, 5#1, 6#0, 47#1; 19 paid late ([late payments](evidence/late-payments.md)) |
 | Fraud races on `setoff-1` | 13 batches rejected after a fraud proof: every forged batch is one of our drills; our watchers won 8 of 13, other watchers 5; since the gas-price ordering fix ours won 7 of 8 ([every race](evidence/fleet-races.md)) |
-| Withdrawals executed on L1 | 55 `MsgExecuteWithdrawal` for `setoff-1` |
+| Withdrawals executed on L1 | 59 `MsgExecuteWithdrawal` for `setoff-1` |
 | ClearingCourt v10 (live) | `lock`/`claim` only for netting-proven statements; bond 300 QOR; margins member-a 40, member-b 40, member-c 40, member-d 17.5, member-e 20, member-f 20 QOR (total 297.5 QOR); 2-of-4 watchtowers; `firstEpoch` 43 |
 | Fleet audit | 2,731/2,731 batches of 16 qledger-v1 rollups reproduced (2,660 of 15 other rollups), 2026-11-29T15:56 UTC ([audit](evidence/fleet-audit.md)) |
-| Claims | 130/130 hold at height 10,986,219, 2026-11-29 19:27 UTC ([PROOF.md](PROOF.md)) |
+| Claims | 130/130 hold at height 10,987,768, 2026-11-29 20:05 UTC ([PROOF.md](PROOF.md)) |
 | Tests (declared in the test files) | core 68, ops 10, web 121, contracts 328 (Foundry), tools 41 (Python); 568 in all |
 
 <!-- numbers:end -->
