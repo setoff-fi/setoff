@@ -25,6 +25,19 @@ function defaultMode(): Mode {
 }
 
 let mode: Mode = defaultMode();
+
+/**
+ * fetch, retried with backoff when the public node answers 429. Only in direct mode (the snapshot recorder and
+ * scripts), which reads hundreds of responses in a row; the browser keeps its polling rhythm instead.
+ */
+async function politeFetch(url: string, init?: RequestInit): Promise<Response> {
+  for (let attempt = 0; ; attempt++) {
+    const res = await fetch(url, init);
+    if (res.status !== 429 || mode.kind !== "direct" || attempt >= 7) return res;
+    const after = Number(res.headers.get("retry-after"));
+    await new Promise((r) => setTimeout(r, Number.isFinite(after) && after > 0 ? after * 1000 : 1000 * 2 ** attempt));
+  }
+}
 let snapshot: Promise<Snapshot> | undefined;
 let recorder: Snapshot["responses"] | undefined;
 
@@ -68,7 +81,7 @@ export const netFetch: FetchLike = async (url, init) => {
     return hit ? jsonResponse(hit.status, hit.body) : jsonResponse(404, { code: 5, message: `not in the snapshot: ${key}` });
   }
   const target = mode.kind === "proxy" && url.startsWith(UPSTREAM) ? mode.base + key : url;
-  const res = await fetch(target, init as RequestInit);
+  const res = await politeFetch(target, init as RequestInit);
   if (!recorder) return res;
   const body = await res.json().catch(() => null);
   recorder[key] = { status: res.status, body };
@@ -101,7 +114,7 @@ export async function evmRpc(method: string, params: unknown): Promise<unknown> 
     if (!hit) throw new Error(`not in the snapshot: ${method}`);
     return hit.body;
   }
-  const res = await fetch(evmEndpoint(), {
+  const res = await politeFetch(evmEndpoint(), {
     method: "POST",
     headers: { "content-type": "application/json" },
     body: JSON.stringify({ jsonrpc: "2.0", id: ++rpcId, method, params: params ?? [] }),
