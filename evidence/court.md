@@ -167,3 +167,13 @@ so every quorum includes an independently seeded key. Court v5 is history (`clea
 | Epoch 25 netting proven by the daemon (`proveStaged`) | `0x8bde4195a3ef3abced0fab02c8850a416633f19e915d1e57db29e33da10da7ae` |
 | **`lock` of epoch 25 payment 0 on v6, statement proven: `MarginLocked`** (558,231 gas) | `0x7720f0abf80cc1dcd031fc6e0e869e70c6bd31bdebda6ec068c6618168cebfa3` |
 | Deployed bytecode equals the source (`npm run bytecode`) | — |
+
+**Epoch 26: one statement refused by v6 before its proof, accepted after** (demo epoch, 8 obligations, statement
+`0x2fd1a30d…fe6f`, run by the daemon). The refusal's reason is established by an `eth_call` returning
+`NettingNotProven` immediately before the transaction is sent (a reverted receipt keeps no revert data).
+
+| Step | Transaction |
+|---|---|
+| **v6 `lock`, payment 0, before the proof: reverted (`NettingNotProven` by `eth_call` just before; claim C67)** (block 10961234) | `0xf9b764c131f3158594b2a6df51764306c7cdd0bb593a938fb90277378fe8a954` |
+| `proveStaged` by the daemon: netting proven | `0xccdd73032291f1561c058985b0d20f65fd13a187e3e5a63023a07e52155c1251` |
+| **v6 `lock`, payment 0, after the proof: `MarginLocked`** (claim C69) | `0x87a7a58c62f9790c01e99e1ad4abe5f290de841a3fec9c12c06f6a253549bf63` |

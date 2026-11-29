@@ -3,8 +3,10 @@
 **What happened.** For confidential epoch 19 (8 obligations, 3 trading members, epoch keys sealed in
 hybrid ML-KEM-1024 + X25519), the operator generated a zero-knowledge STARK of the netting with the TypeScript prover
 (`core/src/stark/`), and `NettingVerifier` on `qorechain-diana` (EVM chain 9800) verified it in Solidity and marked the
-statement **netting proven**. The same proof with one word changed was rejected on chain, and `NettingGate` locked a
-payment's margin in the court for the proven statement while refusing the previous, unproven one.
+statement **netting proven**: some at most 16 well-formed obligations, committed to by `C`, net to the public plan.
+`NettingGate` locked a payment's margin in court v5 for the proven statement while refusing the previous, unproven one.
+A tampered copy was refused on chain **by the STARK itself** (`InvalidProof`) on epoch 24, before that statement's honest
+proof (below); the epoch-19 tamper run of 28 Nov does not show that, see the note under the table.
 
 No elliptic curve, no pairing, no Groth16/PLONK/KZG, no trusted setup anywhere: the verifier uses Keccak-256 (EVM
 opcode), SHA-256 (precompile 0x02, for the statement hash and Poseidon's round constants), modexp (0x05, field
@@ -28,7 +30,7 @@ inversions) and `pqcVerify` (0x0a01, ML-DSA-87).
 | stage the tampered copy (word 135 XOR 1), chunk 3/5 | `0x6b98b7a179296bcce45b9d90eafee8c94ec355f8daa32e77795280393b89f5af` | 27,725,304 | stored |
 | stage the tampered copy (word 135 XOR 1), chunk 4/5 | `0xde75cd08c9ba4b740aa634bb881eaa8783b0188576686e82f2bd0feb4204d3e6` | 27,725,088 | stored |
 | stage the tampered copy (word 135 XOR 1), chunk 5/5 | `0xeb032f6e79c90322bd938ddb24c453f6dc48e7608e503bd5cd13ca83119cb09c` | 27,517,518 | stored |
-| **`proveStaged` on the tampered copy** | **`0x140d30511c7c2c803e356ce4839488488a6f15c0a8c9f6a6076bbada32e73de1`** | 15,000,000 (the chain's minimum charge, half the limit: not out of gas) | **reverted** |
+| `proveStaged` on the tampered copy | `0x140d30511c7c2c803e356ce4839488488a6f15c0a8c9f6a6076bbada32e73de1` | 15,000,000 | reverted, **but not evidence of the STARK refusing it**: sent after the honest proof, it stopped at `AlreadyProven` |
 | `NettingGate.lock`, epoch 19 payment 0 (proven) | `0x1275d57fc4632ebe2e4e8f1db8f91633adb32b893f4c8e86392bbf84b1eada2e` | 459,119 | court v5 `lock` ran (`MarginLocked`; idempotent if the lock already existed) |
 | `NettingGate.lock`, epoch 18 payment 0 (not proven) | `0x5e049813b2b6cc86266be50e759681f380c10894b4961307c38298928484cac3` | 1,000,000 | **reverted** `NettingNotProven(0xefb70c3ca6d5…)` |
 
@@ -48,6 +50,25 @@ inversions) and `pqcVerify` (0x0a01, ML-DSA-87).
 `0x0798e2981dfd4758d10ea4f2b3b5c81b19cc957a7a8d93d8932c9762985595ac` ([record](stark/onchain-epoch-20.json)). Its observer seal seed is published
 (`deployments/qorechain-diana.json`), so an outsider can open its obligations and recompute that commitment:
 `npm run stark:check -- observer` prints `✓ epoch 20`. For confidential epoch 19 only members can (`watchtower-3`, own seed: `✓` for both).
+
+**Note on the epoch-19 tamper row.** That `proveStaged` was sent after the same statement was proven, so
+`NettingVerifier` reverted with `AlreadyProven` before running the STARK; it shows nothing about the STARK. The tamper
+evidence is epoch 24's, below, made in the right order and with the revert name recorded.
+
+**The tampered proof, refused by the STARK (epoch 24).** `stark:onchain --tamper` now runs the tampered copy FIRST,
+while the statement is not proven, through `ProofProbe` (`0x3582b8de9ce389acc473266abbe631aba590f99f`, 1,731 bytes,
+bytecode checked), which calls `proveStaged` in try/catch and emits the revert selector in a successful transaction (a
+reverted transaction keeps no revert data, and the public RPC's 5M-gas `eth_call` cap is below what `proveStaged`
+needs, so the reason could not be read back otherwise). The script fails unless the selector is `InvalidProof()`
+(`0x09bde339`); `npm run proof:check` re-checks it (claim C65).
+
+| Step (demo epoch 24, 6 obligations) | Transaction | Gas | Result |
+|---|---|---|---|
+| stage the tampered copy (word 135 XOR 1) through the probe, 6 chunks | `0xd713260f…88d2` … `0x2004437c…6994` | 138,534,756 | stored |
+| **`ProofProbe.probe` → `proveStaged` on the tampered copy, statement not yet proven** (block 10961474) | **`0x66e9ddf6670280266b9e9f499c20e769943e7ad6b47cf8fe51faa83861881b4a`** | 15,000,000 (minimum charge) | **`ProveRefused(selector 0x09bde339 = InvalidProof)`** |
+| then the honest proof, 5 chunks + `proveStaged` (block 10961480) | `0xf10328fb0ee48eb86d371e007278da926c7233d41d06b88d7a0333346993181b` | 18,005,876 | netting proven |
+
+Record: [`evidence/stark/onchain-epoch-24.json`](stark/onchain-epoch-24.json).
 
 Re-run: `cd ops && npm run stark:onchain -- <epoch> --tamper --gate` (operator machine; it holds the epoch keys).
 Members check the commitment: `npm run stark:check` (default role `watchtower-3`, which has its own seed).
@@ -76,7 +97,15 @@ locks of every epoch; a failed proof is logged, the cycle goes on, and that epoc
 | **court v6 `lock`, payment 0** (proven) | **`0x7720f0abf80cc1dcd031fc6e0e869e70c6bd31bdebda6ec068c6618168cebfa3`** | 558,231 | `MarginLocked` |
 | court v6 `lock`, payment 1 (proven) | `0xc6de7a064f428db04d3e957ead1ee6577e81e61cd277d272eeefaf4dc15a5f5f` | 558,447 | `MarginLocked` |
 
-Cost of the proof step in the cycle: 102.1 s (78.5 s of it proving, TypeScript, one thread), 156,427,932 gas, 17.6 QOR
+**Epoch 26, the same statement refused before its proof and accepted after** (demo epoch, 8 obligations, daemon cycle):
+
+| Step | Transaction | Gas | Result |
+|---|---|---|---|
+| court v6 `lock`, payment 0, before the proof (an `eth_call` returned `NettingNotProven` just before) | `0xf9b764c131f3158594b2a6df51764306c7cdd0bb593a938fb90277378fe8a954` | 300,000 (minimum charge) | **reverted** |
+| `proveStaged` (statement `0x2fd1a30d…fe6f`) | `0xccdd73032291f1561c058985b0d20f65fd13a187e3e5a63023a07e52155c1251` | 17,995,684 (156,430,642 with staging) | netting proven |
+| court v6 `lock`, payment 0, after the proof | `0x87a7a58c62f9790c01e99e1ad4abe5f290de841a3fec9c12c06f6a253549bf63` | — | `MarginLocked` |
+
+Cost of the proof step in the cycle: 102.1 s for epoch 25, 124.3 s for epoch 26 (78.5 s and 98.7 s of it proving, TypeScript, one thread), about 156.4M gas and 17.6 QOR
 of relayer fees. The whole cycle took 9.1 min (before: about 7). Per-epoch records: `evidence/stark/onchain-epoch-<n>.json`
 and the `nettingProof` field of each line of `evidence/operations.jsonl`. The daemon re-opens the relayer's scoped EVM
 window (same targets) when fewer than 40 transactions, 3,000 blocks or 300 QOR remain.
@@ -101,13 +130,15 @@ window (same targets) when fewer than 40 transactions, 3,000 blocks or 300 QOR r
 
 ## What is not proven on chain
 
-- **That `C` commits to the real, signed obligations.** The AIR does not compute SHA-256 or ML-DSA-87, so it cannot tie
-  the slots to the bytes behind `obligationsHash`. Two things cover it, off chain: the RISC Zero receipt of the same
-  epoch (§3.12, `evidence/stark-netting.md`), whose journal states that `C` commits to the debtor-signed obligations
-  folding to `obligationsHash`; and every member, who holds the epoch key (hence the salt) and recomputes `C` from the
-  obligations it opened (`npm run stark:check`). The operator's signature over `C` makes a wrong `C` attributable.
+- **That `C` commits to the real, signed obligations.** The chain proves that *some* at most 16 well-formed
+  obligations committed to by `C` net to the public plan. The AIR does not compute SHA-256 or ML-DSA-87, so it cannot tie
+  the slots to the bytes behind `obligationsHash`. That link rests on the operator's ML-DSA-87 signature over `C` (a
+  wrong `C` is a signed, attributable lie), on every member, who holds the epoch key (hence the salt) and recomputes `C`
+  from the obligations it opened (`npm run stark:check`), and, once published, on a RISC Zero receipt of the same epoch
+  (§3.12) whose journal would state that `C` commits to the debtor-signed obligations folding to `obligationsHash`.
+  **No RISC Zero receipt is published yet** for any of these epochs (one is being produced).
 - **Validity rules outside arithmetic**: signatures, `(debtor, seq)` freshness, scope and the epoch's gross cap stay
-  checked by members and watchtowers (and by the RISC Zero guest).
+  checked by members and watchtowers (and, once a receipt is published, by the RISC Zero guest).
 - **Inclusion**: the operator could still have left an obligation out (LIMITS §5).
 - **Earlier courts**: courts v2–v5 (epochs 1–24) predate the proof and accept `lock`/`claim` without it; court v6
   (from epoch 25) requires it.
@@ -174,3 +205,13 @@ the statement). This argument is ours and not machine-checked.
 - `contracts/test/V6.t.sol`: court v6 refuses `lock` and `claim` on an unproven statement, accepts a proven one, a
   proof opens only its own statement bytes, a proven statement still needs both signatures, and v5's rules hold
   (firstEpoch, one slash per epoch, unproven equivocations still slash, per-payment locks, quorum disproof, pinned keys).
+- `contracts/test/OnchainVectors.t.sol`: the proofs NettingVerifier accepted for epochs 19, 20 and 25, rebuilt from the
+  chain's `stage`/`proveStaged` calldata alone (`ops/src/stark-onchain-vectors.ts`), each verify in Foundry and fail
+  with one word changed.
+- A **malicious prover** (`core/scripts/stark-malicious-vector.ts`, vector `contracts/test/vectors/stark-malicious.json`):
+  the public nets are moved by 1 uqor, so the trace built from the real obligations violates exactly one rule (the
+  final per-member sums); instead of refusing, the prover commits to the low-degree part of the composition, so every
+  root, opening, FRI layer and the proof of work are consistent. TypeScript rejects it (out-of-domain check) and
+  `NettingVerifier.prove` reverts `InvalidProof` even though the plan matches and the operator signed.
+- `ProofProbe`: a tampered proof on an unproven statement is recorded as `InvalidProof`, the same proof after the honest
+  one as `AlreadyProven`; staging is per caller.
