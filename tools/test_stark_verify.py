@@ -1,0 +1,195 @@
+"""Tests of tools/stark_verify.py (the independent netting STARK verifier) on the committed vectors: the honest proofs
+verified on chain must pass, the malicious one and every tampered copy must fail.
+
+    python3 -m unittest discover -s tools -p 'test_*.py'
+"""
+import hashlib
+import json
+import sys
+import unittest
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import stark_verify as sv  # noqa: E402
+
+VEC = Path(__file__).resolve().parent.parent / "contracts/test/vectors"
+SCOPE = ("qorechain-diana", "setoff-1")
+
+
+def load(name):
+    v = json.loads((VEC / name).read_text())
+    statement = sv.hexb(v["statement"])
+    pub = sv.pub_of(statement, [sv.hexb(m) for m in v["members"]], [int(n) for n in v["nets"]], sv._int(v["commitment"]))
+    return statement, pub, [sv._int(w) for w in v["proof"]]
+
+
+HONEST = load("stark.json")
+
+
+def rejects(test, pub, words, contains=None):
+    with test.assertRaises(sv.Reject) as cm:
+        sv.verify_stark(pub, words, sv.V1)
+    if contains:
+        test.assertIn(contains, str(cm.exception))
+
+
+class Keccak(unittest.TestCase):
+    def test_known_digests(self):
+        self.assertEqual(sv.keccak256(b"").hex(), "c5d2460186f7233c927e7db2dcc703c0e500b653ca82273b7bfad8045d85a470")
+        self.assertEqual(sv.keccak256(b"abc").hex(), "4e03657aea45a94fc7d47ba826c8d667c0d1e6e33a64a036ec44f58fa12d6c45")
+        self.assertNotEqual(sv.keccak256(b"").hex(), hashlib.sha3_256(b"").hexdigest())  # SHA3 pads differently
+
+    def test_rate_boundaries(self):
+        # 135 bytes: padding fits in one block (0x81); 136: a whole padding block; 272: two full blocks + padding
+        self.assertEqual(sv.keccak256(b"a" * 135).hex(), "34367dc248bbd832f4e3e69dfaac2f92638bd0bbd18f2912ba4ef454919cf446")
+        self.assertEqual(sv.keccak256(b"a" * 136).hex(), "a6c4d403279fe3e0af03729caada8374b5ca54d8065329a3ebcaeb4b60aa386e")
+        self.assertEqual(sv.keccak256(b"a" * 272).hex(), "cf7fcd4f705ee749930d19ca84561a9bf62516bd90a471545fa2f49fdc7e63c8")
+
+    def test_selectors(self):
+        self.assertEqual(sv.selector("InvalidProof()").hex(), "09bde339")  # as recorded on chain (epoch 24)
+        self.assertEqual(sv.selector("transfer(address,uint256)").hex(), "a9059cbb")
+
+
+class Field(unittest.TestCase):
+    def test_roots_of_unity(self):
+        for log_n in (7, 10, 15):
+            w = sv.root_of_unity(log_n)
+            self.assertEqual(pow(w, 1 << log_n, sv.P), 1)
+            self.assertNotEqual(pow(w, 1 << (log_n - 1), sv.P), 1)
+
+    def test_parameter_layout(self):
+        p = sv.V1
+        self.assertEqual((p.q0, p.q_stride, p.words, p.log_lde, p.log_rem, p.conjectured_bits), (123, 163, 5991, 15, 5, 130))
+        self.assertIs(sv.params_for(words=5991), sv.V1)
+        self.assertIs(sv.params_for(verifier="0x49E3F5BDDB228D510A94B7311426DC5302B9D4B1"), sv.V1)
+        with self.assertRaises(sv.Reject):
+            sv.params_for(words=5990)
+        with self.assertRaises(sv.Reject):
+            sv.params_for(verifier="0x" + "00" * 20)
+        more = sv.Params("x", 11, 3, 7, 40, 22, b"t")
+        self.assertEqual(more.words, 123 + 40 * 163)
+
+    def test_hades_constants(self):
+        c = sv.hades_constants()
+        self.assertEqual(len(c), 91)
+        self.assertEqual(c[0][0], int.from_bytes(hashlib.sha256(b"Hades0").digest(), "big") % sv.P)
+        self.assertEqual(c[90][2], int.from_bytes(hashlib.sha256(b"Hades272").digest(), "big") % sv.P)
+
+    def test_bech32(self):
+        self.assertEqual(sv.bech32("qor", sv.hexb("0x833fd3c33f2be2eddd747c75e9577a71cc6e1345")),
+                         "qor1svla8sel903wmht50367j4m6w8xxuy693ys9k5")
+
+
+class Binding(unittest.TestCase):
+    def test_statement_and_plan(self):
+        statement, pub, _ = HONEST
+        st = sv.check_binding(statement, pub, SCOPE)
+        self.assertEqual(st["count"], pub["count"])
+        self.assertEqual(sv.plan_of(pub["members"], pub["nets"]), st["payments"])
+
+    def test_plan_order(self):
+        a, b, c = bytes([1] * 20), bytes([2] * 20), bytes([3] * 20)
+        self.assertEqual(sv.plan_of([c, a, b, bytes(20)], [-5, 3, 2, 0]), [(c, a, 3), (c, b, 2)])
+        self.assertEqual(sv.plan_of([b, a, c, bytes(20)], [-4, -1, 5, 0]), [(a, c, 1), (b, c, 4)])
+
+    def test_rejects_a_plan_that_is_not_the_netting(self):
+        statement, pub, _ = HONEST
+        bad = bytearray(statement)
+        bad[-1] ^= 1  # last payment's amount
+        p2 = dict(pub, statementHash=hashlib.sha256(bytes(bad)).digest())
+        with self.assertRaisesRegex(sv.Reject, "deterministic plan"):
+            sv.check_binding(bytes(bad), p2, SCOPE)
+
+    def test_rejects_scope_count_hash_and_members(self):
+        statement, pub, _ = HONEST
+        with self.assertRaisesRegex(sv.Reject, "scope"):
+            sv.check_binding(statement, pub, ("other-chain", "setoff-1"))
+        with self.assertRaisesRegex(sv.Reject, "count"):
+            sv.check_binding(statement, dict(pub, count=pub["count"] + 1), SCOPE)
+        with self.assertRaisesRegex(sv.Reject, "sha256"):
+            sv.check_binding(statement, dict(pub, statementHash=bytes(32)), SCOPE)
+        m = list(pub["members"])
+        m[1] = m[0]
+        with self.assertRaisesRegex(sv.Reject, "twice"):
+            sv.check_binding(statement, dict(pub, members=m), SCOPE)
+        with self.assertRaisesRegex(sv.Reject, "unused"):
+            sv.check_binding(statement, dict(pub, nets=pub["nets"][:3] + [1]), SCOPE)
+        with self.assertRaisesRegex(sv.Reject, "trailing"):
+            sv.parse_statement(statement + b"\x00")
+
+
+class HonestProofs(unittest.TestCase):
+    def test_vector_and_the_proofs_verified_on_chain(self):
+        for name in ("stark.json", "onchain-epoch-19.json", "onchain-epoch-20.json", "onchain-epoch-25.json"):
+            with self.subTest(name):
+                statement, pub, words = load(name)
+                sv.check_binding(statement, pub, SCOPE)
+                self.assertEqual(len(sv.verify_stark(pub, words, sv.V1)), 36)
+
+
+class Rejections(unittest.TestCase):
+    def test_malicious_prover(self):
+        statement, pub, words = load("stark-malicious.json")
+        sv.check_binding(statement, pub, SCOPE)  # the plan matches the forged nets: only the STARK can refuse it
+        rejects(self, pub, words, "out-of-domain")
+
+    def test_the_tampered_copy_sent_on_chain(self):
+        _, pub, words = load("onchain-epoch-19.json")
+        w = list(words)
+        w[135] ^= 1  # what stark:onchain --tamper staged (epochs 19 and 24)
+        rejects(self, pub, w, "query 0: trace Merkle path")
+
+    def test_each_region(self):
+        _, pub, words = HONEST
+        p = sv.V1
+        q_last = p.q0 + 35 * p.q_stride
+        spots = {
+            "trace root": 0, "(H, R) root": 1, "FRI root 0": 2, "FRI root 6": 8, "T(z)": p.ood + 3,
+            "T(ωz)": p.ood + 40 + 7, "H(z)": p.ood + 80, "remainder": p.rem + 31, "nonce": p.nonce,
+            "trace value": p.q0 + 39, "trace path": p.q0 + 40 + 14, "H value": p.q0 + 55, "R value": p.q0 + 56,
+            "(H, R) path": p.q0 + 57, "FRI pair": p.q0 + 72, "FRI path": p.q0 + 74, "last FRI path word": q_last + 162,
+            "last query trace": q_last,
+        }
+        for what, i in spots.items():
+            with self.subTest(what):
+                w = list(words)
+                w[i] = (w[i] + 1) % sv.P if w[i] < sv.P else w[i] ^ 1
+                rejects(self, pub, w)
+
+    def test_non_canonical_and_shape(self):
+        _, pub, words = HONEST
+        for i in (sv.V1.ood, sv.V1.rem, sv.V1.q0):
+            with self.subTest(i):
+                w = list(words)
+                w[i] += sv.P  # same residue, not canonical
+                rejects(self, pub, w, "canonical")
+        rejects(self, pub, words[:-1], "words")
+        rejects(self, pub, words + [0], "words")
+        w = list(words)
+        w[sv.V1.nonce] += 1 << 64
+        rejects(self, pub, w, "64 bits")
+
+    def test_wrong_public_inputs(self):
+        _, pub, words = HONEST
+        nets = list(pub["nets"])
+        nets[0], nets[1] = nets[0] + 1, nets[1] - 1
+        m = list(pub["members"])
+        m[3] = bytes([9] * 20)
+        for what, p in {
+            "nets": dict(pub, nets=nets), "count": dict(pub, count=pub["count"] - 1),
+            "commitment": dict(pub, commitment=pub["commitment"] + 1), "statement": dict(pub, statementHash=bytes(32)),
+            "members": dict(pub, members=m), "commitment ≥ p": dict(pub, commitment=pub["commitment"] + sv.P),
+        }.items():
+            with self.subTest(what):
+                rejects(self, p, words)
+
+    def test_other_parameters(self):
+        # The same words under another parameter set (more grinding) are refused.
+        _, pub, words = HONEST
+        strict = sv.Params("strict", 11, 3, 7, 36, 40, sv.V1.seed_tag)
+        with self.assertRaises(sv.Reject):
+            sv.verify_stark(pub, words, strict)
+
+
+if __name__ == "__main__":
+    unittest.main()
