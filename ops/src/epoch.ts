@@ -4,8 +4,9 @@
 //   tsx src/epoch.ts oblige <debtor> <creditor> <qor> [memo]
 //                                                  the debtor signs an obligation, the operator relays it sealed
 //   tsx src/epoch.ts close                         operator publishes the statement for the open epoch
-//   tsx src/epoch.ts cosign <member>               the member recomputes the statement and (court v7) the commitment C
-//                                                  itself, then co-signs it (cosign2 for court v7, kind 10)
+//   tsx src/epoch.ts cosign <member>               the member recomputes the statement and (court v7/v8) the commitment
+//                                                  C itself, then co-signs it (cosign2 for court v7, kind 10; cosign3 for
+//                                                  court v8, kind 12)
 //   tsx src/epoch.ts deposit <member> <qor>        member deposits L1 QOR into its qledger account
 //   tsx src/epoch.ts pay <member>                  member pays its part of the plan with qledger transfers
 //   tsx src/epoch.ts batch                         operator submits the next batch (anchored with ML-DSA-87)
@@ -19,11 +20,11 @@ import { createHash } from "node:crypto";
 import { sha3_256 } from "@noble/hashes/sha3";
 import { signQledgerTx, encodeQledgerTx } from "@qorechain/rdk";
 import {
-  KIND, buildStatement, cosignMessage, cosignPost, cosign2Message, cosign2Post, encodeOpening, epochKeyPost, memberSlotBytes, post, replay,
+  KIND, buildStatement, cosignMessage, cosignPost, cosign2Message, cosign2Post, cosign3Message, cosign3Post, encodeOpening, epochKeyPost, memberSlotBytes, post, replay,
   sealedObligationPost, sign, signObligation, signedBody, statementHash, bytesToHex, encodeStatement, encodeCard, equalBytes, hexToBytes,
   type Opening, type Replay,
 } from "@setoff/core";
-import { MEMBERS as PROOF_MEMBERS, SLOTS as PROOF_SLOTS, feBytes, memberSlots, nettingCommitment, netproofMessage } from "@setoff/core/stark";
+import { MEMBERS as MEMBERS_V2, MEMBERS_V3, SLOTS as SLOTS_V2, SLOTS_V3, feBytes, memberSlots, nettingCommitment, netproofMessage } from "@setoff/core/stark";
 import { CHAIN_ID, connectRole, rdk, type RoleAccount } from "./chain.ts";
 
 /** The ClearingCourt that co-signatures name (§3.5): COURT=0x… to co-sign for another one. */
@@ -44,6 +45,16 @@ export const ROLLUP_ID = process.env.ROLLUP_ID ?? "setoff-1";
 /** Court v7 (cosign2 co-signatures, NettingVerifierV2) applies from its firstEpoch, when COURT is that court. */
 const V7 = DEPLOYMENT.clearingCourtV7 as { address: string; firstEpoch: number } | undefined;
 const isV7Epoch = (epoch: bigint) => !!V7 && V7.address.toLowerCase() === COURT.toLowerCase() && epoch >= BigInt(V7.firstEpoch);
+/** Court v8 (cosign3 co-signatures over eight member slots, NettingVerifierV3) applies from its firstEpoch. */
+const V8 = DEPLOYMENT.clearingCourtV8 as { address: string; firstEpoch: number } | undefined;
+const LIVE_V8 = !!V8 && V8.address.toLowerCase() === COURT.toLowerCase();
+const isV8Epoch = (epoch: bigint) => LIVE_V8 && epoch >= BigInt(V8!.firstEpoch);
+/**
+ * The netting proof's capacity (audit M-1): 8 trading members and 64 valid obligations per epoch when the live court is
+ * v8 (NettingVerifierV3), 4 and 16 before. An epoch the proof cannot cover could never be enforced by the court.
+ */
+export const PROOF_MEMBERS = LIVE_V8 ? MEMBERS_V3 : MEMBERS_V2;
+export const PROOF_SLOTS = LIVE_V8 ? SLOTS_V3 : SLOTS_V2;
 const IMAGE_ID = () => hexToBytes(readFileSync(new URL("../../prover/IMAGE_ID", import.meta.url), "utf8").trim());
 // Trading members of the next epoch (override with MEMBERS=member-a,member-b to remove one) and non-trading readers.
 const MEMBERS = (process.env.MEMBERS?.split(",") ?? ["member-a", "member-b", "member-c"]) as Role[];
@@ -115,8 +126,8 @@ async function open(settleIn = 7200) {
   const op = await connectRole("operator");
   const r = await replayAs("operator");
   const epoch = (latestEpoch(r) ?? 0n) + 1n;
-  // Capacity (audit M-1): the netting proof covers at most 4 trading members, and an epoch it cannot prove cannot be
-  // enforced by court v6/v7, so the operator never opens a larger one.
+  // Capacity (audit M-1): the netting proof covers at most PROOF_MEMBERS trading members (8 with court v8, 4 before),
+  // and an epoch it cannot prove cannot be enforced by the court, so the operator never opens a larger one.
   if (MEMBERS.length > PROOF_MEMBERS) throw new Error(`an epoch has at most ${PROOF_MEMBERS} trading members (the netting proof's capacity)`);
   const members = await Promise.all(MEMBERS.map((m) => roleKeys(m)));
   const wts = await Promise.all(WATCHTOWERS.map((w) => roleKeys(w)));
@@ -169,8 +180,8 @@ async function oblige(debtorRole: Role, creditorRole: Role, qor: string, memo = 
   if (epoch === undefined) throw new Error("no open epoch");
   const v = r.epochs.get(epoch)!;
   if (v.statements.length) throw new Error(`epoch ${epoch} is closed`);
-  // Capacity (audit M-1): at most 16 valid obligations per epoch; the operator relays the 17th into the next epoch
-  // (here: refuses it, and the debtor signs it again for the next epoch).
+  // Capacity (audit M-1): at most PROOF_SLOTS valid obligations per epoch (64 with court v8, 16 before); the operator
+  // relays the next one into the next epoch (here: refuses it, and the debtor signs it again for the next epoch).
   const valid = v.obligations.filter((o) => o.status === "valid").length;
   if (valid >= PROOF_SLOTS) throw new Error(`epoch ${epoch} already holds ${PROOF_SLOTS} obligations (the netting proof's capacity): oblige into the next epoch`);
   const debtor = await connectRole(debtorRole);
@@ -226,14 +237,18 @@ async function cosign(role: Role, epochArg?: string) {
     throw new Error(`the opening of epoch ${epoch} does not list ${role}'s own settlement account: refusing to co-sign`);
   }
   const h = good.hash;
-  if (!isV7Epoch(epoch)) {
+  if (!isV7Epoch(epoch) && !isV8Epoch(epoch)) {
     await postAs(acc, cosignPost(acc.address, h, sign(acc.pqcKeypair.secretKey, cosignMessage(h, COURT))), `COSIGN ${epoch} for court ${COURT.slice(0, 10)}… (${bytesToHex(h).slice(0, 12)}…)`);
     return;
   }
-  // Court v7 (§3.5): the member signs the commitment C IT recomputed from the obligations it opened, and the member
-  // slots of the opening in opening order, and refuses if the operator announced another C.
+  // Court v7 / v8 (§3.5): the member signs the commitment C IT recomputed from the obligations it opened, and the
+  // member slots of the opening in opening order, and refuses if the operator announced another C. v8 signs cosign3
+  // (eight slots, NettingVerifierV3: up to 64 obligations), v7 cosign2 (four slots, NettingVerifierV2: up to 16).
+  const v8 = isV8Epoch(epoch);
+  const [maxSlots, maxMembers] = v8 ? [SLOTS_V3, MEMBERS_V3] : [SLOTS_V2, MEMBERS_V2];
   const valid = v.obligations.filter((o) => o.status === "valid");
-  if (valid.length > PROOF_SLOTS) throw new Error(`epoch ${epoch} holds ${valid.length} obligations, over the netting proof's capacity: refusing to co-sign`);
+  if (valid.length > maxSlots) throw new Error(`epoch ${epoch} holds ${valid.length} obligations, over the netting proof's capacity (${maxSlots}): refusing to co-sign`);
+  if (memberSlots(v.opening!).length > maxMembers) throw new Error(`epoch ${epoch} has more than ${maxMembers} trading members, over the netting proof's capacity: refusing to co-sign`);
   const C = v.commitment;
   if (C === undefined) throw new Error(`${role} could not recompute the commitment of epoch ${epoch}: refusing to co-sign`);
   const imageId = IMAGE_ID();
@@ -242,9 +257,14 @@ async function cosign(role: Role, epochArg?: string) {
     if (n.commitment !== C || n.imageId !== bytesToHex(imageId)) throw new Error(`the operator announced commitment ${n.commitment.toString(16).slice(0, 12)}… for epoch ${epoch}, ${role} recomputes ${C.toString(16).slice(0, 12)}…: refusing to co-sign`);
   }
   const slots = memberSlots(v.opening!);
+  const what = `${epoch} for court ${COURT.slice(0, 10)}…, C ${C.toString(16).slice(0, 12)}… recomputed by ${role}${announced.length ? " (equal to the operator's)" : ""}`;
+  if (v8) {
+    const msg = cosign3Message(h, COURT, C, slots, imageId);
+    await postAs(acc, cosign3Post(acc.address, h, feBytes(C), memberSlotBytes(slots, 8), imageId, sign(acc.pqcKeypair.secretKey, msg)), `COSIGN3 ${what}`);
+    return;
+  }
   const msg = cosign2Message(h, COURT, C, slots, imageId);
-  await postAs(acc, cosign2Post(acc.address, h, feBytes(C), memberSlotBytes(slots), imageId, sign(acc.pqcKeypair.secretKey, msg)),
-    `COSIGN2 ${epoch} for court ${COURT.slice(0, 10)}…, C ${C.toString(16).slice(0, 12)}… recomputed by ${role}${announced.length ? " (equal to the operator's)" : ""}`);
+  await postAs(acc, cosign2Post(acc.address, h, feBytes(C), memberSlotBytes(slots), imageId, sign(acc.pqcKeypair.secretKey, msg)), `COSIGN2 ${what}`);
 }
 
 async function deposit(role: Role, qor: string) {
