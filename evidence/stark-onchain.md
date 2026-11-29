@@ -134,11 +134,23 @@ window (same targets) when fewer than 40 transactions, 3,000 blocks or 300 QOR r
   obligations committed to by `C` net to the public plan. The AIR does not compute SHA-256 or ML-DSA-87, so it cannot tie
   the slots to the bytes behind `obligationsHash`. That link rests on the operator's ML-DSA-87 signature over `C` (a
   wrong `C` is a signed, attributable lie), on every member, who holds the epoch key (hence the salt) and recomputes `C`
-  from the obligations it opened (`npm run stark:check`), and, once published, on a RISC Zero receipt of the same epoch
-  (§3.12) whose journal would state that `C` commits to the debtor-signed obligations folding to `obligationsHash`.
-  **No RISC Zero receipt is published yet** for any of these epochs (one is being produced).
+  from the obligations it opened (`npm run stark:check`), and, **for epoch 19, on a RISC Zero receipt** (off chain, see
+  below).
 - **Validity rules outside arithmetic**: signatures, `(debtor, seq)` freshness, scope and the epoch's gross cap stay
-  checked by members and watchtowers (and, once a receipt is published, by the RISC Zero guest).
+  checked by members and watchtowers; for epoch 19 the receipt also proves freshness, scope and the caps (not the
+  signatures, see below).
+
+## Composition checked: epoch 19 (RISC Zero receipt, off chain)
+
+[`stark/epoch-19-nosig.json`](stark/epoch-19-nosig.json) is a succinct STARK receipt of the guest named by the
+operator's `netproof` signature (image `0xf11b9e32…4c6e`, [`stark-netting.md`](stark-netting.md)). Its journal's `C`
+is `0x02bd56da70f6cbafcf83223827d2d0fa08a381c22158cdc92f5ef9d446000cb4`, the commitment `NettingVerifier` proved for
+epoch 19's statement `0x055c861d…a8eb`. The receipt proves that `C` commits to well-formed obligations of the epoch's
+opening whose SHA-256 leaves fold to the statement's `obligationsHash` (`count = 8`). `npm run stark -- verify
+../evidence/stark/epoch-19-nosig.json` checks the receipt (11 ms; WASM 17 ms), the operator-signed opening and
+statement on the inbox, and reads `proven(H(statement))` from `NettingVerifier` to compare `C`; all hold. This receipt
+was made without the parties' keys, so it does not re-check the debtors' ML-DSA-87 signatures (its journal says so);
+the guest does when given the keys, at ≈ 19× the proving time.
 - **Inclusion**: the operator could still have left an obligation out (LIMITS §5).
 - **Earlier courts**: courts v2–v5 (epochs 1–24) predate the proof and accept `lock`/`claim` without it; court v6
   (from epoch 25) requires it.
