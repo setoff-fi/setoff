@@ -60,7 +60,7 @@ cd .. && python3 -m venv .venv && .venv/bin/pip install dilithium-py==1.5.1 && .
 | **ML-DSA-signed batches** | every `setoff-1` batch anchored with the operator's ML-DSA-87 key in its own submission (the standby submitter's batch is not anchored, see [failover](evidence/failover.md)) | batch 0 `561B7C12…51C6` | `npm run verify` §3–4 · [AnchorVerifier](evidence/anchor-verifier.md) |
 | **Withdrawal** | a member's `qledger-v1` withdrawal paid on L1 after finality with its withdrawal proof against the batch's withdrawals root; margin leaves the court only with the member's ML-DSA-87 signature | `4D7A9C05…A4B1` | [withdrawal](evidence/withdrawal.md) · [court](evidence/court.md) |
 | **Verified settlement receipt** | three verifiers: the RDK against chain state, the browser, and Solidity (`AnchorVerifier` records every anchored batch after `pqcVerify`, with a conflict latch); and the netting behind the settlement, verified on chain by `NettingVerifierV2` from an honest-verifier zero-knowledge STARK | `0x94285fa7…144d` · STARK `0x79af99f6…1016` | `npm run verify` §4–5 · [`evidence/receipts/`](evidence/receipts) (tampered copies fail) · [netting STARK](evidence/stark-onchain.md) |
-| **Watchtower** | fraud proofs on the ledger (ours won the race from the mempool), statement checks on the private layer no outsider can do, signed alerts, payment attestations for court v6's 2-of-3 quorum | challenge `770E3EC1…9D95` (500 QOR reward) | [drill 3](evidence/fraud-drill-3.md) · [statement drill](evidence/statement-drill.md) |
+| **Watchtower** | fraud proofs on the ledger (ours won the race from the mempool), statement checks on the private layer no outsider can do, signed alerts, payment attestations for court v6's 2-of-3 quorum; plus **`watchtower-ci` on GitHub's runners**, its own seed as an Actions secret, no epoch key, every 15 min: re-checks every batch, anchor, statement and netting proof and challenges with its own key | challenge `770E3EC1…9D95` (500 QOR reward); watchtower-ci's alerts `5B005CF9…38AF`, `2382027A…7A02` | [drill 3](evidence/fraud-drill-3.md) · [statement drill](evidence/statement-drill.md) · [watchtower-ci](evidence/watchtower-ci.md) |
 | **ML-KEM data protection** | every obligation sealed under an epoch key sealed to each member's **registered** ML-KEM-1024 key (hybrid with X25519 since epoch 19); removed members cannot read new epochs; confidential epochs have no published reader | epoch key `F4D1CEAF…14B9` | `npm run verify` §1–2 · [member removal](evidence/member-removal.md) · [confidential epochs](evidence/confidential-epoch.md) |
 | **Threat model** | adversaries, threats, what stops each one, a red-team round (17 findings, each fixed or documented) and 25 court and anchor attacks replayed against the deployed contracts | — | [`THREAT_MODEL.md`](THREAT_MODEL.md) · [`LIMITS.md`](LIMITS.md) · [red team](evidence/redteam.md) |
 
@@ -202,7 +202,10 @@ Stated plainly in [`LIMITS.md`](LIMITS.md). The main ones:
 - the court trusts a quorum of watchtowers for payment attestations, and **every role in this testnet deployment is run
   by us**: the three watchtowers of courts v6 and v7 are `watchtower-3` and `watchtower-4`, which have their own seeds, and
   `watchtower` (shared testnet seed), so every 2-of-3 quorum includes an independently seeded key; still one machine,
-  so the quorum shows the mechanism, not independent operators (LIMITS §4);
+  so the quorum shows the mechanism, not independent operators (LIMITS §4). One watchtower does run elsewhere:
+  `watchtower-ci`, on GitHub's runners with its own seed, re-checks everything public and challenges fraud with its own
+  key; it holds no epoch key and no court seat, so it cannot attest payments or check confidential statements
+  ([evidence](evidence/watchtower-ci.md));
 - a creditor recovers at most the debtor's margin; the operator can censor an obligation, but not silently.
 
 ## Beyond our rollup
