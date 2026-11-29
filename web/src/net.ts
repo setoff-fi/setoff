@@ -13,7 +13,7 @@ export interface Snapshot {
   responses: Record<string, { status: number; body: unknown }>;
 }
 
-type Mode = { kind: "direct" } | { kind: "proxy"; base: string } | { kind: "snapshot"; url: string };
+export type Mode = { kind: "direct" } | { kind: "proxy"; base: string } | { kind: "snapshot"; url: string };
 
 const env = ((import.meta as unknown as { env?: Record<string, string | boolean | undefined> }).env ?? {}) as Record<string, string | boolean | undefined>;
 
@@ -26,19 +26,82 @@ function defaultMode(): Mode {
 
 let mode: Mode = defaultMode();
 
+/** For tests: switch the transport (and forget the recorded copy and any fallback). */
+export function setTransport(m: Mode): void {
+  mode = m;
+  snapshot = undefined;
+  recordedCopy = undefined;
+  fallbackSince = undefined;
+}
+
+const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
+/** Retries after the first attempt: the recorder (direct) reads hundreds of responses in a row and waits longer. */
+const retriesFor = () => (mode.kind === "direct" ? 7 : 4);
+const backoffMs = (attempt: number) => (mode.kind === "direct" ? 1000 : 400) * 2 ** attempt + Math.floor(Math.random() * 200);
+export const retryableStatus = (status: number) => status === 429 || status >= 500;
+
 /**
- * fetch, retried with backoff when the public node answers 429. Only in direct mode (the snapshot recorder and
- * scripts), which reads hundreds of responses in a row; the browser keeps its polling rhythm instead.
+ * fetch, retried with exponential back-off when the public node answers 429 or a 5xx, or the connection drops. Every
+ * live transport (browser and scripts); a reply that is still refused after the retries is returned as is.
  */
 async function politeFetch(url: string, init?: RequestInit): Promise<Response> {
   for (let attempt = 0; ; attempt++) {
-    const res = await fetch(url, init);
-    if (res.status !== 429 || mode.kind !== "direct" || attempt >= 7) return res;
+    let res: Response;
+    try {
+      res = await fetch(url, init);
+    } catch (e) {
+      if (attempt >= retriesFor()) throw e;
+      await sleep(backoffMs(attempt));
+      continue;
+    }
+    if (!retryableStatus(res.status) || attempt >= retriesFor()) return res;
     // The node also answers 429 when a reply would pass its 10 MB gRPC cap (ResourceExhausted): final, not a rate limit.
-    if (/larger than max/.test(await res.clone().text().catch(() => ""))) return res;
+    if (res.status === 429 && /larger than max/.test(await res.clone().text().catch(() => ""))) return res;
     const after = Number(res.headers.get("retry-after"));
-    await new Promise((r) => setTimeout(r, Number.isFinite(after) && after > 0 ? after * 1000 : 1000 * 2 ** attempt));
+    await sleep(Number.isFinite(after) && after > 0 ? after * 1000 : backoffMs(attempt));
   }
+}
+
+// ---------- the recorded copy, when a live read fails ----------
+// A browser reading live (dev, preview, a proxy) that still gets no answer after the retries reads the same response
+// from the recording shipped with the page (public/snapshot.json, made by `npm run snapshot`), if it holds it. For a
+// minute after such a fallback, EVM reads try the recording first, so the windows of one page read stay consistent
+// (they are keyed by the latest block the recording saw). The masthead says when this happened.
+
+let recordedCopy: Promise<Snapshot | undefined> | undefined;
+let fallbackSince: number | undefined;
+const FALLBACK_MS = 60_000;
+const fallbackListeners = new Set<(recordedAt: string) => void>();
+
+function recording(): Promise<Snapshot | undefined> {
+  const url = mode.kind === "snapshot" ? mode.url : `${String(env.BASE_URL ?? "./")}snapshot.json`;
+  recordedCopy ??= fetch(url)
+    .then((r) => (r.ok ? (r.json() as Promise<Snapshot>) : undefined))
+    .catch(() => undefined);
+  return recordedCopy;
+}
+
+/** Called with the recording's time whenever live reads start falling back to it. */
+export function onFallback(fn: (recordedAt: string) => void): () => void {
+  fallbackListeners.add(fn);
+  return () => fallbackListeners.delete(fn);
+}
+
+/** True for a minute after a live read fell back to the recording. */
+export function fallbackActive(now = Date.now()): boolean {
+  return fallbackSince !== undefined && now - fallbackSince < FALLBACK_MS;
+}
+
+/** The recorded response for `key`, only for a live browser read (never for the recorder or the static build). */
+async function fromRecording(key: string): Promise<{ status: number; body: unknown } | undefined> {
+  if (typeof window === "undefined" || mode.kind !== "proxy") return undefined;
+  const snap = await recording();
+  const hit = snap?.responses[key];
+  if (!hit || !snap) return undefined;
+  const fresh = !fallbackActive();
+  fallbackSince = Date.now();
+  if (fresh) for (const fn of fallbackListeners) fn(snap.recordedAt);
+  return hit;
 }
 let snapshot: Promise<Snapshot> | undefined;
 let recorder: Snapshot["responses"] | undefined;
@@ -83,7 +146,18 @@ export const netFetch: FetchLike = async (url, init) => {
     return hit ? jsonResponse(hit.status, hit.body) : jsonResponse(404, { code: 5, message: `not in the snapshot: ${key}` });
   }
   const target = mode.kind === "proxy" && url.startsWith(UPSTREAM) ? mode.base + key : url;
-  const res = await politeFetch(target, init as RequestInit);
+  let res: Response;
+  try {
+    res = await politeFetch(target, init as RequestInit);
+  } catch (e) {
+    const hit = await fromRecording(key);
+    if (hit) return jsonResponse(hit.status, hit.body);
+    throw e;
+  }
+  if (retryableStatus(res.status)) {
+    const hit = await fromRecording(key);
+    if (hit) return jsonResponse(hit.status, hit.body);
+  }
   if (!recorder) return res;
   const body = await res.json().catch(() => null);
   recorder[key] = { status: res.status, body };
@@ -107,7 +181,40 @@ function evmEndpoint(): string {
 }
 
 let rpcId = 0;
-/** One JSON-RPC call to the EVM lane through the active transport. Throws the node's error message. */
+// Browser EVM reads are spaced (at most about ten a second) so one page's burst does not trip the node's rate limit.
+let nextEvmAt = 0;
+const EVM_GAP_MS = 100;
+const rateLimited = (m: string) => /\b429\b|rate.?limit|too many requests/i.test(m);
+
+async function evmLive(method: string, params: unknown): Promise<unknown> {
+  for (let attempt = 0; ; attempt++) {
+    if (typeof window !== "undefined") {
+      const at = Math.max(Date.now(), nextEvmAt);
+      nextEvmAt = at + EVM_GAP_MS;
+      if (at > Date.now()) await sleep(at - Date.now());
+    }
+    const res = await politeFetch(evmEndpoint(), {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ jsonrpc: "2.0", id: ++rpcId, method, params: params ?? [] }),
+    });
+    if (!res.ok) throw new Error(`EVM RPC answered ${res.status}`);
+    const body = (await res.json()) as { result?: unknown; error?: { message: string } };
+    // A rate limit can also come back as a JSON-RPC error inside a 200: retried like a 429.
+    if (body.error && rateLimited(body.error.message) && attempt < retriesFor()) {
+      await sleep(backoffMs(attempt));
+      continue;
+    }
+    if (body.error) throw new Error(body.error.message);
+    return body.result;
+  }
+}
+
+/**
+ * One JSON-RPC call to the EVM lane through the active transport, retried with back-off on 429, 5xx and dropped
+ * connections; in a live browser read, the recorded response if the node still does not answer. Throws the node's
+ * error message (a revert is not retried and has no fallback).
+ */
 export async function evmRpc(method: string, params: unknown): Promise<unknown> {
   const key = evmKey(method, params);
   if (mode.kind === "snapshot") {
@@ -116,16 +223,22 @@ export async function evmRpc(method: string, params: unknown): Promise<unknown> 
     if (!hit) throw new Error(`not in the snapshot: ${method}`);
     return hit.body;
   }
-  const res = await politeFetch(evmEndpoint(), {
-    method: "POST",
-    headers: { "content-type": "application/json" },
-    body: JSON.stringify({ jsonrpc: "2.0", id: ++rpcId, method, params: params ?? [] }),
-  });
-  if (!res.ok) throw new Error(`EVM RPC answered ${res.status}`);
-  const body = (await res.json()) as { result?: unknown; error?: { message: string } };
-  if (body.error) throw new Error(body.error.message);
-  if (recorder) recorder[key] = { status: 200, body: body.result };
-  return body.result;
+  if (fallbackActive()) {
+    const hit = await fromRecording(key);
+    if (hit) return hit.body;
+  }
+  let result: unknown;
+  try {
+    result = await evmLive(method, params);
+  } catch (e) {
+    const m = (e as Error).message;
+    const transient = /EVM RPC answered (429|5\d\d)/.test(m) || rateLimited(m) || /fetch|network|timed? ?out|ECONNRESET/i.test(m);
+    const hit = transient ? await fromRecording(key) : undefined;
+    if (hit) return hit.body;
+    throw e;
+  }
+  if (recorder) recorder[key] = { status: 200, body: result };
+  return result;
 }
 
 /** GET JSON from the REST through the active transport. */

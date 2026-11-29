@@ -6,7 +6,7 @@ import { createPublicClient, custom, type Address, type Hex } from "viem";
 import { evmAddress } from "@setoff/core";
 import { clearingCourtAbi } from "./courtAbi.ts";
 import { claimsFrom, qorOf, slashesFrom, type ClaimRow, type CourtLog, type Slash } from "./courtModel.ts";
-import { evmRpc } from "./net.ts";
+import { evmRpc, fallbackActive, onFallback } from "./net.ts";
 import { DEPLOYED_COURTS, verifierByAddress, verifierFacts, type DeployedCourt } from "./deployment.ts";
 
 export interface CourtInfo {
@@ -83,6 +83,8 @@ export function logWindows(from: bigint, to: bigint, size = LOG_WINDOW): [bigint
 // One "latest block" per read of the page (per process for the snapshot recorder), so every window is keyed the same
 // way when the static build replays the recording.
 let latest: { at: number; value: Promise<bigint> } | undefined;
+// When live reads start falling back to the recording, the next windows must be keyed by the recording's latest block.
+onFallback(() => (latest = undefined));
 export function latestBlock(): Promise<bigint> {
   const ttl = typeof window === "undefined" ? Infinity : 15_000;
   if (!latest || Date.now() - latest.at > ttl) {
@@ -184,13 +186,18 @@ export async function readCourt(info: CourtInfo = COURTS[0], nowSec = Math.floor
 
 /** Every court, newest first; a court that does not answer is reported, not fatal. */
 export async function readCourts(nowSec = Math.floor(Date.now() / 1000)): Promise<{ info: CourtInfo; state?: CourtState; error?: string }[]> {
-  return Promise.all(
-    COURTS.map(async (info) => {
-      try {
-        return { info, state: await readCourt(info, nowSec) };
-      } catch (e) {
-        return { info, error: (e as Error).message };
-      }
-    }),
-  );
+  const once = () =>
+    Promise.all(
+      COURTS.map(async (info) => {
+        try {
+          return { info, state: await readCourt(info, nowSec) };
+        } catch (e) {
+          return { info, error: (e as Error).message };
+        }
+      }),
+    );
+  const first = await once();
+  // A read that fell back to the recording part-way mixes live and recorded windows: read the courts again, now
+  // consistently from the recording (for a minute), rather than show an error.
+  return first.some((c) => c.error) && fallbackActive() ? once() : first;
 }

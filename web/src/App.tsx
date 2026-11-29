@@ -14,7 +14,7 @@ import { Trust } from "./pages/Trust.tsx";
 import { REPO } from "./config.ts";
 import { Tour, TourButton } from "./Tour.tsx";
 import { routePath } from "./tour.ts";
-import { dataSource, snapshotTime } from "./net.ts";
+import { dataSource, fallbackActive, onFallback, snapshotTime } from "./net.ts";
 
 const ROUTES = [
   { path: "/", label: "Home", page: Landing },
@@ -47,9 +47,12 @@ function Masthead({ route }: { route: string }) {
   const { snapshot, updatedAt, error } = useChain();
   const [, force] = useState(0);
   const [recordedAt, setRecordedAt] = useState<string>();
+  // When the node keeps refusing live reads (rate limit), some answers come from the recording shipped with the page.
+  const [fallbackAt, setFallbackAt] = useState<string>();
   const head = useRef<HTMLElement>(null);
   useEffect(() => {
     void snapshotTime().then(setRecordedAt).catch(() => undefined);
+    return onFallback(setFallbackAt);
   }, []);
   // Sticky elements below the masthead (the demo's player) need its height.
   useEffect(() => {
@@ -80,6 +83,11 @@ function Masthead({ route }: { route: string }) {
                 <span className="muted">, recorded {recordedAt ? relative(recordedAt) : ""} (static copy)</span>
               ) : (
                 updatedAt && <span className="muted">, read {relative(new Date(updatedAt).toISOString())}</span>
+              )}
+              {dataSource() !== "snapshot" && fallbackAt && fallbackActive() && (
+                <span className="muted" role="status">
+                  ; the node is rate-limiting, so some reads come from the recording of {relative(fallbackAt)}
+                </span>
               )}
             </>
           ) : error ? (

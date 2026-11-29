@@ -100,7 +100,10 @@ function bucketFile(name: string): Promise<Bucket> {
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 let lastCall = 0;
 
-/** One EVM read through the app's transport, recorded into `bucket`; retried with back-off when rate limited. */
+/**
+ * One EVM read through the app's transport, recorded into `bucket`; retried with back-off when rate limited (here and
+ * in evmRpc). A live browser read the node still refuses falls back to this proof's recording, if it holds the call.
+ */
 export async function rpc<T = unknown>(method: string, params: unknown[], bucket = "index"): Promise<T> {
   const key = evmKey(method, params);
   if (dataSource() === "snapshot") {
@@ -121,7 +124,11 @@ export async function rpc<T = unknown>(method: string, params: unknown[], bucket
     } catch (e) {
       const msg = (e as Error).message;
       const transient = /429|rate|limit|timeout|fetch|ECONN|50\d|network/i.test(msg);
-      if (!transient || attempt >= 5) throw e;
+      if (transient && attempt >= 2 && typeof window !== "undefined") {
+        const f = await bucketFile(bucket).catch(() => undefined);
+        if (f && key in f) return f[key] as T;
+      }
+      if (!transient || attempt >= 2) throw e;
       await sleep(800 * 2 ** attempt);
     }
   }
