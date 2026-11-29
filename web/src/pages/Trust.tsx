@@ -17,7 +17,7 @@ const THREATS: { who: string; tries: string; stopped: string }[] = [
   {
     who: "A future quantum computer",
     tries: "Open old ciphertext, or forge a signature",
-    stopped: "Encryption is ML-KEM-1024; obligations, statements, co-signatures and anchors are ML-DSA-87; ledger transfers are ML-DSA-44. No classical key protects anything.",
+    stopped: "Encryption is ML-KEM-1024; obligations, statements, co-signatures and anchors are ML-DSA-87; ledger transfers are ML-DSA-44. Native transactions are hybrid (secp256k1 + ML-DSA); the one classical-only key is the EVM relayer's (secp256k1): it carries transactions and holds QOR in transit (margin top-ups, watcher bonds between the native transfer and the bond call), but cannot take margin or bond out of the court.",
   },
   {
     who: "The operator",

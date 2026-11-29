@@ -114,7 +114,7 @@ export function Overview() {
             <h3>Run the keyless verifier</h3>
             <p>
               No key, no funds: after <code>npm ci</code>, <code>npm run verify -w ops</code> re-reads every claim from the
-              public RPC. A second implementation with no shared code:{" "}
+              public RPC. A second, separate implementation (Python) by the same team, with no shared code:{" "}
               <code>python3 -m venv .venv &amp;&amp; .venv/bin/pip install dilithium-py==1.5.1 &amp;&amp; .venv/bin/python tools/independent_check.py</code>
             </p>
             <a href="#/trust">What was attacked, and how →</a>
