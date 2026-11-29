@@ -48,6 +48,10 @@ Every Setoff post is `"STF1" | kind u8 | body`. Anything else in the inbox is ei
 | 5 | `COSIGN` | member | `addr member | H(statement) | sig` |
 | 6 | `PAID` | watchtower | `paid | sig` |
 | 7 | `ALERT` | watchtower | `alert | sig` |
+| 8 | `CARD` | member | `card | sig` (§3.11) |
+| 9 | `PROOF` | operator | `proof | sig` (§3.12) |
+| 10 | `COSIGN2` | member | `addr member | H(statement) | C[32] | members[80] | imageId[32] | sig` (§3.5, court v7) |
+| 11 | `NETPROOF` | operator | `netproof | sig` (§3.13): the commitment C the operator announces, before co-signatures |
 
 One post per member is used for epoch keys because a `qledger-v1` post is at most 6 KiB and an ML-KEM-1024 entry
 costs 1,632 bytes per recipient.
@@ -117,6 +121,22 @@ cosign = "SETOFF/v1/cosign" | addr court | H(statement)
 in two courts. A member co-signs only after it has recomputed the statement itself. A co-signature is the member's
 agreement to pay its part of the plan. (Epochs 1 to 5 of `setoff-1` were co-signed in the earlier form
 `"SETOFF/v1/cosign" | H(statement)`; readers still accept it, court v4 does not.)
+
+**Court v7 (from epoch 29): cosign2.**
+
+```
+cosign2 = "SETOFF/v1/cosign2" | addr court | H(statement) | C[32] | members[4] (4 × 20 bytes) | imageId[32]
+```
+
+`C` is the salted Poseidon commitment of the epoch's obligations (§3.13) that **the member recomputed itself** from the
+obligations it opened (it holds the epoch key, hence the salt); `members` are the opening's trading members in opening
+order, zero-padded to 4 (the meaning of C's slots: without them a proof could relabel the slots, see
+`evidence/stark-audit.md` H-1); `imageId` is the RISC Zero guest of §3.12. A member co-signs only if the statement is
+the one it recomputes, the epoch has at most 16 obligations and 4 trading members, and the operator's announced C (kind
+11), if any, equals its own; otherwise it refuses. The same signature is the member's agreement to pay its part of the
+plan (court v7 checks the debtor's) and its attestation of C (NettingVerifierV2 checks every listed member's). The
+tag `SETOFF/v1/cosign2` and the length (213 bytes against 68) keep it distinct from the v4 form, which court v7
+refuses. Readers keep reading kinds 5 and 10.
 
 ### 3.6 Payment attestation
 
@@ -327,6 +347,48 @@ so the chain fixes which receipt proves which statement, and when. The chain doe
 does not verify STARKs natively, and no Solidity verifier for these receipts exists on the EVM lane (see
 `evidence/stark-netting.md` for the estimate). Readers that predate kind 9 ignore it.
 ### 3.13 Netting proof (zero-knowledge STARK, verified on chain)
+
+**Since court v7 (epoch 29): NettingVerifierV2.** [`NettingVerifierV2`](../contracts/src/NettingVerifierV2.sol) marks a
+statement netting proven only when
+
+1. every member listed in the proof (its non-zero `members`) signed `cosign2` (§3.5) over this court, `H(statement)`,
+   `C`, the ordered member list and the image ID, checked with `pqcVerify` against the member's ML-DSA-87 key (pinned on
+   first use; a rotated key is refused); a missing, forged, other-C, other-image, other-court, relabelled or v4-form
+   co-signature reverts (`MissingMemberSignature`, `BadMemberSignature`), as does a signature in an unused slot;
+2. the operator signed the statement bytes (ML-DSA-87, key pinned at deployment): the signature already posted in the
+   inbox, so anyone holding the co-signatures can submit; no separate operator message gates the proof (audit M-2);
+3. the statement's chain, rollup, `count` and plan are as in v1 (plan = §3.3 plan of `(members, nets)`);
+4. the STARK verifies with the v2 parameters: 80 queries, 26 bits of proof of work, seed tag
+   `SETOFF/v2/stark-netting` followed by a digest of all fixed parameters, public inputs range-checked.
+
+All signatures are checked before the record is written; the record keeps `C`, the member list, `H(members, nets)` and
+where the proof is staged. Proofs (13,163 words, 421,216 bytes) are staged as data contracts (code `0x00 ‖ words`, 767
+words each, two per transaction) and read back with `EXTCODECOPY`; `unstage` forgets a botched upload. **Court v7**
+([`ClearingCourt.sol`](../contracts/src/ClearingCourt.sol)) is v6 with this verifier fixed at deployment; its
+constructor requires the verifier to name it, with the same operator, chain and rollup; `lock` and `claim` check the
+debtor's co-signature against `cosignMessageOf(H(statement))`, the cosign2 of the proven record.
+
+**What the chain then proves:** the netting of the obligations that every member attested to with ML-DSA-87 is
+correct. Not proven: that the operator relayed every obligation it received or listed every trading member (inclusion,
+LIMITS §5: an omitted member co-signs nothing and sees from its own replay that the statement is not its epoch's), and
+each obligation's debtor signature (members check those; the RISC Zero receipt of §3.12 covers C, `obligationsHash` and
+the plan). Liveness: a proof needs every listed member's co-signature, so one member that withholds it blocks the
+enforcement of that epoch in court v7 (visible on the inbox: its kind-10 post is missing), and the operator must have
+signed the statement.
+
+**Capacity.** At most 16 valid obligations and 4 trading members per epoch (the AIR's slots): the operator opens no
+epoch with more than 4 trading members and relays no 17th obligation into an epoch (the debtor signs it for the next
+one); members refuse to co-sign an epoch over capacity. An epoch the proof cannot cover could otherwise never be
+enforced by court v6 or v7 (audit M-1).
+
+**v2 security** (`securityOf` in `core/src/stark/stark.ts`): FRI terms 80·3 + 26 = **266 bits conjectured** and
+80·1.4928 + 26 ≈ **145 bits proven** (BCIKS20 up to the Johnson radius with m = 100: 1.4928 bits per query at rate 1/8)
+classically; in the quantum random-oracle model (Fiat–Shamir loses a square, Chiesa–Manohar–Spooner) **133 bits
+conjectured, ≈ 72.7 bits proven**. Both rest on Keccak-256, whose collision resistance caps them: 128 bits classically
+(so 128 / 128), about 85 bits against BHT quantum collision search with 2^85 quantum memory (so 85 / 72.7 in the QROM).
+Zero knowledge: 2·80 + 2 = 162 evaluations per column ≤ 1024 random rows.
+
+The rest of this section describes v1 (court v6, epochs 25–28), unchanged on chain.
 
 A statement can be marked **netting proven** on the EVM lane by `NettingVerifier` ([`contracts/src/NettingVerifier.sol`](../contracts/src/NettingVerifier.sol)),
 which verifies a hash-based STARK in Solidity: no elliptic curve, no pairing, no trusted setup, only Keccak-256.
