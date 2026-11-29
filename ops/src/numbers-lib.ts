@@ -7,11 +7,12 @@
 // chain numbers come from `npm run docs:numbers` and carry the block height they were read at. No module-level side
 // effects: metrics.ts imports this to keep the block in docs/METRICS.md.
 import { readFileSync, readdirSync, existsSync } from "node:fs";
+import { raceSummary, raceTable, type RaceRecord } from "./races-lib.ts";
 
 export const ROOT = new URL("../../", import.meta.url).pathname;
 export const NUMBERS_FILE = `${ROOT}docs/numbers.json`;
 /** The files whose blocks and inline values are generated. */
-export const DOCS = ["README.md", "JUDGES.md", "EVIDENCE.md", "docs/METRICS.md", "LIMITS.md", "THREAT_MODEL.md", "AI_USAGE.md", "docs/HISTORY.md", "evidence/withdrawal.md"];
+export const DOCS = ["README.md", "JUDGES.md", "EVIDENCE.md", "docs/METRICS.md", "LIMITS.md", "THREAT_MODEL.md", "AI_USAGE.md", "docs/HISTORY.md", "evidence/withdrawal.md", "evidence/fleet-races.md"];
 
 export interface RepoNumbers {
   tests: { core: number; ops: number; web: number; contracts: number; tools: number; total: number };
@@ -35,6 +36,8 @@ export interface ChainNumbers {
    */
   payments?: { payments: number; applied: number; plannedQor: number; appliedQor: number; unapplied: string[]; late: number };
   netting: { proven: number; epochs: number[]; verifiers: { key: string; address: string; proven: number; epochs: number[] }[] };
+  /** setoff-1's full race record (src/races.ts): every rejected batch and who won it. Absent in older files. */
+  races?: RaceRecord;
   court: { address: string; version: string; bondQor: number; marginQor: Record<string, number>; totalMarginQor: number; watchtowers: number; quorum: number; firstEpoch: number };
 }
 export interface Numbers { repo: RepoNumbers; chain: ChainNumbers }
@@ -182,6 +185,11 @@ export function inlineValues(v: Numbers): Record<string, string> {
     "netting.epochs": c.netting.epochs.join(", "),
     "netting.ranges": ranges(c.netting.epochs),
     "netting.notProven": ranges(notProven(c.netting.epochs, c.epochs.latest)),
+    "races.rejected": c.races ? String(c.races.rejected) : "see `npm run races`",
+    "races.ours": c.races ? `${c.races.ours} of ${c.races.rejected}` : "see `npm run races`",
+    "races.others": c.races ? String(c.races.others) : "see `npm run races`",
+    "races.sinceFix": c.races ? `${c.races.sinceFixOurs} of ${c.races.sinceFix}` : "see `npm run races`",
+    "races.summary": c.races ? raceSummary(c.races) : "see `npm run races`",
     "court.bond": qor(c.court.bondQor),
     "court.margins": sameMargin ? `${qor(margins[0])} each` : margins.map(qor).join(", "),
   };
@@ -230,7 +238,8 @@ function rel(target: string): string {
 }
 
 const BLOCK = /<!-- numbers:start -->[\s\S]*?<!-- numbers:end -->/g;
-const INLINE = /<!-- n:([\w.]+) -->([\s\S]*?)<!-- \/n -->/g;
+const RACES = /<!-- races:start -->[\s\S]*?<!-- races:end -->/g;
+const INLINE =/<!-- n:([\w.]+) -->([\s\S]*?)<!-- \/n -->/g;
 
 /** `text` with every block and inline value regenerated; throws on an unknown key. */
 export function render(file: string, text: string, v: Numbers): string {
@@ -238,6 +247,7 @@ export function render(file: string, text: string, v: Numbers): string {
   const values = inlineValues(v);
   return text
     .replace(BLOCK, () => `<!-- numbers:start -->\n\n${block(v)}\n\n<!-- numbers:end -->`)
+    .replace(RACES, (m) => (v.chain.races ? `<!-- races:start -->\n\n${raceTable(v.chain.races)}\n\n<!-- races:end -->` : m))
     .replace(INLINE, (_, key: string) => {
       if (!(key in values)) throw new Error(`${file}: unknown number key ${key}`);
       return `<!-- n:${key} -->${values[key]}<!-- /n -->`;

@@ -569,5 +569,17 @@
         "note": "the team's own end-to-end test of `npm run join` (WATCHTOWER.md): fresh seed in a throwaway HOME, funded 60 QOR by the funding account (74D1A250DB5D5406BC098558909F679789513F93034A3B9A9AF3C7B9B86E4E0F), bonded 10 QOR and attests from its own address. Ours: not an independent party."
       }
     ]
-  }
+  },
+  "fleetWatchers": [
+    {
+      "label": "watchtower-fleet",
+      "address": "qor1e32naykmteye0ce4qdvvru39u6x5z3ae266sg3",
+      "note": "the fleet watcher's same-block challenger (ops/src/race.ts), its own seed, used by nothing else"
+    },
+    {
+      "label": "watchtower-fleet-2",
+      "address": "qor1w7rg6uejyxsejseslpwrde22mxmqvsm2phvcjk",
+      "note": "the fleet watcher's next-block challenger (ops/src/race.ts), its own seed, used by nothing else"
+    }
+  ]
 }

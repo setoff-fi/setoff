@@ -129,9 +129,13 @@ async function chainNumbers(): Promise<ChainNumbers> {
   };
   console.log("court", courtNumbers);
 
+  const { raceRecord } = await import("./races.ts");
+  const races = await raceRecord(dep);
+  console.log("races", { rejected: races.rejected, ours: races.ours, others: races.others, sinceFix: `${races.sinceFixOurs}/${races.sinceFix}` });
+
   return {
     nativeHeight, evmBlock, at: `${tip!.block.header.time.slice(0, 16).replace("T", " ")} UTC`,
-    rollup, anchorVerifier, anchorRegistry, epochs, daemon, withdrawalsExecuted, payments, netting, court: courtNumbers,
+    rollup, anchorVerifier, anchorRegistry, epochs, daemon, withdrawalsExecuted, payments, netting, races, court: courtNumbers,
   };
 }
 
