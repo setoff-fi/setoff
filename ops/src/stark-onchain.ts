@@ -166,10 +166,12 @@ if (!dry) {
     const badId = hx(sha256(concat(new TextEncoder().encode("tampered"), statementHash)));
     const already = Number((await pub.readContract({ address: probe, abi: proofProbeAbi, functionName: "stagedLength", args: [acc.evm as Hex, badId] })) as bigint);
     const badStages = [];
-    for (let i = already; i < bad.length; i += CHUNK) {
-      const chunk = bad.slice(i, i + CHUNK);
-      const s1 = await send(probe, [badId, chunk], "stage", proofProbeAbi, stageGas(chunk.length) + 100_000n);
-      log(`  staged tampered words ${i}..${Math.min(i + CHUNK, bad.length)} ${s1.tx} (gas ${s1.gasUsed})`);
+    // Through the probe the inner call gets only 63/64 of the gas and the words are copied once more: smaller chunks.
+    const PROBE_CHUNK = 1000;
+    for (let i = already; i < bad.length; i += PROBE_CHUNK) {
+      const chunk = bad.slice(i, i + PROBE_CHUNK);
+      const s1 = await send(probe, [badId, chunk], "stage", proofProbeAbi, (stageGas(chunk.length) * 104n) / 100n + 600_000n);
+      log(`  staged tampered words ${i}..${Math.min(i + PROBE_CHUNK, bad.length)} ${s1.tx} (gas ${s1.gasUsed})`);
       badStages.push(s1);
     }
     const t = await send(probe, proveArgs(badId), "probe", proofProbeAbi, PROVE_GAS);
