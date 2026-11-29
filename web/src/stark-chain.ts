@@ -10,6 +10,7 @@ import { decodeFunctionData, encodeAbiParameters, keccak256, parseAbi, toEventSe
 import { bytesToHex, decodeStatement, hexToBytes, qorAddress, sha256 } from "@setoff/core";
 import { NotRecorded, dataSource, evmKey, evmRpc, type Source } from "./net.ts";
 import { DEPLOYED_COURTS, DEPLOYED_PROBES, DEPLOYED_VERIFIERS, NETTING_GATE, courtByAddress } from "./deployment.ts";
+import type { ProofCase } from "./stark-verify.ts";
 
 /** Words of a proof under each verifier version's parameters (NettingStark*.PROOF_WORDS in contracts/src). */
 const PROOF_WORDS: Record<number, number> = { 1: 5991, 2: 13163, 3: 17925, 4: 27045, 5: 29241 };
@@ -374,8 +375,8 @@ export interface VerifierPins {
 }
 
 const sel = (sig: string) => keccak256(new TextEncoder().encode(sig)).slice(0, 10);
-async function call(to: string, data: string): Promise<Hex> {
-  return rpc<Hex>("eth_call", [{ to, data }, "latest"]);
+async function callIn(to: string, data: string, bucket = "index", source: Source = "auto"): Promise<Hex> {
+  return rpc<Hex>("eth_call", [{ to, data }, "latest"], bucket, source);
 }
 function abiString(h: Hex): string {
   const b = bytes(h);
@@ -390,9 +391,10 @@ const pins = new Map<string, Promise<VerifierPins>>();
  * keyHashFor(court, account, epoch, provenAt) for the proven statement (`at`), and a key the registry no longer returns
  * is the verifier's keyOfHash.
  */
-export function verifierPins(v: VerifierInfo, members: string[] = [], at?: { epoch: bigint; provenAt: bigint }): Promise<VerifierPins> {
-  const k = `${v.address}:${members.join(",")}:${at?.epoch ?? ""}:${at?.provenAt ?? ""}`;
+export function verifierPins(v: VerifierInfo, members: string[] = [], at?: { epoch: bigint; provenAt: bigint }, bucket = "index", source: Source = "auto"): Promise<VerifierPins> {
+  const k = `${v.address}:${members.join(",")}:${at?.epoch ?? ""}:${at?.provenAt ?? ""}:${bucket}:${source}`;
   if (!pins.has(k)) {
+    const call = (to: string, data: string) => callIn(to, data, bucket, source);
     pins.set(k, (async () => {
       const word = (h: Hex) => `0x${h.slice(2, 66)}` as Hex;
       const addrOf = async (fn: string) => `0x${(await call(v.address, sel(fn))).slice(26, 66)}`;
@@ -429,18 +431,24 @@ export function verifierPins(v: VerifierInfo, members: string[] = [], at?: { epo
 }
 
 /** The proof a prove (or probe) transaction was checked with, rebuilt from its staging calldata. */
-export async function rebuildProof(proveTx: Hex, v: VerifierInfo): Promise<Rebuilt & { call: ProveCall; tx: RawTx }> {
+export async function rebuildProof(
+  proveTx: Hex, v: VerifierInfo, source: Source = "auto", onProgress?: (done: number, total: number) => void,
+): Promise<Rebuilt & { call: ProveCall; tx: RawTx }> {
   const bucket = proveTx.toLowerCase();
-  const tx = await txOf(proveTx, bucket);
+  const tx = await txOf(proveTx, bucket, source);
   const call = { ...decodeProveCall(tx.input), version: v.version };
   const probe = call.via === "probe";
   const uploader = probe ? lc(tx.to) : call.uploader ?? lc(tx.from);
   const key = probe ? probeStagingKey(tx.from, call.id) : call.id;
   const block = n(tx.blockNumber);
   const uploaderTopic = `0x${"0".repeat(24)}${uploader.slice(2)}` as Hex;
-  const logs = await logsIn(v.address, [TOPIC.staged, uploaderTopic, key], block > 9_999n ? block - 9_999n : 0n, block, bucket);
+  const logs = await logsIn(v.address, [TOPIC.staged, uploaderTopic, key], block > 9_999n ? block - 9_999n : 0n, block, bucket, source);
   const stages: StageInput[] = [];
-  for (const log of logs) stages.push({ log, tx: await txOf(log.transactionHash, bucket) });
+  onProgress?.(0, logs.length);
+  for (const log of logs) {
+    stages.push({ log, tx: await txOf(log.transactionHash, bucket, source) });
+    onProgress?.(stages.length, logs.length);
+  }
   return { ...assembleStaged({ tx, call, verifier: v.address, proofWords: v.proofWords }, stages), call, tx };
 }
 
@@ -483,12 +491,12 @@ export async function readProbeRefusals(source: Source = "auto"): Promise<ProbeR
  * DebtorSignatures that emitted LeafAttested for the epoch before the proof, decoded from its calldata; a slot gets the
  * signature attested for (its debtor, its leaf). runChecks verifies each with ML-DSA-87.
  */
-export async function debtorSignatures(v: VerifierInfo, signatures: string, call: ProveCall, proveBlock: bigint, bucket = "index"): Promise<(Uint8Array | undefined)[]> {
+export async function debtorSignatures(v: VerifierInfo, signatures: string, call: ProveCall, proveBlock: bigint, bucket = "index", source: Source = "auto"): Promise<(Uint8Array | undefined)[]> {
   const epoch = decodeStatement(call.statement).epoch;
-  const logs = await logsIn(signatures, [TOPIC.leafAttested, `0x${epoch.toString(16).padStart(64, "0")}` as Hex], v.fromBlock, proveBlock, bucket);
+  const logs = await logsIn(signatures, [TOPIC.leafAttested, `0x${epoch.toString(16).padStart(64, "0")}` as Hex], v.fromBlock, proveBlock, bucket, source);
   const byKey = new Map<string, Uint8Array>();
   for (const h of [...new Set(logs.map((l) => l.transactionHash))]) {
-    const tx = await txOf(h, bucket);
+    const tx = await txOf(h, bucket, source);
     if (lc(tx.to ?? "") !== lc(signatures)) continue; // relayed through another contract: not decoded
     const d = decodeFunctionData({ abi: ATTEST_ABI, data: tx.input });
     const [e, ds, ls, ss] = d.args as readonly [bigint, readonly string[], readonly bigint[], readonly Hex[]];
@@ -515,15 +523,84 @@ export async function receiptSummary(hash: string, source: Source = "auto"): Pro
 export const listedMembers = (members: Uint8Array[]): string[] => members.filter((m) => !ZERO20(m)).map((m) => hex0x(m).toLowerCase());
 
 /** v5: when the statement was proven (the verifier's record), for MemberKeys' keyHashFor. */
-export async function provenAtOf(v: VerifierInfo, statementHash: Hex): Promise<bigint> {
-  const r = await call(v.address, `${sel("proven(bytes32)")}${statementHash.slice(2)}`);
+export async function provenAtOf(v: VerifierInfo, statementHash: Hex, bucket = "index", source: Source = "auto"): Promise<bigint> {
+  const r = await callIn(v.address, `${sel("proven(bytes32)")}${statementHash.slice(2)}`, bucket, source);
   return BigInt(`0x${r.slice(2 + 64 * 4, 2 + 64 * 5)}`);
 }
 
 /** v5: a key the registry no longer returns, from the verifier's key store (keyOfHash), or undefined. */
-export async function storedKey(v: VerifierInfo, keyHash: Hex): Promise<Uint8Array | undefined> {
-  const r = bytes(await call(v.address, `${sel("keyOfHash(bytes32)")}${keyHash.slice(2)}`));
+export async function storedKey(v: VerifierInfo, keyHash: Hex, bucket = "index", source: Source = "auto"): Promise<Uint8Array | undefined> {
+  const r = bytes(await callIn(v.address, `${sel("keyOfHash(bytes32)")}${keyHash.slice(2)}`, bucket, source));
   const off = Number(BigInt(hex0x(r.subarray(0, 32))));
   const len = Number(BigInt(hex0x(r.subarray(off, off + 32))));
   return len ? r.slice(off + 32, off + 32 + len) : undefined;
+}
+
+/**
+ * A value read through `live` (not an EVM call: a registry key from the REST), kept in the proof's recording under
+ * `key` so that a recorded pass needs nothing but that one file. A recorded pass reads it from there only.
+ */
+async function recordedValue(bucket: string, key: string, source: Source, live: () => Promise<string | null>): Promise<string | null> {
+  if (source === "recorded" || dataSource() === "snapshot") {
+    const f = await bucketFile(bucket);
+    if (!(key in f)) throw new NotRecorded(`not in the proof recording: ${key}`);
+    return f[key] as string | null;
+  }
+  const v = await live();
+  if (recorder) (recorder[bucket] ??= {})[key] = v;
+  return v;
+}
+
+export type CaseStage = { stage: "staging"; done: number; total: number } | { stage: "keys" } | { stage: "signatures" };
+
+const now = () => (typeof performance !== "undefined" ? performance.now() : Date.now());
+
+/**
+ * Everything the browser verifier needs for one proof, read for the prove (or probe) transaction `proveTx`: the proof
+ * rebuilt from its staging calldata, the verifier's pins, the registered keys and (v5) the debtors' attested
+ * signatures. Every read goes into the proof's own recording (stark/chain/<prove tx>.json), so with source
+ * "recorded" the case is rebuilt from that one bundled file, with no network but the file.
+ */
+export async function proofCase(
+  proveTx: Hex, v: VerifierInfo, registryKey: (qorAddress: string) => Promise<Uint8Array | undefined>,
+  source: Source = "auto", onStage?: (s: CaseStage) => void,
+): Promise<{ c: ProofCase; rebuild: { words: number; stageTxs: Rebuilt["stageTxs"]; ms: number } }> {
+  const bucket = proveTx.toLowerCase();
+  const t0 = now();
+  const r = await rebuildProof(proveTx, v, source, (done, total) => onStage?.({ stage: "staging", done, total }));
+  const rebuild = { words: r.words.length, stageTxs: r.stageTxs, ms: now() - t0 };
+  onStage?.({ stage: "keys" });
+  // v5: keys as MemberKeys assigned them for the statement's epoch when it was proven
+  const at = v.version === 5
+    ? { epoch: decodeStatement(r.call.statement).epoch, provenAt: await provenAtOf(v, `0x${bytesToHex(sha256(r.call.statement))}`, bucket, source) }
+    : undefined;
+  const pins = await verifierPins(v, listedMembers(r.call.members), at, bucket, source);
+  const registered = async (a: string) => {
+    const q = qorAddress(bytes(a));
+    const h = await recordedValue(bucket, `pqc:${q}`, source, async () => {
+      const k = await registryKey(q);
+      return k ? bytesToHex(k) : null;
+    });
+    return h ? hexToBytes(h) : undefined;
+  };
+  // a key the registry no longer returns (rotated after the epoch) comes from the verifier's key store
+  const keyOf = async (a: string, h?: string) => {
+    const k = await registered(a);
+    if (v.version !== 5 || !h || (k && keccak256(k).toLowerCase() === h.toLowerCase())) return k;
+    return (await storedKey(v, h as Hex, bucket, source)) ?? k;
+  };
+  const operatorKey = await keyOf(pins.operator, pins.operatorKeyHash);
+  const memberKeys: (Uint8Array | undefined)[] = [];
+  for (const m of r.call.members) memberKeys.push(ZERO20(m) ? undefined : await keyOf(hex0x(m), pins.keyHashOf[hex0x(m).toLowerCase()]));
+  if (v.version === 5) onStage?.({ stage: "signatures" });
+  const debtorSigs = v.version === 5 && pins.signatures ? await debtorSignatures(v, pins.signatures, r.call, n(r.tx.blockNumber), bucket, source) : undefined;
+  const c: ProofCase = {
+    version: r.call.version, statement: r.call.statement, members: r.call.members, nets: r.call.nets, commitment: r.call.commitment,
+    operatorSignature: r.call.operatorSignature, memberSigs: r.call.memberSigs, words: r.words,
+    scope: { chainId: pins.chainId, rollupId: pins.rollupId }, imageId: bytes(pins.imageId), court: pins.court, verifier: v.address,
+    operatorKey, operatorKeyHash: pins.operatorKeyHash, memberKeys,
+    memberKeyHashes: r.call.members.map((m) => pins.keyHashOf[hex0x(m).toLowerCase()]),
+    ...(v.version === 5 ? { leaves: r.call.leaves, debtors: r.call.debtors, debtorSigs } : {}),
+  };
+  return { c, rebuild };
 }

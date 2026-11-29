@@ -14,8 +14,8 @@ import { qor, shortHash, who } from "../format.ts";
 import { routeParam } from "../tour.ts";
 import { PROVED, fetchBundle, verifyInBrowser, type BrowserStarkVerdict } from "../stark.ts";
 import {
-  VERIFIERS, debtorSignatures, listedMembers, provenAtOf, readProbeRefusals, readProvenEpochs, rebuildProof, receiptSummary, storedKey, verifierPins,
-  type ProbeRefusal, type ProvenEpoch, type VerifierInfo,
+  VERIFIERS, proofCase, readProbeRefusals, readProvenEpochs, receiptSummary,
+  type CaseStage, type ProbeRefusal, type ProvenEpoch, type VerifierInfo,
 } from "../stark-chain.ts";
 import { CHECKS, FLIPS, flipOneByte, whyOf, type CheckEvent, type CheckId, type FlipTarget, type Outcome, type ProofCase } from "../stark-verify.ts";
 import { confidentialOf, courtRefusals, type CourtRefusal } from "../stark-facts.ts";
@@ -179,6 +179,8 @@ interface Rebuild {
   words: number;
   stageTxs: { hash: string; block: number; words: number }[];
   ms: number;
+  /** Where the stage calldata, pins and keys were read: the recording shipped with the page, or the chain now. */
+  from: "recording" | "chain";
 }
 type StepState = { state: "idle" | "checking" | "ok" | "bad" | "skipped"; detail?: string; ms?: number; done?: number; total?: number };
 
@@ -188,56 +190,68 @@ interface Run {
   auto?: boolean; // started on load, not by a click
   rebuild?: Rebuild;
   rebuildError?: string;
+  /** While the case is being read: what, from where. */
+  reading?: string;
   steps: Partial<Record<CheckId, StepState>>;
   outcome?: Outcome;
 }
 
-async function buildCase(t: Target): Promise<{ c: ProofCase; rebuild: Rebuild }> {
+/** How long a live rebuild may take before the page gives up and says so (the public RPC rate-limits). */
+const LIVE_REBUILD_MS = 120_000;
+/** How long the checks may run in the worker (they take well under a second for every proof so far). */
+const CHECKS_MS = 60_000;
+
+function withTimeout<T>(p: Promise<T>, ms: number, why: string): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  return Promise.race([p, new Promise<never>((_, reject) => { timer = setTimeout(() => reject(new Error(why)), ms); })]).finally(() => clearTimeout(timer));
+}
+
+/**
+ * The proof's case, from the recording shipped with the page first (stark/chain/<prove tx>.json: the stage calldata,
+ * the verifier's pins, the keys and the debtors' signatures as read from the chain by `npm run snapshot:proofs`), so
+ * the check starts within a second or two; from the chain itself when this build has no such recording (or when asked),
+ * with progress, and a clear message instead of an endless wait if the node does not answer in time.
+ */
+async function buildCase(t: Target, live: boolean, onStage: (s: CaseStage, from: Rebuild["from"]) => void): Promise<{ c: ProofCase; rebuild: Rebuild }> {
   const v = verifierOf(t);
-  const t0 = performance.now();
-  const r = await rebuildProof(targetTx(t), v);
-  const rebuild = { words: r.words.length, stageTxs: r.stageTxs, ms: performance.now() - t0 };
-  // v5: keys as MemberKeys assigned them for the statement's epoch when it was proven
-  const at = v.version === 5
-    ? { epoch: decodeStatement(r.call.statement).epoch, provenAt: await provenAtOf(v, `0x${bytesToHex(sha256(r.call.statement))}`) }
-    : undefined;
-  const pins = await verifierPins(v, listedMembers(r.call.members), at);
-  // a key the registry no longer returns (rotated after the epoch) comes from the verifier's key store
-  const keyOf = async (a: string, h?: string) => {
-    const k = await pqcKey(qorAddress(hexToBytes(a.replace(/^0x/, ""))));
-    if (v.version !== 5 || !h || (k && keccak256(k).toLowerCase() === h.toLowerCase())) return k;
-    return (await storedKey(v, h as `0x${string}`)) ?? k;
-  };
-  const operatorKey = await keyOf(pins.operator, pins.operatorKeyHash);
-  const memberKeys = await Promise.all(r.call.members.map((m) => (m.every((b) => b === 0) ? undefined : keyOf(`0x${bytesToHex(m)}`, pins.keyHashOf[`0x${bytesToHex(m)}`]))));
-  const debtorSigs = v.version === 5 && pins.signatures ? await debtorSignatures(v, pins.signatures, r.call, BigInt(r.tx.blockNumber), targetTx(t).toLowerCase()) : undefined;
-  const c: ProofCase = {
-    version: r.call.version, statement: r.call.statement, members: r.call.members, nets: r.call.nets, commitment: r.call.commitment,
-    operatorSignature: r.call.operatorSignature, memberSigs: r.call.memberSigs, words: r.words,
-    scope: { chainId: pins.chainId, rollupId: pins.rollupId }, imageId: hexToBytes(pins.imageId), court: pins.court, verifier: v.address,
-    operatorKey, operatorKeyHash: pins.operatorKeyHash, memberKeys,
-    memberKeyHashes: r.call.members.map((m) => pins.keyHashOf[`0x${bytesToHex(m)}`]),
-    ...(v.version === 5 ? { leaves: r.call.leaves, debtors: r.call.debtors, debtorSigs } : {}),
-  };
-  return { c, rebuild };
+  if (!live) {
+    try {
+      const r = await proofCase(targetTx(t), v, pqcKey, "recorded", (s) => onStage(s, "recording"));
+      return { c: r.c, rebuild: { ...r.rebuild, from: "recording" } };
+    } catch (e) {
+      if (dataSource() === "snapshot") throw e;
+      // not in this build's recording: read it from the chain
+    }
+  }
+  const r = await withTimeout(
+    proofCase(targetTx(t), v, pqcKey, "auto", (s) => onStage(s, "chain")),
+    LIVE_REBUILD_MS,
+    `the chain did not answer within ${LIVE_REBUILD_MS / 1000} s (the public RPC rate-limits reads); try again in a minute, or run python3 tools/stark_verify.py --all`,
+  );
+  return { c: r.c, rebuild: { ...r.rebuild, from: "chain" } };
 }
 
 function runInWorker(c: ProofCase, onEvent: (e: CheckEvent) => void): Promise<Outcome> {
-  return new Promise((resolve, reject) => {
-    const w = new Worker(new URL("../stark-worker.ts", import.meta.url), { type: "module" });
+  let w: Worker | undefined;
+  const p = new Promise<Outcome>((resolve, reject) => {
+    w = new Worker(new URL("../stark-worker.ts", import.meta.url), { type: "module" });
     w.onmessage = (m: MessageEvent<WorkerMessage>) => {
       if (m.data.type === "event") onEvent(m.data.event);
       else {
-        w.terminate();
+        w!.terminate();
         if (m.data.type === "done") resolve(m.data.outcome);
         else reject(new Error(m.data.message));
       }
     };
     w.onerror = (e) => {
-      w.terminate();
+      w!.terminate();
       reject(new Error(e.message || "the verifier's worker failed"));
     };
     w.postMessage(c);
+  });
+  return withTimeout(p, CHECKS_MS, `the checks did not finish within ${CHECKS_MS / 1000} s in this browser; stopped`).catch((e) => {
+    w?.terminate();
+    throw e;
   });
 }
 
@@ -255,14 +269,23 @@ function Verifier({ target, autoRun }: { target: Target; autoRun?: boolean }) {
 
   useEffect(() => setRun(undefined), [target]);
 
-  const go = useCallback(async (flipTarget?: FlipTarget, auto = false) => {
+  const go = useCallback(async (flipTarget?: FlipTarget, auto = false, live = false) => {
     const id = ++seq.current;
     setBusy(true);
-    setRun({ id, auto, steps: {} });
-    const key = targetKey(target);
+    setRun({ id, auto, steps: {}, reading: live ? "reading the stage transactions from the chain…" : "loading the proof's recording shipped with this page…" });
+    const key = `${targetKey(target)}${live ? ":live" : ""}`;
+    const onStage = (st: CaseStage, from: Rebuild["from"]) => {
+      if (seq.current !== id) return;
+      const where = from === "recording" ? "from the recording" : "from the chain";
+      const reading = st.stage === "staging"
+        ? `stage transaction ${st.done} of ${st.total} ${where}…`
+        : st.stage === "keys" ? `the verifier's pins and the registered ML-DSA-87 keys ${where}…` : `the debtors' attested signatures ${where}…`;
+      setRun((p) => (p && p.id === id ? { ...p, reading } : p));
+    };
     try {
+      if (live) cache.current.delete(key);
       if (!cache.current.has(key)) {
-        const p = buildCase(target);
+        const p = buildCase(target, live, onStage);
         p.catch(() => cache.current.delete(key));
         cache.current.set(key, p);
       }
@@ -329,7 +352,8 @@ function Verifier({ target, autoRun }: { target: Target; autoRun?: boolean }) {
           <p className="kicker">Verify this proof in your browser · {v.queries} queries · {v.grindingBits}-bit proof of work</p>
           <p className="stamp-title">{title}</p>
           <p className="muted pf-sub">
-            Rebuilt {where} from the calldata of its <code>stage</code> transactions, then checked by core's TypeScript verifier
+            Rebuilt {where} from the calldata of its <code>stage</code> transactions (first from the recording of those reads
+            shipped with this page, so it starts at once), then checked by core's TypeScript verifier
             (<code>core/src/stark</code>) in a Web Worker, in the order NettingVerifier{v.version >= 2 ? `V${v.version}` : ""} checks it.
           </p>
           {run?.flipped && (
@@ -344,8 +368,8 @@ function Verifier({ target, autoRun }: { target: Target; autoRun?: boolean }) {
             <span className="sc-label">Rebuilt from the chain</span>
             <span className="sc-why">
               {run?.rebuild
-                ? `${run.rebuild.words.toLocaleString("en-US")} words (${(run.rebuild.words * 32).toLocaleString("en-US")} bytes) from ${run.rebuild.stageTxs.length} stage transactions, ProofStaged lengths chaining 0 → ${run.rebuild.words.toLocaleString("en-US")} · ${ms(run.rebuild.ms)}`
-                : run?.rebuildError ?? "the words the verifier read back, decoded from each stage(id, words) call before the prove transaction"}
+                ? `${run.rebuild.words.toLocaleString("en-US")} words (${(run.rebuild.words * 32).toLocaleString("en-US")} bytes) from ${run.rebuild.stageTxs.length} stage transactions, ProofStaged lengths chaining 0 → ${run.rebuild.words.toLocaleString("en-US")}, ${run.rebuild.from === "recording" ? "read from the recording of the chain shipped with this page" : "read from the chain now"} · ${ms(run.rebuild.ms)}`
+                : run?.rebuildError ? `Stopped: ${run.rebuildError}` : run?.reading ?? "the words the verifier read back, decoded from each stage(id, words) call before the prove transaction"}
             </span>
           </li>
           {steps.map((s) => {
@@ -389,6 +413,11 @@ function Verifier({ target, autoRun }: { target: Target; autoRun?: boolean }) {
             <button type="button" onClick={() => void go()} disabled={busy}>
               {busy && !run?.flipped ? "Verifying…" : run ? "Verify the proof again" : "Verify this proof in your browser"}
             </button>
+            {dataSource() !== "snapshot" && (
+              <button type="button" className="ghost" onClick={() => void go(undefined, false, true)} disabled={busy} title={`Reads every stage transaction, pin and key from qorechain-diana now (stops after ${LIVE_REBUILD_MS / 1000} s if the node does not answer)`}>
+                Rebuild from the chain now
+              </button>
+            )}
             <span className="pf-flip">
               <button type="button" className="ghost pf-flip-btn" onClick={() => void go(flip)} disabled={busy}>
                 Flip one byte
@@ -653,7 +682,9 @@ export function Proofs({ scope = "live" }: { scope?: Scope }) {
           <h1>The netting is proven on chain, and you can check it here</h1>
           <p className="lede">
             For each epoch the live court settles, confidential ones included, the operator proves with a STARK that the
-            published payment plan is exactly the netting of the epoch's obligations, without revealing one of them.{" "}
+            published payment plan is exactly the netting of the epoch's obligations, without revealing their amounts, creditors or
+            memos (since epoch 43 each obligation's debtor and its hiding leaf L are public inputs, so the chain can check the
+            debtor's signature).{" "}
             {LIVE_VERIFIER?.name ?? "The NettingVerifier"} verifies it in Solidity on QoreChain's EVM lane, with Keccak-256
             and ML-DSA-87 only, together with every member's co-signature over the commitment C and each obligation's
             debtor signature over its leaf, under the key MemberKeys assigns for the epoch; court {LIVE_COURT.name} refuses to

@@ -1,11 +1,14 @@
 // Record the EVM reads of the Proofs page into web/public/stark/chain/: index.json (every NettingProven event, the
 // prove transactions, the verifiers' pins, the locks, the probes' refusals, the recorded court refusals' receipts) and
-// one <prove tx>.json per proof (its staging calldata), so the static build can rebuild and verify every proof.
+// one <prove tx>.json per proof (its staging calldata, the verifier's pins and the registered keys as of the proof, and
+// for v5 the debtors' attested signatures: everything stark-chain.ts proofCase reads), so any build can rebuild and
+// verify every proof from that one file, at once, without waiting on the rate-limited RPC.
 // Run: npm run snapshot:proofs (from web/). The public RPC rate-limits: reads are spaced and retried, so be patient.
 import { mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { VERIFIERS, listedMembers, readProbeRefusals, readProvenEpochs, rebuildProof, receiptSummary, startProofRecording, verifierPins } from "../src/stark-chain.ts";
+import { VERIFIERS, listedMembers, proofCase, readProbeRefusals, readProvenEpochs, receiptSummary, startProofRecording, verifierPins } from "../src/stark-chain.ts";
+import { pqcKey } from "../src/chain.ts";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const buckets = startProofRecording();
@@ -15,15 +18,14 @@ const epochs = await readProvenEpochs();
 console.log(`${epochs.length} proven statements: epochs ${epochs.map((e) => e.epoch).join(", ")}`);
 for (const e of epochs) {
   await verifierPins(e.verifier, listedMembers(e.call.members));
-  const r = await rebuildProof(e.tx, e.verifier);
-  console.log(`epoch ${e.epoch} (v${e.verifier.version}): ${r.words.length} words from ${r.stageTxs.length} stage txs, ${e.locks.length} lock(s) after`);
+  const { rebuild: r } = await proofCase(e.tx, e.verifier, pqcKey);
+  console.log(`epoch ${e.epoch} (v${e.verifier.version}): ${r.words} words from ${r.stageTxs.length} stage txs, ${e.locks.length} lock(s) after`);
 }
 const refusals = await readProbeRefusals();
 for (const p of refusals) {
   const v = VERIFIERS.find((x) => x.version === p.version)!;
-  const r = await rebuildProof(p.tx, v);
-  await verifierPins(v, listedMembers(r.call.members));
-  console.log(`probe v${p.version} refusal ${p.error} (epoch ${p.epoch}): ${r.words.length} words from ${r.stageTxs.length} stage txs`);
+  const { rebuild: r } = await proofCase(p.tx, v, pqcKey);
+  console.log(`probe v${p.version} refusal ${p.error} (epoch ${p.epoch}): ${r.words} words from ${r.stageTxs.length} stage txs`);
 }
 // The recorded court refusals (evidence/stark/onchain-epoch-*.json): their receipts.
 const evidence = join(here, "..", "..", "evidence", "stark");
