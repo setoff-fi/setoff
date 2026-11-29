@@ -1,0 +1,132 @@
+{
+  "at": "2026-11-29T15:13:07.854Z",
+  "chainId": "qorechain-diana",
+  "cases": [
+    {
+      "case": "higher price sent second",
+      "sentFirst": {
+        "address": "qor1w7rg6uejyxsejseslpwrde22mxmqvsm2phvcjk",
+        "price": 0.12,
+        "tx": "0B3889568D42192D6BE5559A9A3196FCAF0F47DEB011135A49A4BB55FF0609A4",
+        "height": 10975793,
+        "index": 1,
+        "code": 0
+      },
+      "sentSecond": {
+        "address": "qor1e32naykmteye0ce4qdvvru39u6x5z3ae266sg3",
+        "price": 0.5,
+        "tx": "2E2E1FB38A1F14CF462779D15801CC7EB2E2E49D4A0CFF4F289EE8364905CF17",
+        "height": 10975793,
+        "index": 0,
+        "code": 0
+      },
+      "sameBlock": true,
+      "firstInBlock": "sent second"
+    },
+    {
+      "case": "slightly higher price sent second",
+      "sentFirst": {
+        "address": "qor1w7rg6uejyxsejseslpwrde22mxmqvsm2phvcjk",
+        "price": 0.15,
+        "tx": "2EC76940E3F7CE97DC961B0AF1B8855975EB3E1CA9EF42C4AAEA283686266F40",
+        "height": 10975795,
+        "index": 1,
+        "code": 0
+      },
+      "sentSecond": {
+        "address": "qor1e32naykmteye0ce4qdvvru39u6x5z3ae266sg3",
+        "price": 0.1500004,
+        "tx": "F4CE3ACEEF9C28CDDD9C199136F3120C847BA57A40FB6930CDD50B685C20E5F1",
+        "height": 10975795,
+        "index": 0,
+        "code": 0
+      },
+      "sameBlock": true,
+      "firstInBlock": "sent second"
+    },
+    {
+      "case": "price 0.9 vs 0.15 (an integer priority would tie)",
+      "sentFirst": {
+        "address": "qor1w7rg6uejyxsejseslpwrde22mxmqvsm2phvcjk",
+        "price": 0.15,
+        "tx": "07175CFA0ABFD3FB7C5C864009437E8757A14C48DD7FD4DB63AA41910ED9EEC3",
+        "height": 10975797,
+        "index": 1,
+        "code": 0
+      },
+      "sentSecond": {
+        "address": "qor1e32naykmteye0ce4qdvvru39u6x5z3ae266sg3",
+        "price": 0.9,
+        "tx": "B0F8BB645BBB5CD5A283EC4E8512198E7E071CA5A35CE3A30D2668B8E570AC51",
+        "height": 10975797,
+        "index": 0,
+        "code": 0
+      },
+      "sameBlock": true,
+      "firstInBlock": "sent second"
+    },
+    {
+      "case": "same price, lower address first",
+      "sentFirst": {
+        "address": "qor1e32naykmteye0ce4qdvvru39u6x5z3ae266sg3",
+        "price": 0.15,
+        "tx": "95945C5DF7D05FA54B763870E3B40FDC7068DCD6F4EE0C867C6C81B05BB07F91",
+        "height": 10975799,
+        "index": 1,
+        "code": 0
+      },
+      "sentSecond": {
+        "address": "qor1w7rg6uejyxsejseslpwrde22mxmqvsm2phvcjk",
+        "price": 0.15,
+        "tx": "1E368FF8022DFDF751D70431B96F4E7FC9814D3A5478F5ED672E3378A96D05E7",
+        "height": 10975799,
+        "index": 0,
+        "code": 0
+      },
+      "sameBlock": true,
+      "firstInBlock": "sent second"
+    },
+    {
+      "case": "same price, higher address first",
+      "sentFirst": {
+        "address": "qor1w7rg6uejyxsejseslpwrde22mxmqvsm2phvcjk",
+        "price": 0.15,
+        "tx": "939BA1DEBB8F7FABC3C82E8CB0D749F42439A236B7F725BCB008E272CB2B4361",
+        "height": 10975801,
+        "index": 0,
+        "code": 0
+      },
+      "sentSecond": {
+        "address": "qor1e32naykmteye0ce4qdvvru39u6x5z3ae266sg3",
+        "price": 0.15,
+        "tx": "748CCEFEF8EC862E9137E84DD38BA548B333E1772F2033775369A7AA79B1A730",
+        "height": 10975801,
+        "index": 1,
+        "code": 0
+      },
+      "sameBlock": true,
+      "firstInBlock": "sent first"
+    },
+    {
+      "case": "lower price sent first, lower address",
+      "sentFirst": {
+        "address": "qor1e32naykmteye0ce4qdvvru39u6x5z3ae266sg3",
+        "price": 0.12,
+        "tx": "737498F7FB2AE65EB835AAC4891C9548516666E98CF85535E922CC252321E261",
+        "height": 10975803,
+        "index": 1,
+        "code": 0
+      },
+      "sentSecond": {
+        "address": "qor1w7rg6uejyxsejseslpwrde22mxmqvsm2phvcjk",
+        "price": 0.5,
+        "tx": "873B2C32986A8080486255734D95B4A31A3D43889E00F3B1A3F462FB79C6E821",
+        "height": 10975803,
+        "index": 0,
+        "code": 0
+      },
+      "sameBlock": true,
+      "firstInBlock": "sent second"
+    }
+  ]
+}
