@@ -1,4 +1,4 @@
-import { PERSONAS } from "../config.ts";
+import { PERSONAS, personaNames } from "../config.ts";
 import { useChain } from "../data.tsx";
 import { fleetOthers } from "../fleet.ts";
 import { Netting, useNettingPicture } from "../Netting.tsx";
@@ -47,7 +47,7 @@ export function Overview() {
           </a>
 
           <p className="lede">
-            Halden Pay, Corvid Remit and Tessel Wallet post every obligation sealed with ML-KEM-1024, so the chain learns
+            {personaNames()} post every obligation sealed with ML-KEM-1024, so the chain learns
             nothing about who paid whom. At the close, the members co-sign the netted plan with ML-DSA-87 and only the
             net transfers reach a fraud-proof qledger-v1 rollup. The netting itself is <strong>proven by a post-quantum STARK,
             verified on chain</strong> by a Solidity contract on QoreChain: no elliptic curve, no trusted setup, and the obligations

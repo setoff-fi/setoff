@@ -52,6 +52,7 @@ main.main-landing { max-width: none; padding: 0; }
 .hs text { font-family: var(--sans); }
 .hs-member { fill: var(--sheet); stroke: var(--ink); stroke-width: 1.5; }
 .hs-initials { fill: var(--ink); font-size: 15px; font-weight: 600; letter-spacing: 0.02em; }
+.hs-name { fill: var(--mute); font-size: 10px; letter-spacing: 0.03em; }
 .hs-inbox-frame { fill: rgba(18, 38, 31, 0.02); stroke: var(--mute); stroke-dasharray: 3 4; }
 .hs-sealed {
   transform-box: fill-box; transform-origin: center;

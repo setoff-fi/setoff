@@ -1,17 +1,13 @@
 // The landing's hero picture, in three beats: obligations arrive sealed, a STARK folds the netting, QoreChain's EVM
 // stamps it verified. It loops while on screen; with prefers-reduced-motion it shows the last beat and stays still.
 import { useEffect, useRef, useState } from "react";
+import { PERSONAS, personaNames } from "./config.ts";
 import { friRows, phaseAt, type Phase } from "./landing.ts";
 
-const MEMBERS = [
-  { x: 90, short: "HP" },
-  { x: 240, short: "CR" },
-  { x: 390, short: "TW" },
-];
-/** Six sealed obligations: who posted each one, and its drawn length (sealed posts are all about 4.8 KB). */
-const SEALED = [
-  { from: 0, w: 196 }, { from: 1, w: 188 }, { from: 2, w: 200 }, { from: 0, w: 192 }, { from: 2, w: 184 }, { from: 1, w: 198 },
-];
+/** The trading members (deployments/personas.json), spread evenly across the top of the picture. */
+const MEMBERS = PERSONAS.map((p, i) => ({ x: PERSONAS.length === 1 ? 240 : 40 + (400 * i) / (PERSONAS.length - 1), short: p.short, name: p.name }));
+/** Six sealed obligations, one from each member in turn, and each drawn length (sealed posts are all about 4.8 KB). */
+const SEALED = [196, 188, 200, 192, 184, 198].map((w, i) => ({ from: (i * 2 + Math.floor((i * 2) / MEMBERS.length)) % MEMBERS.length, w }));
 const ROWS = friRows();
 /** Query positions highlighted on each FRI layer (a drawing, not the real query set). */
 const QUERIES = [[3, 11, 20, 27], [3, 11], [3, 4], [1, 3], [1], [0]];
@@ -66,7 +62,7 @@ export function HeroSequence({ phase, epoch, verifier }: { phase: Phase; epoch: 
     <svg className="hs" data-phase={phase} viewBox="0 0 480 540" role="img" aria-labelledby="hs-t hs-d">
       <title id="hs-t">Sealed obligations, proven by a STARK, verified on QoreChain</title>
       <desc id="hs-d">
-        Halden Pay, Corvid Remit and Tessel Wallet post six obligations sealed with ML-KEM-1024. A hash-based STARK folds
+        {personaNames()} post obligations sealed with ML-KEM-1024. A hash-based STARK folds
         the netting of them layer by layer. {verifier} on QoreChain's EVM verifies the proof: epoch {epoch} verified.
       </desc>
       <defs>
@@ -92,8 +88,10 @@ export function HeroSequence({ phase, epoch, verifier }: { phase: Phase; epoch: 
       <g className="hs-members">
         {MEMBERS.map((m) => (
           <g key={m.short} transform={`translate(${m.x} 46)`}>
+            <title>{m.name}</title>
             <circle r="23" className="hs-member" />
             <text className="hs-initials" y="5" textAnchor="middle">{m.short}</text>
+            <text className="hs-name" y="38" textAnchor="middle">{m.name.split(" ")[0]}</text>
           </g>
         ))}
       </g>

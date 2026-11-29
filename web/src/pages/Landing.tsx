@@ -1,6 +1,6 @@
 // The home page: what Setoff is in one screen, the live proof of it, and where to go next.
 import { useEffect, useState, type ReactNode } from "react";
-import { REPO, evidenceUrl, evmReceiptCurl } from "../config.ts";
+import { REPO, evidenceUrl, evmReceiptCurl, personaNames } from "../config.ts";
 import { useChain } from "../data.tsx";
 import { dataSource, recordedFirst, recordingTime } from "../net.ts";
 import { HeroSequence, useHeroPhase } from "../HeroSequence.tsx";
@@ -130,7 +130,7 @@ function Hero({ strip }: { strip: StarkStrip }) {
             <span>No outsider sees the obligations.</span> <span className="lp-h-2">Anyone can verify the netting.</span>
           </h1>
           <p className="lp-lede">
-            Halden Pay, Corvid Remit and Tessel Wallet owe each other all day. They record every obligation sealed, co-sign
+            {personaNames()} owe each other all day. They record every obligation sealed, co-sign
             the net with ML-DSA-87, and an honest-verifier zero-knowledge STARK that QoreChain's EVM verifies on chain proves the
             netting ({provenLine(strip)}). Only the difference moves. The operator relays the obligations and reads them;
             the public, the chain and non-members do not.
