@@ -10,11 +10,13 @@ inputs and the operator's signature from the `proveStaged` (or ProofProbe `probe
   * the statement binding: scope, sha256(statement), count, members/nets sanity, and the deterministic plan (§3.3)
     recomputed from the nets and compared with the statement's payments;
   * the Fiat–Shamir transcript (Keccak-256, implemented here: hashlib's sha3_256 is not Keccak);
-  * the AIR's 78 transition and 13 boundary constraints at the out-of-domain point z (Poseidon/Hades round constants
-    recomputed from SHA-256("Hades" ‖ i), periodic columns by Lagrange on ⟨ω_128⟩), against H(z);
+  * the AIR's transition and boundary constraints at the out-of-domain point z (v1/v2: 4 member and 16 obligation
+    slots, 78 + 13 constraints; v3: 8 and 64 slots, 114 + 23, with the two-length commitment), Poseidon/Hades round
+    constants recomputed from SHA-256("Hades" ‖ i), periodic columns by Lagrange on ⟨ω_128⟩, against H(z);
   * the DEEP composition at every query, every Merkle path, every FRI fold, the remainder and the proof of work;
-  * with dilithium-py installed and the chain reachable, the operator's ML-DSA-87 signature over
-    "SETOFF/v1/netproof" | H(statement) | C | imageId under the key whose keccak256 the verifier pinned.
+  * with dilithium-py installed and the chain reachable, the ML-DSA-87 signatures under the keys whose keccak256 the
+    verifier pinned: v1 the operator's over "SETOFF/v1/netproof" | H(statement) | C | imageId; v2 / v3 the operator's
+    over the statement and every listed member's cosign2 / cosign3 over (court, H(statement), C, members, imageId).
 
 The proof-system parameters (blowup, FRI layers, queries, grinding) are those of the verifier contract the proof was
 sent to (PARAMS below), never the ones a proof file claims; a file with no verifier is matched by its length.
@@ -131,11 +133,51 @@ class Reject(Exception):
     """The proof (or its statement binding) is not valid; the message says where it failed."""
 
 
-class Params:
-    """A STARK parameter set. The AIR (40 columns, 1024 constrained rows interleaved with 1024 random rows) is fixed;
-    the proof system around it is not."""
+class Shape:
+    """The AIR's shape (§3.13): M member slots and S obligation slots. Per obligation slot x: amount, M debtor flags, M
+    creditor flags, two bits and two accumulators; then M balances, the count, the Poseidon state and its powers. v1/v2:
+    M = 4, S = 16 (2048 × 40 trace); v3: M = 8, S = 64 (8192 × 60), with the two-length commitment (C after 16 slots
+    when count ≤ 16, after all S slots otherwise)."""
 
-    def __init__(self, name, log_trace, log_blowup, fri_layers, queries, grinding_bits, seed_tag, shift=3, param_digest=False, version=1):
+    def __init__(self, members, slots):
+        self.members, self.slots = members, slots
+        self.blocks = slots // 2
+        self.rows = BLOCK * self.blocks
+        self.log_rows = self.rows.bit_length() - 1
+        self.log_trace = self.log_rows + 1
+        self.sw = 1 + 2 * members + 4
+        self.bal = 2 * self.sw
+        self.cnt = self.bal + members
+        self.s = self.cnt + 1
+        self.q = self.s + 3
+        self.w = self.s + 6
+        self.width = self.s + 9
+        self.commit_row = (self.blocks - 1) * BLOCK + ROUNDS
+        self.two_length = slots > SMALL_SLOTS
+        self.small_commit_row = (SMALL_SLOTS // 2 - 1) * BLOCK + ROUNDS
+        self.small_end_row = (SMALL_SLOTS // 2) * BLOCK - 1
+        self.n_transition = 2 * (2 * members + 4 + 8 + 2 * members + 1) + 15 + members + 1
+        self.n_boundary = 3 + members + 1 + (2 if self.two_length else 0) + members + 1
+        k = -(-members // 4)
+        top = 1 << 54
+        self.d_coef = [4 * (m % 4) + top * k * (m // 4) for m in range(members)]
+        self.c_coef = [(m % 4) + top * (m // 4) for m in range(members)]
+
+    def amount(self, x): return self.sw * x
+    def debtor(self, x, m): return self.sw * x + 1 + m
+    def creditor(self, x, m): return self.sw * x + 1 + self.members + m
+    def bit(self, x, j): return self.sw * x + 1 + 2 * self.members + j  # j = 0: amount − 1, j = 1: 10^15 − amount
+    def acc(self, x, j): return self.sw * x + 3 + 2 * self.members + j
+
+
+class Params:
+    """A STARK parameter set: the AIR's shape (Shape) and the proof system around it."""
+
+    def __init__(self, name, log_trace, log_blowup, fri_layers, queries, grinding_bits, seed_tag, shift=3, param_digest=False, version=1,
+                 shape=None):
+        self.shape = shape or SHAPE_V2
+        if log_trace != self.shape.log_trace:
+            raise ValueError(f"log_trace {log_trace} does not fit the AIR ({self.shape.log_trace})")
         self.name, self.log_trace, self.log_blowup = name, log_trace, log_blowup
         self.fri_layers, self.queries, self.grinding_bits = fri_layers, queries, grinding_bits
         self.seed_tag, self.shift = seed_tag, shift
@@ -149,10 +191,11 @@ class Params:
         # word layout
         self.n_roots = 2 + fri_layers
         self.ood = self.n_roots
-        self.rem = self.ood + 2 * WIDTH + 1
+        width = self.shape.width
+        self.rem = self.ood + 2 * width + 1
         self.nonce = self.rem + (1 << self.log_rem)
         self.q0 = self.nonce + 1
-        self.q_stride = WIDTH + self.log_lde + 2 + self.log_lde + sum(2 + self.log_lde - 1 - l for l in range(fri_layers))
+        self.q_stride = width + self.log_lde + 2 + self.log_lde + sum(2 + self.log_lde - 1 - l for l in range(fri_layers))
         self.words = self.q0 + queries * self.q_stride
 
     @property
@@ -160,43 +203,48 @@ class Params:
         return self.queries * self.log_blowup + self.grinding_bits
 
     def __repr__(self):
-        return (f"{self.name}: blowup {1 << self.log_blowup}, LDE {1 << self.log_lde}, {self.fri_layers} FRI layers, "
+        return (f"{self.name}: {self.shape.members} members, {self.shape.slots} obligations, blowup {1 << self.log_blowup}, LDE {1 << self.log_lde}, {self.fri_layers} FRI layers, "
                 f"remainder < {1 << self.log_rem}, {self.queries} queries, {self.grinding_bits}-bit grinding "
                 f"({self.conjectured_bits} bits conjectured), {self.words} words")
 
 
-# The AIR (§3.13): fixed shape.
-WIDTH = 40
-LOG_ROWS = 10
-ROWS = 1 << LOG_ROWS
+# The AIR (§3.13): what every shape shares.
 BLOCK = 128
 ROUNDS_FULL, ROUNDS_PARTIAL = 8, 83
 ROUNDS = ROUNDS_FULL + ROUNDS_PARTIAL
 AMOUNT_BITS = 50
 MAX_AMOUNT = 10**15
-COMMIT_ROW = (ROWS // BLOCK - 1) * BLOCK + ROUNDS
-N_TRANSITION, N_BOUNDARY = 2 * 29 + 20, 13
+SMALL_SLOTS = 16
+SHAPE_V2 = Shape(4, 16)  # v1 and v2
+SHAPE_V3 = Shape(8, 64)  # v3 (NettingVerifierV3, court v8)
+assert (SHAPE_V2.width, SHAPE_V2.n_transition, SHAPE_V2.n_boundary) == (40, 78, 13)
+assert (SHAPE_V3.width, SHAPE_V3.n_transition, SHAPE_V3.n_boundary) == (60, 114, 23)
 
 V1 = Params("v1", log_trace=11, log_blowup=3, fri_layers=7, queries=36, grinding_bits=22, seed_tag=b"SETOFF/v1/stark-netting")
 # NettingVerifierV2 (court v7): 80 queries, 26 bits, its own seed tag and the parameter digest; the operator signs the
 # statement and every listed member signs cosign2 (checked by check_signatures).
 V2 = Params("v2", log_trace=11, log_blowup=3, fri_layers=7, queries=80, grinding_bits=26, seed_tag=b"SETOFF/v2/stark-netting",
             param_digest=True, version=2)
+# NettingVerifierV3 (court v8): v2's knobs on the 8-member, 64-obligation AIR (LDE 2^17, 9 FRI layers); the members sign
+# cosign3 (eight slots).
+V3 = Params("v3", log_trace=13, log_blowup=3, fri_layers=9, queries=80, grinding_bits=26, seed_tag=b"SETOFF/v3/stark-netting",
+            param_digest=True, version=3, shape=SHAPE_V3)
 # Parameter sets by the verifier contract that checks them (lower-case address). New verifiers are added here or as a
 # `starkParams` entry of deployments/qorechain-diana.json.
 VERIFIER_PARAMS = {"0x49e3f5bddb228d510a94b7311426dc5302b9d4b1": V1}
-KNOWN_PARAMS = [V1, V2]
-SLOTS, MEMBERS = 16, 4
+KNOWN_PARAMS = [V1, V2, V3]
 
 
 def params_from(d, name):
     """A parameter set from a dict: blowup (or logBlowup), friLayers, queries, grindingBits, optional seedTag,
-    paramDigest (true: the v2 seed) and version (2: statement + member co-signatures)."""
+    paramDigest (true: the v2/v3 seed) and version (2: statement + member cosign2; 3: the v3 AIR and cosign3)."""
     log_blowup = d["logBlowup"] if "logBlowup" in d else int(d["blowup"]).bit_length() - 1
     flag = d.get("paramDigest", False)
-    return Params(name, int(d.get("logTrace", 11)), int(log_blowup), int(d["friLayers"]), int(d["queries"]),
+    version = int(d.get("version", 1))
+    return Params(name, int(d.get("logTrace", 13 if version == 3 else 11)), int(log_blowup), int(d["friLayers"]), int(d["queries"]),
                   int(d["grindingBits"]), d.get("seedTag", "SETOFF/v1/stark-netting").encode(),
-                  param_digest=flag is True or str(flag).lower() == "true", version=int(d.get("version", 1)))
+                  param_digest=flag is True or str(flag).lower() == "true", version=version,
+                  shape=SHAPE_V3 if version == 3 else SHAPE_V2)
 
 
 def _deployed_params(verifier):
@@ -260,14 +308,15 @@ class Transcript:
 
 def param_digest(params):
     """keccak256 of 13 uint256 words: WIDTH, LOG_TRACE, LOG_BLOWUP, LOG_LDE, FRI_LAYERS, remainder size, queries,
-    grinding bits, Poseidon rounds, AMOUNT_BITS, MAX_AMOUNT, SLOTS, MEMBERS (core paramDigest, NettingStarkV2)."""
-    ws = [WIDTH, params.log_trace, params.log_blowup, params.log_lde, params.fri_layers, 1 << params.log_rem,
-          params.queries, params.grinding_bits, ROUNDS, AMOUNT_BITS, MAX_AMOUNT, SLOTS, MEMBERS]
+    grinding bits, Poseidon rounds, AMOUNT_BITS, MAX_AMOUNT, SLOTS, MEMBERS (core paramDigest, NettingStarkV2/V3)."""
+    sh = params.shape
+    ws = [sh.width, params.log_trace, params.log_blowup, params.log_lde, params.fri_layers, 1 << params.log_rem,
+          params.queries, params.grinding_bits, ROUNDS, AMOUNT_BITS, MAX_AMOUNT, sh.slots, sh.members]
     return keccak256(b"".join(be32(w) for w in ws))
 
 
 def seed_bytes(params, pub):
-    """tag [‖ paramDigest] ‖ H(statement) ‖ C ‖ count ‖ int256 nets[4] ‖ uint256(address) members[4], 32-byte words."""
+    """tag [‖ paramDigest] ‖ H(statement) ‖ C ‖ count ‖ int256 nets[M] ‖ uint256(address) members[M], 32-byte words."""
     out = params.seed_tag + (param_digest(params) if params.param_digest else b"")
     out += pub["statementHash"] + be32(pub["commitment"]) + be32(pub["count"])
     out += b"".join(be32(n % (1 << 256)) for n in pub["nets"])
@@ -301,9 +350,9 @@ def periodic_values(r):
             int(r == AMOUNT_BITS - 1)]
 
 
-def periodic_at(x):
+def periodic_at(x, sh):
     """The periodic columns at x: each is q(x^(ROWS/BLOCK)), q interpolating its 128 values on ⟨ω_128⟩."""
-    y = pow(x, ROWS // BLOCK, P)
+    y = pow(x, sh.rows // BLOCK, P)
     w = root_of_unity(7)
     scale = (pow(y, BLOCK, P) - 1) * inv(BLOCK) % P
     out = [0] * 10
@@ -321,112 +370,106 @@ def mds(a, b, c):
     return (3 * a + b + c) % P, (a - b + c) % P, (a + b - 2 * c) % P
 
 
-class Cols:
-    """Column indices (§3.13 AIR): per slot x, 13 columns; then balances, count, Poseidon state and its powers."""
-    @staticmethod
-    def amount(x): return 13 * x
-    @staticmethod
-    def debtor(x, m): return 13 * x + 1 + m
-    @staticmethod
-    def creditor(x, m): return 13 * x + 5 + m
-    @staticmethod
-    def bit(x, j): return 13 * x + 9 + j           # j = 0: amount − 1, j = 1: 10^15 − amount
-    @staticmethod
-    def acc(x, j): return 13 * x + 11 + j
-    BAL, CNT, S, Q, W = 26, 30, 31, 34, 37
-
-
-def _packed(row, x):
-    v = 16 * row[Cols.amount(x)]
-    for m in range(4):
-        v += 4 * m * row[Cols.debtor(x, m)] + m * row[Cols.creditor(x, m)]
+def _packed(sh, row, x):
+    v = 16 * row[sh.amount(x)]
+    for m in range(sh.members):
+        v += sh.d_coef[m] * row[sh.debtor(x, m)] + sh.c_coef[m] * row[sh.creditor(x, m)]
     return v % P
 
 
-def _active(row, x):
-    return sum(row[Cols.debtor(x, m)] for m in range(4)) % P
+def _active(sh, row, x):
+    return sum(row[sh.debtor(x, m)] for m in range(sh.members)) % P
 
 
-def _balance_step(row, m):
+def _balance_step(sh, row, m):
     inv128 = inv(BLOCK)
-    s = sum(row[Cols.amount(x)] * (row[Cols.creditor(x, m)] - row[Cols.debtor(x, m)]) for x in (0, 1))
+    s = sum(row[sh.amount(x)] * (row[sh.creditor(x, m)] - row[sh.debtor(x, m)]) for x in (0, 1))
     return s * inv128 % P
 
 
-def _count_step(row):
-    return (_active(row, 0) + _active(row, 1)) * inv(BLOCK) % P
+def _count_step(sh, row):
+    return (_active(sh, row, 0) + _active(sh, row, 1)) * inv(BLOCK) % P
 
 
-def transition_values(cur, nxt, per, valid):
-    """The 78 transition constraints, in the protocol's order (this order fixes the α powers)."""
+def transition_values(sh, cur, nxt, per, valid):
+    """The transition constraints, in the protocol's order (this order fixes the α powers)."""
     k0, k1, k2, rf, rp, idle, last, start, acc, chk = per
     out = []
     boolean = lambda v: v * (v - 1) % P  # noqa: E731
     inner = (1 - last) % P
     for x in (0, 1):
         sd = sc = dc = bad = 0
-        for m in range(4):
-            d, c = cur[Cols.debtor(x, m)], cur[Cols.creditor(x, m)]
+        for m in range(sh.members):
+            d, c = cur[sh.debtor(x, m)], cur[sh.creditor(x, m)]
             out += [boolean(d), boolean(c)]
             sd, sc, dc = sd + d, sc + c, dc + d * c
             bad += (1 - valid[m]) * (d + c)
         out += [boolean(sd % P), (sc - sd) % P, dc % P, bad % P]
-        amt = cur[Cols.amount(x)]
-        bx, by, ax, ay = Cols.bit(x, 0), Cols.bit(x, 1), Cols.acc(x, 0), Cols.acc(x, 1)
+        amt = cur[sh.amount(x)]
+        bx, by, ax, ay = sh.bit(x, 0), sh.bit(x, 1), sh.acc(x, 0), sh.acc(x, 1)
         out += [boolean(cur[bx]), boolean(cur[by])]
         out += [start * (cur[ax] - cur[bx]) % P, start * (cur[ay] - cur[by]) % P]
         out += [acc * (nxt[ax] - 2 * cur[ax] - nxt[bx]) % P, acc * (nxt[ay] - 2 * cur[ay] - nxt[by]) % P]
         out += [chk * (cur[ax] - (amt - sd)) % P, chk * (cur[ay] - (sd * MAX_AMOUNT - amt)) % P]
-        for k in range(9):  # amount, debtor flags, creditor flags stay constant inside a block
-            out.append(inner * (nxt[13 * x + k] - cur[13 * x + k]) % P)
-    y = [(cur[Cols.S + j] + kj) % P for j, kj in enumerate((k0, k1, k2))]
-    out += [(cur[Cols.Q + j] - y[j] * y[j]) % P for j in range(3)]
-    out += [(cur[Cols.W + j] - cur[Cols.Q + j] * y[j]) % P for j in range(3)]
+        for k in range(1 + 2 * sh.members):  # amount, debtor flags, creditor flags stay constant inside a block
+            out.append(inner * (nxt[sh.sw * x + k] - cur[sh.sw * x + k]) % P)
+    S, Q, W = sh.s, sh.q, sh.w
+    y = [(cur[S + j] + kj) % P for j, kj in enumerate((k0, k1, k2))]
+    out += [(cur[Q + j] - y[j] * y[j]) % P for j in range(3)]
+    out += [(cur[W + j] - cur[Q + j] * y[j]) % P for j in range(3)]
     sel = (rf + rp) % P
-    u = ((rf * cur[Cols.W] + rp * y[0]) % P, (rf * cur[Cols.W + 1] + rp * y[1]) % P, sel * cur[Cols.W + 2] % P)
+    u = ((rf * cur[W] + rp * y[0]) % P, (rf * cur[W + 1] + rp * y[1]) % P, sel * cur[W + 2] % P)
     mixed = mds(*u)
-    out += [(sel * nxt[Cols.S + j] - mixed[j]) % P for j in range(3)]
-    out += [idle * (nxt[Cols.S + j] - cur[Cols.S + j]) % P for j in range(3)]
-    out.append(last * (nxt[Cols.S] - cur[Cols.S] - _packed(nxt, 0)) % P)
-    out.append(last * (nxt[Cols.S + 1] - cur[Cols.S + 1] - _packed(nxt, 1)) % P)
-    out.append(last * (nxt[Cols.S + 2] - cur[Cols.S + 2]) % P)
-    out += [(nxt[Cols.BAL + m] - cur[Cols.BAL + m] - _balance_step(cur, m)) % P for m in range(4)]
-    out.append((nxt[Cols.CNT] - cur[Cols.CNT] - _count_step(cur)) % P)
-    assert len(out) == N_TRANSITION
+    out += [(sel * nxt[S + j] - mixed[j]) % P for j in range(3)]
+    out += [idle * (nxt[S + j] - cur[S + j]) % P for j in range(3)]
+    out.append(last * (nxt[S] - cur[S] - _packed(sh, nxt, 0)) % P)
+    out.append(last * (nxt[S + 1] - cur[S + 1] - _packed(sh, nxt, 1)) % P)
+    out.append(last * (nxt[S + 2] - cur[S + 2]) % P)
+    out += [(nxt[sh.bal + m] - cur[sh.bal + m] - _balance_step(sh, cur, m)) % P for m in range(sh.members)]
+    out.append((nxt[sh.cnt] - cur[sh.cnt] - _count_step(sh, cur)) % P)
+    assert len(out) == sh.n_transition
     return out
 
 
-def boundary_groups(cur, commitment, nets_fe, count):
-    """(row, constraints) — first row: sponge input and zero sums; commit row: s0 = C; last row: the public sums."""
-    first = [(cur[Cols.S] - _packed(cur, 0)) % P, (cur[Cols.S + 1] - _packed(cur, 1)) % P]
-    first += [cur[Cols.BAL + m] for m in range(4)] + [cur[Cols.CNT]]
-    commit = [(cur[Cols.S] - commitment) % P]
-    lastrow = [(cur[Cols.BAL + m] + _balance_step(cur, m) - nets_fe[m]) % P for m in range(4)]
-    lastrow.append((cur[Cols.CNT] + _count_step(cur) - count) % P)
-    return [(0, first), (COMMIT_ROW, commit), (ROWS - 1, lastrow)]
+def boundary_groups(sh, cur, commitment, nets_fe, count):
+    """(row, constraints) — first row: sponge input and zero sums; commit row: s0 = C; last row: the public sums. v3
+    (two-length): s0 = C at the last block's commit row only when count > 16, at block 7's when count ≤ 16, where also
+    the count is already complete at the end of block 7 (the slots after the 16th are empty)."""
+    S = sh.s
+    first = [(cur[S] - _packed(sh, cur, 0)) % P, (cur[S + 1] - _packed(sh, cur, 1)) % P]
+    first += [cur[sh.bal + m] for m in range(sh.members)] + [cur[sh.cnt]]
+    lastrow = [(cur[sh.bal + m] + _balance_step(sh, cur, m) - nets_fe[m]) % P for m in range(sh.members)]
+    count_end = (cur[sh.cnt] + _count_step(sh, cur) - count) % P
+    lastrow.append(count_end)
+    dc = (cur[S] - commitment) % P
+    if not sh.two_length:
+        return [(0, first), (sh.commit_row, [dc]), (sh.rows - 1, lastrow)]
+    small = 1 if count <= SMALL_SLOTS else 0
+    return [(0, first), (sh.commit_row, [(1 - small) * dc % P]), (sh.small_commit_row, [small * dc % P]),
+            (sh.small_end_row, [small * count_end % P]), (sh.rows - 1, lastrow)]
 
 
-def composition_at_z(z, ood_z, ood_zw, alpha, pub):
-    """Σ α^k C_k(z) / Z_k(z) over the transition constraints (vanishing on rows 0..1022) and the boundary groups."""
-    w_rows = root_of_unity(LOG_ROWS)
+def composition_at_z(sh, z, ood_z, ood_zw, alpha, pub):
+    """Σ α^k C_k(z) / Z_k(z) over the transition constraints (vanishing on rows 0..ROWS−2) and the boundary groups."""
+    w_rows = root_of_unity(sh.log_rows)
     valid = [0 if m == bytes(20) else 1 for m in pub["members"]]
     nets_fe = [n % P for n in pub["nets"]]
-    terms = transition_values(ood_z, ood_zw, periodic_at(z), valid)
+    terms = transition_values(sh, ood_z, ood_zw, periodic_at(z, sh), valid)
     a_pow, acc = 1, 0
     for t in terms:
         acc = (acc + a_pow * t) % P
         a_pow = a_pow * alpha % P
-    last_point = pow(w_rows, ROWS - 1, P)
-    h = acc * (z - last_point) % P * inv(pow(z, ROWS, P) - 1) % P
+    last_point = pow(w_rows, sh.rows - 1, P)
+    h = acc * (z - last_point) % P * inv(pow(z, sh.rows, P) - 1) % P
     n_bd = 0
-    for row, group in boundary_groups(ood_z, pub["commitment"], nets_fe, pub["count"] % P):
+    for row, group in boundary_groups(sh, ood_z, pub["commitment"], nets_fe, pub["count"] % P):
         s = 0
         for v in group:
             s = (s + a_pow * v) % P
             a_pow = a_pow * alpha % P
             n_bd += 1
         h = (h + s * inv(z - pow(w_rows, row, P))) % P
-    assert n_bd == N_BOUNDARY
+    assert n_bd == sh.n_boundary
     return h
 
 
@@ -448,6 +491,14 @@ def leaf_of(values):
 def verify_stark(pub, words, params):
     """Raises Reject unless `words` is a valid proof for `pub` under `params`. Returns the query positions."""
     pr = params
+    sh = pr.shape
+    WIDTH = sh.width
+    if len(pub["members"]) != sh.members or len(pub["nets"]) != sh.members:
+        raise Reject(f"{pr.name} takes {sh.members} member slots")
+    if not 0 <= pub["count"] <= sh.slots:
+        raise Reject(f"count {pub['count']} is outside 0..{sh.slots}")
+    if any(not -(1 << 128) < n < 1 << 128 for n in pub["nets"]):
+        raise Reject("a net is outside ±2^128")
     if len(words) != pr.words:
         raise Reject(f"proof has {len(words)} words, {pr.name} expects {pr.words}")
     if any(not 0 <= w < 1 << 256 for w in words):
@@ -468,15 +519,15 @@ def verify_stark(pub, words, params):
     alpha = tx.challenge()
     tx.absorb(hr_root)
     z = tx.challenge()
-    if pow(z, ROWS, P) == 1:
+    if pow(z, sh.rows, P) == 1:
         raise Reject("z lies in the trace domain")
-    zw = z * root_of_unity(LOG_ROWS) % P
+    zw = z * root_of_unity(sh.log_rows) % P
     ood_z = [fe(pr.ood + k) for k in range(WIDTH)]
     ood_zw = [fe(pr.ood + WIDTH + k) for k in range(WIDTH)]
     ood_h = fe(pr.ood + 2 * WIDTH)
     tx.absorb_words(ood_z + ood_zw + [ood_h])
     gamma = tx.challenge()
-    if composition_at_z(z, ood_z, ood_zw, alpha, pub) != ood_h:
+    if composition_at_z(sh, z, ood_z, ood_zw, alpha, pub) != ood_h:
         raise Reject("out-of-domain: H(z) differs from the AIR's composition at z")
     betas = []
     for r in fri_roots:
@@ -676,6 +727,9 @@ SEL_PROVE_STAGED = selector("proveStaged" + PROVE_SIG)
 SEL_PROBE = selector("probe" + PROVE_SIG)
 SEL_PROVE_STAGED_V2 = selector("proveStaged" + PROVE_SIG_V2)
 SEL_PROBE_V2 = selector("probe" + PROVE_SIG_V2)
+PROVE_SIG_V3 = "(bytes,address[8],int256[8],uint256,bytes,bytes[8],bytes32)"  # eight slots, every member's cosign3
+SEL_PROVE_STAGED_V3 = selector("proveStaged" + PROVE_SIG_V3)
+SEL_PROBE_V3 = selector("probe" + PROVE_SIG_V3)
 TOPIC_STAGED = keccak256(b"ProofStaged(address,bytes32,uint256)")
 TOPIC_PROVEN = keccak256(b"NettingProven(bytes32,uint64,uint256,uint32,address)")
 TOPIC_REFUSED = keccak256(b"ProveRefused(bytes32,bytes4,bytes)")
@@ -685,20 +739,22 @@ SEL_INVALID_PROOF = selector("InvalidProof()")
 
 def decode_prove(inp: bytes):
     sel, a = inp[:4], inp[4:]
-    if sel not in (SEL_PROVE_STAGED, SEL_PROBE, SEL_PROVE_STAGED_V2, SEL_PROBE_V2):
+    if sel not in (SEL_PROVE_STAGED, SEL_PROBE, SEL_PROVE_STAGED_V2, SEL_PROBE_V2, SEL_PROVE_STAGED_V3, SEL_PROBE_V3):
         raise Reject(f"unknown prove selector 0x{sel.hex()}")
-    v2 = sel in (SEL_PROVE_STAGED_V2, SEL_PROBE_V2)
-    members = [a[32 * i + 12:32 * i + 32] for i in range(1, 5)]
-    nets = [_word(a, i) - (1 << 256) if _word(a, i) >> 255 else _word(a, i) for i in range(5, 9)]
-    out = {"via": "probe" if sel in (SEL_PROBE, SEL_PROBE_V2) else "proveStaged", "statement": _dyn_bytes(a, _word(a, 0)),
-           "members": members, "nets": nets, "commitment": _word(a, 9), "signature": _dyn_bytes(a, _word(a, 10)),
-           "version": 2 if v2 else 1}
-    if v2:
-        base = _word(a, 11)  # bytes[4]: four offsets relative to `base`, then the bytes
-        out["memberSigs"] = [_dyn_bytes(a, base + _word(a[base:], i)) for i in range(4)]
-        out["id"] = a[32 * 12:32 * 13]
+    version = 3 if sel in (SEL_PROVE_STAGED_V3, SEL_PROBE_V3) else 2 if sel in (SEL_PROVE_STAGED_V2, SEL_PROBE_V2) else 1
+    m = 8 if version == 3 else 4
+    members = [a[32 * i + 12:32 * i + 32] for i in range(1, 1 + m)]
+    nets = [_word(a, i) - (1 << 256) if _word(a, i) >> 255 else _word(a, i) for i in range(1 + m, 1 + 2 * m)]
+    c = 1 + 2 * m  # word of the commitment
+    out = {"via": "probe" if sel in (SEL_PROBE, SEL_PROBE_V2, SEL_PROBE_V3) else "proveStaged", "statement": _dyn_bytes(a, _word(a, 0)),
+           "members": members, "nets": nets, "commitment": _word(a, c), "signature": _dyn_bytes(a, _word(a, c + 1)),
+           "version": version}
+    if version >= 2:
+        base = _word(a, c + 2)  # bytes[m]: m offsets relative to `base`, then the bytes
+        out["memberSigs"] = [_dyn_bytes(a, base + _word(a[base:], i)) for i in range(m)]
+        out["id"] = a[32 * (c + 3):32 * (c + 4)]
     else:
-        out["id"] = a[32 * 11:32 * 12]
+        out["id"] = a[32 * (c + 2):32 * (c + 3)]
     return out
 
 
@@ -800,12 +856,15 @@ def _registered_key(addr20):
 
 
 def cosign2_message(court, statement_hash, commitment, members, image_id):
-    return b"SETOFF/v1/cosign2" + court + statement_hash + be32(commitment) + b"".join(members) + image_id
+    """cosign2 (four slots, court v7) or, with eight member slots, cosign3 (court v8)."""
+    tag = b"SETOFF/v1/cosign3" if len(members) == 8 else b"SETOFF/v1/cosign2"
+    return tag + court + statement_hash + be32(commitment) + b"".join(members) + image_id
 
 
 def check_operator_signature(verifier, call):
     """v1: ML-DSA-87 over the netproof message, under the operator key the verifier pinned (keccak256 of it).
-    v2: the operator's ML-DSA-87 over the statement bytes, and every listed member's cosign2 under its pinned key."""
+    v2 / v3: the operator's ML-DSA-87 over the statement bytes, and every listed member's cosign2 / cosign3 under its
+    pinned key."""
     try:
         from dilithium_py.ml_dsa import ML_DSA_87
     except ImportError:
@@ -817,11 +876,12 @@ def check_operator_signature(verifier, call):
     if keccak256(pk) != pinned:
         raise Reject("the operator's registered key is not the one the verifier pinned")
     h = hashlib.sha256(call["statement"]).digest()
-    if call.get("version") == 2:
+    if call.get("version") in (2, 3):
         if not ML_DSA_87.verify(pk, call["statement"], call["signature"]):
             raise Reject("the operator's ML-DSA-87 statement signature does not verify")
         court = eth_call(verifier, "court()", "address")
         msg = cosign2_message(court, h, call["commitment"], call["members"], image_id)
+        form = "cosign3" if call["version"] == 3 else "cosign2"
         n = 0
         for m, sig in zip(call["members"], call["memberSigs"]):
             if m == bytes(20):
@@ -832,9 +892,9 @@ def check_operator_signature(verifier, call):
             if keccak256(mk) != eth_call_args(verifier, "keyHashOf(address)", bytes(12) + m)[:32]:
                 raise Reject(f"member {bech32('qor', m)}: registered key is not the one the verifier pinned")
             if not ML_DSA_87.verify(mk, msg, sig):
-                raise Reject(f"member {bech32('qor', m)}: cosign2 does not verify")
+                raise Reject(f"member {bech32('qor', m)}: {form} does not verify")
             n += 1
-        return f"ML-DSA-87 ok (operator over the statement, {n} member cosign2 over C and the member order, court 0x{court.hex()[:10]}…)"
+        return f"ML-DSA-87 ok (operator over the statement, {n} member {form} over C and the member order, court 0x{court.hex()[:10]}…)"
     msg = netproof_message(h, call["commitment"], image_id)
     if not ML_DSA_87.verify(pk, msg, call["signature"]):
         raise Reject("the operator's ML-DSA-87 netproof signature does not verify")
@@ -940,7 +1000,8 @@ def main(argv):
     if "--all" in flags:
         targets += [("epoch", n, r) for n, r in evidence_records()]
         targets += [("file", ROOT / "contracts/test/vectors" / f, None)
-                    for f in ("stark.json", "stark-malicious.json", "stark-v2.json", "stark-malicious-v2.json")]
+                    for f in ("stark.json", "stark-malicious.json", "stark-v2.json", "stark-malicious-v2.json",
+                              "stark-v3.json", "stark-v3-small.json", "stark-malicious-v3.json")]
     for a in args:
         if a.isdigit():
             recs = dict(evidence_records())
@@ -949,9 +1010,10 @@ def main(argv):
             targets.append(("epoch", int(a), recs[int(a)]))
         else:
             targets.append(("file", Path(a), None))
-    mal = ROOT / "evidence/stark/onchain-malicious-v2.json"
-    if "--all" in flags and mal.exists():
-        targets.append(("malicious", mal, json.loads(mal.read_text())))
+    for name in ("onchain-malicious-v2.json", "onchain-malicious-v3.json"):
+        mal = ROOT / "evidence/stark" / name
+        if "--all" in flags and mal.exists():
+            targets.append(("malicious", mal, json.loads(mal.read_text())))
     for kind, x, rec in targets:
         if kind == "malicious":
             def malicious(rec=rec):
@@ -963,7 +1025,7 @@ def main(argv):
                 except Reject as e:
                     raise Reject(f"{e}; on chain: {verdict}, block {block}") from None
                 return f"chain said {verdict}"
-            report("malicious prover's v2 proof on chain (must be rejected)", False, malicious)
+            report(f"malicious prover's {'v3' if 'v3' in x.name else 'v2'} proof on chain (must be rejected)", False, malicious)
             continue
         if kind == "file":
             malicious = "malicious" in x.name or "tampered" in x.name
