@@ -80,9 +80,16 @@ SHA-256, modexp and `pqcVerify`): no elliptic curve, no pairing, no trusted setu
 
 Security: 36 FRI queries at blowup 8 and 22 bits of grinding, 130 bits conjectured (ethSTARK), about 76 bits proven; against a quantum adversary (QROM, Grover on Fiat–Shamir) ≈ 65 conjectured, ≈ 38 proven;
 the verifier is our code, tested, not audited. What it does not prove on chain (the link from `C` to the signed
-obligations, which the operator's signature over `C`, the members' recomputation and, for epoch 19, a published RISC
-Zero receipt cover; inclusion) is in [LIMITS §3](LIMITS.md). The chain proves that *some* at most 16 well-formed committed
-obligations net to the public plan.
+obligations, which the operator's signature over `C` and the members' recomputation cover; inclusion) is in
+[LIMITS §3](LIMITS.md). The chain proves that *some* at most 16 well-formed committed obligations net to the public plan.
+
+**The other half, off chain, for epoch 19:** a RISC Zero succinct STARK receipt (FRI, Poseidon2; no Groth16 wrap),
+[`evidence/stark/epoch-19-nosig.json`](evidence/stark/epoch-19-nosig.json) (223 KB, proved in 892 s at 2.8 GB, verified
+in 11 ms, 17 ms in WASM), proves that the same `C` commits to well-formed obligations whose SHA-256 leaves fold to the
+statement's `obligationsHash`. `cd ops && npm run stark -- verify ../evidence/stark/epoch-19-nosig.json` checks it
+with no key, then checks its journal against the inbox and against `NettingVerifier.proven` (same `C`); the web app's
+*Proofs* page runs the same verifier in the browser. That receipt does not re-check the debtors' ML-DSA-87 signatures
+(the guest can, at ≈ 19× the proving time): [`evidence/stark-netting.md`](evidence/stark-netting.md).
 Full record, gas and the zero-knowledge argument: [`evidence/stark-onchain.md`](evidence/stark-onchain.md);
 format: [`docs/PROTOCOL.md`](docs/PROTOCOL.md) §3.12–3.13. No key needed: `npm run proof:check` re-reads these
 transactions (claims C59–C69). Earlier steps (`NettingGate` in front of court v5): [History](docs/HISTORY.md).
