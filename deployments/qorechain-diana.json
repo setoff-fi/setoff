@@ -192,8 +192,9 @@
         "qromConjectured": 85,
         "qromProven": 72.7
       },
-      "note": "QROM figures are a heuristic (the classical FRI terms halved), not a derived QROM bound; capped by Keccak-256 (128 classical, 85 BHT); the binding of C is a separate cap: Poseidon (Starknet parameters) at its ~128-bit design level",
-      "poseidonBinding": 128
+      "note": "QROM figures are a heuristic (the classical FRI terms halved), not a derived QROM bound; capped by Keccak-256 (128 classical, 85 BHT); the binding of C is a separate cap: one Stark252 element (p ~ 2^251), so a birthday bound of 2^125.5 classically (below Poseidon's ~128-bit CICO design level) and ~2^83.6 under BHT; see docs/SECURITY.md",
+      "poseidonBinding": 125.5,
+      "poseidonBindingQuantumHeuristic": 83.6
     },
     "note": "NettingVerifierV2: STARK with 80 queries and 26 bits (v2 seed with parameter digest), proofs staged as data contracts; requires the operator's statement signature and every listed member's ML-DSA-87 cosign2 over (court v7, H(statement), C, members, imageId)"
   },
@@ -263,8 +264,9 @@
         "qromConjectured": 85,
         "qromProven": 72.7
       },
-      "note": "QROM figures are a heuristic (the classical FRI terms halved), not a derived QROM bound; capped by Keccak-256 (128 classical, 85 BHT); the binding of C is a separate cap: Poseidon (Starknet parameters) at its ~128-bit design level",
-      "poseidonBinding": 128
+      "note": "QROM figures are a heuristic (the classical FRI terms halved), not a derived QROM bound; capped by Keccak-256 (128 classical, 85 BHT); the binding of C is a separate cap: one Stark252 element (p ~ 2^251), so a birthday bound of 2^125.5 classically (below Poseidon's ~128-bit CICO design level) and ~2^83.6 under BHT; see docs/SECURITY.md",
+      "poseidonBinding": 125.5,
+      "poseidonBindingQuantumHeuristic": 83.6
     },
     "note": "NettingVerifierV3: STARK with a capacity of 8 trading members and 64 obligations (Foundry-tested; on chain: 3 members, at most 20 obligations) (two-length commitment: v2's C up to 16 obligations), 80 queries and 26 bits, proofs staged as data contracts; requires the operator's statement signature and every listed member's ML-DSA-87 cosign3 over (court v8, H(statement), C, members[8], imageId)"
   },
@@ -346,8 +348,9 @@
         "qromConjectured": 85,
         "qromProven": 85
       },
-      "note": "QROM figures are a heuristic (the classical FRI terms halved), not a derived QROM bound; capped by Keccak-256 (128 classical, 85 BHT); the binding of C is a separate cap: Poseidon (Starknet parameters) at its ~128-bit design level",
-      "poseidonBinding": 128
+      "note": "QROM figures are a heuristic (the classical FRI terms halved), not a derived QROM bound; capped by Keccak-256 (128 classical, 85 BHT); the binding of C is a separate cap: one Stark252 element (p ~ 2^251), so a birthday bound of 2^125.5 classically (below Poseidon's ~128-bit CICO design level) and ~2^83.6 under BHT; see docs/SECURITY.md",
+      "poseidonBinding": 125.5,
+      "poseidonBindingQuantumHeuristic": 83.6
     },
     "note": "NettingVerifierV4: v3's AIR (capacity 8 trading members, 64 obligations, Foundry-tested) with salted trace and (H, R) leaves, 120 distinct query positions, 26 bits, and the chain id and verifier address in the seed; requires the operator's statement signature and every listed member's ML-DSA-87 cosign3 over (court v9, H(statement), C, members[8], imageId). Proven epochs: this address's NettingProven events (37 the first, 3 trading members, 18 obligations)"
   },

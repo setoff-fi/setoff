@@ -373,9 +373,10 @@ NettingVerifierV3 (below: capacity 8 members and 64 obligations, cosign3, every 
 positions, distinct (a repeat is redrawn from the next transcript word); (c) seed =
 `"SETOFF/v4/stark-netting" ‖ paramDigest ‖ chainid ‖ address(verifier) ‖ H(statement) ‖ C ‖ count ‖ nets[8] ‖
 members[8]`, so a proof verifies at one deployment only. Proof: 27,045 words (165 + 120 × 224; per query the trace
-salt, the row, its path, the (H, R) salt, H, R, its path, the FRI layers). Security: FRI terms 386 / ≈ 205 classically, capped at **128** by
-Keccak-256's collision resistance. Against a quantum adversary, a heuristic rather than a derived QROM bound:
-min(FRI halved ≈ 102.5, Keccak-256 under BHT ≈ 85, the Poseidon binding of `C` under BHT ≈ 84) = **≈ 84**; the
+salt, the row, its path, the (H, R) salt, H, R, its path, the FRI layers). Security: FRI terms 386 / ≈ 205 classically, capped at 128 by
+Keccak-256's collision resistance and at **125.5** by the birthday bound on `C` (one Stark252 element, p ≈ 2^251).
+Against a quantum adversary, a heuristic rather than a derived QROM bound:
+min(FRI halved ≈ 102.5, Keccak-256 under BHT ≈ 85, the binding of `C` under BHT ≈ 83.6) = **≈ 83.6**; the
 derivation is in [`SECURITY.md`](SECURITY.md). Zero
 knowledge: honest-verifier, statistical in the random-oracle model, with salted commitments (the argument is in
 `evidence/stark-onchain.md`); 242 evaluations per column ≤ 4096 random rows. Court v9 is the same `ClearingCourt`
@@ -407,8 +408,8 @@ from the verifier's record.
   131,072 points with 9 FRI layers; seed tag `SETOFF/v3/stark-netting` followed by the digest of v3's fixed parameters
   (60 columns, log trace 13, LDE 2^17, 9 layers, 64 slots, 8 members). Proofs are 17,925 words (573,600 bytes), staged
   as 24 data contracts in 12 transactions. Security: the same figures as v2 (they depend on the rate, queries and
-  grinding, not the trace length): 128 / 128 bits classically after the Keccak-256 cap; against a quantum adversary,
-  as a heuristic, 84 / ≈ 72.7 ([`SECURITY.md`](SECURITY.md)). Zero knowledge: 2·80 + 2 = 162 evaluations per column ≤ 4096 random rows.
+  grinding, not the trace length): 125.5 / 125.5 bits classically after the Keccak-256 and `C` caps; against a quantum
+  adversary, as a heuristic, 83.6 / ≈ 72.7 ([`SECURITY.md`](SECURITY.md)). Zero knowledge: 2·80 + 2 = 162 evaluations per column ≤ 4096 random rows.
 - **Capacity.** At most 64 valid obligations and 8 trading members per epoch: the operator opens no larger epoch and
   relays no 65th obligation into one; members refuse to co-sign past it. The 8-member bound also keeps `proveStaged`'s
   calldata (8 co-signatures of 4,627 bytes) under the public RPC's request size.
@@ -447,12 +448,13 @@ one); members refuse to co-sign an epoch over capacity. An epoch the proof canno
 enforced by court v6 or v7 (audit M-1).
 
 **v2 security** (`securityOf` in `core/src/stark/stark.ts`): FRI terms 80·3 + 26 = **266 bits conjectured** and
-80·1.4928 + 26 ≈ **145 bits proven** (BCIKS20 up to the Johnson radius with m = 100: 1.4928 bits per query at rate 1/8)
-classically; against a quantum adversary we halve them (Fiat–Shamir loses at most a square in the QROM,
+80·1.4928 + 26 ≈ **145 bits Johnson-bound** (BCIKS20 up to the Johnson radius with m = 100: 1.4928 bits per query at
+rate 1/8) classically; against a quantum adversary we halve them (Fiat–Shamir loses at most a square in the QROM,
 Chiesa–Manohar–Spooner; a heuristic, not a bound derived for this protocol): **133 bits conjectured, ≈ 72.7 bits from
-the proven term**. Both rest on Keccak-256, whose collision resistance caps them: 128 bits classically
-(so 128 / 128), about 85 bits against BHT quantum collision search; with the Poseidon binding of `C` (≈ 84 under BHT)
-the quantum heuristic is 84 / 72.7 ([`SECURITY.md`](SECURITY.md)).
+the Johnson-bound term**. Both rest on Keccak-256, whose collision resistance caps them: 128 bits classically, about 85
+bits against BHT quantum collision search; the binding of `C` (one 251-bit field element: 2^125.5 classically, ≈ 2^83.6
+under BHT) caps them further, so 125.5 / 125.5 classically and a quantum heuristic of 83.6 / 72.7
+([`SECURITY.md`](SECURITY.md)).
 Zero knowledge: 2·80 + 2 = 162 evaluations per column ≤ 1024 random rows.
 
 The rest of this section describes v1 (court v6, epochs 25–28), unchanged on chain.
@@ -512,7 +514,7 @@ out-of-domain values → γ, each FRI root → β_i, remainder, nonce, queries.
 (out-of-domain and batching errors stay below 2^−200). Proven (Johnson-bound) soundness at these parameters is lower,
 about 36·1.5 + 22 = 76 bits; more queries raise it linearly. Keccak-256 is the only assumption, but against a quantum
 adversary in the quantum random-oracle model, Grover search gives a square-root speed-up on Fiat–Shamir itself
-(re-drawing the queries and the grinding), so we take the bounds as roughly halved: **≈ 65 bits conjectured, ≈ 38 bits from the proven term**, a heuristic
+(re-drawing the queries and the grinding), so we take the bounds as roughly halved: **≈ 65 bits conjectured, ≈ 38 bits from the Johnson-bound term**, a heuristic
 rather than a derived QROM bound. Raising the queries (and the grinding) raises both linearly.
 
 **Zero knowledge.** The verifier learns trace values at the 36 query points, their row-successors (through H) and z,

@@ -32,8 +32,9 @@ bug.
      operator opens no larger epoch and members refuse to co-sign past it); on chain so far, at most 5 trading members
      and 36 obligations (demo epoch 40, `0xd07ad708…5c60`). For at most 16 obligations the commitment is v2's, so the
      RISC Zero guest's `C` still composes; the member list is bound by every member's cosign3, not inside `C`.
-   - **Security:** 128 bits classically (Keccak-256); ≈ 84 bits against a quantum adversary as a heuristic, not a
-     derived QROM bound: min(FRI halved ≈ 102.5, Keccak-256 under BHT ≈ 85, the Poseidon binding of `C` under BHT ≈ 84).
+   - **Security:** ≈ 125 bits classically: min(FRI ≈ 205, Keccak-256 128, the birthday bound on the one-field-element
+     Poseidon commitment `C`, 2^(251/2) = 2^125.5); ≈ 83.6 bits against a quantum adversary as a heuristic, not a
+     derived QROM bound: min(FRI halved ≈ 102.5, Keccak-256 under BHT ≈ 85, the binding of `C` under BHT ≈ 83.6).
      The derivation, for every version, is in [`docs/SECURITY.md`](docs/SECURITY.md). The verifier is our code,
      reviewed internally ([audit](evidence/stark-audit.md)), not externally audited.
    - **Not shown on chain:** that the operator relayed every obligation it received or listed every trading member (§5;

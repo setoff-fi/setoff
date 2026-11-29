@@ -53,10 +53,11 @@ the public plan), the count (in the statement) and C (salted Poseidon, opened on
 and not machine-checked; the bounds are for the protocol as specified.
 
 **Security (`securityOf(PARAMS_V4)`, 120 distinct queries, 26 bits, rate 1/8).** FRI terms 386 conjectured and
-≈ 205.1 proven classically, capped by Keccak-256 at **128**. Against a quantum adversary, a **heuristic, not a derived
-QROM bound**: min(FRI halved ≈ 102.5, Keccak-256 under BHT ≈ 85, the Poseidon binding of `C` under BHT ≈ 84) =
-**≈ 84** (v2/v3: ≈ 72.7, set by FRI). The whole derivation (Johnson term, grinding under Grover, both caps) is in
-[`docs/SECURITY.md`](../docs/SECURITY.md); going past 84 would need a wider hash and a wider commitment, not more queries. Salting adds nothing to soundness and takes nothing from it
+≈ 205.1 Johnson-bound classically, capped at 128 by Keccak-256 and at **125.5** by the birthday bound on `C` (one
+Stark252 element, p ≈ 2^251). Against a quantum adversary, a **heuristic, not a derived QROM bound**: min(FRI halved
+≈ 102.5, Keccak-256 under BHT ≈ 85, the binding of `C` under BHT ≈ 83.6) = **≈ 83.6** (v2/v3: ≈ 72.7, set by FRI). The
+whole derivation (Johnson term, grinding under Grover, both caps) is in [`docs/SECURITY.md`](../docs/SECURITY.md); going
+higher would need a wider commitment (and past 85, a wider hash), not more queries. Salting adds nothing to soundness and takes nothing from it
 (the Merkle binding is still Keccak-256 collision resistance). Zero knowledge: 242 evaluations per column ≤ 4096
 random rows. What 120 queries cost: proof 27,045 words (+ 9,120), staging ≈ 190M gas per epoch instead of ≈ 127M,
 `proveStaged` 24,070,028 (21,426,559 on chain, epoch 37) in Foundry against v3's 16.3M, still under the 30M per-transaction cap; 160 queries
@@ -285,9 +286,9 @@ the largest size that fits comfortably. More than 8 members would push `proveSta
 ML-DSA-87 co-signature per member) past the RPC's ≈ 64 KB: 8 members take 43,460 bytes.
 
 **Security** (`securityOf(PARAMS_V3)`, tested equal to v2's): the FRI terms depend on the rate, the queries and the
-grinding, not on the trace length, so v3 keeps v2's figures: 266 conjectured / ≈ 145 proven classically, capped by
-Keccak-256 at **128 / 128**; the quantum heuristic (classical halved) 133 / ≈ 72.7, capped at **84 / ≈ 72.7** by the
-hash and the Poseidon binding of `C` ([derivation](../docs/SECURITY.md)). The commit-phase
+grinding, not on the trace length, so v3 keeps v2's figures: 266 conjectured / ≈ 145 Johnson-bound classically, capped
+by Keccak-256 and the binding of `C` at **125.5 / 125.5**; the quantum heuristic (classical halved) 133 / ≈ 72.7, capped
+at **83.6 / ≈ 72.7** by the hash and the binding of `C` ([derivation](../docs/SECURITY.md)). The commit-phase
 list-decoding error at n = 2^17 is below 2^−166. Zero knowledge: 162 evaluations per column ≤ 4096 random rows.
 Degree budget: transition quotients 2·8191 − 4095 = 12,287 and the last-row boundary 16,381, both < 16,384.
 
@@ -386,11 +387,11 @@ and rejects it too (out-of-domain check). Record: [`evidence/stark/onchain-malic
 | Field, AIR, FRI shape | as v1: Stark252, 2048 × 40 trace, blowup 8, LDE 32768, 7 layers, remainder < 32 | |
 | Queries / proof of work | 80 / 26 bits | |
 | Conjectured (ethSTARK): 80·3 + 26 | **266 bits** | **133 bits** (Fiat–Shamir in the QROM loses a square: Chiesa–Manohar–Spooner) |
-| Proven (BCIKS20 to the Johnson radius, m = 100: 1.4928 bits per query): 80·1.4928 + 26 | **≈ 145 bits** | **≈ 72.7 bits** |
+| Johnson-bound (BCIKS20 to the Johnson radius, m = 100: 1.4928 bits per query): 80·1.4928 + 26 | **≈ 145 bits** | **≈ 72.7 bits** |
 | Keccak-256 collision resistance (Merkle trees, transcript) | 128 bits | ≈ 85 bits (BHT, needs 2^85 quantum memory) |
-| Binding of `C` (Poseidon, one ≈ 252-bit field element of capacity) | ≈ 128 bits (design level, audit I-2) | ≈ 84 bits (BHT) |
-| **Overall: the minimum** ([derivation](../docs/SECURITY.md)) | **128 conjectured / 128 proven** | **84 / 72.7 (heuristic)** |
-| v1 for comparison (36 queries, 22 bits) | 128 (130 uncapped) / ≈ 75.7 | 65 / ≈ 37.8 |
+| Binding of `C` (Poseidon, one Stark252 element, p ≈ 2^251) | 2^(251/2) = 125.5 bits (birthday; CICO design level 128, audit I-2) | ≈ 83.6 bits (BHT) |
+| **Overall: the minimum** ([derivation](../docs/SECURITY.md)) | **125.5 conjectured / 125.5 Johnson-bound** | **83.6 / 72.7 (heuristic)** |
+| v1 for comparison (36 queries, 22 bits) | 125.5 (130 uncapped) / ≈ 75.7 | 65 / ≈ 37.8 |
 | Commit-phase list-decoding error | < 2^−170 | |
 | Zero knowledge | 2·80 + 2 = 162 evaluations per column ≤ 1024 random rows | |
 | Transcript | seed tag `SETOFF/v2/stark-netting` and a keccak digest of every fixed parameter: no v1 transcript is a v2 one | |
@@ -584,7 +585,7 @@ the guest does when given the keys, at ≈ 19× the proving time.
 | **Conjectured security** | **36·log2(8) + 22 = 130 bits** (ethSTARK conjecture: each query of a rate-1/8 code costs a cheating prover 3 bits) |
 | Proven security | about 36·1.5 + 22 = **76 bits** (Johnson-bound list decoding, ≈ log2(1/√ρ) = 1.5 bits per query) |
 | Field-side errors | out-of-domain sampling and random-linear-combination batching: below 2^−200 |
-| Quantum (QROM) | the only assumption is Keccak-256 as a random oracle; in the quantum random-oracle model Grover gives a square-root speed-up on Fiat–Shamir, including the query soundness and the grinding, so we take the bounds as roughly halved, a heuristic rather than a derived QROM bound: **≈ 65 bits conjectured, ≈ 38 bits from the proven term** (against 130 / 76 classically) |
+| Quantum (QROM) | the only assumption is Keccak-256 as a random oracle; in the quantum random-oracle model Grover gives a square-root speed-up on Fiat–Shamir, including the query soundness and the grinding, so we take the bounds as roughly halved, a heuristic rather than a derived QROM bound: **≈ 65 bits conjectured, ≈ 38 bits from the Johnson-bound term** (against 130 / 76 classically) |
 
 The bounds are for the protocol as specified; the code is ours, tested (below) but not audited.
 

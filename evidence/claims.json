@@ -1063,7 +1063,7 @@
   {
    "id": "C70",
    "requirement": "receipt",
-   "claim": "NettingVerifierV2 deployed: STARK with 80 queries and 26 bits (128 bits classically; \u2248 73 against a quantum adversary as a heuristic, the classical proven term halved), every listed member's ML-DSA-87 cosign2 over C and the member order required, bound to court v7",
+   "claim": "NettingVerifierV2 deployed: STARK with 80 queries and 26 bits (\u2248 125 bits classically, set by the Poseidon commitment C; \u2248 73 against a quantum adversary as a heuristic, the classical Johnson-bound term halved), every listed member's ML-DSA-87 cosign2 over C and the member order required, bound to court v7",
    "lane": "evm",
    "tx": "0x2a36bd10afdaeb3927931ba8811c75b2f012ebbeca63b24a9c86f2cefa94dc31",
    "evidence": "stark-onchain.md",
@@ -1289,7 +1289,7 @@
   {
    "id": "C84",
    "requirement": "receipt",
-   "claim": "NettingVerifierV4 deployed: v3's AIR with salted Merkle leaves, 120 distinct queries (128 bits classically; quantum heuristic \u2248 84: the classical proven FRI term halved, \u2248 102.5, capped by BHT on Keccak-256, \u2248 85, and by the Poseidon binding of C, \u2248 84; docs/SECURITY.md) and its chain id and address in the seed, bound to court v9",
+   "claim": "NettingVerifierV4 deployed: v3's AIR with salted Merkle leaves, 120 distinct queries (\u2248 125 bits classically, set by the Poseidon commitment C; quantum heuristic \u2248 83.6: the classical Johnson-bound FRI term halved, \u2248 102.5, capped by BHT on Keccak-256, \u2248 85, and by the binding of C, \u2248 83.6; docs/SECURITY.md) and its chain id and address in the seed, bound to court v9",
    "lane": "evm",
    "tx": "0xca00649deb2eea81cf34aadbe87e4f1dd8c57eb4cc0d9ab2673afcf3e4a40c71",
    "evidence": "stark-onchain.md",

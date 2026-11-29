@@ -40,8 +40,9 @@ Earlier verifiers and courts: [History](docs/HISTORY.md).
 
 - **Capacity is not usage.** The AIR takes 8 trading members and 64 obligations (Foundry-tested); on chain so far:
   at most 5 and 36 (demo epoch 40).
-- **Security figures.** V4: 128 bits classically (Keccak-256); ≈ 84 bits against a quantum adversary, a heuristic
-  (min of the FRI terms halved, Keccak-256 and the Poseidon binding of `C` under BHT), not a derived QROM bound
+- **Security figures.** V4: ≈ 125 bits classically (125.5: the birthday bound on the Poseidon commitment `C`, one
+  251-bit field element; Keccak-256 alone gives 128); ≈ 83.6 bits against a quantum adversary, a heuristic (min of the
+  FRI terms halved, Keccak-256 and `C` under BHT quantum collision search), not a proven bound
   ([derivation](docs/SECURITY.md)). Our code, reviewed internally ([audit](evidence/stark-audit.md)), not externally audited.
 - **One operator, our machine.** The operator reads every obligation; every role runs on our machine except
   `watchtower-ci` (GitHub runners, own seed, no court seat).

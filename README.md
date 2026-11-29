@@ -27,8 +27,8 @@ predate the proof; [History](docs/HISTORY.md).) The live court v9 reads `Netting
 setup) that the public plan is the netting of the obligations committed by a salted Poseidon commitment `C`, plus,
 with `pqcVerify`, **every** listed member's signature over `C` and the member order and the operator's over the
 statement; court v9 refuses `lock`/`claim` for any statement not proven. Capacity 8 trading members and 64 obligations
-(Foundry-tested); on chain so far, at most 5 and 36 (demo epoch 40). V4: 128 bits classically, ≈ 84 against a quantum
-adversary as a heuristic ([derivation](docs/SECURITY.md)). The operator relays and reads the obligations (LIMITS §1):
+(Foundry-tested); on chain so far, at most 5 and 36 (demo epoch 40). V4: ≈ 125 bits classically (set by the Poseidon
+commitment `C`), ≈ 83.6 against a quantum adversary as a heuristic, not a proven bound ([derivation](docs/SECURITY.md)). The operator relays and reads the obligations (LIMITS §1):
 "no outsider" means the public, the chain and non-members.
 
 **Not proven on chain:** that the operator relayed every obligation (LIMITS §5), nor each obligation's debtor signature

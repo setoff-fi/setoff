@@ -330,7 +330,7 @@ The findings above are kept as they were written (audited revision `7051197`). E
 | L-3 | **Fixed in ProofProbeV2.** It refuses to call the verifier with less than 20M gas left (`NotEnoughGas`) and records the gas passed on (`ProveRefused(…, gasBefore)`); its NatSpec says a probe of a valid proof proves the statement. The evidence still accepts only `InvalidProof`. | `08aceaa`; Foundry `test_probeRefusesTooLittleGas`; on chain `0xa3681998aec8df024ab5658984b872de81dac4efbccdd4716625b02da11fc332` (28,675,425 gas passed) |
 | L-4 | **Fixed.** Proofs are staged as data contracts (code `0x00 ‖ words`, 767 words each; ≈ 7k gas per word instead of ≈ 23k; read back with `EXTCODECOPY`), `unstage(id)` forgets a botched upload, the record stores the uploader and staging id (`provenDetail`). Epoch 29: 93.6M gas of staging for a proof 2.2× larger than v1's 138.4M. | `b59e29a`; Foundry `test_proveStagedFromDataContracts`, `test_unstageLetsABotchedUploadBeRedone` |
 | I-1 | **Documented, not changed.** The mask `R` still shares γ⁰ with column 0's z-quotient; `R` is committed before `z`, at full FRI degree, as the audit requires, and the argument is the audit's (list-bounded set of `z`). | here |
-| I-2 | **Documented.** The binding of `C` is Poseidon's CICO level (≈ 128 bits, Starknet parameters), not the FRI figure. | here; evidence/stark-onchain.md |
+| I-2 | **Documented.** The binding of `C` is the lower of Poseidon's CICO level (≈ 128 bits, Starknet parameters) and the birthday bound on one 251-bit field element (2^125.5), so 125.5 bits classically (≈ 83.6 under BHT), not the FRI figure; it sets the stated classical figure. | here; evidence/stark-onchain.md; docs/SECURITY.md |
 | I-3 | **Documented, not changed** (sound; trace columns are tested against degree 4096). | here |
 | I-4 | **Fixed for v2.** `NettingStarkV2.verify` and the TypeScript `verify` refuse `count > 16`, `commitment ≥ p` and `|net| ≥ 2^128` before hashing, so the seed encoding is unique and `int256.min` no longer reverts. | `68e9c6c`, `119293a`; Foundry `test_rejectsWrongPublicInputs` |
 | I-5 | **Fixed for v2.** Seed tag `SETOFF/v2/stark-netting` followed by keccak256 of the 13 fixed parameters (WIDTH, LOG_TRACE, LOG_BLOWUP, LOG_LDE, FRI_LAYERS, remainder size, queries, grinding bits, Poseidon rounds, AMOUNT_BITS, MAX_AMOUNT, SLOTS, MEMBERS), the same in TypeScript, Solidity and Python; every hard-coded constant of `NettingStarkV2.sol` is recomputed in a test. Query draws still allow duplicates (each draw is an independent test; the figures count draws). | `119293a`, `68e9c6c`, `ffc41e8`; test `v2 parameters: … the domain constants of NettingStarkV2.sol` |
@@ -376,8 +376,8 @@ Every resolution above holds for v3, re-checked against the larger AIR:
 - **Domain separation across deployments (new).** The seed carries `block.chainid` and the verifier's own address
   (`address(this)` in the library), so a proof verifies at one address on one chain; Foundry
   `test_aProofIsForOneDeploymentOnly`.
-- **L-1, the figures.** 120 queries, 26 bits: 386 / ≈ 205 classically, capped by Keccak-256 at 128 / 128. Against a
-  quantum adversary, a heuristic (the classical terms halved, 193 / ≈ 102.5), not a derived QROM bound, capped at ≈ 85
-  by BHT on Keccak-256 and at ≈ 84 by the binding of `C` (I-2: Poseidon, ≈ 128 bits classically; one ≈ 252-bit field
-  element of capacity, so ≈ 84 under BHT): overall ≈ 84, set by the commitment and the hash, not by FRI
+- **L-1, the figures.** 120 queries, 26 bits: 386 / ≈ 205 classically, capped by Keccak-256 at 128 and by the binding
+  of `C` at 125.5 (I-2: a birthday search on one 251-bit field element, below Poseidon's ≈ 128-bit design level). Against
+  a quantum adversary, a heuristic (the classical terms halved, 193 / ≈ 102.5), not a derived QROM bound, capped at ≈ 85
+  by BHT on Keccak-256 and at ≈ 83.6 by the binding of `C` under BHT: overall ≈ 83.6, set by the commitment, not by FRI
   ([`docs/SECURITY.md`](../docs/SECURITY.md)).
