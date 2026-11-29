@@ -312,10 +312,10 @@ bytecode is checked against the source in CI.
 | Path | What | Tests (declared in the test files) |
 |---|---|---|
 | [`core/`](core) | the protocol: encodings, ML-DSA-87 signing, netting, sealed posts, inbox replay | <!-- n:tests.core -->68<!-- /n -->, shared vectors |
-| [`contracts/`](contracts) | `ClearingCourt`, `AnchorVerifier`, `AnchorRegistry`, `MemberKeys` (ML-DSA-87 key re-pinning, read by no deployed court yet), fail-closed `pqcVerify` / `pqcKeyStatus` | <!-- n:tests.contracts -->328<!-- /n --> Foundry, incl. invariants and fuzzing |
+| [`contracts/`](contracts) | `ClearingCourt`, `AnchorVerifier`, `AnchorRegistry`, `MemberKeys` (ML-DSA-87 key re-pinning, read by court v10 and `NettingVerifierV5`), fail-closed `pqcVerify` / `pqcKeyStatus` | <!-- n:tests.contracts -->328<!-- /n --> Foundry, incl. invariants and fuzzing |
 | [`ops/`](ops) | operator, members, watchtowers, mempool sentinel, fleet watch, court client, drills, `verify`, `proof`, `docs:numbers`, daemon, MCP | <!-- n:tests.ops -->6<!-- /n --> + live checks |
 | [`web/`](web) | the app | <!-- n:tests.web -->109<!-- /n --> |
-| [`tools/`](tools) | the independent Python check, with qledger-v1 re-executed in Python | <!-- n:tests.tools -->41<!-- /n --> unit (RDK vectors) + live checks |
+| [`tools/`](tools) | a second implementation in Python by the same team (no shared code): the signature and anchor check with qledger-v1 re-executed, and the netting STARK verifier | <!-- n:tests.tools -->41<!-- /n --> unit (RDK vectors) + live checks |
 | [`docs/`](docs) | [protocol](docs/PROTOCOL.md), [metrics](docs/METRICS.md), [numbers](docs/numbers.json), [CBOM](docs/cbom.cdx.json) | |
 | [`evidence/`](evidence) | every drill and deployment ([index](EVIDENCE.md)), [`claims.json`](evidence/claims.json), the checked inbox archive | <!-- n:claims.total -->111<!-- /n --> claims |
 </details>

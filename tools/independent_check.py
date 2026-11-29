@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Independent check of Setoff's signed messages, sharing no code with the TypeScript implementation.
+"""A second, separate check of Setoff's signed messages (Python, by the same team), sharing no code with the TypeScript implementation.
 
 Reads the public inbox FROM THE CHAIN (every MsgPostRollupData and deposit of setoff-1, found through the node's
 transaction index) and checks it against the chain's inbox accumulator, recomputed here in Python; the operator is the

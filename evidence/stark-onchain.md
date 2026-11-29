@@ -231,7 +231,7 @@ work holds. Only the out-of-domain identity H(z)·Z(z) = Σ α^k C_k(z) fails, w
 | **`ProofProbeV4.probe` → `NettingVerifierV4.proveStaged`** (block 10974055) | **`0x4ffb21ec5d028660d6903801db90a11462b7edb6553ebb2c5fb57c61f1f920c9`** | 15,000,000 (minimum charge; 29,673,167 passed to the verifier) | **`ProveRefused(InvalidProof)`** |
 
 The chain records only `ProveRefused(InvalidProof)` (the probe's event, with the selector); where the proof fails is
-the off-chain finding of the two independent verifiers on the same calldata: TypeScript (`verify`: "out-of-domain
+the off-chain finding of the two separate verifiers (TypeScript and Python, same team, no shared code) on the same calldata: TypeScript (`verify`: "out-of-domain
 constraint check") and Python (`tools/stark_verify.py` rebuilds the proof from the 18 staging transactions: "out-of-
 domain: H(z) differs from the AIR's composition at z"); the Solidity verifier returns false at the same check
 (`_checkOod`, before `_query`), which is the only path to `InvalidProof` once the plan and every signature have

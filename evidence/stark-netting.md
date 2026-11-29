@@ -75,7 +75,7 @@ guest checks them when given the keys (epoch 19: 124,830,323 cycles instead of 6
 ML-DSA-87 verification); that proof is ≈ 19× longer on this machine (≈ 4.5 h by the segment rate below) and was
 stopped twice by the machine's memory and pause constraints. The executor run with keys passes and gives the same `C`
 (`npm run stark -- execute 19`). The signatures themselves are public data checked by every member, the watchtowers
-and the independent Python checker.
+and the second, separate Python checker (same team, no shared code).
 
 ## Measured (Apple M4, 24 GB, r0vm CPU prover, segments of 2^18 cycles)
 

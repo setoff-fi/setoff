@@ -26,7 +26,7 @@ requirements and `npm run proof:check` re-reads every transaction cited in [`PRO
 
 **Withdrawal**
 - [`evidence/ibc-exit.md`](evidence/ibc-exit.md): a member's settled QOR leaves for Osmosis testnet over IBC
-- [`evidence/withdrawal.md`](evidence/withdrawal.md): two withdrawals in batch 27, each executed by its member (`DB3052D2…`, `99BC69E6…`); the first, 10 QOR (`4D7A9C05…`); the Python re-execution of every batch
+- [`evidence/withdrawal.md`](evidence/withdrawal.md): the first withdrawal, 10 QOR, batch 2 index 0 (`4D7A9C05…`); two withdrawals of batch 27 (indices 8 and 9), each executed by its member (`DB3052D2…`, `99BC69E6…`); the Python re-execution of every batch
 
 **Verified settlement receipt**
 - [`evidence/anchor-verifier.md`](evidence/anchor-verifier.md): every anchored batch verified with `pqcVerify` and recorded in Solidity
@@ -47,7 +47,7 @@ requirements and `npm run proof:check` re-reads every transaction cited in [`PRO
 - [`evidence/epoch-1.md`](evidence/epoch-1.md): epoch key sealed to each member's registered ML-KEM-1024 key (`F4D1CEAF…`)
 
 **Threat model**
-- [`evidence/key-rotation.md`](evidence/key-rotation.md): post-quantum key rotation with `MemberKeys` (`0x7ea028a5…6759`): a throwaway account rotates K1 → K2 on QoreChain (`D0D85CCD…EFE4`); the re-pin signed by K2 refused (`BadOldKeySignature`, `0xf9e427f1…4cc0`), signed by K1 accepted from epoch 37 (`0x2cb38da5…ce76`), its replay refused (`OldKeyMismatch`, `0xf8620d8d…068a`); recorded, but no deployed court reads `MemberKeys` yet (LIMITS §16)
+- [`evidence/key-rotation.md`](evidence/key-rotation.md): post-quantum key rotation with `MemberKeys` (`0x7ea028a5…6759`): a throwaway account rotates K1 → K2 on QoreChain (`D0D85CCD…EFE4`); the re-pin signed by K2 refused (`BadOldKeySignature`, `0xf9e427f1…4cc0`), signed by K1 accepted from epoch 37 (`0x2cb38da5…ce76`), its replay refused (`OldKeyMismatch`, `0xf8620d8d…068a`); court v10 and `NettingVerifierV5` read `MemberKeys` (member-f's rotation enforced, above); courts v4 to v9 keep their own pins (LIMITS §16)
 - [`evidence/qday-twin.md`](evidence/qday-twin.md): a classical twin drained with a recovered key; the same key refused by the court and the chain
 - [`evidence/redteam.md`](evidence/redteam.md): 25 court and anchor attacks replayed against the deployed contracts
 - [`THREAT_MODEL.md`](THREAT_MODEL.md), [`LIMITS.md`](LIMITS.md)

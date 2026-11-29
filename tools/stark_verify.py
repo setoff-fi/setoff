@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Second, independent verifier of Setoff's netting STARK (docs/PROTOCOL.md §3.13), sharing no code with the
+"""A second, separate implementation (Python, by the same team) of the verifier of Setoff's netting STARK (docs/PROTOCOL.md §3.13), sharing no code with the
 TypeScript prover/verifier (core/src/stark/) or the Solidity one (contracts/src/NettingStark.sol).
 
 It reads a proof exactly as NettingVerifier verified it on chain: the staged chunks are decoded from the calldata of

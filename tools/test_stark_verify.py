@@ -1,4 +1,4 @@
-"""Tests of tools/stark_verify.py (the independent netting STARK verifier) on the committed vectors: the honest proofs
+"""Tests of tools/stark_verify.py (the second, separate Python verifier of the netting STARK, same team) on the committed vectors: the honest proofs
 verified on chain must pass, the malicious one and every tampered copy must fail.
 
     python3 -m unittest discover -s tools -p 'test_*.py'
