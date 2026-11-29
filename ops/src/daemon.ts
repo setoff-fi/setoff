@@ -15,9 +15,9 @@
 // NettingVerifierV3, 8 members / 64 obligations, 80 queries, every member's cosign3 checked with pqcVerify; court v7's:
 // NettingVerifierV2; earlier: v1) → margin locks in the court (v8 checks the debtor's cosign3) →
 // net transfers → batch → one member withdraws to L1 → pay finalized withdrawals → both watchtowers' rounds →
-// record new anchors in the AnchorVerifier → re-execute the inbox and record which net payments qledger APPLIED
-// (`settledQor` counts only those; a skipped transfer is recorded with its reason). Results are appended to
-// evidence/operations.jsonl.
+// record new anchors in the AnchorVerifier and the AnchorRegistry (attested final once finalized) → re-execute the inbox
+// and record which net payments qledger APPLIED (`settledQor` counts only those; a skipped transfer is recorded with its
+// reason). Results are appended to evidence/operations.jsonl.
 //
 //   tsx src/daemon.ts                 every CYCLE_MINUTES (default 30, as on the testnet deployment)
 //   tsx src/daemon.ts --once
@@ -239,6 +239,9 @@ async function runCycle() {
   cli(["src/watchtower.ts"], { WATCHTOWER_ROLE: "watchtower-3" });
   cli(["src/watchtower.ts"], { WATCHTOWER_ROLE: "watchtower-4" });
   record.anchors = txs(cli(["src/anchors.ts"]));
+  // The public notary kept current: this cycle's setoff-1 anchors recorded in the AnchorRegistry (pqcVerify on chain)
+  // and every finalized one attested final by both watchtowers, so receipts can be checked against it.
+  record.registry = txs(cli(["src/registry.ts", "setoff"]));
   if (v?.agreed) {
     const gross = v.obligations.filter((o) => o.status === "valid").reduce((s, o) => s + Number(o.obligation.amount), 0) / 1e6;
     const planned = plan.reduce((s, p) => s + Number(p.amount), 0) / 1e6;
