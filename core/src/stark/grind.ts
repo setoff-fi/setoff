@@ -56,12 +56,12 @@ for (let i = 0; ; i++) {
 }
 `;
 
-/** Threads for the search: STARK_THREADS, else all cores but two (at least 1, at most 12); 1 outside Node. */
+/** Threads for the search: STARK_THREADS, else all cores but two (at least 2, at most 12); 1 outside Node. */
 export function grindThreads(): number {
   const env = Number((globalThis as { process?: { env?: Record<string, string> } }).process?.env?.STARK_THREADS);
   if (Number.isInteger(env) && env > 0) return env;
   const n = nodeModules();
-  return n ? Math.max(1, Math.min(12, n.availableParallelism() - 2)) : 1;
+  return n ? Math.max(2, Math.min(12, n.availableParallelism() - 2)) : 1;
 }
 
 /** A nonce for transcript state `s`, or undefined when threads are unavailable (the caller then searches itself). */
