@@ -12,8 +12,8 @@
       "total": 99,
       "holding": 99,
       "checked": 99,
-      "height": 10975776,
-      "at": "2026-11-29 15:12 UTC"
+      "height": 10977931,
+      "at": "2026-11-29 16:05 UTC"
     },
     "fleet": {
       "reproduced": 2263,
@@ -26,12 +26,12 @@
     }
   },
   "chain": {
-    "nativeHeight": 10976640,
-    "evmBlock": 10976640,
-    "at": "2026-11-29 15:33 UTC",
+    "nativeHeight": 10977936,
+    "evmBlock": 10977936,
+    "at": "2026-11-29 16:05 UTC",
     "rollup": {
       "batches": 71,
-      "finalized": 68,
+      "finalized": 70,
       "anchors": 70
     },
     "anchorVerifier": {
@@ -45,10 +45,10 @@
       "finalRollups": 14
     },
     "epochs": {
-      "total": 43,
+      "total": 44,
       "demo": 26,
-      "confidential": 17,
-      "latest": 43,
+      "confidential": 18,
+      "latest": 44,
       "demoList": [
         2,
         3,
