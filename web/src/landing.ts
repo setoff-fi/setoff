@@ -89,6 +89,21 @@ function provenOf(epochs: number[]): { epochsProven: number; proven: number[] } 
   return { epochsProven: proven.length, proven };
 }
 
+/**
+ * The strip with the proven epochs docs:numbers last counted from the chain folded in (a proven epoch stays proven), so
+ * a recording older than the committed count never shows fewer epochs than #/proofs and the docs.
+ */
+export function withCounted(s: StarkStrip, counted: number[]): StarkStrip {
+  return { ...s, ...provenOf([...s.proven, ...counted].filter((e) => e < DRILL_EPOCH)) };
+}
+
+/** "25 of 49 epochs so far, up to epoch 49": proven settled epochs of every epoch opened (the docs:numbers count). */
+export function provenHead(proven: number[], opened: number): string {
+  const xs = [...new Set(proven)].filter((e) => e < DRILL_EPOCH);
+  const top = xs.length ? Math.max(...xs) : 0;
+  return `${xs.length} of ${Math.max(opened, top)} epochs so far${top ? `, up to epoch ${top}` : ""}`;
+}
+
 /** [1, 2, 3, 5] → "1–3, 5". */
 export function epochRanges(epochs: number[]): string {
   const xs = [...new Set(epochs)].sort((a, b) => a - b);

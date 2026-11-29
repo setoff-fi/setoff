@@ -4,7 +4,7 @@ import { REPO, evidenceUrl, evmReceiptCurl, personaNames } from "../config.ts";
 import { useChain } from "../data.tsx";
 import { dataSource, recordedFirst, recordingTime } from "../net.ts";
 import { HeroSequence, useHeroPhase } from "../HeroSequence.tsx";
-import { VERIFIERS, epochRanges, gasLabel, readStarkStrip, recordedStrip, unproven, type StarkStrip } from "../landing.ts";
+import { VERIFIERS, epochRanges, gasLabel, provenHead, readStarkStrip, recordedStrip, unproven, withCounted, type StarkStrip } from "../landing.ts";
 import { LIVE_COURT, LIVE_VERIFIER, verifierFacts, type DeployedVerifier } from "../deployment.ts";
 import { proofRecords } from "../stark-facts.ts";
 import { relative, shortHash } from "../format.ts";
@@ -16,13 +16,19 @@ import "../landing.css";
 
 const BASE = import.meta.env.BASE_URL;
 
-/** The newest committed proof record and the proven epochs docs:numbers last read from the chain: shown until the chain answers. */
-const RECORDED = recordedStrip(proofRecords(), numbers.chain.netting.epochs);
+/** The proven epochs docs:numbers counted on chain (the same source as #/proofs and the docs). */
+const COUNTED = numbers.chain.netting.epochs as number[];
 
-/** "16 epochs so far; epochs before 19 predate the first verifier, and 21–23, 30, 32, 38 have no proof", from the proven list. */
+/** The newest committed proof record and the proven epochs docs:numbers last read from the chain: shown until the chain answers. */
+const RECORDED = recordedStrip(proofRecords(), COUNTED);
+
+/**
+ * "25 of 49 epochs so far, up to epoch 49; not every epoch: …", from the proven list and the epochs opened as
+ * docs:numbers counted them; never a typed figure.
+ */
 function provenLine(strip: StarkStrip): string {
   const { before, gaps } = unproven(strip.proven);
-  const head = `${strip.epochsProven} epochs so far, up to epoch ${strip.latest.epoch}`;
+  const head = provenHead(strip.proven, numbers.chain.epochs.total);
   if (!before) return head;
   return `${head}; not every epoch: ${before > 1 ? `epochs 1–${before - 1} predate the first verifier` : ""}${gaps.length ? `${before > 1 ? ", and " : ""}${epochRanges(gaps)} have no proof` : ""}`;
 }
@@ -47,7 +53,14 @@ function useTick(ms: number) {
  * loads, and the chain read live at the same time; the live verifier's latest proof lands first.
  */
 function useStarkStrip(): StarkStrip {
-  const [strip, set] = useState<StarkStrip>(RECORDED);
+  const [strip, setRaw] = useState<StarkStrip>(RECORDED);
+  // Whatever lands (a recording, the live chain), the epochs docs:numbers counted stay counted.
+  const set = (next: StarkStrip | ((prev: StarkStrip) => StarkStrip)) =>
+    setRaw((prev) => {
+      const s = typeof next === "function" ? next(prev) : next;
+      // An older recording does not move the latest proven epoch back.
+      return withCounted(s.latest.epoch < prev.latest.epoch ? { ...s, latest: prev.latest } : s, COUNTED);
+    });
   useEffect(() => {
     let alive = true;
     let landed = false;
@@ -123,12 +136,16 @@ function Hero({ strip }: { strip: StarkStrip }) {
           </p>
           <p className="lp-kicker">The confidential STARK rollup on QoreChain</p>
           <p className="lp-precise">
-            A confidential clearing rollup on QoreChain's qledger-v1 whose netting is proven by a zero-knowledge
-            (honest-verifier) STARK verified on chain.
+            A confidential clearing rollup on QoreChain's qledger-v1 whose netting is proven by an honest-verifier
+            zero-knowledge STARK (it hides amounts and creditors; debtors and nets are public) verified on chain.
           </p>
           <h1 id="lp-h">
             <span>No outsider sees the obligations.</span> <span className="lp-h-2">Anyone can verify the netting.</span>
           </h1>
+          <p className="lp-precise lp-sees">
+            The chain sees the net payments and each obligation's debtor; not the amounts, creditors or memos. The
+            operator reads every obligation.
+          </p>
           <p className="lp-lede">
             {personaNames()} owe each other all day. They record every obligation sealed, co-sign
             the net with ML-DSA-87, and an honest-verifier zero-knowledge STARK that QoreChain's EVM verifies on chain proves the

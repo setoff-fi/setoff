@@ -1,6 +1,6 @@
 import { readFileSync, readdirSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { CYCLE_MS, DRILL_EPOCH, PHASES, VERIFIERS, epochRanges, friRows, gasLabel, phaseAt, provenEpochs, recordedStrip, unproven, type ProofRecord, type ProvenLog } from "../src/landing.ts";
+import { CYCLE_MS, DRILL_EPOCH, PHASES, VERIFIERS, epochRanges, friRows, gasLabel, phaseAt, provenEpochs, provenHead, recordedStrip, unproven, withCounted, type ProofRecord, type ProvenLog } from "../src/landing.ts";
 
 const deployments = JSON.parse(readFileSync(new URL("../../deployments/qorechain-diana.json", import.meta.url), "utf8"));
 
@@ -65,6 +65,16 @@ describe("the landing's proven epochs", () => {
     expect(unproven([])).toEqual({ before: 0, gaps: [] });
   });
 
+  it("never shows fewer proven epochs than docs:numbers counted, as N of the epochs opened", () => {
+    const numbers = JSON.parse(readFileSync(new URL("../../docs/numbers.json", import.meta.url), "utf8"));
+    const counted: number[] = numbers.chain.netting.epochs;
+    const stale = { latest: { epoch: 45, tx: "0x", gas: 1n, block: 1n, verifier: 5, count: 6 }, epochsProven: 2, proven: [19, 45], source: "chain" as const };
+    const s = withCounted(stale, counted);
+    const settled = [...new Set(counted.filter((e) => e < DRILL_EPOCH))];
+    expect(s.epochsProven).toBe(new Set([...settled, 19, 45]).size);
+    expect(provenHead(s.proven, numbers.chain.epochs.total)).toBe(`${s.epochsProven} of ${numbers.chain.epochs.total} epochs so far, up to epoch ${Math.max(...s.proven)}`);
+    expect(provenHead([19, 20, 50], 49)).toBe("3 of 50 epochs so far, up to epoch 50");
+  });
   it("labels gas", () => {
     expect(gasLabel(13_000_000n)).toBe("13.0M");
     expect(gasLabel(572_122n)).toBe("572,122");
