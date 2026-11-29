@@ -16,6 +16,8 @@ export const ROLES: Record<string, string> = {
   qor1hzlg85ctzu07v874mwjr0qmgtwtfzqxjz9q4ts: "Halden Pay",
   qor1jud6h285leqqpy282c5l7su96xrcveuuvutpue: "Corvid Remit",
   qor1rega5keerdjfqr7rguvf2e80nenp5k8m6ppp7f: "Tessel Wallet",
+  qor13w7z56ch37yple7qjmvxvcllapeu9xz5xhxj3p: "member-d",
+  qor1yxt6drp8w8g92rgf4ejkuhwasxe2l0g5f2yjzm: "member-e",
   qor1y7w5khdt75u8cfp5ahhy7aavhxem5u8gqed6wc: "Rogue submitter",
   qor14ug5kgf6xqzcslw5ttywkwxe0k80uhl4zhvhpp: "Observer",
   qor17za38vcxmd22vmrz3xjmdsccnpygw5yqtgyegr: "Court relayer",

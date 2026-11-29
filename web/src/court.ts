@@ -8,6 +8,7 @@ import { clearingCourtAbi } from "./courtAbi.ts";
 import { claimsFrom, qorOf, slashesFrom, type ClaimRow, type CourtLog, type Slash } from "./courtModel.ts";
 import { evmRpc, fallbackActive, onFallback } from "./net.ts";
 import { DEPLOYED_COURTS, verifierByAddress, verifierFacts, type DeployedCourt } from "./deployment.ts";
+import dep from "../../deployments/qorechain-diana.json";
 
 export interface CourtInfo {
   /** "v9" */
@@ -62,6 +63,12 @@ export const MEMBERS = [
   "qor1jud6h285leqqpy282c5l7su96xrcveuuvutpue",
   "qor1rega5keerdjfqr7rguvf2e80nenp5k8m6ppp7f",
 ];
+
+/**
+ * Members enrolled later (member-d and member-e for court v9, each with its own seed), from the deployments file. Read
+ * for the live court only, and shown when the read succeeds (the recording made before their enrolment has no answer).
+ */
+export const LATER_MEMBERS = Object.values(dep.members as Record<string, string>).filter((m) => !MEMBERS.includes(m));
 
 /** v2's single-watchtower getter, absent from the v3/v4 ABI. */
 const v2Abi = [{ type: "function", name: "watchtower", inputs: [], outputs: [{ name: "", type: "address" }], stateMutability: "view" }] as const;
@@ -157,21 +164,24 @@ export async function readCourt(info: CourtInfo = COURTS[0], nowSec = Math.floor
     ? await Promise.all([read<bigint>("claimWindow"), read<bigint>("REPORTER_SHARE_PERCENT"), read<bigint>("totalOwed"), read<string>("keyHashOf", [operator])])
     : undefined;
   const firstEpoch = v5 ? Number(await read<bigint>("firstEpoch")) : undefined;
-  const members = await Promise.all(
-    MEMBERS.map(async (m): Promise<MemberMargin> => {
-      const a = evmAddress(m) as Hex;
-      const [marginWei, openClaims, pending] = await Promise.all([
-        read<bigint>("marginOf", [a]), read<bigint>("openClaimsOf", [a]), read<readonly [bigint, bigint]>("pendingWithdrawalOf", [a]),
-      ]);
-      const row: MemberMargin = { member: m, marginWei, openClaims, pending: { amountWei: pending[0], readyAt: Number(pending[1]) } };
-      if (v4) {
-        const [keyHash, lockedUntil, owedWei] = await Promise.all([read<string>("keyHashOf", [a]), read<bigint>("lockedUntil", [a]), read<bigint>("owed", [a])]);
-        Object.assign(row, { keyHash: keyHash === ZERO_HASH ? undefined : keyHash, lockedUntil: Number(lockedUntil), owedWei });
-      }
-      if (v5) row.lockedAmountWei = await read<bigint>("lockedAmountOf", [a]);
-      return row;
-    }),
-  );
+  const readMember = async (m: string): Promise<MemberMargin> => {
+    const a = evmAddress(m) as Hex;
+    const [marginWei, openClaims, pending] = await Promise.all([
+      read<bigint>("marginOf", [a]), read<bigint>("openClaimsOf", [a]), read<readonly [bigint, bigint]>("pendingWithdrawalOf", [a]),
+    ]);
+    const row: MemberMargin = { member: m, marginWei, openClaims, pending: { amountWei: pending[0], readyAt: Number(pending[1]) } };
+    if (v4) {
+      const [keyHash, lockedUntil, owedWei] = await Promise.all([read<string>("keyHashOf", [a]), read<bigint>("lockedUntil", [a]), read<bigint>("owed", [a])]);
+      Object.assign(row, { keyHash: keyHash === ZERO_HASH ? undefined : keyHash, lockedUntil: Number(lockedUntil), owedWei });
+    }
+    if (v5) row.lockedAmountWei = await read<bigint>("lockedAmountOf", [a]);
+    return row;
+  };
+  const members = await Promise.all(MEMBERS.map(readMember));
+  if (info.live) {
+    const later = await Promise.all(LATER_MEMBERS.map((m) => readMember(m).catch(() => undefined)));
+    members.push(...later.filter((r): r is MemberMargin => !!r && (r.marginWei > 0n || r.openClaims > 0n)));
+  }
   const raw = await eventsSince(info.fromBlock, (fromBlock, toBlock) => evmClient.getContractEvents({ address: info.address, abi: clearingCourtAbi, fromBlock, toBlock }));
   const logs: CourtLog[] = raw.map((l) => ({
     eventName: l.eventName as string, args: (l.args ?? {}) as Record<string, unknown>, transactionHash: l.transactionHash ?? "", blockNumber: l.blockNumber ?? 0n,
