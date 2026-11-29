@@ -94,9 +94,12 @@ async function proveOnChain(epoch: number) {
     const relayer = (await relayerAccount()).cosmos;
     const before = await balanceQor(relayer);
     // The first epoch of a court also records the court refusing its lock before the proof exists.
-    const { readFileSync, existsSync } = await import("node:fs");
+    //    ("first": no earlier evidence file holds a refusal by the live court.)
+    const { readFileSync, existsSync, readdirSync } = await import("node:fs");
     const dep = JSON.parse(readFileSync(new URL("../../deployments/qorechain-diana.json", import.meta.url), "utf8"));
-    const first = dep.clearingCourtV6?.address?.toLowerCase() === String(dep.clearingCourt).toLowerCase() && dep.clearingCourtV6.firstEpoch === epoch;
+    const dir = new URL("../../evidence/stark/", import.meta.url).pathname;
+    const refusedAlready = readdirSync(dir).some((f) => /^onchain-epoch-\d+\.json$/.test(f) && String(JSON.parse(readFileSync(dir + f, "utf8")).refusedBeforeProof?.court ?? "").toLowerCase() === String(dep.clearingCourt).toLowerCase());
+    const first = !!dep.clearingCourtV6 && epoch >= dep.clearingCourtV6.firstEpoch && !refusedAlready;
     const out = cli(["src/stark-onchain.ts", String(epoch), ...(first ? ["--refuse-first"] : [])], {}, 20 * 60_000);
     const seconds = Math.round((Date.now() - t) / 100) / 10;
     const file = new URL(`../../evidence/stark/onchain-epoch-${epoch}.json`, import.meta.url).pathname;
