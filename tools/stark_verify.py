@@ -949,7 +949,22 @@ def main(argv):
             targets.append(("epoch", int(a), recs[int(a)]))
         else:
             targets.append(("file", Path(a), None))
+    mal = ROOT / "evidence/stark/onchain-malicious-v2.json"
+    if "--all" in flags and mal.exists():
+        targets.append(("malicious", mal, json.loads(mal.read_text())))
     for kind, x, rec in targets:
+        if kind == "malicious":
+            def malicious(rec=rec):
+                call, words, verifier, verdict, block = proof_from_chain([s["tx"] for s in rec["stageTxs"]], rec["tx"])
+                scope = (eth_call(verifier, "chainId()", "string"), eth_call(verifier, "rollupId()", "string"))
+                pub = pub_of(call["statement"], call["members"], call["nets"], call["commitment"])
+                try:
+                    verify_all(call["statement"], pub, words, params_for(verifier=verifier), scope)
+                except Reject as e:
+                    raise Reject(f"{e}; on chain: {verdict}, block {block}") from None
+                return f"chain said {verdict}"
+            report("malicious prover's v2 proof on chain (must be rejected)", False, malicious)
+            continue
         if kind == "file":
             malicious = "malicious" in x.name or "tampered" in x.name
             report(f"{x.name}{' (must be rejected)' if malicious else ''}", not malicious,
