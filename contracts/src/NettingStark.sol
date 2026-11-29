@@ -5,11 +5,12 @@ pragma solidity ^0.8.24;
 /// @notice Verifier for the hash-based zero-knowledge STARK of Setoff's netting AIR (docs/PROTOCOL.md §3.13). It is the
 ///         Solidity twin of core/src/stark/stark.ts: DEEP-ALI + FRI over the Stark252 field p = 2^251 + 17·2^192 + 1,
 ///         Keccak-256 Merkle trees and Fiat–Shamir. No elliptic curve, no pairing, no trusted setup: its soundness rests
-///         on Keccak-256 only, which is why it stays sound against a quantum adversary (Grover halves the bits).
+///         on Keccak-256 only. Against a quantum adversary (quantum random-oracle model) Grover gives a square-root
+///         speed-up on Fiat–Shamir, query soundness and grinding included: the bounds below roughly halve.
 /// @dev Parameters: trace 2048 rows × 40 columns (1024 constrained rows interleaved with 1024 random ones), FRI degree
 ///      bound 4096, blowup 8 (LDE 32768 on the coset 3·⟨ω⟩), 7 folding layers (factor 2), remainder of degree < 32,
 ///      36 queries, 22 bits of proof of work: 36·3 + 22 = 130 bits of conjectured security (ethSTARK conjecture;
-///      about 36·1.5 + 22 = 76 bits proven under the Johnson bound).
+///      about 36·1.5 + 22 = 76 bits proven under the Johnson bound); ≈ 65 conjectured / ≈ 38 proven in the QROM.
 ///
 ///      Proof layout (uint256 words): [0] trace root, [1] (H, R) root, [2..8] FRI layer roots, [9..48] T_k(z),
 ///      [49..88] T_k(ω·z), [89] H(z), [90..121] remainder coefficients, [122] nonce, then 36 queries of 163 words:
