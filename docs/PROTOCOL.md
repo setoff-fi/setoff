@@ -4,7 +4,7 @@ Setoff runs a **private clearing house** on a QoreChain `qledger-v1` optimistic 
 proofs). Members record obligations to each other all epoch long in sealed posts that only the epoch's members can
 open. At the end of the epoch the operator publishes the **net payment plan**; each member co-signs it; debtors pay
 their net with ordinary `qledger-v1` transfers that the chain itself protects; a margin contract on the EVM lane pays
-creditors if a debtor does not. A zero-knowledge STARK of each proven epoch's netting is verified on chain by
+creditors if a debtor does not. An honest-verifier zero-knowledge STARK of each proven epoch's netting is verified on chain by
 `NettingVerifier` on the EVM lane (§3.13), so anyone can check a confidential epoch's plan without reading its
 obligations; §3.12 is its off-chain companion.
 
@@ -362,7 +362,7 @@ post kind 9 = proof | sig            (operator, ML-DSA-87)
 so the chain fixes which receipt proves which statement, and when. The chain does **not** verify the STARK: QoreChain
 does not verify STARKs natively, and no Solidity verifier for these receipts exists on the EVM lane (see
 `evidence/stark-netting.md` for the estimate). Readers that predate kind 9 ignore it.
-### 3.13 Netting proof (zero-knowledge STARK, verified on chain)
+### 3.13 Netting proof (honest-verifier zero-knowledge STARK, verified on chain)
 
 **Since court v8 (epoch 35): NettingVerifierV3, up to 8 trading members and 64 obligations.**
 [`NettingVerifierV3`](../contracts/src/NettingVerifierV3.sol) is NettingVerifierV2 (below) on a larger AIR, with every

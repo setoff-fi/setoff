@@ -1,6 +1,6 @@
 # Evidence
 
-**Setoff — the confidential STARK rollup on QoreChain.** Nobody sees the obligations. Anyone can verify the netting.
+**Setoff — the confidential STARK rollup on QoreChain.** No outsider sees the obligations. Anyone can verify the netting.
 
 Everything ran on `qorechain-diana`. Native transactions: `https://api-testnet.qore.host/cosmos/tx/v1beta1/txs/<hash>`
 or `https://explore.qore.network/tx/<hash>` (switch to testnet). EVM (chain 9800):
@@ -11,9 +11,10 @@ requirements and `npm run proof:check` re-reads every transaction cited in [`PRO
 ## By requirement (newest first)
 
 **Netting proven on chain**
+- [`evidence/stark-onchain.md`](evidence/stark-onchain.md#since-epoch-29-every-member-attests-c-nettingverifierv2-court-v7): since epoch 29, `NettingVerifierV2` proves a statement only with the STARK and every member's ML-DSA-87 co-signature over `C` (epoch 29 `0x3d2569bb…7146`); a malicious prover's proof, signed by everyone, refused by the STARK (`InvalidProof`, `0xa3681998…c332`); court v7 refuses epoch 29's `lock` before the proof (`0x7938816d…c6d5`) and accepts the identical lock after it (`0x64b30aaf…2ead`); the daemon proves every later epoch
 - [`evidence/stark-netting.md`](evidence/stark-netting.md): the RISC Zero receipt of epoch 19, its commitment equal to the one `NettingVerifier` proved
 - [`evidence/court.md`](evidence/court.md#court-v6-lock-and-claim-require-the-netting-proof): court v6 refuses epoch 26's `lock` before its proof (`0xf9b764c1…a954`), accepts it after (`0x87a7a58c…bf63`)
-- [`evidence/stark-onchain.md`](evidence/stark-onchain.md): the daemon proves every epoch from 25 (epoch 25 `0x8bde4195…a7ae`); a tampered proof refused with `InvalidProof` (`0x66e9ddf6…1b4a`); confidential epoch 19 proven (`0x79af99f6…1016`), demo epoch 20 (`0x4932e5ca…1593`); security bits and the zero-knowledge argument
+- [`evidence/stark-onchain.md`](evidence/stark-onchain.md): the daemon proves every epoch from 25 (epoch 25 `0x8bde4195…a7ae`); a tampered proof refused with `InvalidProof` (`0x66e9ddf6…1b4a`); confidential epoch 19 proven (`0x79af99f6…1016`), demo epoch 20 (`0x4932e5ca…1593`); security bits and the honest-verifier zero-knowledge argument
 
 **ML-DSA-signed batches**
 - [`evidence/failover.md`](evidence/failover.md): a bonded standby submitter while the operator is down (its batch is not anchored)

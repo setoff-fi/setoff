@@ -9,8 +9,8 @@ bug.
    flows, counterparties and memos are not.
 3. **The netting of the obligations every member attested to is verified on chain; inclusion and the debtors'
    signatures are not.** Since epoch 29 (court v7, `NettingVerifierV2` `0xa1dda7ed…b733`): a statement is netting
-   proven only with a zero-knowledge STARK (80 queries, 26 bits; 133 bits conjectured and ≈ 73 proven in the QROM,
-   128 classically, capped by Keccak-256) that the plan is the netting of the obligations committed by `C`, **every**
+   proven only with an honest-verifier zero-knowledge STARK (80 queries, 26 bits; capped by Keccak-256: 128 bits
+   classically, ≈ 85 conjectured and ≈ 73 proven in the QROM) that the plan is the netting of the obligations committed by `C`, **every**
    listed member's ML-DSA-87 cosign2 over `C` (recomputed by that member from the obligations it opened) and the
    member order, checked with `pqcVerify`, and the operator's statement signature
    (confidential epoch 29: `0x3d2569bb1c3dac6c4bd12d07b8e79f05428947fd24b6f3d9c29133b9c31c7146`; a malicious
@@ -30,7 +30,7 @@ bug.
    daemon runs from 25; a tampered proof was refused by the STARK itself (`InvalidProof`, recorded by `ProofProbe`, `0x66e9ddf6…1b4a`), and court v6
    refuses `lock` and `claim` on an unproven statement.
    - **On chain** (`docs/PROTOCOL.md` §3.13, [`evidence/stark-onchain.md`](evidence/stark-onchain.md)): `NettingVerifier`
-     on the EVM lane verifies a zero-knowledge STARK that the statement's plan is the netting of `count` obligations
+     on the EVM lane verifies an honest-verifier zero-knowledge STARK that the statement's plan is the netting of `count` obligations
      between distinct listed members with amounts in range, committed by a salted Poseidon commitment `C`, and checks
      the operator's ML-DSA-87 signature over (statement, `C`, RISC Zero image). Court v6 (`0x0c5cd829…8e26`, from
      epoch 25) reads `NettingVerifier.proven` in `lock` and `claim` and reverts `NettingNotProven` otherwise; courts

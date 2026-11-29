@@ -106,7 +106,7 @@ the v2 figures, seed tag, parameter digest and every constant of `NettingStarkV2
 ## Court v6 and NettingVerifier v1 (epochs 19–28)
 
 **What happened.** For confidential epoch 19 (8 obligations, 3 trading members, epoch keys sealed in
-hybrid ML-KEM-1024 + X25519), the operator generated a zero-knowledge STARK of the netting with the TypeScript prover
+hybrid ML-KEM-1024 + X25519), the operator generated an honest-verifier zero-knowledge STARK of the netting with the TypeScript prover
 (`core/src/stark/`), and `NettingVerifier` on `qorechain-diana` (EVM chain 9800) verified it in Solidity and marked the
 statement **netting proven**: some at most 16 well-formed obligations, committed to by `C`, net to the public plan.
 `NettingGate` locked a payment's margin in court v5 for the proven statement while refusing the previous, unproven one.
@@ -279,7 +279,7 @@ the guest does when given the keys, at ≈ 19× the proving time.
 
 The bounds are for the protocol as specified; the code is ours, tested (below) but not audited.
 
-## Zero knowledge (the masking argument)
+## Zero knowledge, honest-verifier (the masking argument)
 
 What the verifier sees: the Merkle roots, the out-of-domain values T_k(z), T_k(ω·z) and H(z), the FRI layers'
 openings and remainder, and at each of the 36 query points x the trace row T(x), H(x) and R(x).
