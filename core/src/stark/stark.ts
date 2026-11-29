@@ -12,7 +12,6 @@
 // Zero knowledge: every odd trace row is uniformly random, so the 2·QUERIES + 2 trace evaluations the verifier learns
 // (at the query points, their ω-shifts through H, z and ωz) are uniform; R is uniform of degree < 4096, so f and every
 // FRI layer are uniform and independent of the witness.
-import { randomBytes } from "node:crypto";
 import {
   P, add, batchInv, bytesToBig, evalPoly, evaluateOnCoset, fe, feBytes, interpolateOnCoset, inv, mul, pow, rootOfUnity, sub,
 } from "./field.ts";
@@ -162,8 +161,9 @@ export interface Proof {
   queries: Query[];
 }
 
+// Web Crypto (Node 19+ and browsers), so the verifier below also bundles for the browser.
 function randomElement(): bigint {
-  return bytesToBig(randomBytes(48)) % P;
+  return bytesToBig(globalThis.crypto.getRandomValues(new Uint8Array(48))) % P;
 }
 
 const domainPoint = (logN: number, shift: bigint, i: number): bigint => mul(shift, pow(rootOfUnity(logN), BigInt(i)));
@@ -347,8 +347,25 @@ function fold(lo: bigint, hi: bigint, xInv: bigint, beta: bigint, inv2: bigint):
   return mul(inv2, add(add(lo, hi), mul(mul(beta, xInv), sub(lo, hi))));
 }
 
+/**
+ * What `verify` has just checked, in order, for a caller that shows the verification as it runs (the browser page):
+ * the transcript's challenges, the AIR's constraints at z, the proof of work, then each query (its trace and (H, R)
+ * Merkle paths, its FRI layers and the remainder). Observing changes nothing in the verification.
+ */
+export type VerifyStep =
+  | { step: "transcript"; alpha: bigint; z: bigint; gamma: bigint }
+  | { step: "constraints"; transition: number; boundary: number }
+  | { step: "fri-commitments"; betas: bigint[] }
+  | { step: "proof-of-work"; bits: number; nonce: bigint }
+  | { step: "query"; q: number; index: number; merklePaths: number; friFolds: number };
+
 /** Verifies a proof against its public inputs; returns a reason on failure (mirror of NettingVerifier.sol). */
-export function verify(pub: PublicInputs, proof: Proof, params: StarkParams = PARAMS): { ok: true } | { ok: false; reason: string } {
+export function verify(
+  pub: PublicInputs,
+  proof: Proof,
+  params: StarkParams = PARAMS,
+  onStep: (s: VerifyStep) => void = () => {},
+): { ok: true } | { ok: false; reason: string } {
   const fail = (reason: string) => ({ ok: false as const, reason });
   if (pub.nets.length !== 4 || pub.members.length !== 4) return fail("shape");
   if (proof.oodZ.length !== WIDTH || proof.oodZw.length !== WIDTH || proof.friRoots.length !== FRI_LAYERS) return fail("shape");
@@ -361,27 +378,32 @@ export function verify(pub: PublicInputs, proof: Proof, params: StarkParams = PA
   const ap = airPublic(pub);
   const tx = new Transcript(seedBytes(pub, params));
   tx.absorb(proof.traceRoot);
-  const alphaPows = powers(tx.drawElement(), ALPHA_COUNT);
+  const alpha = tx.drawElement();
+  const alphaPows = powers(alpha, ALPHA_COUNT);
   tx.absorb(proof.hrRoot);
   const z = tx.drawElement();
   if (pow(z, BigInt(ROWS)) === 1n) return fail("z in the trace domain");
   const zw = mul(z, OMEGA_ROWS);
   tx.absorbElements([...proof.oodZ, ...proof.oodZw, proof.oodH]);
   const gamma = tx.drawElement();
+  onStep({ step: "transcript", alpha, z, gamma });
 
   // out-of-domain consistency: H(z) = Σ α^k C_k(z) / Z_k(z)
   const tr = transitionConstraints(proof.oodZ, proof.oodZw, periodicAt(z), ap);
   const bd = boundaryConstraints(proof.oodZ, ap);
   const bInv = BOUNDARY_GROUP_ROWS.map((r) => inv(sub(z, pow(OMEGA_ROWS, BigInt(r)))));
   if (compose(tr, bd, z, alphaPows, invTransitionDivisor(z), bInv) !== proof.oodH) return fail("out-of-domain constraint check");
+  onStep({ step: "constraints", transition: tr.length, boundary: bd.reduce((n, g) => n + g.length, 0) });
 
   const betas: bigint[] = [];
   for (const r of proof.friRoots) {
     tx.absorb(r);
     betas.push(tx.drawElement());
   }
+  onStep({ step: "fri-commitments", betas });
   tx.absorbElements(proof.remainder);
   if (!tx.acceptNonce(proof.nonce, params.grindingBits)) return fail("proof of work");
+  onStep({ step: "proof-of-work", bits: params.grindingBits, nonce: proof.nonce });
 
   const g = powers(gamma, 2 * WIDTH + 1);
   let cz = 0n, czw = 0n;
@@ -417,6 +439,7 @@ export function verify(pub: PublicInputs, proof: Proof, params: StarkParams = PA
       shift = mul(shift, shift);
     }
     if (evalPoly(proof.remainder, domainPoint(logN, shift, idx)) !== expected) return fail(`query ${q}: remainder`);
+    onStep({ step: "query", q, index, merklePaths: 2 + FRI_LAYERS, friFolds: FRI_LAYERS });
   }
   return { ok: true };
 }
