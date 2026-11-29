@@ -332,7 +332,13 @@ async function chainHeight(): Promise<number> {
   return Number(r.body.block?.header?.height ?? 0);
 }
 
-export async function latestBatchOf(id: string): Promise<LatestBatch | undefined> {
+export async function latestBatchOf(id: string, maybeEmpty = true): Promise<LatestBatch | undefined> {
+  // The node answers 404 for the latest batch of a rollup with none (a console error in a browser): a rollup that may
+  // have none is asked for its first page first.
+  if (maybeEmpty) {
+    const first = await rest<{ batches?: unknown[] }>(`/qorechain/rdk/v1/batches/${encodeURIComponent(id)}?limit=1`);
+    if (first.ok && (first.body.batches ?? []).length === 0) return undefined;
+  }
   const r = await rest<{ batch?: Record<string, string>; message?: string }>(`/qorechain/rdk/v1/latest_batch/${encodeURIComponent(id)}`);
   if (!r.ok) {
     if (/no batch/i.test(r.body.message ?? "")) return undefined;
@@ -488,7 +494,8 @@ export async function loadNetwork(o: LoadOptions = {}): Promise<NetworkView> {
   const batches = (async () => {
     for (const r of view.rollups) {
       try {
-        const latest = await latestBatchOf(r.id);
+        const known = o.baseline?.rollups.find((b) => b.id === r.id);
+        const latest = await latestBatchOf(r.id, !known?.batches);
         r.latest = latest;
         r.batches = latest ? latest.index + 1 : 0;
         // A rollup the recording already found too large to list goes straight to its latest anchor.
