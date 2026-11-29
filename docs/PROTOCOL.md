@@ -4,7 +4,9 @@ Setoff runs a **private clearing house** on a QoreChain `qledger-v1` optimistic 
 proofs). Members record obligations to each other all epoch long in sealed posts that only the epoch's members can
 open. At the end of the epoch the operator publishes the **net payment plan**; each member co-signs it; debtors pay
 their net with ordinary `qledger-v1` transfers that the chain itself protects; a margin contract on the EVM lane pays
-creditors if a debtor does not.
+creditors if a debtor does not. A zero-knowledge STARK of each proven epoch's netting is verified on chain by
+`NettingVerifier` on the EVM lane (§3.13), so anyone can check a confidential epoch's plan without reading its
+obligations; §3.12 is its off-chain companion.
 
 This document is normative: the TypeScript packages and the Solidity contract implement exactly these bytes.
 
