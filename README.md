@@ -270,7 +270,7 @@ Stated plainly in [`LIMITS.md`](LIMITS.md). The main ones:
 
 ## The app
 
-<p align="center"><img src="docs/img/app.png" alt="The Setoff web app: the three members and the animated gross-to-net diagram" width="100%"></p>
+<p align="center"><img src="docs/img/app.png" alt="The Setoff web app on paper: sealed obligations, the STARK folding, and the VERIFIED stamp in seal red" width="100%"></p>
 
 Live data from the chain: the two views of the inbox (outsider and member), each epoch, batches with in-browser
 receipt checks (forge one and watch it fail), the court, the drills, and a **Network** page that reads the
