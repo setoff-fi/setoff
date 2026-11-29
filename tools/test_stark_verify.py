@@ -316,3 +316,59 @@ class V4(unittest.TestCase):
         recs = dict(sv.evidence_records())
         self.assertIn(35, recs)
         self.assertTrue(any(r.get("fromDaemonLog") for r in recs.values()))  # e.g. epochs 27 and 31, from the daemon's log
+
+
+def load_v5(name):
+    v = json.loads((VEC / name).read_text())
+    statement = sv.hexb(v["statement"])
+    pub = sv.pub_of(statement, [sv.hexb(m) for m in v["members"]], [int(n) for n in v["nets"]], sv._int(v["commitment"]),
+                    None, [sv._int(x) for x in v["leaves"]], [int(x) for x in v["debtors"]])
+    pub["domain"] = sv.VECTOR_DOMAIN_V5
+    return statement, pub, [sv._int(w) for w in v["proof"]]
+
+
+class V5(unittest.TestCase):
+    """NettingVerifierV5: v4's transcript on the leaf AIR (78 columns); every obligation slot's leaf and debtor public."""
+
+    def test_layout_and_seed(self):
+        self.assertEqual(sv.V5.words, 201 + 120 * 242)
+        self.assertEqual(sv.SHAPE_V5.width, 78)
+        _, pub, _ = load_v5("stark-v5-small.json")
+        seed = sv.seed_bytes(sv.V5, pub)
+        self.assertEqual(seed[:23], b"SETOFF/v5/stark-netting")
+        self.assertEqual(len(seed), 23 + 32 * (1 + 2 + 3 + 16 + 128))  # digest, domain, H, C, count, nets, members, leaves, debtors
+        with self.assertRaises(sv.Reject):
+            sv.seed_bytes(sv.V5, dict(pub, leaves=pub["leaves"][:63]))
+        msg = sv.leaf_message("qorechain-diana", "setoff-1", 97, 5)
+        self.assertEqual(msg[:14], b"SETOFF/v2/leaf")
+        self.assertEqual(len(msg), 14 + 16 + 9 + 8 + 32)
+
+    def check(self, name):
+        statement, pub, words = load_v5(name)
+        sv.check_binding(statement, pub, SCOPE)
+        sv.verify_stark(pub, words, sv.V5)
+        i = next(k for k, d in enumerate(pub["debtors"]) if d)
+        for change in ("leaf", "debtor", "swap", "inactive", "domain"):
+            p = dict(pub, leaves=list(pub["leaves"]), debtors=list(pub["debtors"]))
+            if change == "leaf":
+                p["leaves"][i] = (p["leaves"][i] + 1) % sv.P
+            elif change == "debtor":
+                p["debtors"][i] = p["debtors"][i] % 3 + 1 if p["debtors"][i] != p["debtors"][i] % 3 + 1 else p["debtors"][i] % 3 + 2
+            elif change == "swap":
+                j = next(k for k, d in enumerate(p["debtors"]) if d and k != i and p["leaves"][k] != p["leaves"][i])
+                p["leaves"][i], p["leaves"][j] = p["leaves"][j], p["leaves"][i]
+            elif change == "inactive":
+                p["leaves"][63] = 7 if p["debtors"][63] == 0 else p["leaves"][63]
+                if p["debtors"][63] != 0:
+                    continue
+            else:
+                p["domain"] = sv.VECTOR_DOMAIN
+            with self.assertRaises(sv.Reject, msg=change):
+                sv.verify_stark(p, words, sv.V5)
+
+    def test_small_epoch(self):
+        self.check("stark-v5-small.json")
+
+    @unittest.skipUnless((VEC / "stark-v5.json").exists(), "stark-v5.json not generated yet")
+    def test_full_capacity(self):
+        self.check("stark-v5.json")
