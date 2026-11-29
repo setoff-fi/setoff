@@ -21,6 +21,7 @@ import {
 import { AIR_V2, AIR_V3, AIR_V5, AMOUNT_BITS, MAX_AMOUNT, SMALL_SLOTS, airOf, type Air, type AirPublic, type SlotObligation } from "./air.ts";
 import { MerkleTree, Transcript, equal, keccak, leafHash, verifyPath } from "./merkle.ts";
 import { ROUNDS } from "./poseidon.ts";
+import { AIR_V6, airV6Of, isAirV6 } from "./air-v6.ts";
 
 export const LOG_BLOWUP = 3;
 export const LOG_REMAINDER = 5; // remainder degree < 32
@@ -40,13 +41,19 @@ export const SEED_TAG_V4 = new TextEncoder().encode("SETOFF/v4/stark-netting");
  * public), followed by v5's parameter digest, the deployment, the v4 public inputs, then the 64 leaves and 64 debtors.
  */
 export const SEED_TAG_V5 = new TextEncoder().encode("SETOFF/v5/stark-netting");
+/**
+ * PROTOTYPE. The v6 seed tag (v4's transcript on AIR_V6: one slot per block, C two elements, the members' debt-set
+ * roots public and no per-slot input), followed by v6's parameter digest, the deployment, the statement hash, C0, C1,
+ * count, nets, members, then the 16 root elements.
+ */
+export const SEED_TAG_V6 = new TextEncoder().encode("SETOFF/v6/stark-netting");
 
 /** The two soundness knobs and the transcript version; the version also fixes the AIR's shape. */
 export interface StarkParams {
   queries: number;
   grindingBits: number;
   /** 1: seed = SEED_TAG ‖ …; 2: seed = SEED_TAG_V2 ‖ paramDigest ‖ …; 3: SEED_TAG_V3 ‖ paramDigest ‖ … (v3 AIR) */
-  version: 1 | 2 | 3 | 4 | 5;
+  version: 1 | 2 | 3 | 4 | 5 | 6;
   /**
    * BENCHMARKS ONLY: another AIR shape on the v3 transcript (e.g. 8 members and 128 obligations), to measure what a
    * larger verifier would cost. No deployed verifier takes such a proof (the shape is in the parameter digest).
@@ -78,10 +85,17 @@ export const PARAMS_V4: StarkParams = Object.freeze({ queries: 120, grindingBits
  * slot, both public, so the verifier checks each debtor's ML-DSA-87 signature over its obligation's L on chain.
  */
 export const PARAMS_V5: StarkParams = Object.freeze({ queries: 120, grindingBits: 26, version: 5 });
+/**
+ * PROTOTYPE (docs/V6-DESIGN.md), not deployed: v5's soundness knobs (120 distinct queries, 26 bits, salted leaves, the
+ * deployment in the seed) on AIR_V6: no per-slot public input (the debtors are hidden), C and the members' debt-set
+ * roots two Stark252 elements each (rate-1, capacity-2 sponges). benchShape selects a smaller V6 shape for tests.
+ */
+export const PARAMS_V6: StarkParams = Object.freeze({ queries: 120, grindingBits: 26, version: 6 });
 export const PARAMS = PARAMS_V4;
 /** v4's hardenings (also v5's): salted leaves, distinct queries, the deployment in the seed. */
 export const isV4 = (p: StarkParams): boolean => p.version >= 4;
 export const isV5 = (p: StarkParams): boolean => p.version === 5;
+export const isV6 = (p: StarkParams): boolean => p.version === 6;
 export const QUERIES = PARAMS.queries;
 export const GRINDING_BITS = PARAMS.grindingBits;
 
@@ -100,7 +114,7 @@ export interface Domain {
 }
 const domains = new Map<Air, Domain>();
 export const airOfParams = (p: StarkParams): Air =>
-  p.version === 5 ? AIR_V5 : p.version >= 3 ? (p.benchShape ? airOf(p.benchShape.members, p.benchShape.slots) : AIR_V3) : AIR_V2;
+  p.version === 6 ? (p.benchShape ? airV6Of(p.benchShape.members, p.benchShape.slots) : AIR_V6) : p.version === 5 ? AIR_V5 : p.version >= 3 ? (p.benchShape ? airOf(p.benchShape.members, p.benchShape.slots) : AIR_V3) : AIR_V2;
 export function domainOf(p: StarkParams): Domain {
   const air = airOfParams(p);
   const hit = domains.get(air);
@@ -133,6 +147,12 @@ export const HASH_BITS = { classical: 128, quantumBHT: 85 } as const;
  * quantum adversary; Poseidon's CICO design level (≈ 128) does not raise either. Docs: docs/SECURITY.md.
  */
 export const COMMITMENT_BITS = { classical: 125.5, quantumBHT: 83.6 } as const;
+/**
+ * v6 (prototype): C and every debt-set root are two Stark252 elements out of rate-1, capacity-2 sponges (502 bits of
+ * capacity and of output): generic collision 2^251 classically, ≈ 2^(502/3) ≈ 2^167.3 under BHT (rounded down).
+ */
+export const COMMITMENT_BITS_V6 = { classical: 251, quantumBHT: 167.3 } as const;
+export const commitmentBitsOf = (p: StarkParams) => (p.version === 6 ? COMMITMENT_BITS_V6 : COMMITMENT_BITS);
 
 /**
  * The soundness figures of a parameter set, in bits. FRI terms (t queries, rate ρ = 2^−LOG_BLOWUP, g grinding bits):
@@ -152,6 +172,7 @@ export function securityOf(p: StarkParams) {
   const proven = Math.floor((p.queries * perQueryProven + p.grindingBits) * 10) / 10;
   const qromConjectured = conjectured / 2;
   const qromProven = Math.floor((proven / 2) * 10) / 10;
+  const cb = commitmentBitsOf(p);
   return {
     conjectured, proven, qromConjectured, qromProven,
     capped: {
@@ -160,10 +181,10 @@ export function securityOf(p: StarkParams) {
     },
     /** min(FRI term, Keccak-256, binding of C): classical, and the quantum heuristic (FRI halved, BHT on both). */
     overall: {
-      classicalConjectured: Math.min(conjectured, HASH_BITS.classical, COMMITMENT_BITS.classical),
-      classical: Math.min(proven, HASH_BITS.classical, COMMITMENT_BITS.classical),
-      quantumHeuristicConjectured: Math.min(qromConjectured, HASH_BITS.quantumBHT, COMMITMENT_BITS.quantumBHT),
-      quantumHeuristic: Math.min(qromProven, HASH_BITS.quantumBHT, COMMITMENT_BITS.quantumBHT),
+      classicalConjectured: Math.min(conjectured, HASH_BITS.classical, cb.classical),
+      classical: Math.min(proven, HASH_BITS.classical, cb.classical),
+      quantumHeuristicConjectured: Math.min(qromConjectured, HASH_BITS.quantumBHT, cb.quantumBHT),
+      quantumHeuristic: Math.min(qromProven, HASH_BITS.quantumBHT, cb.quantumBHT),
     },
   };
 }
@@ -195,6 +216,9 @@ export interface PublicInputs {
   /** v5: per obligation slot, its leaf L (0 if inactive) and its debtor's member slot + 1 (0 if inactive). */
   leaves?: bigint[];
   debtors?: number[];
+  /** v6 (prototype): C's second element and the 2·MEMBERS debt-set root elements. */
+  commitment1?: bigint;
+  roots?: bigint[];
 }
 
 export function airPublic(pi: PublicInputs, air: Air = AIR_V2): AirPublic {
@@ -205,6 +229,7 @@ export function airPublic(pi: PublicInputs, air: Air = AIR_V2): AirPublic {
     valid: pi.members.map((m) => (m.some((b) => b !== 0) ? 1n : 0n)),
     ...(air.twoLength ? { small: pi.count <= SMALL_SLOTS ? 1n : 0n } : {}),
     ...(air.leaves ? { leaves: pi.leaves ?? [], debtors: (pi.debtors ?? []).map(BigInt) } : {}),
+    ...(isAirV6(air) ? { commitment1: pi.commitment1 ?? 0n, roots: pi.roots ?? [] } : {}),
   };
 }
 
@@ -221,9 +246,10 @@ export function seedBytes(pi: PublicInputs, params: StarkParams = PARAMS): Uint8
     if (!pi.domain || pi.domain.verifier.length !== 20) throw new RangeError("v4: the verifier's chain id and address are part of the seed");
     const v = new Uint8Array(32);
     v.set(pi.domain.verifier, 12);
-    head = [params.version === 5 ? SEED_TAG_V5 : SEED_TAG_V4, paramDigest(params), word(pi.domain.chainId), v];
+    head = [params.version === 6 ? SEED_TAG_V6 : params.version === 5 ? SEED_TAG_V5 : SEED_TAG_V4, paramDigest(params), word(pi.domain.chainId), v];
   } else head = params.version === 3 ? [SEED_TAG_V3, paramDigest(params)] : params.version === 2 ? [SEED_TAG_V2, paramDigest(params)] : [SEED_TAG];
-  const parts = [...head, pi.statementHash, feBytes(pi.commitment), word(BigInt(pi.count)), ...pi.nets.map(word)];
+  const c1 = params.version === 6 ? [feBytes(pi.commitment1 ?? 0n)] : [];
+  const parts = [...head, pi.statementHash, feBytes(pi.commitment), ...c1, word(BigInt(pi.count)), ...pi.nets.map(word)];
   for (const m of pi.members) {
     const w = new Uint8Array(32);
     w.set(m, 12);
@@ -233,6 +259,11 @@ export function seedBytes(pi: PublicInputs, params: StarkParams = PARAMS): Uint8
     const air = airOfParams(params);
     if (pi.leaves?.length !== air.SLOTS || pi.debtors?.length !== air.SLOTS) throw new RangeError("v5: a leaf and a debtor per slot are part of the seed");
     parts.push(...pi.leaves.map(word), ...pi.debtors.map((d) => word(BigInt(d))));
+  }
+  if (params.version === 6) {
+    const air = airOfParams(params);
+    if (pi.roots?.length !== 2 * air.MEMBERS) throw new RangeError("v6: two root elements per member slot are part of the seed");
+    parts.push(...pi.roots.map(word));
   }
   const out = new Uint8Array(parts.reduce((n, p) => n + p.length, 0));
   let o = 0;
@@ -356,6 +387,10 @@ export interface ProveInput {
   members: Uint8Array[];
   /** v4: the verifier the proof is for (bound into the seed). */
   domain?: { chainId: bigint; verifier: Uint8Array };
+  /** v6: each member slot's two debt-set salts (debtSetSalts in commitment-v6.ts). */
+  memberSalts?: bigint[][];
+  /** TESTS ONLY (v6): claim these roots instead of the trace's (with testOnlyForgeUnsatisfied: a wrong-member proof). */
+  testOnlyRoots?: bigint[];
   /**
    * TESTS ONLY: a malicious prover. When the trace violates the AIR, instead of refusing, keep the low-degree part of
    * the composition (degree < 2T) and commit to it, so every commitment, opening and FRI layer is consistent and only
@@ -369,12 +404,14 @@ export function prove(input: ProveInput, onStep: (s: string) => void = () => {},
   const { LDE, LOG_FRI_BOUND, OMEGA_LDE, OMEGA_ROWS, LAST_ROW_POINT, NEXT_OFFSET, FRI_LAYERS } = D;
   const { ROWS, WIDTH, TRACE_LEN } = air;
   if (input.nets.length !== air.MEMBERS || input.members.length !== air.MEMBERS) throw new RangeError(`${air.MEMBERS} member slots expected`);
-  const rows = air.buildRows(input.obligations, input.salt);
+  const rows = air.buildRows(input.obligations, input.salt, input.memberSalts);
   const lv = air.leaves ? air.leavesOf(rows) : undefined;
+  const v6 = isAirV6(air) ? air.publicOf(rows) : undefined;
   const pub: PublicInputs = {
     statementHash: input.statementHash, commitment: air.commitmentOf(rows, input.obligations.length), count: input.obligations.length,
     nets: input.nets, members: input.members, ...(input.domain ? { domain: input.domain } : {}),
     ...(lv ? { leaves: lv.leaves, debtors: lv.debtors.map(Number) } : {}),
+    ...(v6 ? { commitment: v6.commitment, commitment1: v6.commitment1, roots: input.testOnlyRoots ?? v6.roots } : {}),
   };
   const ap = airPublic(pub, air);
   const tx = new Transcript(seedBytes(pub, params));
@@ -567,6 +604,10 @@ export function verify(
     if (pub.leaves.some((l) => l < 0n || l >= P) || pub.debtors.some((d) => !Number.isInteger(d) || d < 0 || d > air.MEMBERS)) return fail("public input range");
     // canonical public inputs: an inactive slot (debtor 0) has leaf 0
     if (pub.debtors.some((d, i) => d === 0 && pub.leaves![i] !== 0n)) return fail("public input range");
+  }
+  if (isAirV6(air)) {
+    if (pub.roots?.length !== 2 * air.MEMBERS || pub.commitment1 === undefined) return fail("shape: v6 has C1 and two root elements per member slot");
+    if (pub.commitment1 < 0n || pub.commitment1 >= P || pub.roots.some((r) => r < 0n || r >= P)) return fail("public input range");
   }
   const ap = airPublic(pub, air);
   const tx = new Transcript(seedBytes(pub, params));
