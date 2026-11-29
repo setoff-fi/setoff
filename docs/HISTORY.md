@@ -130,5 +130,14 @@ claim C65). See the note in [`evidence/stark-onchain.md`](../evidence/stark-onch
 - Epoch 43 (court v10): v2 obligations, the debtor signs the leaf; member-a, b and c still derived from the operator's
   seed. From epoch 44 every trading member has its own seed (checked on chain: epoch 44's and 45's `proveStaged`
   calldata carries the own-seed addresses, epoch 43's the shared-seed ones).
+- 29 Nov: the daemon's `settledQor` counts only the payments `qledger` applied, re-executing the inbox entry by entry,
+  and each payment is recorded with its inbox position and batch, or the reason it was not applied. Before that it
+  was the sum of the net plan. The old lines stay as written. Checked this way, epoch 11's line overstates (payment #1,
+  3.98 QOR, was never posted), and epoch 45's `batch` (71, inbox 1163–1226, 64 entries of epochs 43 and 44, state
+  root unchanged) is not the batch holding its two transfers (72, `53B1A091…FD14`). The payments of epoch 11 #1 and
+  of the hand-run epochs 35, 37, 40, 43 and 44 were sent late ([late payments](../evidence/late-payments.md)). The
+  watchtowers' rule for matching transfers to payments now takes exact amounts first. Before, epoch 40's unpaid
+  payment #2 (0.80 QOR) took epoch 41 payment #0's 3.69 QOR transfer (inbox 1131). The PAID attestations for epoch 40
+  #2 at batch 69 stay on chain; under the new rule that transfer pays epoch 41 #0.
 - 28 Nov 19:50 UTC: every daemon cycle makes two withdrawals per batch, each executed by its member
   ([withdrawal](../evidence/withdrawal.md)).

@@ -173,3 +173,19 @@ bug.
     These are Foundry-tested only. (e) **Relaying.** watchtower-ci's inbox attestations reach the contract when
     watchtower-3 (or anyone) relays them. Its bond is slashable from the first signature, whether or not that
     attestation was relayed. (f) Nothing reads these attestations yet: no court or verifier gates on them.
+20. **A posted transfer is not a settled payment, and some epochs' payments were paid late or not at all.**
+    `qledger-v1` skips a transfer it cannot apply (balance, nonce, signature) with no trace on chain: the batch keeps
+    its state root. Until 29 Nov the daemon's `settledQor` in `evidence/operations.jsonl` was the sum of the net plan,
+    not of what the ledger applied. From then on it counts only payments `qledger` applied, re-executing the inbox
+    entry by entry (`ops/src/payments.ts`), and records each payment with its inbox position and batch, or the reason
+    it was not applied. `npm run judge` and `docs:numbers` count the same way (`npm run applied -w ops` lists every
+    payment). Checked this way, one earlier daemon line was wrong: epoch 11 recorded 4.9 QOR settled, but its payment
+    #1 (3.98 QOR) was never posted. The `batch` field is the first batch submitted after the transfers, which is not
+    always the batch that holds them (epoch 45: batch 71, the transfers are in batch 72). The epochs run by hand for
+    proofs and key rotation (35, 37, 40, 43, 44) never had their payments sent. Epoch 11's missing payment and those
+    epochs' payments were paid late, from the accounts each epoch's opening names, under the same statement
+    ([`evidence/late-payments.md`](evidence/late-payments.md)). The court drill epochs 2, 5, 6 and 17 were not: their
+    defaults were the drills, epoch 5's was settled by a court claim, and their courts are retired. A
+    replay checks an obligation against the debtor's current ML-DSA-87 key, so after member-f's rotation epoch 43's
+    member-f obligations replay as badly signed; their payments are counted under the statement NettingVerifierV5
+    proved (`evidence/stark/onchain-epoch-43.json`).
