@@ -8,8 +8,11 @@
 // In this demo 1 QOR stands for 1,000 EUR of settlement value.
 //
 // Each cycle: top up ledger accounts if needed → open an epoch (demo epochs include the published observer, every
-// other one is confidential) → 5–8 sealed obligations → statement → three co-signatures → the netting STARK proved
-// and verified on chain by NettingVerifier (court v6 requires it) → margin locks in the court →
+// other one is confidential) → 5–8 sealed obligations (at most 16: the netting proof's capacity) → statement and the
+// operator's announced commitment C → three co-signatures (court v7: each member's cosign2 over the C IT recomputed
+// and the opening's member order; a member refuses if the operator's C differs) → the netting STARK proved and verified
+// on chain (court v7's epochs: NettingVerifierV2, 80 queries, every member's cosign2 checked with pqcVerify; earlier:
+// v1) → margin locks in the court (v7 checks the debtor's cosign2) →
 // net transfers → batch → one member withdraws to L1 → pay finalized withdrawals → both watchtowers' rounds →
 // record new anchors in the AnchorVerifier. Results are appended to evidence/operations.jsonl.
 //
@@ -68,8 +71,9 @@ const cli = (args: string[], env: Record<string, string> = {}, timeout?: number)
 const txs = (out: string) => [...out.matchAll(/\b([0-9A-F]{64}|0x[0-9a-f]{64})\b/g)].map((m) => m[1]);
 
 /**
- * Keeps the relayer's scoped EVM window alive: a proven epoch costs 6-7 relayer transactions (5 staging chunks and
- * proveStaged) and ~55 QOR, so the window is re-opened, with the same targets, before it runs short.
+ * Keeps the relayer's scoped EVM window alive: a proven epoch costs about 10 relayer transactions with v2 (9 staging
+ * transactions of two data contracts each, and proveStaged) plus the locks, so the window is re-opened, with the same
+ * targets, before it runs short.
  */
 async function ensureRelayerWindow() {
   const { fetchEvmWindow } = await import("@qorechain/sdk");
@@ -99,19 +103,21 @@ async function proveOnChain(epoch: number) {
     const dep = JSON.parse(readFileSync(new URL("../../deployments/qorechain-diana.json", import.meta.url), "utf8"));
     const dir = new URL("../../evidence/stark/", import.meta.url).pathname;
     const refusedAlready = readdirSync(dir).some((f) => /^onchain-epoch-\d+\.json$/.test(f) && String(JSON.parse(readFileSync(dir + f, "utf8")).refusedBeforeProof?.court ?? "").toLowerCase() === String(dep.clearingCourt).toLowerCase());
-    const first = !!dep.clearingCourtV6 && epoch >= dep.clearingCourtV6.firstEpoch && !refusedAlready;
-    const out = cli(["src/stark-onchain.ts", String(epoch), ...(first ? ["--refuse-first"] : [])], {}, 20 * 60_000);
+    const live = dep.clearingCourtV7?.address?.toLowerCase() === String(dep.clearingCourt).toLowerCase() ? dep.clearingCourtV7 : dep.clearingCourtV6;
+    const first = !!live && epoch >= live.firstEpoch && !refusedAlready;
+    const out = cli(["src/stark-onchain.ts", String(epoch), ...(first ? ["--refuse-first"] : [])], {}, 25 * 60_000);
     const seconds = Math.round((Date.now() - t) / 100) / 10;
     const file = new URL(`../../evidence/stark/onchain-epoch-${epoch}.json`, import.meta.url).pathname;
     const rec = existsSync(file) ? JSON.parse(readFileSync(file, "utf8")) : undefined;
     if (!out || !rec?.verifyTx) {
-      log(`  ! epoch ${epoch}: netting proof not verified on chain (${seconds} s); its locks will be refused by court v6`);
+      log(`  ! epoch ${epoch}: netting proof not verified on chain (${seconds} s); its locks will be refused by the court`);
       return { ok: false, seconds, ...(window ? { window } : {}) };
     }
     const stageGas = (rec.stageTxs as { gasUsed: string }[]).reduce((s, x) => s + Number(x.gasUsed), 0);
     const costQor = Math.round((before - (await balanceQor(relayer))) * 100) / 100;
     const res = {
       ok: true, seconds, provingSeconds: rec.provingSeconds, proofBytes: rec.proofBytes, commitment: rec.commitment,
+      verifierVersion: rec.verifierVersion ?? 1, ...(rec.cosignatures ? { memberCosignatures: rec.cosignatures.length } : {}),
       verifyTx: rec.verifyTx, verifyGas: Number(rec.verifyGas), stageTxs: (rec.stageTxs as { tx: string }[]).map((x) => x.tx), stageGas,
       totalGas: stageGas + Number(rec.verifyGas), relayerQor: costQor, ...(window ? { window } : {}),
       ...(rec.refusedBeforeProof ? { refusedBeforeProof: rec.refusedBeforeProof.tx } : {}),
@@ -174,9 +180,9 @@ async function runCycle() {
   const closed = cli(["src/epoch.ts", "close"]);
   record.statement = txs(closed);
   for (const m of ["member-a", "member-b", "member-c"]) cli(["src/epoch.ts", "cosign", m, String(next)]);
-  // 3. Prove the epoch's netting with the STARK and verify it on chain (staged upload, NettingVerifier.proveStaged):
-  //    court v6 refuses lock and claim on a statement that is not netting-proven. A failed proof is logged and the
-  //    cycle goes on (its locks then revert with NettingNotProven).
+  // 3. Prove the epoch's netting with the STARK and verify it on chain (staged upload, proveStaged): courts v6 and v7
+  //    refuse lock and claim on a statement that is not netting-proven; v2 also needs every member's cosign2 from
+  //    step 2. A failed proof is logged and the cycle goes on (its locks then revert with NettingNotProven).
   const r1 = await replayAs("watchtower");
   const v = r1.epochs.get(BigInt(next));
   const plan = v?.agreed?.statement.payments ?? [];

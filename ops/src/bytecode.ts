@@ -10,14 +10,20 @@ const root = new URL("../../", import.meta.url).pathname;
 const dep = JSON.parse(readFileSync(`${root}deployments/qorechain-diana.json`, "utf8"));
 const rpc = createPublicClient({ transport: http("https://evm-testnet.qore.host") });
 
+// contracts/src/ClearingCourt.sol is v7 since court v7's deployment; earlier courts ran earlier revisions of it.
 const targets: [string, string][] = [
-  ["ClearingCourt (v6)", dep.clearingCourt],
+  ["ClearingCourt (v7)", dep.clearingCourtV7?.address],
   ["AnchorVerifier", dep.anchorVerifier?.address],
   ["AnchorRegistry", dep.anchorRegistry?.address],
   ["NettingVerifier", dep.nettingVerifier?.address],
   ["ProofProbe", dep.proofProbe?.address],
+  ["NettingVerifierV2", dep.nettingVerifierV2?.address],
+  ["ProofProbeV2", dep.proofProbeV2?.address],
 ];
-const artifactOf: Record<string, string> = { "ClearingCourt (v6)": "ClearingCourt", AnchorVerifier: "AnchorVerifier", AnchorRegistry: "AnchorRegistry", NettingVerifier: "NettingVerifier", ProofProbe: "ProofProbe" };
+const artifactOf: Record<string, string> = {
+  "ClearingCourt (v7)": "ClearingCourt", AnchorVerifier: "AnchorVerifier", AnchorRegistry: "AnchorRegistry", NettingVerifier: "NettingVerifier",
+  ProofProbe: "ProofProbe", NettingVerifierV2: "NettingVerifierV2", ProofProbeV2: "ProofProbeV2",
+};
 
 function strip(code: string, refs: Record<string, { start: number; length: number }[]>) {
   const b = Buffer.from(code.replace(/^0x/, ""), "hex");
