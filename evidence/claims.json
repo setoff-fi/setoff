@@ -1063,7 +1063,7 @@
   {
    "id": "C70",
    "requirement": "receipt",
-   "claim": "NettingVerifierV2 deployed: STARK with 80 queries and 26 bits (\u2248 125 bits classically, set by the Poseidon commitment C; \u2248 73 against a quantum adversary as a heuristic, the classical Johnson-bound term halved), every listed member's ML-DSA-87 cosign2 over C and the member order required, bound to court v7",
+   "claim": "NettingVerifierV2 deployed: STARK with 80 queries and 26 bits (≈ 125 bits classically, set by the Poseidon commitment C; ≈ 73 against a quantum adversary as a heuristic, the classical Johnson-bound term halved), every listed member's ML-DSA-87 cosign2 over C and the member order required, bound to court v7",
    "lane": "evm",
    "tx": "0x2a36bd10afdaeb3927931ba8811c75b2f012ebbeca63b24a9c86f2cefa94dc31",
    "evidence": "stark-onchain.md",
@@ -1289,7 +1289,7 @@
   {
    "id": "C84",
    "requirement": "receipt",
-   "claim": "NettingVerifierV4 deployed: v3's AIR with salted Merkle leaves, 120 distinct queries (\u2248 125 bits classically, set by the Poseidon commitment C; quantum heuristic \u2248 83.6: the classical Johnson-bound FRI term halved, \u2248 102.5, capped by BHT on Keccak-256, \u2248 85, and by the binding of C, \u2248 83.6; docs/SECURITY.md) and its chain id and address in the seed, bound to court v9",
+   "claim": "NettingVerifierV4 deployed: v3's AIR with salted Merkle leaves, 120 distinct queries (≈ 125 bits classically, set by the Poseidon commitment C; quantum heuristic ≈ 83.6: the classical Johnson-bound FRI term halved, ≈ 102.5, capped by BHT on Keccak-256, ≈ 85, and by the binding of C, ≈ 83.6; docs/SECURITY.md) and its chain id and address in the seed, bound to court v9",
    "lane": "evm",
    "tx": "0xca00649deb2eea81cf34aadbe87e4f1dd8c57eb4cc0d9ab2673afcf3e4a40c71",
    "evidence": "stark-onchain.md",
@@ -1574,6 +1574,244 @@
      "args": {
       "epoch": "33",
       "count": "5"
+     }
+    }
+   }
+  },
+  {
+   "id": "C100",
+   "requirement": "receipt",
+   "claim": "Confidential epoch 43 (6 trading members, 30 obligations) netting proven by NettingVerifierV5 for court v10, after every debtor's ML-DSA-87 signature over its obligation's leaf was checked on chain",
+   "lane": "evm",
+   "tx": "0x56de493f991242a3f41b6fd4b8165678b7babd59d52ba69cb872e6e7c7426964",
+   "evidence": "stark-onchain.md",
+   "check": {
+    "to": "0x9bf73f4289a65eff580be16469386e862571d1b9",
+    "function": "proveStaged(bytes,address[8],int256[8],uint256,bytes,bytes[8],(uint256[64],uint256[64]),bytes32)",
+    "from": "0xf0bb13b306db54a66c6289a5b6c3189848875080",
+    "event": {
+     "name": "NettingProven",
+     "args": {
+      "epoch": "43",
+      "count": "30"
+     }
+    }
+   }
+  },
+  {
+   "id": "C101",
+   "requirement": "pqc",
+   "claim": "DebtorSignatures checks the debtors' ML-DSA-87 signatures over epoch 43's obligation leaves, slots 0-9 (10 signatures, pqcVerify through MemberKeys.verifyAt)",
+   "lane": "evm",
+   "tx": "0x1e2a7c45184c461f5f757a1dfc92c9e6336b1139109d917a02260f0bcb1babfa",
+   "evidence": "stark-onchain.md",
+   "check": {
+    "to": "0xd7f12399dfa4df8c5d960b3488133cc8690baae1",
+    "function": "attestLeaves(uint64,address[],uint256[],bytes[])",
+    "from": "0xf0bb13b306db54a66c6289a5b6c3189848875080",
+    "event": {
+     "name": "LeafAttested",
+     "args": {
+      "epoch": "43"
+     }
+    }
+   }
+  },
+  {
+   "id": "C102",
+   "requirement": "pqc",
+   "claim": "DebtorSignatures checks the debtors' ML-DSA-87 signatures over epoch 43's obligation leaves, slots 10-19 (10 signatures, pqcVerify through MemberKeys.verifyAt)",
+   "lane": "evm",
+   "tx": "0xbc8e9439dfc1e50637fb6990b79073d25fcc7a22e20fdf2f1e8cb0ce66a63537",
+   "evidence": "stark-onchain.md",
+   "check": {
+    "to": "0xd7f12399dfa4df8c5d960b3488133cc8690baae1",
+    "function": "attestLeaves(uint64,address[],uint256[],bytes[])",
+    "from": "0xf0bb13b306db54a66c6289a5b6c3189848875080",
+    "event": {
+     "name": "LeafAttested",
+     "args": {
+      "epoch": "43"
+     }
+    }
+   }
+  },
+  {
+   "id": "C103",
+   "requirement": "pqc",
+   "claim": "DebtorSignatures checks the debtors' ML-DSA-87 signatures over epoch 43's obligation leaves, slots 20-29 (10 signatures, pqcVerify through MemberKeys.verifyAt)",
+   "lane": "evm",
+   "tx": "0x695bb0e347eb91c1d018ef6385740163fea88a5cf11a69892d9f7cbac64bd836",
+   "evidence": "stark-onchain.md",
+   "check": {
+    "to": "0xd7f12399dfa4df8c5d960b3488133cc8690baae1",
+    "function": "attestLeaves(uint64,address[],uint256[],bytes[])",
+    "from": "0xf0bb13b306db54a66c6289a5b6c3189848875080",
+    "event": {
+     "name": "LeafAttested",
+     "args": {
+      "epoch": "43"
+     }
+    }
+   }
+  },
+  {
+   "id": "C104",
+   "requirement": "court",
+   "claim": "Court v10 refuses epoch 43's lock before its proof; RevertProbe records the revert reason on chain: NettingNotProven",
+   "lane": "evm",
+   "tx": "0x66b2b5b2d349f75681db91076b4393f560d684e4723b1dc8bfcef1f173df4ada",
+   "evidence": "stark-onchain.md",
+   "check": {
+    "to": "0x9fae786877834f2bdb31f763e8ff584a162e2478",
+    "function": "probe(address,bytes,uint256)",
+    "from": "0xf0bb13b306db54a66c6289a5b6c3189848875080",
+    "event": {
+     "name": "CallRefused",
+     "args": {
+      "target": "0x0e057831c8bf899a1006f30e8ecd73b51d6e2a6f",
+      "reason": "0xb832f8a9"
+     }
+    }
+   }
+  },
+  {
+   "id": "C105",
+   "requirement": "pqc",
+   "claim": "A forged debtor signature (another member's key over epoch 43's slot-0 leaf) is refused by DebtorSignatures: BadDebtorSignature, recorded by RevertProbe",
+   "lane": "evm",
+   "tx": "0x90b6ca90c713c0ba298966e4ce86ca12fc58bc8b1eb1c5685f11e21a1114b8d0",
+   "evidence": "stark-onchain.md",
+   "check": {
+    "to": "0x9fae786877834f2bdb31f763e8ff584a162e2478",
+    "function": "probe(address,bytes,uint256)",
+    "from": "0xf0bb13b306db54a66c6289a5b6c3189848875080",
+    "event": {
+     "name": "CallRefused",
+     "args": {
+      "target": "0xd7f12399dfa4df8c5d960b3488133cc8690baae1",
+      "reason": "0x3df7850a"
+     }
+    }
+   }
+  },
+  {
+   "id": "C106",
+   "requirement": "pqc",
+   "claim": "Epoch 43's staged proof submitted without the debtors' signatures is refused by NettingVerifierV5: MissingDebtorSignature, recorded by RevertProbe",
+   "lane": "evm",
+   "tx": "0x880ce88c1e622373c2848a43ad9b3d47ef82e3bad67bea823b9af91f31b58a51",
+   "evidence": "stark-onchain.md",
+   "check": {
+    "to": "0x9fae786877834f2bdb31f763e8ff584a162e2478",
+    "function": "probe(address,bytes,uint256)",
+    "from": "0xf0bb13b306db54a66c6289a5b6c3189848875080",
+    "event": {
+     "name": "CallRefused",
+     "args": {
+      "target": "0x9bf73f4289a65eff580be16469386e862571d1b9",
+      "reason": "0xa412b8c9"
+     }
+    }
+   }
+  },
+  {
+   "id": "C107",
+   "requirement": "pqc",
+   "claim": "MemberKeys re-pins member-f's rotated ML-DSA-87 key for court v10 from epoch 44, signed by its old key",
+   "lane": "evm",
+   "tx": "0x34afe44a7300af90622b6c8cd2bacd5c6a252eb7737d4110f765f0d2fb7434f8",
+   "evidence": "key-rotation.md",
+   "check": {
+    "to": "0x7ea028a55693ac66d87549e6540c77c246226759",
+    "function": "rotate(address,address,bytes,uint64,bytes)",
+    "from": "0xf0bb13b306db54a66c6289a5b6c3189848875080",
+    "event": {
+     "name": "KeyRotated",
+     "args": {
+      "court": "0x0e057831c8bf899a1006f30e8ecd73b51d6e2a6f",
+      "effectiveEpoch": "44"
+     }
+    }
+   }
+  },
+  {
+   "id": "C108",
+   "requirement": "pqc",
+   "claim": "Member-f's epoch-44 leaf signed with its rotated-out key is refused by DebtorSignatures (MemberKeys assigns the new key from epoch 44): BadDebtorSignature, recorded by RevertProbe",
+   "lane": "evm",
+   "tx": "0x3a55404f0ed636d1d8b505a8a842b2225abc32550220e7253f1e4a6429ad430b",
+   "evidence": "key-rotation.md",
+   "check": {
+    "to": "0x9fae786877834f2bdb31f763e8ff584a162e2478",
+    "function": "probe(address,bytes,uint256)",
+    "from": "0xf0bb13b306db54a66c6289a5b6c3189848875080",
+    "event": {
+     "name": "CallRefused",
+     "args": {
+      "target": "0xd7f12399dfa4df8c5d960b3488133cc8690baae1",
+      "reason": "0x3df7850a"
+     }
+    }
+   }
+  },
+  {
+   "id": "C109",
+   "requirement": "receipt",
+   "claim": "Confidential epoch 44 (6 trading members, 24 obligations) netting proven by NettingVerifierV5, member-f's debtor and member signatures under its rotated key",
+   "lane": "evm",
+   "tx": "0x0454c197ffa4d1dd0205c9dcffc674af1b2546f46dcba81ac19af5f0e0028f2d",
+   "evidence": "key-rotation.md",
+   "check": {
+    "to": "0x9bf73f4289a65eff580be16469386e862571d1b9",
+    "function": "proveStaged(bytes,address[8],int256[8],uint256,bytes,bytes[8],(uint256[64],uint256[64]),bytes32)",
+    "from": "0xf0bb13b306db54a66c6289a5b6c3189848875080",
+    "event": {
+     "name": "NettingProven",
+     "args": {
+      "epoch": "44",
+      "count": "24"
+     }
+    }
+   }
+  },
+  {
+   "id": "C110",
+   "requirement": "court",
+   "claim": "Court v10 refuses member-f's epoch-44 lock co-signed with its rotated-out key: BadCosignature, recorded by RevertProbe",
+   "lane": "evm",
+   "tx": "0x424f853478f333afe7e32b39f0cb8738a6c3f2527dd2c0f96509f9a5b41632ef",
+   "evidence": "key-rotation.md",
+   "check": {
+    "to": "0x9fae786877834f2bdb31f763e8ff584a162e2478",
+    "function": "probe(address,bytes,uint256)",
+    "from": "0xf0bb13b306db54a66c6289a5b6c3189848875080",
+    "event": {
+     "name": "CallRefused",
+     "args": {
+      "target": "0x0e057831c8bf899a1006f30e8ecd73b51d6e2a6f",
+      "reason": "0xb6b1827d"
+     }
+    }
+   }
+  },
+  {
+   "id": "C111",
+   "requirement": "court",
+   "claim": "Court v10 locks member-f's epoch-44 payment 2 co-signed with its rotated key",
+   "lane": "evm",
+   "tx": "0x8bac6d948ff4859709b31dcc556163ba4ac68e7ba017e9203f05806abb3172d4",
+   "evidence": "key-rotation.md",
+   "check": {
+    "to": "0x0e057831c8bf899a1006f30e8ecd73b51d6e2a6f",
+    "function": "lock(bytes,bytes,bytes,uint8)",
+    "from": "0xf0bb13b306db54a66c6289a5b6c3189848875080",
+    "event": {
+     "name": "MarginLocked",
+     "args": {
+      "index": "2",
+      "debtor": "0x5e603c2161da4e70370fc932627ae7ff5048fae8",
+      "statementHash": "0x6695fa731c95a94709bd51203be35e99eacb2bd0759c2dbc6986a2d8c4bb012a"
      }
     }
    }
