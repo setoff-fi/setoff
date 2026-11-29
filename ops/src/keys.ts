@@ -37,6 +37,10 @@ export const ROLES = [
                    // re-checks everything public and challenges with its own key (ops/src/watchtower-ci.ts)
   "member-d",   // two more trading members, each with its OWN seed (~/.config/setoff/member-d.mnemonic, mode 600),
   "member-e",   // enrolled by src/enroll.ts for epochs past four trading members (NettingVerifierV3/V4: up to 8)
+  "watchtower-fleet",   // the fleet watcher's challenger (src/fleet.ts watch), its own seed
+                        // (~/.config/setoff/watchtower-fleet.mnemonic): it holds nothing else, so its account sequence
+                        // is only ever moved by the fleet watcher and a challenge can be signed before it is needed
+  "watchtower-fleet-2", // a second fleet challenger with its own seed, kept warm for the other half of each race
 ] as const;
 export type Role = (typeof ROLES)[number];
 
