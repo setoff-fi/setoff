@@ -59,11 +59,21 @@ export async function openWindow(acc: UnifiedAccount, opts: { blocks: number; ma
   return fetchEvmWindow({ rest: REST, address: acc.cosmos });
 }
 
+/** A small bank transfer from the relayer (hybrid-signed), e.g. to fund an outside watchtower's fees. Capped at 50 QOR. */
+export async function relayerSend(acc: UnifiedAccount, to: string, qor: number) {
+  if (!to.startsWith("qor1") || !(qor > 0) || qor > 50) throw new Error(`refusing to send ${qor} QOR to ${to} (1-50 QOR to a qor1 address)`);
+  const msg = { typeUrl: "/cosmos.bank.v1beta1.MsgSend", value: { fromAddress: acc.cosmos, toAddress: to, amount: [{ denom: "uqor", amount: String(Math.round(qor * 1e6)) }] } };
+  const hash = await sendNative(acc, [msg], "hybrid", 400_000);
+  log(`relayer sent ${qor} QOR to ${to} ${hash}`);
+  return hash;
+}
+
 if (import.meta.url === `file://${process.argv[1]}`) {
   const acc = await relayerAccount();
   console.log(`relayer ${acc.cosmos} / ${acc.evm}`);
   const cmd = process.argv[2];
   if (cmd === "register") await ensureRelayerPqc(acc);
+  if (cmd === "send") await relayerSend(acc, process.argv[3], Number(process.argv[4]));
   if (cmd === "window") {
     const targets = process.argv[3] ? process.argv[3].split(",") : undefined;
     console.log(await openWindow(acc, { blocks: 17_000, maxTxs: 200, maxValueQor: 3_000, allowedTargets: targets }));
