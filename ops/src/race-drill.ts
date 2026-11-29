@@ -3,6 +3,9 @@
 // races every other watcher on the network for it. Then the operator resubmits the honest batch.
 //
 //   tsx src/race-drill.ts [count]      count drills, one at a time (default 1)
+//   tsx src/race-drill.ts 1 --ci       a drill for watchtower-ci: once the lock is held, dispatch the watchtower.yml
+//                                      workflow in watch mode (gh, GH_TOKEN or ~/.config/setoff/gh-token-danaroma6)
+//                                      and forge only when its run has reached the mempool watch
 //
 // Holds ~/.config/setoff/cycle.lock for each drill (waits until no one else holds it), since it uses the operator.
 import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -31,6 +34,33 @@ async function withLock<T>(f: () => Promise<T>): Promise<T> {
   }
 }
 
+/** Dispatches watchtower-ci in watch mode and waits until its run has been in the watch step long enough. */
+async function dispatchCi() {
+  const tokenFile = `${homedir()}/.config/setoff/gh-token-danaroma6`;
+  const env = { ...process.env, GH_TOKEN: process.env.GH_TOKEN ?? readFileSync(tokenFile, "utf8").trim() };
+  const gh = (args: string[]) => spawnSync("gh", [...args, "-R", "setoff-fi/setoff"], { env, encoding: "utf8" });
+  const before = Date.now();
+  const d = gh(["workflow", "run", "watchtower.yml", "-f", "watch_minutes=12"]);
+  if (d.status !== 0) throw new Error(`gh workflow run: ${d.stderr.slice(0, 200)}`);
+  let id = "";
+  for (let i = 0; i < 30 && !id; i++) {
+    await sleep(4000);
+    const l = gh(["run", "list", "--workflow", "watchtower.yml", "-L", "3", "--json", "databaseId,createdAt,event"]);
+    const runs = JSON.parse(l.stdout || "[]") as { databaseId: number; createdAt: string; event: string }[];
+    id = String(runs.find((r) => r.event === "workflow_dispatch" && Date.parse(r.createdAt) >= before - 5000)?.databaseId ?? "");
+  }
+  if (!id) throw new Error("the dispatched watchtower-ci run did not appear");
+  log(`watchtower-ci run ${id} dispatched; waiting for its round to finish`);
+  for (let i = 0; i < 90; i++) {
+    const v = gh(["run", "view", id, "--json", "jobs"]);
+    const steps = (JSON.parse(v.stdout || "{}").jobs?.[0]?.steps ?? []) as { name: string; status: string; startedAt?: string }[];
+    const round = steps.find((s) => s.status === "in_progress" && /round/i.test(s.name));
+    if (round?.startedAt && Date.now() - Date.parse(round.startedAt) > 150_000) break; // the round takes ~90 s
+    await sleep(5000);
+  }
+  log(`watchtower-ci run ${id} is in its mempool watch`);
+}
+
 const rogue = await connectRole("rogue");
 const operator = await connectRole("operator");
 for (let i = 0; i < count; i++) {
@@ -46,6 +76,7 @@ for (let i = 0; i < count; i++) {
       const r = await rogue.rollup.bondRollupSubmitter({ rollupId: ROLLUP_ID, amount: BOND });
       log(`rogue bonded 1,000 QOR ${r.transactionHash}`);
     }
+    if (process.argv.includes("--ci")) await dispatchCi();
     // No batch of the operator's may be pending, so the forged one is the next.
     const inbox = await rdk.rest.getInbox(ROLLUP_ID);
     log(`drill ${i + 1}/${count}: inbox ${inbox.consumedSequence}/${inbox.headSequence}`);
