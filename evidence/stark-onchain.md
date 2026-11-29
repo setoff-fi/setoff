@@ -192,7 +192,7 @@ cast call $(cast tx $T to --rpc-url $RPC) $(cast tx $T input --rpc-url $RPC) --f
 | epoch 26 `0xf9b764c1…a954` | v6 | 10,961,234 | `NettingNotProven` |
 | epoch 29 `0x7938816d…c6d5` | v7 | 10,965,247 | `NettingNotProven` |
 | epoch 35 `0x0a6b33a6…0980` | v8 | 10,968,611 | `NettingNotProven` |
-| epoch 37 `0xa67f7a17…e292` | v9 | 10,970,767 | `NettingNotProven` |
+| epoch 37 `0xa67f7a17…e292` | v9 | 10,971,023 | `NettingNotProven` |
 | epoch 40 `0x9c05fbca…4345` | v9 | 10,973,736 | `NettingNotProven` |
 
 ## Epochs 35–36: capacity 8 members and 64 obligations (NettingVerifierV3, court v8)
