@@ -8,30 +8,38 @@ bug.
 2. **Nets are public.** The payment plan and the settlement transfers are on chain (post-trade transparency). Gross
    flows, counterparties and memos are not.
 3. **The netting of the obligations every member attested to is verified on chain; inclusion and the debtors'
-   signatures are not.** Since epoch 37 (court v9, `NettingVerifierV4` `0x5cc11767…2b2b`): epochs of up to **8 trading
-   members and 64 obligations** (the AIR's slots; the operator opens no larger epoch and relays no 65th obligation,
-   members refuse to co-sign past it), 120 distinct queries, salted Merkle leaves and the verifier's chain id and
-   address in the seed; capped by Keccak-256: 128 bits classically, 85 conjectured and 85 proven in the QROM (the FRI
-   term alone is ≈ 102.5 proven; the hash, not FRI, sets the figure). Confidential epoch 37, 18 obligations:
-   `0x5b425ebe8575c4d9cffbb06923c0bdf6bb55978c021954f9481ab4628e202af2`. Court v8 (`NettingVerifierV3`, epochs 35–36,
-   the same capacity with v2's 80 queries): epoch 35, 20 obligations, `0xbe0143f8…aa8b`. For at most 16 obligations
-   the commitment is v2's, so the RISC Zero guest's `C` still composes; the member list is bound by every member's
-   cosign3, not inside `C` (that would change the pinned guest's `C`). The rest of this item holds for v3 and v4 with
-   cosign3 in place of cosign2. Epochs 29–34 (court v7, `NettingVerifierV2` `0xa1dda7ed…b733`): a statement is netting
-   proven only with an honest-verifier zero-knowledge STARK (80 queries, 26 bits; capped by Keccak-256: 128 bits
-   classically, ≈ 85 conjectured and ≈ 73 proven in the QROM) that the plan is the netting of the obligations committed by `C`, **every**
-   listed member's ML-DSA-87 cosign2 over `C` (recomputed by that member from the obligations it opened) and the
-   member order, checked with `pqcVerify`, and the operator's statement signature
-   (confidential epoch 29: `0x3d2569bb1c3dac6c4bd12d07b8e79f05428947fd24b6f3d9c29133b9c31c7146`; a malicious
-   prover's proof signed by everyone refused with `InvalidProof`, `0xa3681998…c332`). So what the chain shows is that
+   signatures are not.** Which verifier proved which epoch (their `NettingProven` events; `npm run judge` lists them):
+   `NettingVerifierV2` epochs 29, 31, 33, 34 (court v7); `NettingVerifierV3` epochs 35, 36 (court v8: 80 queries,
+   unsalted leaves); `NettingVerifierV4` from epoch 37 (court v9, `0x5cc11767…2b2b`: 120 distinct queries, salted
+   Merkle leaves, the verifier's chain id and address in the seed). Confidential epoch 37, 3 trading members, 18
+   obligations: `0x5b425ebe8575c4d9cffbb06923c0bdf6bb55978c021954f9481ab4628e202af2`; epoch 35 (V3), 20 obligations,
+   `0xbe0143f8…aa8b`. **Epoch 38 is not proven** by any verifier: its members' cosign3 name court v8, which V4 refuses,
+   so no proof was sent and its payments cannot be locked in court v9. **Capacity is not usage:** the v3/v4 AIR has 8
+   member and 64 obligation slots (Foundry-tested at full capacity; the operator opens no larger epoch and members
+   refuse to co-sign past it), but every epoch proven on chain so far has 3 trading members and at most 20
+   obligations. **Security figures:** 128 bits classically for v2, v3 and v4 (capped by Keccak-256's collision
+   resistance). Against a quantum adversary we give a heuristic, not a derived QROM bound: the classical FRI terms
+   halved, then capped by BHT on Keccak-256: ≈ 85 for v4 (≈ 102.5 before the cap), ≈ 73 for v2 and v3 (≈ 85 from the
+   conjectured term). The binding of `C` is a separate cap: Poseidon (Starknet parameters) at its ≈ 128-bit design
+   level. For at most 16 obligations the commitment is v2's, so the RISC Zero guest's `C` still composes; the member
+   list is bound by every member's cosign3, not inside `C` (that would change the pinned guest's `C`). The rest of this
+   item holds for v3 and v4 with cosign3 in place of cosign2. Epochs 29–34 (court v7, `NettingVerifierV2`
+   `0xa1dda7ed…b733`): a statement is netting proven only with an honest-verifier zero-knowledge STARK (80 queries, 26
+   bits) that the plan is the netting of the obligations committed by `C`, **every** listed member's ML-DSA-87 cosign2
+   over `C` (recomputed by that member from the obligations it opened) and the member order, checked with `pqcVerify`,
+   and the operator's statement signature (confidential epoch 29:
+   `0x3d2569bb1c3dac6c4bd12d07b8e79f05428947fd24b6f3d9c29133b9c31c7146`). Two kinds of refusal are on chain: a
+   consistently committed false statement (nets forged by 1 uqor) signed by everyone, refused by V2 at the constraint
+   check (`InvalidProof`, `0xa3681998…c332`), and a one-word tamper of epoch 37's v4 proof, refused by V4 at the first
+   Merkle path (`0xfb7b003e…a40f`); no consistent false statement has been sent to V4. So what the chain shows is that
    the netting of the obligations every member attested to is correct. It does **not** show that the operator relayed
    every obligation it received or listed every trading member (§5; an omitted member co-signs nothing and sees the
    mismatch from its own replay), nor the debtors' signatures on the obligations (members check them; the RISC Zero
-   receipt below binds `C` to `obligationsHash` off chain, for epoch 19). Liveness: one member withholding its
-   co-signature blocks that epoch's enforcement in its court. Capacity under v2: at most 16 obligations and 4 trading
-   members per epoch, enforced by the operator's tools and by members refusing to co-sign beyond it. Rotating a member's or the
-   operator's ML-DSA-87 key is refused by both contracts (`KeyChanged`); the re-pin is recorded in MemberKeys (§16),
-   which these contracts do not read. Earlier, under v1 (epochs 19–28):
+   receipt below binds `C` to `obligationsHash` off chain, for epoch 19 only and without the debtors' signatures).
+   Liveness: one member withholding its co-signature blocks that epoch's enforcement in its court. Capacity under v2:
+   at most 16 obligations and 4 trading members per epoch. Rotating a member's or the operator's ML-DSA-87 key is
+   refused by every deployed court and verifier (`KeyChanged`); the re-pin is recorded in MemberKeys (§16), which none
+   of them reads. Earlier, under v1 (epochs 19–28):
    **The netting is verified on chain by a STARK; the link to the signed obligations is shown off chain.**
    `qledger-v1` fraud proofs cover the ledger only. Netting is checked by every member before it co-signs and by the
    watchtowers; a statement nobody co-signed has no effect in the court. Two STARKs add to that, both hash-based (no
@@ -45,16 +53,17 @@ bug.
      the operator's ML-DSA-87 signature over (statement, `C`, RISC Zero image). Court v6 (`0x0c5cd829…8e26`, from
      epoch 25) reads `NettingVerifier.proven` in `lock` and `claim` and reverts `NettingNotProven` otherwise; courts
      v2–v5 (epochs 1–24) predate the rule. The AIR covers at most 4
-     trading members and 16 obligations; its soundness is conjectured (130 bits, ethSTARK conjecture; ≈ 65 bits against a quantum adversary in the QROM; about 76 bits
-     proven), and the verifier is our own code, not audited.
+     trading members and 16 obligations; its soundness is conjectured (130 bits, ethSTARK conjecture; about 76 bits proven; against a quantum adversary
+     ≈ 65 / ≈ 38 as a heuristic, the classical figures halved), and the verifier is our own code, not audited.
    - **Off chain, for epoch 19 only** (§3.12, [`evidence/stark-netting.md`](evidence/stark-netting.md)): a RISC Zero
      succinct receipt ([`evidence/stark/epoch-19-nosig.json`](evidence/stark/epoch-19-nosig.json), 223 KB) that the
      same plan nets well-formed obligations folding to `obligationsHash` and that `C`, the commitment `NettingVerifier`
      proved, commits to them. That receipt was made **without** the debtors' keys, so it does not re-check their
      ML-DSA-87 signatures (the guest can, at ≈ 19× the proving time; not yet done). Other epochs have no receipt. It is
      checked by the CLI and the browser, not by the chain (verifying it raw in Solidity is estimated at
-     4·10^8–8·10^8 gas, about a whole block). The guest image ID is pinned from our local build (`prover/IMAGE_ID`),
-     not from a reproducible Docker build.
+     4·10^8–8·10^8 gas, about a whole block). The receipt names guest image `f11b9e32…`, our local build, which every
+     deployed verifier pins (`prover/ONCHAIN_IMAGE_ID`); `prover/IMAGE_ID` (`2c29daa6…`) is the later reproducible Docker
+     build of the same guest (`prover/reproduce-image-id.sh`), which no deployed verifier pins.
 
    **Proven on chain:** that *some* at most 16 well-formed obligations (between distinct listed members, amounts in
    range), committed to by `C`, net to the public plan, bound to this statement, plus the operator's signature over
@@ -115,8 +124,9 @@ bug.
     `SETOFF/v1/rotate | court | account | oldKeyHash | newKeyHash | effectiveEpoch` (`pqcVerify`) and the new key must be
     the account's registry key with possession proven (`pqcKeyStatus`); shown on chain with a throwaway account
     ([`evidence/key-rotation.md`](evidence/key-rotation.md)). What remains: (a) the deployed contracts are immutable and
-    keep their own pins, so a member that rotates still cannot act in court v8 (or v9) until a court that reads
-    `MemberKeys.keyHashFor` / `verifyAt` is deployed; (b) a LOST old key cannot be re-pinned (no recovery path: the
+    keep their own pins, so a member that rotates still cannot act in any deployed court (v4 to v9) until a court that reads
+    `MemberKeys.keyHashFor` / `verifyAt` is deployed (`npm run judge` checks that neither the live court's code nor its
+    verifier's holds MemberKeys' address); (b) a LOST old key cannot be re-pinned (no recovery path: the
     account moves to a new court); (c) the epoch floor is only as fresh as the last `noteEpoch` call (anyone may make
     it; the daemon does not yet), though a statement proven before a rotation keeps the old key regardless; (d) at most
     32 rotations per (court, account).
