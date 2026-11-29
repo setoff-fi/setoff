@@ -26,12 +26,12 @@
     }
   },
   "chain": {
-    "nativeHeight": 10938112,
-    "evmBlock": 10938112,
-    "at": "2026-11-28 23:54 UTC",
+    "nativeHeight": 10959100,
+    "evmBlock": 10959100,
+    "at": "2026-11-29 08:24 UTC",
     "rollup": {
       "batches": 42,
-      "finalized": 38,
+      "finalized": 42,
       "anchors": 41
     },
     "anchorVerifier": {
@@ -45,15 +45,15 @@
       "finalRollups": 14
     },
     "epochs": {
-      "total": 23,
-      "demo": 14,
+      "total": 24,
+      "demo": 15,
       "confidential": 9,
-      "latest": 23
+      "latest": 24
     },
     "daemon": {
-      "cycles": 13,
+      "cycles": 14,
       "firstEpoch": 8,
-      "lastEpoch": 22
+      "lastEpoch": 23
     },
     "withdrawalsExecuted": 18,
     "netting": {

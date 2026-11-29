@@ -56,16 +56,16 @@ All of them, and the rest of the evidence, are indexed in [`EVIDENCE.md`](EVIDEN
 
 <!-- numbers:start -->
 
-Measured at native height 10,938,112 (EVM block 10,938,112), 2026-11-28 23:54 UTC, by `npm run docs:numbers`; repo numbers re-counted by `npm run docs:check` in CI.
+Measured at native height 10,959,100 (EVM block 10,959,100), 2026-11-29 08:24 UTC, by `npm run docs:numbers`; repo numbers re-counted by `npm run docs:check` in CI.
 
 | What | Value |
 |---|---|
-| `setoff-1` batches | 42 submitted, 38 finalized; 41 ML-DSA-87 anchors on L1 |
+| `setoff-1` batches | 42 submitted, 42 finalized; 41 ML-DSA-87 anchors on L1 |
 | AnchorVerifier (Solidity, `pqcVerify`) | 41 `setoff-1` anchors recorded (`0xfb592327…`) |
 | AnchorRegistry (any rollup) | 41 anchors of 16 rollups recorded; 35 (14 rollups) attested final by a watchtower quorum |
 | Netting proven on chain (`NettingVerifier`) | 2 statements, epochs 19, 20 ([evidence](evidence/stark-onchain.md)) |
-| Epochs opened | 23 (latest 23): 14 demo (readable with the published observer key), 9 confidential |
-| Daemon cycles logged | 13 in [`evidence/operations.jsonl`](evidence/operations.jsonl) (epochs 8–22) |
+| Epochs opened | 24 (latest 24): 15 demo (readable with the published observer key), 9 confidential |
+| Daemon cycles logged | 14 in [`evidence/operations.jsonl`](evidence/operations.jsonl) (epochs 8–23) |
 | Withdrawals executed on L1 | 18 `MsgExecuteWithdrawal` for `setoff-1` |
 | ClearingCourt v5 | bond 300 QOR; margins member-a 40, member-b 40, member-c 40 QOR; 2-of-3 watchtowers; `firstEpoch` 13 |
 | Fleet audit | 2,263/2,263 batches of 16 qledger-v1 rollups reproduced (2,235 of 15 other rollups), 2026-11-28T20:01 UTC ([audit](evidence/fleet-audit.md)) |
