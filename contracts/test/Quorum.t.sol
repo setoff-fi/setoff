@@ -68,7 +68,7 @@ contract QuorumTest is Base {
     }
 
     function test_oneOfTwoCourtNeedsBoth() public {
-        ClearingCourt c2 = new ClearingCourt(CHAIN, ROLLUP, operator, two(watchtower, watchtower2), 2, DISPUTE, DELAY, CLAIM_WINDOW, 0);
+        ClearingCourt c2 = new ClearingCourt(CHAIN, ROLLUP, operator, two(watchtower, watchtower2), 2, DISPUTE, DELAY, CLAIM_WINDOW, 0, proofs);
         vm.prank(alice);
         c2.depositMargin{value: 1 ether}(alice);
         vm.warp(settleBy + 1);
@@ -121,7 +121,7 @@ contract QuorumTest is Base {
 
     function test_emptySetRejected() public {
         vm.expectRevert(ClearingCourt.BadWatchtowerSet.selector);
-        new ClearingCourt(CHAIN, ROLLUP, operator, new address[](0), 1, DISPUTE, DELAY, CLAIM_WINDOW, 0);
+        new ClearingCourt(CHAIN, ROLLUP, operator, new address[](0), 1, DISPUTE, DELAY, CLAIM_WINDOW, 0, proofs);
     }
 
     function test_moreThanEightRejected() public {
@@ -130,7 +130,7 @@ contract QuorumTest is Base {
             ws[i] = address(uint160(0x1000 + i));
         }
         vm.expectRevert(ClearingCourt.BadWatchtowerSet.selector);
-        new ClearingCourt(CHAIN, ROLLUP, operator, ws, 1, DISPUTE, DELAY, CLAIM_WINDOW, 0);
+        new ClearingCourt(CHAIN, ROLLUP, operator, ws, 1, DISPUTE, DELAY, CLAIM_WINDOW, 0, proofs);
     }
 
     function test_eightAccepted() public {
@@ -139,28 +139,28 @@ contract QuorumTest is Base {
             ws[i] = address(uint160(0x1000 + i));
             register(ws[i]);
         }
-        ClearingCourt c8 = new ClearingCourt(CHAIN, ROLLUP, operator, ws, 5, DISPUTE, DELAY, CLAIM_WINDOW, 0);
+        ClearingCourt c8 = new ClearingCourt(CHAIN, ROLLUP, operator, ws, 5, DISPUTE, DELAY, CLAIM_WINDOW, 0, proofs);
         assertEq(c8.watchtowers().length, 8);
         assertEq(c8.quorum(), 5);
     }
 
     function test_duplicateInSetRejected() public {
         vm.expectRevert(ClearingCourt.BadWatchtowerSet.selector);
-        new ClearingCourt(CHAIN, ROLLUP, operator, two(watchtower, watchtower), 1, DISPUTE, DELAY, CLAIM_WINDOW, 0);
+        new ClearingCourt(CHAIN, ROLLUP, operator, two(watchtower, watchtower), 1, DISPUTE, DELAY, CLAIM_WINDOW, 0, proofs);
     }
 
     function test_zeroAddressInSetRejected() public {
         vm.expectRevert(ClearingCourt.BadWatchtowerSet.selector);
-        new ClearingCourt(CHAIN, ROLLUP, operator, two(watchtower, address(0)), 1, DISPUTE, DELAY, CLAIM_WINDOW, 0);
+        new ClearingCourt(CHAIN, ROLLUP, operator, two(watchtower, address(0)), 1, DISPUTE, DELAY, CLAIM_WINDOW, 0, proofs);
     }
 
     function test_quorumZeroRejected() public {
         vm.expectRevert(ClearingCourt.BadQuorum.selector);
-        new ClearingCourt(CHAIN, ROLLUP, operator, two(watchtower, watchtower2), 0, DISPUTE, DELAY, CLAIM_WINDOW, 0);
+        new ClearingCourt(CHAIN, ROLLUP, operator, two(watchtower, watchtower2), 0, DISPUTE, DELAY, CLAIM_WINDOW, 0, proofs);
     }
 
     function test_quorumAboveSetRejected() public {
         vm.expectRevert(ClearingCourt.BadQuorum.selector);
-        new ClearingCourt(CHAIN, ROLLUP, operator, two(watchtower, watchtower2), 3, DISPUTE, DELAY, CLAIM_WINDOW, 0);
+        new ClearingCourt(CHAIN, ROLLUP, operator, two(watchtower, watchtower2), 3, DISPUTE, DELAY, CLAIM_WINDOW, 0, proofs);
     }
 }

@@ -239,4 +239,23 @@ contract NettingVerifierTest is Base {
         assertEq(claimId, court.claimIdOf(statementHash, 0));
         assertEq(uint8(court.getClaim(claimId).status), uint8(ClearingCourt.ClaimStatus.Open));
     }
+
+    /// Court v6 reads this verifier itself: the TypeScript proof, verified here, is what opens lock and claim.
+    function test_courtV6RequiresTheVerifiedProof() public {
+        ClearingCourt c6 = new ClearingCourt(CHAIN, ROLLUP, operator, watchtowerSet(), 2, DISPUTE, DELAY, CLAIM_WINDOW, 0, INettingVerifier(address(nv)));
+        SetoffCodec.Statement memory st = SetoffCodec.parseStatement(statement);
+        address debtor = st.payments[0].debtor;
+        bytes memory opStatementSig = sign(operator, statement);
+        bytes memory cosig = sign(debtor, SetoffCodec.cosignMessage(address(c6), statementHash));
+        vm.expectRevert(abi.encodeWithSelector(ClearingCourt.NettingNotProven.selector, statementHash));
+        c6.lock(statement, opStatementSig, cosig, 0);
+        nv.prove(statement, members, nets, commitment, opSig(), proof);
+        uint256 g = gasleft();
+        uint64 until = c6.lock(statement, opStatementSig, cosig, 0);
+        emit log_named_uint("court v6 lock() gas (proven)", g - gasleft());
+        assertEq(until, st.settleBy + CLAIM_WINDOW);
+        vm.warp(st.settleBy + 1);
+        bytes32 claimId = c6.claim(statement, opStatementSig, cosig, 0);
+        assertEq(uint8(c6.getClaim(claimId).status), uint8(ClearingCourt.ClaimStatus.Open));
+    }
 }

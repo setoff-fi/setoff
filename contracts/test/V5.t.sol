@@ -13,7 +13,7 @@ contract V5Test is Base {
 
     function setUp() public override {
         super.setUp();
-        c5 = new ClearingCourt(CHAIN, ROLLUP, operator, watchtowerSet(), 2, DISPUTE, DELAY, CLAIM_WINDOW, FIRST);
+        c5 = new ClearingCourt(CHAIN, ROLLUP, operator, watchtowerSet(), 2, DISPUTE, DELAY, CLAIM_WINDOW, FIRST, proofs);
         vm.deal(operator, 100 ether);
         vm.prank(operator);
         c5.bondOperator{value: 10 ether}();

@@ -5,6 +5,8 @@ import {Test} from "forge-std/Test.sol";
 import {ClearingCourt} from "../src/ClearingCourt.sol";
 import {SetoffCodec} from "../src/SetoffCodec.sol";
 import {Pqc} from "../src/Pqc.sol";
+import {INettingVerifier} from "../src/INettingVerifier.sol";
+import {INettingVerifier} from "../src/INettingVerifier.sol";
 
 /// @dev Stand-in for the `pqcKeyStatus` precompile: a registry the test fills.
 contract MockKeyStatus {
@@ -40,6 +42,26 @@ contract MockVerify {
     }
 }
 
+/// @dev Stand-in for NettingVerifier's `proven` view (court v6). Open by default (every statement proven) so the
+///      v2-v5 rule tests run unchanged; `setStrict(true)` makes only the statements marked with `setProven` proven.
+contract MockNettingVerifier is INettingVerifier {
+    bool public strict;
+    mapping(bytes32 => bool) public marked;
+
+    function setStrict(bool s) external {
+        strict = s;
+    }
+
+    function setProven(bytes32 statementHash, bool ok) external {
+        marked[statementHash] = ok;
+    }
+
+    function proven(bytes32 statementHash) external view override returns (bool, uint256, uint64, uint32, uint64) {
+        bool ok = !strict || marked[statementHash];
+        return (ok, ok ? 1 : 0, 0, 0, ok ? 1 : 0);
+    }
+}
+
 abstract contract Base is Test {
     string internal constant CHAIN = "qorechain-diana";
     string internal constant ROLLUP = "setoff-1";
@@ -51,6 +73,7 @@ abstract contract Base is Test {
     address internal constant KEY_STATUS = 0x0000000000000000000000000000000000000a02;
 
     ClearingCourt internal court;
+    MockNettingVerifier internal proofs;
     address internal operator = makeAddr("operator");
     address internal watchtower = makeAddr("watchtower");
     address internal watchtower2 = makeAddr("watchtower2");
@@ -71,7 +94,8 @@ abstract contract Base is Test {
         register(bob);
         register(carol);
         register(mallory);
-        court = new ClearingCourt(CHAIN, ROLLUP, operator, watchtowerSet(), 2, DISPUTE, DELAY, CLAIM_WINDOW, 0);
+        proofs = new MockNettingVerifier();
+        court =new ClearingCourt(CHAIN, ROLLUP, operator, watchtowerSet(), 2, DISPUTE, DELAY, CLAIM_WINDOW, 0, proofs);
         vm.deal(operator, 1_000 ether);
         vm.deal(alice, 1_000 ether);
         vm.deal(bob, 1_000 ether);
