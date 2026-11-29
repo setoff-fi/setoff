@@ -22,19 +22,21 @@ bug.
      v2–v5 (epochs 1–24) predate the rule. The AIR covers at most 4
      trading members and 16 obligations; its soundness is conjectured (130 bits, ethSTARK conjecture; ≈ 65 bits against a quantum adversary in the QROM; about 76 bits
      proven), and the verifier is our own code, not audited.
-   - **Off chain, published for epoch 19** (§3.12, [`evidence/stark-netting.md`](evidence/stark-netting.md)): a RISC
-     Zero succinct receipt that the same plan nets well-formed obligations that fold to `obligationsHash` and that `C`
-     commits to them; its `C` equals the one proven on chain. That receipt does **not** include the debtors' ML-DSA-87
-     signatures (a receipt with them is ~19× larger to prove); the members check those signatures. It is to be checked by the CLI and the browser, not by the chain (verifying it
-     raw in Solidity is estimated at 4·10^8–8·10^8 gas, about a whole block). The guest image ID is pinned from our build
-     (`prover/IMAGE_ID`), not from a reproducible Docker build.
+   - **Off chain, for epoch 19 only** (§3.12, [`evidence/stark-netting.md`](evidence/stark-netting.md)): a RISC Zero
+     succinct receipt ([`evidence/stark/epoch-19-nosig.json`](evidence/stark/epoch-19-nosig.json), 223 KB) that the
+     same plan nets well-formed obligations folding to `obligationsHash` and that `C`, the commitment `NettingVerifier`
+     proved, commits to them. That receipt was made **without** the debtors' keys, so it does not re-check their
+     ML-DSA-87 signatures (the guest can, at ≈ 19× the proving time; not yet done). Other epochs have no receipt. It is
+     checked by the CLI and the browser, not by the chain (verifying it raw in Solidity is estimated at
+     4·10^8–8·10^8 gas, about a whole block). The guest image ID is pinned from our local build (`prover/IMAGE_ID`),
+     not from a reproducible Docker build.
 
    **Proven on chain:** that *some* at most 16 well-formed obligations (between distinct listed members, amounts in
    range), committed to by `C`, net to the public plan, bound to this statement, plus the operator's signature over
    `C`. **Not proven on chain:** that those are the real, debtor-signed obligations behind `obligationsHash` (the AIR
    does not compute SHA-256 or ML-DSA-87). That link is the operator's ML-DSA-87 signature over `C` (a wrong `C` is a
-   signed, attributable lie) and every member's recomputation of `C`, plus the RISC Zero receipt once one is
-   published; and validity rules outside
+   signed, attributable lie) and every member's recomputation of `C`, plus, for epoch 19, the RISC Zero receipt; and
+   validity rules outside
    arithmetic (signatures, `(debtor, seq)` freshness, the epoch's gross cap). Neither proof shows that the operator
    included every obligation it was given (§5), nor that the proven obligations are the bytes inside the inbox's sealed
    posts (the epoch key is not on chain): members still check both, and only
