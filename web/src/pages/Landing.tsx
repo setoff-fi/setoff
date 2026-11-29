@@ -2,6 +2,7 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { REPO, evidenceUrl, evmReceiptCurl } from "../config.ts";
 import { useChain } from "../data.tsx";
+import { dataSource } from "../net.ts";
 import { HeroSequence, useHeroPhase } from "../HeroSequence.tsx";
 import { COURT_V7, RECORDED, REFUSED_PROOF_TX, VERIFIERS, gasLabel, readStarkStrip, type StarkStrip } from "../landing.ts";
 import { shortHash } from "../format.ts";
@@ -117,7 +118,11 @@ function LiveStrip({ strip }: { strip: StarkStrip }) {
     <div className="lp-live" aria-label="Read from the chain">
       <p className="lp-live-head">
         <span className={`pulse ${strip.source === "record" ? "rec" : ""}`} aria-hidden="true" />
-        {strip.source === "chain" ? "Read from QoreChain testnet: NettingProven events of both verifiers" : "Recorded figures (evidence/stark-onchain.md) until the chain answers"}
+        {strip.source === "record"
+          ? "Recorded figures (evidence/stark-onchain.md) until the chain answers"
+          : dataSource() === "snapshot"
+            ? "Recorded from QoreChain testnet (static copy): NettingProven events of both verifiers"
+            : "Read from QoreChain testnet: NettingProven events of both verifiers"}
       </p>
       <dl className="lp-cells">
         <Cell k="Latest proven epoch" v={`Epoch ${strip.latest.epoch}`} src={<span title={verifier.address}>{`NettingVerifierV${verifier.version}, block ${strip.latest.block.toLocaleString("en-US")}`}</span>} />
