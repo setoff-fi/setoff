@@ -76,7 +76,8 @@ async function chainNumbers(): Promise<ChainNumbers> {
   const r = await replay({ chainId: CHAIN_ID, rollupId: ROLLUP, operator: dep.operator, watchtower: dep.watchtower, pqcKey, reader: observer }, entries);
   const opened = [...r.epochs.values()].filter((v) => v.opening);
   const demo = opened.filter((v) => v.readable).length;
-  const epochs = { total: opened.length, demo, confidential: opened.length - demo, latest: Math.max(...opened.map((v) => Number(v.epoch))) };
+  const demoList = opened.filter((v) => v.readable).map((v) => Number(v.epoch)).sort((a, b) => a - b);
+  const epochs = { total: opened.length, demo, confidential: opened.length - demo, latest: Math.max(...opened.map((v) => Number(v.epoch))), demoList };
   console.log("epochs", epochs);
 
   const ops = readFileSync(`${ROOT}evidence/operations.jsonl`, "utf8").split("\n").filter(Boolean).map((l) => JSON.parse(l) as { epoch: number });

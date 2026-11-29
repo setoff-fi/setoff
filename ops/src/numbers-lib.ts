@@ -25,7 +25,8 @@ export interface ChainNumbers {
   rollup: { batches: number; finalized: number; anchors: number };
   anchorVerifier: { address: string; recorded: number };
   anchorRegistry: { recorded: number; recordedRollups: number; final: number; finalRollups: number };
-  epochs: { total: number; demo: number; confidential: number; latest: number };
+  /** `demoList`: the epochs the published observer key opens (read since the field was added; absent in older files). */
+  epochs: { total: number; demo: number; confidential: number; latest: number; demoList?: number[] };
   daemon: { cycles: number; firstEpoch: number; lastEpoch: number };
   withdrawalsExecuted: number;
   netting: { proven: number; epochs: number[]; verifiers: { key: string; address: string; proven: number; epochs: number[] }[] };
@@ -90,6 +91,13 @@ export function ranges(xs: number[]): string {
 }
 
 /** The epochs up to the latest proven one that no verifier proved. */
+/** The epochs 1..latest the observer key does not open. */
+export function confidentialOf(demo: number[], latest: number): number[] {
+  const d = new Set(demo);
+  const out: number[] = [];
+  for (let e = 1; e <= latest; e++) if (!d.has(e)) out.push(e);
+  return out;
+}
 export function notProven(proven: number[]): number[] {
   const have = new Set(proven);
   const top = Math.max(0, ...proven.filter((e) => e < 1_000_000)); // drill epochs (1,000,000 up) are not settled epochs
@@ -131,6 +139,8 @@ export function inlineValues(v: Numbers): Record<string, string> {
     "epochs.total": String(c.epochs.total),
     "epochs.demo": String(c.epochs.demo),
     "epochs.confidential": String(c.epochs.confidential),
+    "epochs.demoRanges": c.epochs.demoList ? ranges(c.epochs.demoList) : "see `npm run judge`",
+    "epochs.confidentialRanges": c.epochs.demoList ? ranges(confidentialOf(c.epochs.demoList, c.epochs.latest)) : "see `npm run judge`",
     "daemon.cycles": String(c.daemon.cycles),
     "withdrawals": String(c.withdrawalsExecuted),
     "netting.proven": String(c.netting.proven),
@@ -154,7 +164,7 @@ export function block(v: Numbers): string {
     ["Epochs opened", `${c.epochs.total} (latest ${c.epochs.latest}): ${c.epochs.demo} demo (readable with the published observer key), ${c.epochs.confidential} confidential`],
     ["Daemon cycles logged", `${c.daemon.cycles} in [\`evidence/operations.jsonl\`](${rel("evidence/operations.jsonl")}) (epochs ${c.daemon.firstEpoch}–${c.daemon.lastEpoch})`],
     ["Withdrawals executed on L1", `${c.withdrawalsExecuted} \`MsgExecuteWithdrawal\` for \`setoff-1\``],
-    [`ClearingCourt ${c.court.version} (live)`, `\`lock\`/\`claim\` only for netting-proven statements; bond ${qor(c.court.bondQor)}; margins ${margins} QOR; ${c.court.quorum}-of-${c.court.watchtowers} watchtowers; \`firstEpoch\` ${c.court.firstEpoch}`],
+    [`ClearingCourt ${c.court.version} (live)`, `\`lock\`/\`claim\` only for netting-proven statements; bond ${qor(c.court.bondQor)}; margins ${margins} QOR (total ${qor(c.court.totalMarginQor)}); ${c.court.quorum}-of-${c.court.watchtowers} watchtowers; \`firstEpoch\` ${c.court.firstEpoch}`],
     ["Fleet audit", `${n(r.fleet.reproduced)}/${n(r.fleet.batches)} batches of ${r.fleet.rollups} qledger-v1 rollups reproduced (${n(r.fleet.otherBatches)} of ${r.fleet.otherRollups} other rollups), ${r.fleet.at} ([audit](${rel("evidence/fleet-audit.md")}))`],
     ["Claims", `${r.claims.holding}/${r.claims.checked} hold at height ${n(r.claims.height)}, ${r.claims.at} ([PROOF.md](${rel("PROOF.md")}))`],
     ["Tests (declared in the test files)", `core ${r.tests.core}, ops ${r.tests.ops}, web ${r.tests.web}, contracts ${r.tests.contracts} (Foundry), tools ${r.tests.tools} (Python); ${r.tests.total} in all`],
