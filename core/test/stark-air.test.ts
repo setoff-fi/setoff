@@ -89,3 +89,17 @@ test("tampered proofs and public inputs fail", () => {
   assert.equal(verify({ ...pub, statementHash: new Uint8Array(32).fill(8) }, proof).ok, false);
   assert.equal(verify({ ...pub, members: [members[1], members[0], members[2], members[3]] }, proof).ok, false);
 });
+
+test("a malicious prover's proof (trace violating the final-sum rule, consistently committed) is rejected", async () => {
+  // contracts/test/vectors/stark-malicious.json, written by scripts/stark-malicious-vector.ts.
+  const { readFileSync } = await import("node:fs");
+  const v = JSON.parse(readFileSync(new URL("../../contracts/test/vectors/stark-malicious.json", import.meta.url), "utf8"));
+  const hexBytes = (h: string) => Uint8Array.from(Buffer.from(h.slice(2), "hex"));
+  const pub = {
+    statementHash: hexBytes(v.statementHash), commitment: BigInt(v.commitment), count: v.count,
+    nets: v.nets.map(BigInt), members: v.members.map(hexBytes),
+  };
+  const res = verify(pub, proofFromWords(v.proof.map(BigInt)));
+  assert.equal(res.ok, false);
+  assert.match((res as { reason: string }).reason, /out-of-domain/);
+});
