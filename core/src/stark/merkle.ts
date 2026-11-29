@@ -2,6 +2,7 @@
 //   leaf = keccak256(e_0 ‖ e_1 ‖ …) over 32-byte big-endian field elements; node = keccak256(left ‖ right).
 import { keccak_256 } from "@noble/hashes/sha3";
 import { bytesToBig, feBytes } from "./field.ts";
+import { grindParallel } from "./grind.ts";
 
 export const keccak = (b: Uint8Array): Uint8Array => keccak_256(b);
 
@@ -101,7 +102,12 @@ export class Transcript {
     }
     return z;
   }
+  /** A nonce whose proof-of-work hash has `bits` leading zero bits: on worker threads from 16 bits (grind.ts). */
   grind(bits: number): bigint {
+    if (bits >= 16) {
+      const n = grindParallel(this.s, bits);
+      if (n !== undefined && Transcript.leadingZeros(this.powHash(n)) >= bits) return n;
+    }
     for (let nonce = 0n; ; nonce++) if (Transcript.leadingZeros(this.powHash(nonce)) >= bits) return nonce;
   }
   acceptNonce(nonce: bigint, bits: number): boolean {
