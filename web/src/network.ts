@@ -110,6 +110,9 @@ export const OUR_WATCHERS: { address: string; label: string }[] = (() => {
   add(addrOf(D.watchtower3), "watchtower 3");
   add(addrOf(D.watchtower4), "watchtower 4");
   add(addrOf(D.watchtowerCi), "watchtower-ci");
+  for (const w of (Array.isArray(D.fleetWatchers) ? D.fleetWatchers : []) as DepRaw[]) add(addrOf(w), String(w.label ?? "fleet watcher"));
+  const bond = (D.watchtowerBond ?? {}) as DepRaw;
+  for (const w of (Array.isArray(bond.teamTestWatchers) ? bond.teamTestWatchers : []) as DepRaw[]) add(addrOf(w), String(w.label ?? "test watcher"));
   return out;
 })();
 

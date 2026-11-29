@@ -10,6 +10,7 @@ import {
 import { fleetFor, parseFleetAudit, parseFleetRaces, reexecuted, tables, verdictOf } from "../src/fleetEvidence.ts";
 import { VerdictCache, createLimiter, isTransient } from "../src/throttle.ts";
 
+const dep = JSON.parse(readFileSync(new URL("../../deployments/qorechain-diana.json", import.meta.url), "utf8"));
 const OTHER = "qor1ratyegj6gxuvdaqjzh7f7x2ufs5f5rgmpu79vw";
 const CI = "qor1604alu0kh9xe37yvay4cvmcx8q6xc0q4lhh6z5";
 
@@ -71,10 +72,11 @@ describe("challenges from chain events", () => {
     expect(new Set(s).size).toBe(s.length);
   });
 
-  it("knows our watchers from the deployments file: the four watchtowers and watchtower-ci", () => {
+  it("knows our watchers from the deployments file: the watchtowers, watchtower-ci, the fleet keys and the test watchers", () => {
     expect(OUR_WATCHERS.map((w) => w.address)).toContain(CI);
     expect(OUR_WATCHERS.find((w) => w.address === CI)?.label).toBe("watchtower-ci");
-    expect(OUR_WATCHERS.length).toBe(5);
+    expect(OUR_WATCHERS.length).toBe(5 + dep.fleetWatchers.length + dep.watchtowerBond.teamTestWatchers.length);
+    expect(OUR_WATCHERS.find((w) => w.address === dep.fleetWatchers[0].address)?.label).toBe("watchtower-fleet");
     expect(OUR_WATCHERS.some((w) => w.address === OTHER)).toBe(false);
   });
 });
