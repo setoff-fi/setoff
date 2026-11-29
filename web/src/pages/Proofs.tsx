@@ -675,7 +675,10 @@ export function Proofs() {
             <p className="muted">
               {PROOF_COURTS} revert <code>lock</code> and <code>claim</code> with NettingNotProven(H(statement)) until the
               verifier has proven that statement; the same lock goes through after the proof (see each epoch above). These
-              reverted transactions are the operator's recorded attempts; their receipts are read back from the chain.
+              reverted transactions are the operator's recorded attempts; their receipts are read back from the chain. A
+              reverted receipt carries no revert data, so the error shown is what an <code>eth_call</code> replay of the same
+              call at the block before returns (<code>npm run proof:check</code> replays each;{" "}
+              <a href={`${evidenceUrl("stark-onchain.md")}#replaying-a-refused-lock`} target="_blank" rel="noreferrer">the command</a>).
             </p>
             <ul className="pf-reflist">
               {data?.courts.map((r) => (
