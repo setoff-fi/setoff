@@ -86,7 +86,7 @@ n("watchtower", "Drill 2 control: the sentinel judges honest batch 5 honest in 5
   "E49743C813E56BF758EFEE309D5067F421E03D6ECF37A0230DA95A2A16A19E31", "fraud-drill-2.md", "MsgSubmitBatch", OP)
 n("watchtower", "Drill 3: the rogue submits forged batch 8 (steals 43.5 QOR)",
   "9715461D9B5CF029A1A47D5737BEF96BDD72539350D5758AAACA092A940F81B4", "fraud-drill-3.md", "MsgSubmitBatch", ROGUE)
-n("watchtower", "Drill 3: our watchtower's challenge, judged from the mempool, upheld in the next block (500 QOR reward)",
+n("watchtower", "Drill 3 (the forged batch from our own rogue submitter): our watchtower's challenge upheld in the next block (500 QOR reward); judged from the mempool per our sentinel's log",
   "770E3EC1695F8AEEFC41D0009EDA193CFC3DFC491F80E561EDF926A1FFE79D95", "fraud-drill-3.md", "MsgChallengeBatch", WT,
   events=[{"type": "rdk_fraud_upheld", "attrs": {"rollup_id": "setoff-1", "batch_index": "8", "submitter": ROGUE,
                                                   "challenger": WT, "challenger_reward": "500000000uqor"}}])
@@ -227,7 +227,7 @@ V7 = "0x815ccb6498c58b9ef67ea8bec1a542cd9ded1a37"
 NV2 = "0xa1dda7ed9f0a4af7b1c42f59e11c0e082321b733"
 PROBE2 = "0x7ebb1a18c9af5a2b34c7a21a55d75041ce8089f6"
 PROVE2 = "proveStaged(bytes,address[4],int256[4],uint256,bytes,bytes[4],bytes32)"
-e("receipt", "NettingVerifierV2 deployed: STARK with 80 queries and 26 bits (128 bits classically; ≈ 73 against a quantum adversary as a heuristic, the classical proven term halved), every listed member's ML-DSA-87 cosign2 over C and the member order required, bound to court v7",
+e("receipt", "NettingVerifierV2 deployed: STARK with 80 queries and 26 bits (≈ 125 bits classically, set by the Poseidon commitment C; ≈ 73 against a quantum adversary as a heuristic, the classical Johnson-bound term halved), every listed member's ML-DSA-87 cosign2 over C and the member order required, bound to court v7",
   "0x2a36bd10afdaeb3927931ba8811c75b2f012ebbeca63b24a9c86f2cefa94dc31", "stark-onchain.md", None, None)
 e("court", "Court v7 deployed: v6 with NettingVerifierV2 (which must name it, same operator, chain and rollup); the debtor's co-signature is the verifier's cosign2, firstEpoch 29",
   "0x982a6d0e9957eb397b3ea6cfa68bab12ae69f5efe3060f3a502dc0237fce8026", "stark-onchain.md", None, None)
@@ -265,7 +265,7 @@ e("receipt", "Epoch 35, 20 obligations, netting proven by NettingVerifierV3: the
   "0xbe0143f8951040bc3e717b2be293461211fa9e6afed3ff7046edb192dfc8aa8b", "stark-onchain.md", NV3, PROVE3, ("NettingProven", {"epoch": "35", "count": "20"}))
 e("court", "Court v8 then locks epoch 35's payment 0 with the debtor's cosign3 read from the verifier's record",
   "0x2d6fca1f14a294589ab5ed45e5f405d5a771a52885f734dad41b661b1f819708", "stark-onchain.md", V8, LOCK, ("MarginLocked", {"index": "0", "statementHash": "0x73cacbfe4b2d6b92e219d0692f64ecf910d38b9d592f7826eebad9a7c55ed9e6"}))
-e("receipt", "NettingVerifierV4 deployed: v3's AIR with salted Merkle leaves, 120 distinct queries (128 bits classically; quantum heuristic ≈ 84: the classical proven FRI term halved, ≈ 102.5, capped by BHT on Keccak-256, ≈ 85, and by the Poseidon binding of C, ≈ 84; docs/SECURITY.md) and its chain id and address in the seed, bound to court v9",
+e("receipt", "NettingVerifierV4 deployed: v3's AIR with salted Merkle leaves, 120 distinct queries (≈ 125 bits classically, set by the Poseidon commitment C; quantum heuristic ≈ 83.6: the classical Johnson-bound FRI term halved, ≈ 102.5, capped by BHT on Keccak-256, ≈ 85, and by the binding of C, ≈ 83.6; docs/SECURITY.md) and its chain id and address in the seed, bound to court v9",
   "0xca00649deb2eea81cf34aadbe87e4f1dd8c57eb4cc0d9ab2673afcf3e4a40c71", "stark-onchain.md", None, None)
 e("court", "Court v9 deployed with NettingVerifierV4, firstEpoch 37",
   "0xdca1b1f465962b5fafd117c31146dc04c788a1133f90ec5de2e3692c3307d9d6", "stark-onchain.md", None, None)
@@ -300,6 +300,39 @@ e("court", "NettingGate refuses to lock court v5 margin for unproven epoch 18",
   "0x5e049813b2b6cc86266be50e759681f380c10894b4961307c38298928484cac3", "stark-onchain.md", GATE, LOCK, reverted=True, replay=NNP)
 e("receipt", "Demo epoch 33, 5 obligations, netting proven by NettingVerifierV2 with all three members' cosign2 (record rebuilt from the chain by tools/epoch_record.py)",
   "0x054ff584e14d169463b40332697d1bec808a5f9100ec1222dd616b4153a2eaf8", "stark-onchain.md", NV2, PROVE2, ("NettingProven", {"epoch": "33", "count": "5"}))
+
+NV5 = "0x9bf73f4289a65eff580be16469386e862571d1b9"
+V10 = "0x0e057831c8bf899a1006f30e8ecd73b51d6e2a6f"
+RPROBE = "0x9fae786877834f2bdb31f763e8ff584a162e2478"
+DSIG = "0xd7f12399dfa4df8c5d960b3488133cc8690baae1"
+MKEYS = "0x7ea028a55693ac66d87549e6540c77c246226759"
+PROVE5 = "proveStaged(bytes,address[8],int256[8],uint256,bytes,bytes[8],(uint256[64],uint256[64]),bytes32)"
+ATTEST = "attestLeaves(uint64,address[],uint256[],bytes[])"
+RPROBE_FN = "probe(address,bytes,uint256)"
+e("receipt", "Confidential epoch 43 (6 trading members, 30 obligations) netting proven by NettingVerifierV5 for court v10, after every debtor's ML-DSA-87 signature over its obligation's leaf was checked on chain",
+  "0x56de493f991242a3f41b6fd4b8165678b7babd59d52ba69cb872e6e7c7426964", "stark-onchain.md", NV5, PROVE5, ("NettingProven", {"epoch": "43", "count": "30"}))
+e("pqc", "DebtorSignatures checks the debtors' ML-DSA-87 signatures over epoch 43's obligation leaves, slots 0-9 (10 signatures, pqcVerify through MemberKeys.verifyAt)",
+  "0x1e2a7c45184c461f5f757a1dfc92c9e6336b1139109d917a02260f0bcb1babfa", "stark-onchain.md", DSIG, ATTEST, ("LeafAttested", {"epoch": "43"}))
+e("pqc", "DebtorSignatures checks the debtors' ML-DSA-87 signatures over epoch 43's obligation leaves, slots 10-19 (10 signatures, pqcVerify through MemberKeys.verifyAt)",
+  "0xbc8e9439dfc1e50637fb6990b79073d25fcc7a22e20fdf2f1e8cb0ce66a63537", "stark-onchain.md", DSIG, ATTEST, ("LeafAttested", {"epoch": "43"}))
+e("pqc", "DebtorSignatures checks the debtors' ML-DSA-87 signatures over epoch 43's obligation leaves, slots 20-29 (10 signatures, pqcVerify through MemberKeys.verifyAt)",
+  "0x695bb0e347eb91c1d018ef6385740163fea88a5cf11a69892d9f7cbac64bd836", "stark-onchain.md", DSIG, ATTEST, ("LeafAttested", {"epoch": "43"}))
+e("court", "Court v10 refuses epoch 43's lock before its proof; RevertProbe records the revert reason on chain: NettingNotProven",
+  "0x66b2b5b2d349f75681db91076b4393f560d684e4723b1dc8bfcef1f173df4ada", "stark-onchain.md", RPROBE, RPROBE_FN, ("CallRefused", {"target": "0x0e057831c8bf899a1006f30e8ecd73b51d6e2a6f", "reason": "0xb832f8a9"}))
+e("pqc", "A forged debtor signature (another member's key over epoch 43's slot-0 leaf) is refused by DebtorSignatures: BadDebtorSignature, recorded by RevertProbe",
+  "0x90b6ca90c713c0ba298966e4ce86ca12fc58bc8b1eb1c5685f11e21a1114b8d0", "stark-onchain.md", RPROBE, RPROBE_FN, ("CallRefused", {"target": "0xd7f12399dfa4df8c5d960b3488133cc8690baae1", "reason": "0x3df7850a"}))
+e("pqc", "Epoch 43's staged proof submitted without the debtors' signatures is refused by NettingVerifierV5: MissingDebtorSignature, recorded by RevertProbe",
+  "0x880ce88c1e622373c2848a43ad9b3d47ef82e3bad67bea823b9af91f31b58a51", "stark-onchain.md", RPROBE, RPROBE_FN, ("CallRefused", {"target": "0x9bf73f4289a65eff580be16469386e862571d1b9", "reason": "0xa412b8c9"}))
+e("pqc", "MemberKeys re-pins member-f's rotated ML-DSA-87 key for court v10 from epoch 44, signed by its old key",
+  "0x34afe44a7300af90622b6c8cd2bacd5c6a252eb7737d4110f765f0d2fb7434f8", "key-rotation.md", MKEYS, "rotate(address,address,bytes,uint64,bytes)", ("KeyRotated", {"court": "0x0e057831c8bf899a1006f30e8ecd73b51d6e2a6f", "effectiveEpoch": "44"}))
+e("pqc", "Member-f's epoch-44 leaf signed with its rotated-out key is refused by DebtorSignatures (MemberKeys assigns the new key from epoch 44): BadDebtorSignature, recorded by RevertProbe",
+  "0x3a55404f0ed636d1d8b505a8a842b2225abc32550220e7253f1e4a6429ad430b", "key-rotation.md", RPROBE, RPROBE_FN, ("CallRefused", {"target": "0xd7f12399dfa4df8c5d960b3488133cc8690baae1", "reason": "0x3df7850a"}))
+e("receipt", "Confidential epoch 44 (6 trading members, 24 obligations) netting proven by NettingVerifierV5, member-f's debtor and member signatures under its rotated key",
+  "0x0454c197ffa4d1dd0205c9dcffc674af1b2546f46dcba81ac19af5f0e0028f2d", "key-rotation.md", NV5, PROVE5, ("NettingProven", {"epoch": "44", "count": "24"}))
+e("court", "Court v10 refuses member-f's epoch-44 lock co-signed with its rotated-out key: BadCosignature, recorded by RevertProbe",
+  "0x424f853478f333afe7e32b39f0cb8738a6c3f2527dd2c0f96509f9a5b41632ef", "key-rotation.md", RPROBE, RPROBE_FN, ("CallRefused", {"target": "0x0e057831c8bf899a1006f30e8ecd73b51d6e2a6f", "reason": "0xb6b1827d"}))
+e("court", "Court v10 locks member-f's epoch-44 payment 2 co-signed with its rotated key",
+  "0x8bac6d948ff4859709b31dcc556163ba4ac68e7ba017e9203f05806abb3172d4", "key-rotation.md", V10, LOCK, ("MarginLocked", {"index": "2", "debtor": "0x5e603c2161da4e70370fc932627ae7ff5048fae8", "statementHash": "0x6695fa731c95a94709bd51203be35e99eacb2bd0759c2dbc6986a2d8c4bb012a"}))
 
 out = [{"id": f"C{i + 1}", **c} for i, c in enumerate(claims)]
 with open("evidence/claims.json", "w") as f:
