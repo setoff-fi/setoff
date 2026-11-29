@@ -8,8 +8,8 @@ each obligation's debtor ML-DSA-87 signature without seeing the obligation. **Co
 [History](docs/HISTORY.md#epochs-not-proven-and-why)).
 
 ```
- sealed obligation (ML-KEM-1024 + X25519, readable by the epoch's members only)
-        │  debtor signs its leaf L = Poseidon(obligation, salt) with ML-DSA-87
+ sealed obligation (under an epoch key sealed to each member with ML-KEM-1024 + X25519)
+        │  debtor signs its leaf L (a salted Poseidon hash of the obligation) with ML-DSA-87
         ▼
  every member recomputes C (one Poseidon commitment to all obligations) and co-signs C with ML-DSA-87
         │  operator signs the statement (the net payments) and proves the STARK
