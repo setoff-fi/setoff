@@ -21,7 +21,7 @@ import { createSubscriptionClient, pqcVerify } from "@qorechain/sdk";
 import { CHAIN_ID, client, getJson, rdk } from "./chain.ts";
 import { pqcKey } from "./inbox.ts";
 import { mnemonicFile } from "./keys.ts";
-import { Challenger, HIGH_GAS_PRICE, MIN_GAS_PRICE, RPCS, blockFeed, challengeGas, txHash, type CommittedBlock, type Signed } from "./race.ts";
+import { Challenger, HIGH_GAS_PRICE, RPCS, feeOf, priceBelow, blockFeed, challengeGas, txHash, type CommittedBlock, type Signed } from "./race.ts";
 import { log, sleep } from "./util.ts";
 
 const MAX_INBOX = Number(process.env.FLEET_MAX_INBOX ?? 100_000); // skip rollups whose public inbox is too long to fetch
@@ -170,12 +170,6 @@ async function openChallengers(): Promise<[Challenger, Challenger]> {
   return [await Challenger.open(a), await Challenger.open(b)];
 }
 
-/** A fee strictly below the batch's own price (so the proposer orders our challenge after it), at least the minimum. */
-function priceBelow(batchFee: number, batchGas: number, gas: number) {
-  const fee = Math.ceil((gas * batchFee) / batchGas) - 1;
-  return fee / gas >= MIN_GAS_PRICE ? fee / gas : undefined;
-}
-
 interface Race {
   rollupId: string;
   batchIndex: string;
@@ -230,9 +224,11 @@ async function watch() {
 
   /** A wrong batch seen in the mempool: the same-block challenge goes now, the next-block one is signed and held. */
   const startRace = async (rollupId: string, batchIndex: string, batchTx: string, batchBytes: Uint8Array, proof: Uint8Array, seenAt: number, judgedMs: number) => {
-    const { TxRaw, AuthInfo } = await import("cosmjs-types/cosmos/tx/v1beta1/tx");
-    const ai = AuthInfo.decode(TxRaw.decode(batchBytes).authInfoBytes);
-    const bFee = Number(ai.fee?.amount.find((c) => c.denom === "uqor")?.amount ?? 0), bGas = Number(ai.fee?.gasLimit ?? 0n);
+    // A drill meant for another watcher of ours (watchtower-ci): ~/.config/setoff/fleet-stand-down lists rollups whose
+    // wrong batches are judged and logged here but left to it.
+    const standDown = existsSync(`${STATE}/fleet-stand-down`) ? readFileSync(`${STATE}/fleet-stand-down`, "utf8").split(/\s+/) : [];
+    if (standDown.includes(rollupId)) return say(`${rollupId} batch ${batchIndex}: wrong, but standing down for this rollup (fleet-stand-down)`);
+    const { fee: bFee, gas: bGas } = await feeOf(batchBytes);
     const gas = challengeGas(proof.length);
     const below = bGas ? priceBelow(bFee, bGas, gas) : undefined;
     const held = await keyB.signChallenge(rollupId, batchIndex, proof, HIGH_GAS_PRICE);
@@ -317,7 +313,8 @@ async function watch() {
               }
               say(`${m.rollupId} batch ${m.batchIndex}: WRONG, seen first in block ${blk.height}`);
               await startRace(m.rollupId, String(m.batchIndex), t.hash, t.bytes, v.proof!, t0, Date.now() - t0);
-              const race = races.get(t.hash)!;
+              const race = races.get(t.hash);
+              if (!race) continue;
               race.same = undefined;
               await onCommitted(race, blk, 0);
             }
@@ -407,8 +404,8 @@ async function watch() {
             await startRace(m.rollupId, String(m.batchIndex), txHash(bytes), bytes, v.proof!, seenAt, Date.now() - seenAt);
             // The block may have committed while we were signing.
             const blk = tail.find((b) => b.txs.some((t) => t.hash === txHash(bytes)));
-            const race = races.get(txHash(bytes))!;
-            if (blk && race.batchHeight === undefined) await onCommitted(race, blk, blk.txs.find((t) => t.hash === txHash(bytes))!.code);
+            const race = races.get(txHash(bytes));
+            if (blk && race && race.batchHeight === undefined) await onCommitted(race, blk, blk.txs.find((t) => t.hash === txHash(bytes))!.code);
           })().catch((e) => say(`${m.rollupId} batch ${m.batchIndex}: ${(e as Error).message.slice(0, 160)}`));
         }
       }

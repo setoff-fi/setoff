@@ -38,6 +38,19 @@ export function challengeGas(proofBytes: number) {
   return 3_000_000 + 15 * proofBytes;
 }
 
+/** A price strictly below the batch's own (so the proposer orders our challenge after it), at least the minimum. */
+export function priceBelow(batchFee: number, batchGas: number, gas: number) {
+  const fee = Math.ceil((gas * batchFee) / batchGas) - 1;
+  return fee / gas >= MIN_GAS_PRICE ? fee / gas : undefined;
+}
+
+/** Fee and gas of an encoded transaction. */
+export async function feeOf(bytes: Uint8Array) {
+  const { TxRaw, AuthInfo } = await import("cosmjs-types/cosmos/tx/v1beta1/tx");
+  const ai = AuthInfo.decode(TxRaw.decode(bytes).authInfoBytes);
+  return { fee: Number(ai.fee?.amount.find((c) => c.denom === "uqor")?.amount ?? 0), gas: Number(ai.fee?.gasLimit ?? 0n) };
+}
+
 export interface Signed { bytes: Uint8Array; hash: string; sequence: number; gas: number; price: number }
 
 export class Challenger {
@@ -82,9 +95,9 @@ export class Challenger {
     return { bytes: built.txRawBytes, hash: txHash(built.txRawBytes), sequence, gas, price };
   }
 
-  signChallenge(rollupId: string, batchIndex: string | bigint, proof: Uint8Array, price: number) {
+  signChallenge(rollupId: string, batchIndex: string | bigint, proof: Uint8Array, price: number, sequence = this.seq) {
     const msg = challengeBatchMsg({ challenger: this.address, rollupId, batchIndex: String(batchIndex), proof });
-    return this.sign([msg], challengeGas(proof.length), price);
+    return this.sign([msg], challengeGas(proof.length), price, sequence);
   }
 
   /** Broadcasts a signed transaction to every RPC at once; on CheckTx success the cached sequence moves past it. */
