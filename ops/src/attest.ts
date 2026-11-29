@@ -119,13 +119,13 @@ export function lockIsOurs(): boolean {
   return false;
 }
 
-/** Runs `fn` holding cycle.lock: waits for it to be free (up to 40 min), writes its own string, removes it after. */
+/** Runs `fn` holding cycle.lock: waits for it to be free (LOCK_WAIT_MINUTES, default 40), writes its own string, removes it after. */
 export async function withLock<T>(what: string, fn: () => Promise<T>): Promise<T> {
   if (lockIsOurs()) return fn();
   const mine = `attest-${what}-${process.pid}`;
   for (let i = 0; existsSync(LOCK); i++) {
     if (i === 0) log(`waiting for cycle.lock (${readFileSync(LOCK, "utf8").trim()})`);
-    if (i > 240) throw new Error("cycle.lock held for more than 40 minutes");
+    if (i > 6 * Number(process.env.LOCK_WAIT_MINUTES ?? 40)) throw new Error("cycle.lock held for longer than LOCK_WAIT_MINUTES (default 40)");
     await sleep(10_000);
   }
   writeFileSync(LOCK, mine);

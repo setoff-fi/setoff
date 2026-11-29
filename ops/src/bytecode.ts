@@ -26,11 +26,13 @@ const targets: [string, string][] = [
   ["ClearingCourt (v9)", dep.clearingCourtV9?.address],
   ["NettingVerifierV4", dep.nettingVerifierV4?.address],
   ["ProofProbeV4", dep.proofProbeV4?.address],
+  ["WatchtowerBond", dep.watchtowerBond?.address],
 ];
 const artifactOf: Record<string, string> = {
   "ClearingCourt (v7)": "ClearingCourt", "ClearingCourt (v8)": "ClearingCourt", AnchorVerifier: "AnchorVerifier", AnchorRegistry: "AnchorRegistry", NettingVerifier: "NettingVerifier",
   ProofProbe: "ProofProbe", NettingVerifierV2: "NettingVerifierV2", ProofProbeV2: "ProofProbeV2", NettingVerifierV3: "NettingVerifierV3",
   ProofProbeV3: "ProofProbeV3", "ClearingCourt (v9)": "ClearingCourt", NettingVerifierV4: "NettingVerifierV4", ProofProbeV4: "ProofProbeV4",
+  WatchtowerBond: "WatchtowerBond",
 };
 
 function strip(code: string, refs: Record<string, { start: number; length: number }[]>) {
