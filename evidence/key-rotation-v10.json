@@ -1,0 +1,48 @@
+{
+  "court": "0x0e057831c8bf899a1006f30e8ecd73b51d6e2a6f",
+  "memberKeys": "0x7ea028a55693ac66d87549e6540c77c246226759",
+  "role": "member-f",
+  "member": "qor1tesrcgtpmf88qdc0eyexy7h8lagy37hgpxv079",
+  "evm": "0x5e603c2161da4e70370fc932627ae7ff5048fae8",
+  "oldGeneration": 0,
+  "oldKeyHash": "0x71b8ea7b9c731885c98fef3ac82150813afde707df09d544dabaf9c52febe151",
+  "newKeyHash": "0x846de245c47714f93dea257c70f165f6c17eec189b560cc7a514f516d5fe2b6d",
+  "effectiveEpoch": 44,
+  "steps": [
+    {
+      "step": "MsgRotatePQCKey generation 0 -> 1 on QoreChain",
+      "tx": "401DC7179C80838C4636214368FE6C3D6AEECAA354299084CD5DB6E7EBA652B5",
+      "height": 10977228
+    },
+    {
+      "step": "pqcKeyStatus returns the new key (registered, ML-DSA-87, possession proven)",
+      "registryKeyHash": "0x846de245c47714f93dea257c70f165f6c17eec189b560cc7a514f516d5fe2b6d"
+    },
+    {
+      "step": "MemberKeys.rotate for court v10: generation 1 from epoch 44, signed by generation 0",
+      "message": "0x5345544f46462f76312f726f746174650e057831c8bf899a1006f30e8ecd73b51d6e2a6f5e603c2161da4e70370fc932627ae7ff5048fae871b8ea7b9c731885c98fef3ac82150813afde707df09d544dabaf9c52febe151846de245c47714f93dea257c70f165f6c17eec189b560cc7a514f516d5fe2b6d000000000000002c",
+      "tx": "0x34afe44a7300af90622b6c8cd2bacd5c6a252eb7737d4110f765f0d2fb7434f8",
+      "status": "success",
+      "gasUsed": "1500000",
+      "block": 10977234
+    },
+    {
+      "step": "DebtorSignatures.rememberKey(old key)",
+      "tx": "0x580e75da9369eb6e34ef423a3bc06a18d97b16ec0c936751940dbcd603b05654",
+      "status": "success"
+    }
+  ],
+  "reads": {
+    "keyHashAtBefore": {
+      "epoch": 43,
+      "keyHash": "0x71b8ea7b9c731885c98fef3ac82150813afde707df09d544dabaf9c52febe151",
+      "isOld": true
+    },
+    "keyHashAtFrom": {
+      "epoch": 44,
+      "keyHash": "0x846de245c47714f93dea257c70f165f6c17eec189b560cc7a514f516d5fe2b6d",
+      "isNew": true
+    }
+  },
+  "recordedAt": "2026-11-29T15:48:16.847Z"
+}

@@ -3,16 +3,16 @@
   "evmChainId": 9800,
   "rollupId": "setoff-1",
   "rollupCreatedHeight": 10915679,
-  "clearingCourt": "0x2090ef4f11dc71d3966c1b0ce52c8da6abf2bc4f",
-  "clearingCourtDeployTx": "0xdca1b1f465962b5fafd117c31146dc04c788a1133f90ec5de2e3692c3307d9d6",
+  "clearingCourt": "0x0e057831c8bf899a1006f30e8ecd73b51d6e2a6f",
+  "clearingCourtDeployTx": "0x2ed93d617e8da2da4eacbe0fb3bb3f16e161b20f8032003b2a14abba105d2936",
   "clearingCourtParams": {
     "disputeWindow": 4200,
     "withdrawalDelay": 4200,
     "claimWindow": 86400,
-    "watchtowers": 3,
+    "watchtowers": 4,
     "quorum": 2,
-    "firstEpoch": 37,
-    "version": "v9 (NettingVerifierV4: 8 members, 64 obligations, salted leaves, distinct queries, the deployment in the seed, every member's cosign3 over C; v6's proof requirement and v5's rules)"
+    "firstEpoch": 43,
+    "version": "v10 (NettingVerifierV5: every obligation's debtor signature checked on chain, keys from MemberKeys; 8 members, 64 obligations, salted leaves, distinct queries, the deployment in the seed, every member's cosign3 over C)"
   },
   "retiredClearingCourt": {
     "address": "0x00aeb54b291ff49d92b920b798f7513521a8d847",
@@ -22,11 +22,12 @@
   "watchtower": "qor1mkd5kf4u0lp7enlzm3wm3s77uwn53rgkzwe9lv",
   "observer": "qor14ug5kgf6xqzcslw5ttywkwxe0k80uhl4zhvhpp",
   "members": {
-    "member-a": "qor1hzlg85ctzu07v874mwjr0qmgtwtfzqxjz9q4ts",
-    "member-b": "qor1jud6h285leqqpy282c5l7su96xrcveuuvutpue",
-    "member-c": "qor1rega5keerdjfqr7rguvf2e80nenp5k8m6ppp7f",
+    "member-a": "qor18zaxtyvrhctm5w5u806hgwsfxjzwrq3m2zhwj7",
+    "member-b": "qor18j8j0hwj7sa60uultl2w0nyvp8caqx3hujpcwq",
+    "member-c": "qor1dwu72h9ufkaeukr3y7qlmxlsqfmuryz0lk8jl6",
     "member-d": "qor13w7z56ch37yple7qjmvxvcllapeu9xz5xhxj3p",
-    "member-e": "qor1yxt6drp8w8g92rgf4ejkuhwasxe2l0g5f2yjzm"
+    "member-e": "qor1yxt6drp8w8g92rgf4ejkuhwasxe2l0g5f2yjzm",
+    "member-f": "qor1tesrcgtpmf88qdc0eyexy7h8lagy37hgpxv079"
   },
   "relayer": {
     "native": "qor17za38vcxmd22vmrz3xjmdsccnpygw5yqtgyegr",
@@ -235,7 +236,7 @@
     "verifier": "0xa1dda7ed9f0a4af7b1c42f59e11c0e082321b733",
     "note": "ProofProbeV2: records why NettingVerifierV2 refused a proof (ProveRefused with the selector) in a successful transaction"
   },
-  "relayerWindowNote": "the EVM window allows at most 16 targets: every contract of this file except retiredClearingCourt, nettingGate, proofProbe, anchorVerifierV1, clearingCourtV2, anchorVerifierV2, proofProbeV3, clearingCourtV5 (retired; the relayer no longer sends to them)",
+  "relayerWindowNote": "the EVM window allows at most 16 targets: every contract of this file except retiredClearingCourt, nettingGate, proofProbe, anchorVerifierV1, clearingCourtV2, anchorVerifierV2, proofProbeV3, clearingCourtV5, proofProbeV2, clearingCourtV3, clearingCourtV4, nettingVerifier (retired; the relayer no longer sends to them)",
   "nettingVerifierV3": {
     "address": "0xcceee0453a1984243d7469c178c5f810e3f83f8b",
     "deployTx": "0x5f071d9e122e19ca40d0af00eea157cea2b031f237de0a524427770e95a63ae8",
@@ -315,7 +316,11 @@
     "clearingCourtV2",
     "anchorVerifierV2",
     "proofProbeV3",
-    "clearingCourtV5"
+    "clearingCourtV5",
+    "proofProbeV2",
+    "clearingCourtV3",
+    "clearingCourtV4",
+    "nettingVerifier"
   ],
   "nettingVerifierV4": {
     "address": "0x5cc1176773e7af06d8573ec62d66181fc9182b2b",
@@ -380,7 +385,8 @@
       "member-b": "0x2b07b08024bf32a2095897f46854e2494f6e6d41d976fed7d5852bdad20bdb04",
       "member-c": "0x814778980d75a87e47f8295611773ce08c6aa8ebeb2b16f53ea6fcdb0b91fb1d"
     },
-    "note": "court v9: the ClearingCourt source of v7 and v8 with NettingVerifierV4 (immutable, must name this court with the same operator, chain and rollup); the debtor's co-signature is the cosign3 of the verifier's record; epoch 38's cosign3 name court v8, so it is not proven by V4 and cannot be locked here"
+    "note": "court v9: the ClearingCourt source of v7 and v8 with NettingVerifierV4 (immutable, must name this court with the same operator, chain and rollup); the debtor's co-signature is the cosign3 of the verifier's record; epoch 38's cosign3 name court v8, so it is not proven by V4 and cannot be locked here",
+    "lastEpoch": 42
   },
   "proofProbeV4": {
     "address": "0x23dc5b4519b50771493b7133b8fb823dc215d9af",
@@ -395,6 +401,101 @@
     "deployTx": "0x011683f5c0aed3da57a0b2a5da1895181639885242c69dc63b925b0f67b46010",
     "block": 10971121,
     "gasUsed": "1500000",
-    "note": "MemberKeys: owner-less ML-DSA-87 key re-pinning per (court, account): the old key signs SETOFF/v1/rotate | court | account | oldKeyHash | newKeyHash | effectiveEpoch (pqcVerify), the new key must be the account's registry key (pqcKeyStatus, possession proven); a future court or verifier would read keyHashFor / verifyAt: no deployed court (v4-v9) or NettingVerifier (V1-V4) reads it yet"
-  }
+    "note": "MemberKeys: owner-less ML-DSA-87 key re-pinning per (court, account): the old key signs SETOFF/v1/rotate | court | account | oldKeyHash | newKeyHash | effectiveEpoch (pqcVerify), the new key must be the account's registry key (pqcKeyStatus, possession proven); court v10 and NettingVerifierV5 judge every signature by keyHashFor / verifyAt (courts v4-v9 and NettingVerifiers V1-V4 pin keys on first use)"
+  },
+  "nettingVerifierV5": {
+    "address": "0x9bf73f4289a65eff580be16469386e862571d1b9",
+    "deployTx": "0x27cb4933cd1c74ff1ddbb396974622aa8f7db561ff36e46bf68aac86882c5508",
+    "block": 10976150,
+    "gasUsed": "5429540",
+    "imageId": "0xf11b9e32782afecc9ab4d1771d4f3a38a2123565f0ba06ad654201d6a2a84c6e",
+    "court": "0x0e057831c8bf899a1006f30e8ecd73b51d6e2a6f",
+    "memberKeys": "0x7ea028a55693ac66d87549e6540c77c246226759",
+    "debtorSignatures": "0xd7f12399dfa4df8c5d960b3488133cc8690baae1",
+    "starkParams": {
+      "blowup": 8,
+      "friLayers": 9,
+      "queries": 120,
+      "grindingBits": 26,
+      "seedTag": "SETOFF/v5/stark-netting",
+      "paramDigest": true,
+      "version": 5,
+      "logTrace": 13,
+      "width": 78,
+      "members": 8,
+      "slots": 64,
+      "proofWords": 29241,
+      "saltedLeaves": true,
+      "distinctQueries": true,
+      "deploymentInSeed": true,
+      "obligationLeaves": true
+    },
+    "security": {
+      "conjectured": 386,
+      "proven": 205.1,
+      "qromConjectured": 193,
+      "qromProven": 102.5,
+      "capped": {
+        "conjectured": 128,
+        "proven": 128,
+        "qromConjectured": 85,
+        "qromProven": 85
+      }
+    },
+    "note": "NettingVerifierV5: V4 (8 trading members, 64 obligations, 120 distinct queries, salted leaves, the deployment in the seed, every member's cosign3) whose STARK also exposes each obligation slot's leaf and debtor; every debtor's ML-DSA-87 signature over its obligation's leaf is checked on chain (attestLeaves, pqcVerify through MemberKeys.verifyAt) before the proof; every key from MemberKeys.keyHashFor (rotation enforced); a proven epoch raises MemberKeys' epoch floor. Proven epochs: this address's NettingProven events"
+  },
+  "clearingCourtV10": {
+    "address": "0x0e057831c8bf899a1006f30e8ecd73b51d6e2a6f",
+    "deployTx": "0x2ed93d617e8da2da4eacbe0fb3bb3f16e161b20f8032003b2a14abba105d2936",
+    "block": 10976151,
+    "gasUsed": "4048033",
+    "firstEpoch": 43,
+    "watchtowers": [
+      "0xb90e430b5984d97b6f9695d365ae44a83982ab50",
+      "0xf9769fd36058bdde2694ff2abae5fde964519c90",
+      "0xdd9b4b26bc7fc3eccfe2dc5db8c3dee3a7488d16",
+      "0xd3ebdff1f6b94d98f88ce92b866f0638346c3c15"
+    ],
+    "watchtowerRoles": [
+      "watchtower-3",
+      "watchtower-4",
+      "watchtower",
+      "watchtower-ci"
+    ],
+    "quorum": 2,
+    "nettingVerifier": "0x9bf73f4289a65eff580be16469386e862571d1b9",
+    "memberKeys": "0x7ea028a55693ac66d87549e6540c77c246226759",
+    "bondTx": "0x17e384778011b6aec7361492a625c56f864c3996877dd923127dfee46c59660e",
+    "margins": {
+      "member-a": "0x5612a3edffa8e689a0a29da1afbf59c92631630eaed3cc5d69fea8525c904bdd",
+      "member-b": "0x8dceb4f0478bb23faf5ab1eeddab3b798923e27ce75330c78b87f6aeadd5acd6",
+      "member-c": "0x4b0e263bde2ebbd11c0b2f5a56e56c1e7c8ed2549aa46eee276479d2f2fd1925",
+      "member-d": "0x018d718a2629a5eb3a25e13643ffd8e35b95640f51b05260869f6f65b3a9277c",
+      "member-e": "0x9119d28f522efd0dc807d33d06b7b311fb50217d472b9bae3a329beff2a9417d"
+    },
+    "note": "court v10 (ClearingCourtV10.sol): the ClearingCourt rules with every signature judged by MemberKeys.keyHashFor(court, account, epoch, provenAt); NettingVerifierV5 fixed at deployment; watchtower-ci (GitHub's runners) holds one of the four watchtower seats, quorum 2"
+  },
+  "debtorSignatures": {
+    "address": "0xd7f12399dfa4df8c5d960b3488133cc8690baae1",
+    "deployTx": "0xf16199b9adcb4988cc1876f0294fc704997d252f7991fb2957a62903a70ae1b3",
+    "block": 10976147,
+    "gasUsed": "2000000",
+    "court": "0x0e057831c8bf899a1006f30e8ecd73b51d6e2a6f",
+    "memberKeys": "0x7ea028a55693ac66d87549e6540c77c246226759",
+    "note": "DebtorSignatures: judges every signature NettingVerifierV5 checks by MemberKeys (keyHashFor / verifyAt) and records the debtors' ML-DSA-87 signatures over their obligations' leaves (attestLeaves); stores rotated-out keys by hash (rememberKey)"
+  },
+  "revertProbe": {
+    "address": "0x9fae786877834f2bdb31f763e8ff584a162e2478",
+    "deployTx": "0xc932059455ae5237ea0eef7038142915212f045cfaba8b8b9e39ec9b2712ce37",
+    "block": 10976152,
+    "gasUsed": "500000",
+    "note": "RevertProbe: calls any contract and records the refusal's revert data (CallRefused) or the acceptance in a successful transaction"
+  },
+  "membersSharedSeed": {
+    "member-a": "qor1hzlg85ctzu07v874mwjr0qmgtwtfzqxjz9q4ts",
+    "member-b": "qor1jud6h285leqqpy282c5l7su96xrcveuuvutpue",
+    "member-c": "qor1rega5keerdjfqr7rguvf2e80nenp5k8m6ppp7f",
+    "note": "member-a, member-b, member-c until epoch 43: derived from the operator shared testnet seed (ops/src/keys.ts); retired from the daemon from epoch 44"
+  },
+  "membersNote": "from epoch 44 every trading member has its own seed (~/.config/setoff/<role>.mnemonic, mode 600), none derived from the operator seed; enrolled with ops/src/enroll.ts"
 }
