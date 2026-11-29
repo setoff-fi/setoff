@@ -5,7 +5,7 @@
 // NettingNotProven before a proof.
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { bytesToHex, hexToBytes, qorAddress } from "@setoff/core";
-import { evidenceUrl, TESTNET_EVM_RPC } from "../config.ts";
+import { evidenceUrl, REPO, TESTNET_EVM_RPC } from "../config.ts";
 import { useChain } from "../data.tsx";
 import { pqcKey } from "../chain.ts";
 import { dataSource } from "../net.ts";
@@ -603,7 +603,13 @@ export function Proofs() {
           {FIRST_COSIGN ? `Since epoch ${FIRST_COSIGN.epoch} (${FIRST_COSIGN.verifier}, court ${FIRST_COSIGN.court}) every` : "Every"} member also signs C with ML-DSA-87, so what the chain proves is: the
           netting of the obligations every member attested to is correct. It does not show that the operator relayed every
           obligation it was given, nor each debtor's signature (members check those; for epoch 19 the RISC Zero receipt below
-          does, off chain).{" "}
+          does, off chain). Security of the live verifier (NettingVerifierV4): about 125 bits against a classical
+          computer, set by the commitment C (one 251-bit field element); about 83.6 bits against a quantum computer, a
+          heuristic, not a proven bound.{" "}
+          <a href={`${REPO}/blob/main/docs/SECURITY.md`} target="_blank" rel="noreferrer">
+            Derivation
+          </a>
+          {" · "}
           <a href={evidenceUrl("stark-onchain.md")} target="_blank" rel="noreferrer">
             Evidence and limits
           </a>
