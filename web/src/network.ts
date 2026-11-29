@@ -227,8 +227,9 @@ export function challengersToScan(upheld: Challenge[]): string[] {
   return [...new Set([...OUR_WATCHERS.map((w) => w.address), ...upheld.map((c) => c.challenger)])];
 }
 
-export function anchorKey(layerId: string, a: Pick<AnchorView, "layerHeight" | "stateRoot" | "pqcSignature">): string {
-  return `${layerId}|${a.layerHeight}|${a.stateRoot}|${a.pqcSignature.slice(0, 64)}`;
+/** A verdict holds for one creator key, one rollup, one height, one state root and one signature. */
+export function anchorKey(rollup: Pick<NetRollup, "layerId" | "creator">, a: Pick<AnchorView, "layerHeight" | "stateRoot" | "pqcSignature">): string {
+  return `${rollup.creator}|${rollup.layerId}|${a.layerHeight}|${a.stateRoot}|${a.pqcSignature.slice(0, 64)}`;
 }
 
 // ---------- health summary (pure) ----------
@@ -294,7 +295,7 @@ export function networkHealth(v: Pick<NetworkView, "rollups" | "challenges">): H
 export const restQueue: Limited = createLimiter({ perSecond: 3 });
 export const evmQueue: Limited = createLimiter({ perSecond: 2 });
 
-const verdicts = new VerdictCache<{ verdict: Verdict; reason?: string }>(typeof window === "undefined" ? undefined : "setoff.anchorVerdicts.v1");
+const verdicts = new VerdictCache<{ verdict: Verdict; reason?: string }>(typeof window === "undefined" ? undefined : "setoff.anchorVerdicts.v2");
 
 async function rest<T>(path: string): Promise<{ ok: boolean; status: number; body: T }> {
   return restQueue(async () => {
@@ -345,11 +346,11 @@ export async function latestBatchOf(id: string): Promise<LatestBatch | undefined
 }
 
 /** A rollup's anchors, newest first; only the latest when the node cannot list them all. */
-export async function anchorsOf(layerId: string): Promise<{ list: AnchorView[]; count: number | null; note?: string }> {
-  const r = await restQueue(async () => {
+export async function anchorsOf(layerId: string, tooMany = false): Promise<{ list: AnchorView[]; count: number | null; note?: string }> {
+  const r = tooMany ? { ok: false, status: 429, body: { message: "larger than max (known from the recording)" } as { anchors?: RawAnchor[]; message?: string } } : await restQueue(async () => {
     const res = await getJson<{ anchors?: RawAnchor[]; message?: string }>(`/qorechain/multilayer/v1/anchors/${encodeURIComponent(layerId)}`);
-    // The node refuses (500) to list more anchors than fit its 10 MB gRPC cap: that answer is final, not retried.
-    if (res.status === 429 || (res.status >= 500 && !/larger than max/i.test(res.body.message ?? ""))) throw new Error(`REST answered ${res.status}`);
+    // The node answers 429 (gRPC ResourceExhausted) when the list would pass its 10 MB cap: final, not retried.
+    if ((res.status === 429 || res.status >= 500) && !/larger than max/i.test(res.body.message ?? "")) throw new Error(`REST answered ${res.status}`);
     return res;
   });
   if (r.ok) {
@@ -410,7 +411,7 @@ function unverifiableReason(m: string): string {
 
 /** Check one anchor on chain (cached). */
 export async function checkAnchor(rollup: Pick<NetRollup, "layerId" | "creator">, a: AnchorView): Promise<{ verdict: Verdict; reason?: string }> {
-  const key = anchorKey(rollup.layerId, a);
+  const key = anchorKey(rollup, a);
   const hit = verdicts.get(key);
   if (hit) return hit;
   if (!a.pqcSignature) {
@@ -437,7 +438,7 @@ export function seedVerdicts(view: NetworkView | undefined, sigPrefixes: Map<str
   for (const r of view.rollups)
     for (const c of r.anchors?.checks ?? []) {
       const sig = sigPrefixes.get(`${r.layerId}|${c.height}`);
-      if (c.verdict && sig) verdicts.set(`${r.layerId}|${c.height}|${c.stateRoot}|${sig}`, { verdict: c.verdict, reason: c.reason });
+      if (c.verdict && sig) verdicts.set(`${r.creator}|${r.layerId}|${c.height}|${c.stateRoot}|${sig}`, { verdict: c.verdict, reason: c.reason });
     }
 }
 
@@ -483,13 +484,15 @@ export async function loadNetwork(o: LoadOptions = {}): Promise<NetworkView> {
   })();
 
   const pending: { r: NetRollup; list: AnchorView[] }[] = [];
+  const tooMany = new Set((o.baseline?.rollups ?? []).filter((r) => r.anchors && r.anchors.count === null).map((r) => r.id));
   const batches = (async () => {
     for (const r of view.rollups) {
       try {
         const latest = await latestBatchOf(r.id);
         r.latest = latest;
         r.batches = latest ? latest.index + 1 : 0;
-        const a = await anchorsOf(r.layerId);
+        // A rollup the recording already found too large to list goes straight to its latest anchor.
+        const a = await anchorsOf(r.layerId, tooMany.has(r.id));
         const top = a.list.slice(0, checkLatest);
         r.anchors = {
           count: a.count, latestHeight: a.list[0]?.layerHeight, latestMainChainHeight: a.list[0]?.mainChainHeight, note: a.note,

@@ -126,9 +126,11 @@ describe("the anchor probe call", () => {
     expect(theirs[0].pqcSignature.length).toBeGreaterThan(9000);
   });
 
-  it("keys a verdict by rollup, height, state root and signature", () => {
-    expect(anchorKey("vigil-1", anchor)).toBe(`vigil-1|36|${"ab".repeat(32)}|${"cd".repeat(32)}`);
-    expect(anchorKey("vigil-1", { ...anchor, stateRoot: "00" })).not.toBe(anchorKey("vigil-1", anchor));
+  it("keys a verdict by creator, rollup, height, state root and signature", () => {
+    const r = { layerId: "vigil-1", creator: OTHER };
+    expect(anchorKey(r, anchor)).toBe(`${OTHER}|vigil-1|36|${"ab".repeat(32)}|${"cd".repeat(32)}`);
+    expect(anchorKey(r, { ...anchor, stateRoot: "00" })).not.toBe(anchorKey(r, anchor));
+    expect(anchorKey({ ...r, creator: CI }, anchor)).not.toBe(anchorKey(r, anchor));
   });
 });
 

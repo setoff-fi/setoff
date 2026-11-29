@@ -34,6 +34,8 @@ async function politeFetch(url: string, init?: RequestInit): Promise<Response> {
   for (let attempt = 0; ; attempt++) {
     const res = await fetch(url, init);
     if (res.status !== 429 || mode.kind !== "direct" || attempt >= 7) return res;
+    // The node also answers 429 when a reply would pass its 10 MB gRPC cap (ResourceExhausted): final, not a rate limit.
+    if (/larger than max/.test(await res.clone().text().catch(() => ""))) return res;
     const after = Number(res.headers.get("retry-after"));
     await new Promise((r) => setTimeout(r, Number.isFinite(after) && after > 0 ? after * 1000 : 1000 * 2 ** attempt));
   }
