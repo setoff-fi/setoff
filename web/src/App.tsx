@@ -6,6 +6,7 @@ import { Court } from "./pages/Court.tsx";
 import { Demo } from "./pages/Demo.tsx";
 import { Epochs } from "./pages/Epochs.tsx";
 import { Inbox } from "./pages/Inbox.tsx";
+import { Landing } from "./pages/Landing.tsx";
 import { Network } from "./pages/Network.tsx";
 import { Overview } from "./pages/Overview.tsx";
 import { Proofs } from "./pages/Proofs.tsx";
@@ -16,7 +17,8 @@ import { routePath } from "./tour.ts";
 import { dataSource, snapshotTime } from "./net.ts";
 
 const ROUTES = [
-  { path: "/", label: "Overview", page: Overview },
+  { path: "/", label: "Home", page: Landing },
+  { path: "/overview", label: "Overview", page: Overview },
   { path: "/demo", label: "Demo", page: Demo },
   { path: "/inbox", label: "Two views", page: Inbox },
   { path: "/epochs", label: "Epochs", page: Epochs },
@@ -64,7 +66,7 @@ function Masthead({ route }: { route: string }) {
   return (
     <header className="masthead" ref={head}>
       <div className="masthead-inner">
-        <a href="#/" className="wordmark" aria-label="Setoff, overview">
+        <a href="#/" className="wordmark" aria-label="Setoff, home">
           <img className="mark-logo" src={`${import.meta.env.BASE_URL}brand/setoff-mark-ink.svg`} alt="" aria-hidden="true" />
           Setoff
         </a>
@@ -116,7 +118,7 @@ export function App() {
         Skip to content
       </a>
       <Masthead route={route} />
-      <main id="main" tabIndex={-1}>
+      <main id="main" tabIndex={-1} className={route === "/" ? "main-landing" : undefined}>
         <Page key={full} />
       </main>
       <Tour />

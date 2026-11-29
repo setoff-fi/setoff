@@ -50,7 +50,7 @@ export const TOUR: TourStep[] = [
     title: "Our watchtower won the race from the mempool",
     body: "Fraud drill 3: a forged batch tried to move Tessel Wallet's 43.5 QOR. The sentinel judged it from the mempool in 591 ms; its fraud proof was upheld in the next block and the submitter lost its 1,000 QOR bond.",
     action: "Read the race, second by second.",
-    route: "/",
+    route: "/overview",
     target: "#drill",
     proof: { label: "The upheld challenge", href: `${EXPLORER}770E3EC1695F8AEEFC41D0009EDA193CFC3DFC491F80E561EDF926A1FFE79D95` },
   },
