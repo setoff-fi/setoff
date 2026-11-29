@@ -246,3 +246,55 @@ export async function getJson<T>(path: string): Promise<{ ok: boolean; status: n
   const res = await netFetch(UPSTREAM + path);
   return { ok: res.ok, status: res.status, body: (await res.json()) as T };
 }
+
+// ---------- recorded first, then live ----------
+// A page reads twice: once from the recording shipped with the page (instant: no network but one static file), then
+// live through the transport in the background. The source is passed down explicitly, so one page's recorded pass and
+// another's live poll never mix.
+
+/** "auto": the active transport (with its fallbacks); "recorded": only the recording, a miss throws NotRecorded. */
+export type Source = "auto" | "recorded";
+
+export class NotRecorded extends Error {}
+
+/**
+ * True when a page should first render from the recording, then read again: live through a browser transport (dev,
+ * a proxy), or, in the static build, the same recording with every signature re-checked in this browser.
+ */
+export function recordedFirst(): boolean {
+  return typeof window !== "undefined" && mode.kind !== "direct";
+}
+
+/** When the recording shipped with the page was made. */
+export async function recordingTime(): Promise<string | undefined> {
+  if (mode.kind === "snapshot") return (await loadSnapshot()).recordedAt;
+  return (await recording())?.recordedAt;
+}
+
+async function recordedHit(key: string): Promise<{ status: number; body: unknown }> {
+  const snap = mode.kind === "snapshot" ? await loadSnapshot() : await recording();
+  const hit = snap?.responses[key];
+  if (!hit) throw new NotRecorded(`not in the recording: ${key}`);
+  return hit;
+}
+
+/** netFetch for a source: "recorded" answers from the recording only. */
+export function fetchFrom(source: Source): FetchLike {
+  if (source === "auto") return netFetch;
+  return async (url) => {
+    const hit = await recordedHit(keyOf(url));
+    return jsonResponse(hit.status, hit.body);
+  };
+}
+
+/** evmRpc for a source: "recorded" answers from the recording only. */
+export async function evmRpcFrom(source: Source, method: string, params: unknown): Promise<unknown> {
+  if (source === "auto") return evmRpc(method, params);
+  return (await recordedHit(evmKey(method, params))).body;
+}
+
+/** getJson for a source. */
+export async function getJsonFrom<T>(source: Source, path: string): Promise<{ ok: boolean; status: number; body: T }> {
+  const res = await fetchFrom(source)(UPSTREAM + path);
+  return { ok: res.ok, status: res.status, body: (await res.json()) as T };
+}

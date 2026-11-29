@@ -8,7 +8,7 @@
 // proof (stark/chain/<prove tx>.json, ≈ 0.4–0.9 MB of calldata), fetched only when a visitor verifies that proof.
 import { decodeFunctionData, encodeAbiParameters, keccak256, parseAbi, toEventSelector, type Hex } from "viem";
 import { bytesToHex, decodeStatement, hexToBytes, qorAddress, sha256 } from "@setoff/core";
-import { dataSource, evmKey, evmRpc } from "./net.ts";
+import { NotRecorded, dataSource, evmKey, evmRpc, type Source } from "./net.ts";
 import { DEPLOYED_COURTS, DEPLOYED_PROBES, DEPLOYED_VERIFIERS, NETTING_GATE, courtByAddress } from "./deployment.ts";
 
 /** Words of a proof under each verifier version's parameters (NettingStark*.PROOF_WORDS in contracts/src). */
@@ -110,8 +110,13 @@ let lastCall = 0;
  * One EVM read through the app's transport, recorded into `bucket`; retried with back-off when rate limited (here and
  * in evmRpc). A live browser read the node still refuses falls back to this proof's recording, if it holds the call.
  */
-export async function rpc<T = unknown>(method: string, params: unknown[], bucket = "index"): Promise<T> {
+export async function rpc<T = unknown>(method: string, params: unknown[], bucket = "index", source: Source = "auto"): Promise<T> {
   const key = evmKey(method, params);
+  if (source === "recorded" && dataSource() !== "snapshot") {
+    const f = await bucketFile(bucket);
+    if (!(key in f)) throw new NotRecorded(`not in the proof recording: ${method}`);
+    return f[key] as T;
+  }
   if (dataSource() === "snapshot") {
     const f = await bucketFile(bucket);
     if (!(key in f)) throw new Error(`not in the proof recording: ${method}`);
@@ -271,19 +276,22 @@ export function assembleStaged(
 
 // ---------------------------------------------------------------- reads
 
-let head: Promise<bigint> | undefined;
-export function latest(): Promise<bigint> {
-  head ??= rpc<Hex>("eth_blockNumber", []).then(n);
-  head.catch(() => (head = undefined));
-  return head;
+const heads = new Map<Source, Promise<bigint>>();
+export function latest(source: Source = "auto"): Promise<bigint> {
+  if (!heads.has(source)) {
+    const h = rpc<Hex>("eth_blockNumber", [], "index", source).then(n);
+    h.catch(() => heads.delete(source));
+    heads.set(source, h);
+  }
+  return heads.get(source)!;
 }
 
 /** eth_getLogs over [from, to] in windows of at most 10,000 blocks (the node's limit). */
-export async function logsIn(address: string, topics: (Hex | null)[], from: bigint, to: bigint, bucket = "index"): Promise<RawLog[]> {
+export async function logsIn(address: string, topics: (Hex | null)[], from: bigint, to: bigint, bucket = "index", source: Source = "auto"): Promise<RawLog[]> {
   const out: RawLog[] = [];
   for (let a = from; a <= to; a += 10_000n) {
     const b = a + 9_999n < to ? a + 9_999n : to;
-    out.push(...(await rpc<RawLog[]>("eth_getLogs", [{ address, topics, fromBlock: `0x${a.toString(16)}`, toBlock: `0x${b.toString(16)}` }], bucket)));
+    out.push(...(await rpc<RawLog[]>("eth_getLogs", [{ address, topics, fromBlock: `0x${a.toString(16)}`, toBlock: `0x${b.toString(16)}` }], bucket, source)));
   }
   return out;
 }
@@ -306,22 +314,22 @@ export interface ProvenEpoch {
   locks: { court: string; tx: Hex; block: number; index: number; debtor: string }[];
 }
 
-async function txOf(hash: string, bucket = "index"): Promise<RawTx> {
-  return rpc<RawTx>("eth_getTransactionByHash", [hash], bucket);
+async function txOf(hash: string, bucket = "index", source: Source = "auto"): Promise<RawTx> {
+  return rpc<RawTx>("eth_getTransactionByHash", [hash], bucket, source);
 }
-async function receiptOf(hash: string, bucket = "index"): Promise<RawReceipt> {
-  return rpc<RawReceipt>("eth_getTransactionReceipt", [hash], bucket);
+async function receiptOf(hash: string, bucket = "index", source: Source = "auto"): Promise<RawReceipt> {
+  return rpc<RawReceipt>("eth_getTransactionReceipt", [hash], bucket, source);
 }
 
 const ZERO20 = (m: Uint8Array) => m.every((b) => b === 0);
 
 /** Every statement NettingVerifier v1 and v2 marked netting proven, oldest first, with the court locks after it. */
-export async function readProvenEpochs(): Promise<ProvenEpoch[]> {
-  const to = await latest();
+export async function readProvenEpochs(source: Source = "auto"): Promise<ProvenEpoch[]> {
+  const to = await latest(source);
   const out: ProvenEpoch[] = [];
   for (const v of VERIFIERS) {
-    for (const l of await logsIn(v.address, [TOPIC.proven], v.fromBlock, to)) {
-      const [tx, rc] = [await txOf(l.transactionHash), await receiptOf(l.transactionHash)];
+    for (const l of await logsIn(v.address, [TOPIC.proven], v.fromBlock, to, "index", source)) {
+      const [tx, rc] = [await txOf(l.transactionHash, "index", source), await receiptOf(l.transactionHash, "index", source)];
       const call = { ...decodeProveCall(tx.input), version: v.version };
       const st = decodeStatement(call.statement);
       const listed = call.members.map((m, i) => ({ m, net: call.nets[i] })).filter((x) => !ZERO20(x.m));
@@ -337,7 +345,7 @@ export async function readProvenEpochs(): Promise<ProvenEpoch[]> {
   }
   const byStatement = new Map(out.map((e) => [e.statementHash, e]));
   for (const c of LOCK_COURTS) {
-    for (const l of await logsIn(c.address, [TOPIC.locked], c.fromBlock, c.toBlock && c.toBlock < to ? c.toBlock : to)) {
+    for (const l of await logsIn(c.address, [TOPIC.locked], c.fromBlock, c.toBlock && c.toBlock < to ? c.toBlock : to, "index", source)) {
       const e = byStatement.get(lc(l.topics[2]) as Hex);
       if (!e) continue;
       e.locks.push({ court: c.name, tx: l.transactionHash, block: Number(n(l.blockNumber)), index: Number(n(`0x${l.data.slice(2, 66)}`)), debtor: qorAddress(bytes(topicAddr(l.topics[1]))) });
@@ -446,12 +454,12 @@ export interface ProbeRefusal {
 }
 
 /** Every proof ProofProbe v1 and v2 saw the verifier refuse (ProveRefused), read from the chain. */
-export async function readProbeRefusals(): Promise<ProbeRefusal[]> {
-  const to = await latest();
+export async function readProbeRefusals(source: Source = "auto"): Promise<ProbeRefusal[]> {
+  const to = await latest(source);
   const out: ProbeRefusal[] = [];
   for (const p of PROBES) {
-    for (const l of await logsIn(p.address, [p.version >= 2 ? TOPIC.refusedV2 : TOPIC.refusedV1], p.fromBlock, to)) {
-      const [tx, rc] = [await txOf(l.transactionHash), await receiptOf(l.transactionHash)];
+    for (const l of await logsIn(p.address, [p.version >= 2 ? TOPIC.refusedV2 : TOPIC.refusedV1], p.fromBlock, to, "index", source)) {
+      const [tx, rc] = [await txOf(l.transactionHash, "index", source), await receiptOf(l.transactionHash, "index", source)];
       const c = decodeProveCall(tx.input);
       const selector = l.topics[2].slice(0, 10) as Hex;
       // data: offset, uint256 gasBefore (v2), then the revert bytes
@@ -489,9 +497,9 @@ export async function debtorSignatures(v: VerifierInfo, signatures: string, call
 }
 
 /** A recorded transaction's receipt as the chain returns it now: status and gas (reverted ones keep no logs). */
-export async function receiptSummary(hash: string): Promise<{ ok: boolean; gasUsed: bigint; block: number } | undefined> {
+export async function receiptSummary(hash: string, source: Source = "auto"): Promise<{ ok: boolean; gasUsed: bigint; block: number } | undefined> {
   try {
-    const rc = await receiptOf(hash);
+    const rc = await receiptOf(hash, "index", source);
     return rc ? { ok: n(rc.status) === 1n, gasUsed: n(rc.gasUsed), block: Number(n(rc.blockNumber)) } : undefined;
   } catch {
     return undefined;

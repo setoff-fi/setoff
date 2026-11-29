@@ -7,10 +7,13 @@ import {
 } from "@qorechain/rdk";
 import type { InboxEntry } from "@setoff/core";
 import { CHAIN_ID, ROLLUP_ID } from "./config.ts";
-import { UPSTREAM, getJson, netFetch } from "./net.ts";
+import { UPSTREAM, fetchFrom, getJsonFrom, netFetch, type Source } from "./net.ts";
 import { hex } from "./format.ts";
 
 export const rdk = createRdkClient({ endpoints: { rest: UPSTREAM }, fetch: netFetch });
+/** The rdk client answered from the recording shipped with the page only (a recorded pass). */
+const rdkRecorded = createRdkClient({ endpoints: { rest: UPSTREAM }, fetch: fetchFrom("recorded") });
+const rdkFor = (source: Source) => (source === "recorded" ? rdkRecorded : rdk);
 
 export interface ChainEntry extends InboxEntry {
   txHash: string;
@@ -44,7 +47,8 @@ function hexBytes(h: string): Uint8Array {
 let inboxCache: { head: number; entries: ChainEntry[] } | undefined;
 
 /** Every inbox entry of the rollup up to the current head, verified against the chain's accumulator. */
-export async function readInbox(inbox?: InboxView): Promise<ChainEntry[]> {
+export async function readInbox(inbox?: InboxView, source: Source = "auto"): Promise<ChainEntry[]> {
+  const rdk = rdkFor(source);
   const view = inbox ?? (await rdk.rest.getInbox(ROLLUP_ID));
   const head = view.headSequence;
   if (inboxCache && inboxCache.head === head) return inboxCache.entries;
@@ -91,16 +95,25 @@ export async function readInbox(inbox?: InboxView): Promise<ChainEntry[]> {
 const keyCache = new Map<string, Promise<Uint8Array | undefined>>();
 /** An account's registered ML-DSA-87 key, only when its possession was proven. */
 export function pqcKey(address: string): Promise<Uint8Array | undefined> {
-  if (!keyCache.has(address)) {
-    keyCache.set(address, (async () => {
-      const res = await getJson<{ account?: { public_key?: string; algorithm_id?: string | number; possession_proven?: boolean | string } }>(`/qorechain/pqc/v1/account/${address}`);
+  return pqcKeyFrom("auto")(address);
+}
+
+/** pqcKey for a source: a recorded pass reads the keys the recording holds (a key can rotate, so each source caches apart). */
+export function pqcKeyFrom(source: Source): (address: string) => Promise<Uint8Array | undefined> {
+  return (address) => {
+  const k = `${source}:${address}`;
+  if (!keyCache.has(k)) {
+    keyCache.set(k, (async () => {
+      const res = await getJsonFrom<{ account?: { public_key?: string; algorithm_id?: string | number; possession_proven?: boolean | string } }>(source, `/qorechain/pqc/v1/account/${address}`);
       if (!res.ok) return undefined;
       const a = res.body.account;
       if (!a?.public_key || String(a.algorithm_id) !== "1" || String(a.possession_proven).toLowerCase() !== "true") return undefined;
       return b64(a.public_key);
     })());
+    keyCache.get(k)!.catch(() => keyCache.delete(k));
   }
-  return keyCache.get(address)!;
+  return keyCache.get(k)!;
+  };
 }
 
 export interface Snapshot {
@@ -111,7 +124,9 @@ export interface Snapshot {
   height: number;
 }
 
-export async function readSnapshot(): Promise<Snapshot> {
+export async function readSnapshot(source: Source = "auto"): Promise<Snapshot> {
+  const rdk = rdkFor(source);
+  const getJson = <T,>(path: string) => getJsonFrom<T>(source, path);
   const [rollup, inbox, batches, anchors, block] = await Promise.all([
     rdk.rest.getRollup(ROLLUP_ID),
     rdk.rest.getInbox(ROLLUP_ID),

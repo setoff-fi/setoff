@@ -6,7 +6,7 @@ import { createPublicClient, custom, type Address, type Hex } from "viem";
 import { evmAddress } from "@setoff/core";
 import { clearingCourtAbi } from "./courtAbi.ts";
 import { claimsFrom, qorOf, slashesFrom, type ClaimRow, type CourtLog, type Slash } from "./courtModel.ts";
-import { evmRpc, fallbackActive, onFallback } from "./net.ts";
+import { evmRpc, evmRpcFrom, fallbackActive, onFallback, type Source } from "./net.ts";
 import { DEPLOYED_COURTS, verifierByAddress, verifierFacts, type DeployedCourt } from "./deployment.ts";
 import dep from "../../deployments/qorechain-diana.json";
 
@@ -76,6 +76,11 @@ const v2Abi = [{ type: "function", name: "watchtower", inputs: [], outputs: [{ n
 export const evmClient = createPublicClient({
   transport: custom({ request: ({ method, params }) => evmRpc(method, params) }),
 });
+/** The EVM client answered from the recording shipped with the page only (a recorded pass). */
+const evmRecorded = createPublicClient({
+  transport: custom({ request: ({ method, params }) => evmRpcFrom("recorded", method, params) }),
+});
+export const evmClientFor = (source: Source) => (source === "recorded" ? evmRecorded : evmClient);
 
 /** The EVM node answers eth_getLogs over at most 10,000 blocks: long ranges are read in windows of this many blocks. */
 export const LOG_WINDOW = 10_000n;
@@ -90,9 +95,15 @@ export function logWindows(from: bigint, to: bigint, size = LOG_WINDOW): [bigint
 // One "latest block" per read of the page (per process for the snapshot recorder), so every window is keyed the same
 // way when the static build replays the recording.
 let latest: { at: number; value: Promise<bigint> } | undefined;
+let latestRecorded: Promise<bigint> | undefined;
 // When live reads start falling back to the recording, the next windows must be keyed by the recording's latest block.
 onFallback(() => (latest = undefined));
-export function latestBlock(): Promise<bigint> {
+export function latestBlock(source: Source = "auto"): Promise<bigint> {
+  if (source === "recorded") {
+    latestRecorded ??= evmRecorded.getBlockNumber({ cacheTime: 0 });
+    latestRecorded.catch(() => (latestRecorded = undefined));
+    return latestRecorded;
+  }
   const ttl = typeof window === "undefined" ? Infinity : 15_000;
   if (!latest || Date.now() - latest.at > ttl) {
     const value = evmClient.getBlockNumber({ cacheTime: 0 });
@@ -103,9 +114,9 @@ export function latestBlock(): Promise<bigint> {
 }
 
 /** Every event of a contract since `fromBlock`, read window by window. */
-export async function eventsSince<T>(fromBlock: bigint, read: (fromBlock: bigint, toBlock: bigint) => Promise<T[]>): Promise<T[]> {
+export async function eventsSince<T>(fromBlock: bigint, read: (fromBlock: bigint, toBlock: bigint) => Promise<T[]>, source: Source = "auto"): Promise<T[]> {
   const out: T[] = [];
-  for (const [a, b] of logWindows(fromBlock, await latestBlock())) out.push(...(await read(a, b)));
+  for (const [a, b] of logWindows(fromBlock, await latestBlock(source))) out.push(...(await read(a, b)));
   return out;
 }
 
@@ -146,7 +157,8 @@ export interface CourtState {
 
 const ZERO_HASH = `0x${"0".repeat(64)}`;
 
-export async function readCourt(info: CourtInfo = COURTS[0], nowSec = Math.floor(Date.now() / 1000)): Promise<CourtState> {
+export async function readCourt(info: CourtInfo = COURTS[0], nowSec = Math.floor(Date.now() / 1000), source: Source = "auto"): Promise<CourtState> {
+  const evmClient = evmClientFor(source);
   const read = <T,>(functionName: string, args: readonly unknown[] = []) =>
     evmClient.readContract({ address: info.address, abi: clearingCourtAbi, functionName: functionName as never, args: args as never }) as Promise<T>;
   const v5 = info.n >= 5; // v5 reads exist in every later court
@@ -182,7 +194,7 @@ export async function readCourt(info: CourtInfo = COURTS[0], nowSec = Math.floor
     const later = await Promise.all(LATER_MEMBERS.map((m) => readMember(m).catch(() => undefined)));
     members.push(...later.filter((r): r is MemberMargin => !!r && (r.marginWei > 0n || r.openClaims > 0n)));
   }
-  const raw = await eventsSince(info.fromBlock, (fromBlock, toBlock) => evmClient.getContractEvents({ address: info.address, abi: clearingCourtAbi, fromBlock, toBlock }));
+  const raw = await eventsSince(info.fromBlock, (fromBlock, toBlock) => evmClient.getContractEvents({ address: info.address, abi: clearingCourtAbi, fromBlock, toBlock }), source);
   const logs: CourtLog[] = raw.map((l) => ({
     eventName: l.eventName as string, args: (l.args ?? {}) as Record<string, unknown>, transactionHash: l.transactionHash ?? "", blockNumber: l.blockNumber ?? 0n,
   }));
@@ -195,12 +207,12 @@ export async function readCourt(info: CourtInfo = COURTS[0], nowSec = Math.floor
 }
 
 /** Every court, newest first; a court that does not answer is reported, not fatal. */
-export async function readCourts(nowSec = Math.floor(Date.now() / 1000)): Promise<{ info: CourtInfo; state?: CourtState; error?: string }[]> {
+export async function readCourts(nowSec = Math.floor(Date.now() / 1000), source: Source = "auto"): Promise<{ info: CourtInfo; state?: CourtState; error?: string }[]> {
   const once = () =>
     Promise.all(
       COURTS.map(async (info) => {
         try {
-          return { info, state: await readCourt(info, nowSec) };
+          return { info, state: await readCourt(info, nowSec, source) };
         } catch (e) {
           return { info, error: (e as Error).message };
         }
@@ -209,5 +221,5 @@ export async function readCourts(nowSec = Math.floor(Date.now() / 1000)): Promis
   const first = await once();
   // A read that fell back to the recording part-way mixes live and recorded windows: read the courts again, now
   // consistently from the recording (for a minute), rather than show an error.
-  return first.some((c) => c.error) && fallbackActive() ? once() : first;
+  return source === "auto" && first.some((c) => c.error) && fallbackActive() ? once() : first;
 }
