@@ -182,13 +182,13 @@ async function verifyStark(file: string, bundle: StarkBundle): Promise<StarkVerd
 
 /**
  * `proven(bytes32)` on the EVM lane (eth_call, no key), asked of every NettingVerifier of the public deployment, newest
- * first (v4, v3, v2, v1: same view function), or of NETTING_VERIFIER only. Returns the first that recorded the statement.
+ * first (v5, v4, v3, v2, v1: same view function), or of NETTING_VERIFIER only. Returns the first that recorded the statement.
  */
 async function onChainNetting(dep: Record<string, any>, statementHash: string, commitment: string | undefined): Promise<StarkVerdict["onChain"]> {
   const addr = (x: any): string | undefined => (typeof x === "string" ? x : x?.address);
   const verifiers: [string, string][] = process.env.NETTING_VERIFIER
     ? [["NettingVerifier", process.env.NETTING_VERIFIER]]
-    : ([["NettingVerifierV4", addr(dep.nettingVerifierV4)], ["NettingVerifierV3", addr(dep.nettingVerifierV3)],
+    : ([["NettingVerifierV5", addr(dep.nettingVerifierV5)], ["NettingVerifierV4", addr(dep.nettingVerifierV4)], ["NettingVerifierV3", addr(dep.nettingVerifierV3)],
         ["NettingVerifierV2", addr(dep.nettingVerifierV2)], ["NettingVerifier", addr(dep.nettingVerifier)]]
         .filter(([, a]) => !!a) as [string, string][]);
   if (verifiers.length === 0) return undefined;
