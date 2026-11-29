@@ -58,7 +58,7 @@ const deploy = async (art: { abi: unknown; bytecode: { object: Hex } }, args: re
   log(`${what} at ${rc.contractAddress} ${hash} (gas ${rc.gasUsed}, block ${rc.blockNumber})`);
   return { address: rc.contractAddress.toLowerCase() as Hex, deployTx: hash, block: Number(rc.blockNumber), gasUsed: String(rc.gasUsed) };
 };
-const nv = await deploy(nvArt as never, [dep.chainId, dep.rollupId, operator, imageId, predictedCourt], 14_000_000n, "NettingVerifierV2");
+const nv = await deploy(nvArt as never, [dep.chainId, dep.rollupId, operator, imageId, predictedCourt], 9_000_000n, "NettingVerifierV2");
 const court = await deploy(courtArt as never, [dep.chainId, dep.rollupId, operator, watchtowers, 2, disputeWindow, withdrawalDelay, claimWindow, firstEpoch, nv.address], 7_000_000n, "ClearingCourt v7");
 if (court.address !== predictedCourt.toLowerCase()) throw new Error(`court v7 at ${court.address}, the verifier names ${predictedCourt}`);
 const probe = await deploy(probeArt as never, [nv.address], 2_000_000n, "ProofProbeV2");
