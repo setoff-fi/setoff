@@ -25,7 +25,7 @@ import { derivePqcCanonical, deriveNativeAccount, generatePqcKeypair, pqcSign, r
 import { bytesToHex, evmAddress, hexToBytes, keyHash, rotateMessage, signRotation } from "@setoff/core";
 import { CHAIN_ID, balanceQor, connect } from "./chain.ts";
 import { EVM_RPC, relayerAccount } from "./evm.ts";
-import { loadMnemonic } from "./keys.ts";
+import { loadMnemonic, pqcGeneration, pqcKeyGeneration, roleKeys, roleSeed, setPqcGeneration, type Role } from "./keys.ts";
 import { log, sleep } from "./util.ts";
 
 const root = new URL("../../", import.meta.url).pathname;
@@ -253,6 +253,73 @@ async function demo() {
   log(`wrote ${file}`);
 }
 
+// ---------------------------------------------------------------- a member's rotation, enforced by court v10
+
+/**
+ * `rotate member <role> <effectiveEpoch>`: a trading member (its own seed) rotates its ML-DSA-87 key from generation g
+ * to g + 1 (keys.ts pqcKeyGeneration) on QoreChain (MsgRotatePQCKey), re-pins it in MemberKeys for court v10 from
+ * `effectiveEpoch` (signed by the old key), and stores the old key in DebtorSignatures (rememberKey) so signatures of
+ * earlier epochs stay checkable. From then on the role signs with generation g + 1 (~/.config/setoff/<role>.pqc-generation).
+ * Writes evidence/key-rotation-v10.json.
+ */
+async function memberRotation(role: Role, effectiveEpoch: bigint) {
+  const court = String(dep.clearingCourtV10?.address ?? "").toLowerCase() as Hex;
+  if (!court || court !== String(dep.clearingCourt).toLowerCase()) throw new Error("court v10 is not the live court");
+  const { mnemonic, index } = roleSeed(role);
+  const member = (await roleKeys(role)).address;
+  const m20 = asEvm(member);
+  const g = pqcGeneration(role);
+  const kOld = pqcKeyGeneration(member, mnemonic, g), kNew = pqcKeyGeneration(member, mnemonic, g + 1);
+  const hOld = h0x(keyHash(kOld.publicKey)), hNew = h0x(keyHash(kNew.publicKey));
+  const out: Record<string, unknown> = { court, memberKeys: MK(), role, member, evm: m20, oldGeneration: g, oldKeyHash: hOld, newKeyHash: hNew, effectiveEpoch: Number(effectiveEpoch), steps: [] };
+  const step = (s: Record<string, unknown>) => {
+    (out.steps as unknown[]).push(s);
+    log(JSON.stringify(s));
+  };
+  const pin = await read<Hex>("currentKeyHash", [court, m20]);
+  if (pin !== hOld) throw new Error(`${role}: MemberKeys' current key for court v10 is ${pin}, not generation ${g} (${hOld})`);
+  // 1. MsgRotatePQCKey on QoreChain, hybrid-signed with the old key; both keys sign the chain's rotation bytes.
+  if (h0x(keyHash((await registryKey(m20))!)) === hOld) {
+    const acct = await connect("testnet", index, mnemonic, g);
+    const sb = new TextEncoder().encode(rotationSignBytes(CHAIN_ID, 1, member, kOld.publicKey, kNew.publicKey));
+    const msg = rotatePqcKeyMsg({ sender: member, oldPublicKey: kOld.publicKey, newPublicKey: kNew.publicKey, oldSignature: pqcSign(kOld.secretKey, sb), newSignature: pqcSign(kNew.secretKey, sb) });
+    const res = await acct.tx.signAndBroadcast([msg], "auto");
+    if (res.code) throw new Error(`MsgRotatePQCKey failed: ${res.rawLog}`);
+    step({ step: `MsgRotatePQCKey generation ${g} -> ${g + 1} on QoreChain`, tx: res.transactionHash, height: Number(res.height) });
+    for (let i = 0; i < 20; i++) {
+      await sleep(3_000);
+      const k = await registryKey(m20);
+      if (k && h0x(keyHash(k)) === hNew) break;
+    }
+  }
+  const now = await registryKey(m20);
+  if (!now || h0x(keyHash(now)) !== hNew) throw new Error("pqcKeyStatus does not return the new key yet");
+  setPqcGeneration(role, g + 1);
+  step({ step: "pqcKeyStatus returns the new key (registered, ML-DSA-87, possession proven)", registryKeyHash: hNew });
+  // 2. Re-pin in MemberKeys for court v10, signed by the OLD key.
+  const rel = await relayer();
+  const good = signRotation({ court, member, oldPublicKey: kOld.publicKey, oldSecretKey: kOld.secretKey, newPublicKey: kNew.publicKey, effectiveEpoch });
+  const goodArgs = [court, m20, h0x(kOld.publicKey), effectiveEpoch, h0x(good.signature)];
+  const pre = await revertOf("rotate", goodArgs, rel.evm);
+  if (pre) throw new Error(`MemberKeys would refuse the rotation: ${pre}`);
+  const ok = await rel.send("rotate", goodArgs, 3_000_000n);
+  if (ok.status !== "success") throw new Error(`rotate failed ${ok.tx}`);
+  step({ step: `MemberKeys.rotate for court v10: generation ${g + 1} from epoch ${effectiveEpoch}, signed by generation ${g}`, message: h0x(good.message), ...ok });
+  // 3. The old key, stored by hash for signatures of earlier epochs.
+  const sigs = dep.debtorSignatures.address as Hex;
+  await sleep(PAUSE);
+  const acc = await relayerAccount();
+  const wallet = createWalletClient({ chain, transport, account: privateKeyToAccount(acc.privateKey as Hex) });
+  const kh = await wallet.writeContract({ address: sigs, abi: parseAbi(["function rememberKey(bytes) returns (bytes32)"]), functionName: "rememberKey", args: [h0x(kOld.publicKey)], gas: 1_500_000n, chain });
+  const krc = await pub.waitForTransactionReceipt({ hash: kh });
+  step({ step: "DebtorSignatures.rememberKey(old key)", tx: kh, status: krc.status });
+  const [before, from] = await Promise.all([read<Hex>("keyHashAt", [court, m20, effectiveEpoch - 1n]), read<Hex>("keyHashAt", [court, m20, effectiveEpoch])]);
+  out.reads = { keyHashAtBefore: { epoch: Number(effectiveEpoch - 1n), keyHash: before, isOld: before === hOld }, keyHashAtFrom: { epoch: Number(effectiveEpoch), keyHash: from, isNew: from === hNew } };
+  out.recordedAt = new Date().toISOString();
+  writeFileSync(`${root}evidence/key-rotation-v10.json`, JSON.stringify(out, null, 2) + "\n");
+  log(`wrote evidence/key-rotation-v10.json`);
+}
+
 // ---------------------------------------------------------------- CLI
 
 const [cmd, ...args] = process.argv.slice(2);
@@ -271,6 +338,11 @@ if (cmd === "message") {
   const reason = await revertOf("rotate", a, rel.evm);
   if (reason) throw new Error(`MemberKeys would refuse this rotation: ${reason}`);
   console.log(JSON.stringify(await rel.send("rotate", a, 3_000_000n)));
+} else if (cmd === "member") {
+  const lock = `${homedir()}/.config/setoff/cycle.lock`;
+  if (existsSync(lock) && readFileSync(lock, "utf8").trim() !== process.env.SETOFF_LOCK_OWNER) throw new Error("a clearing cycle is running (cycle.lock)");
+  if (!args[1]) throw new Error("usage: rotate member <role> <effectiveEpoch>");
+  await memberRotation(args[0] as Role, BigInt(args[1]));
 } else if (cmd === "demo") {
   // The relayer's EVM nonce is shared with the daemon: run between clearing cycles (SETOFF_LOCK_OWNER = the pid a
   // wrapper wrote in cycle.lock for this run).

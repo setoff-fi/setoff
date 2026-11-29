@@ -22,7 +22,7 @@ import { sha3_256 } from "@noble/hashes/sha3";
 import { signQledgerTx, encodeQledgerTx } from "@qorechain/rdk";
 import {
   KIND, buildStatement, cosignMessage, cosignPost, cosign2Message, cosign2Post, cosign3Message, cosign3Post, encodeOpening, epochKeyPost, memberSlotBytes, post, replay,
-  sealedObligationPost, sign, signObligation, signedBody, statementHash, bytesToHex, encodeStatement, encodeCard, equalBytes, hexToBytes,
+  sealedObligationPost, sign, signObligation, signObligationV2, signedBody, statementHash, bytesToHex, encodeStatement, encodeCard, equalBytes, hexToBytes,
   type Opening, type Replay,
 } from "@setoff/core";
 import { MEMBERS as MEMBERS_V2, MEMBERS_V3, SLOTS as SLOTS_V2, SLOTS_V3, feBytes, memberSlots, nettingCommitment, netproofMessage } from "@setoff/core/stark";
@@ -50,11 +50,21 @@ const isV7Epoch = (epoch: bigint) => !!V7 && V7.address.toLowerCase() === COURT.
  * Courts v8 and v9 (cosign3 over eight member slots; NettingVerifierV3 / V4, 8 members and 64 obligations) apply from
  * their firstEpoch when COURT is that court.
  */
-const V8 = [DEPLOYMENT.clearingCourtV9, DEPLOYMENT.clearingCourtV8].find((c) => c?.address?.toLowerCase() === COURT.toLowerCase()) as
+const V8 = [DEPLOYMENT.clearingCourtV10, DEPLOYMENT.clearingCourtV9, DEPLOYMENT.clearingCourtV8].find((c) => c?.address?.toLowerCase() === COURT.toLowerCase()) as
   | { address: string; firstEpoch: number }
   | undefined;
 const LIVE_V8 = !!V8;
 const isV8Epoch = (epoch: bigint) => LIVE_V8 && epoch >= BigInt(V8!.firstEpoch);
+/**
+ * Court v10 (NettingVerifierV5): from its firstEpoch, obligations are v2 (§3.2): the debtor signs the obligation's leaf
+ * (stark/leaf.ts), which the chain checks for every obligation of a proof.
+ */
+const V10 = DEPLOYMENT.clearingCourtV10 as { address: string; firstEpoch: number } | undefined;
+const isV10Epoch = (epoch: bigint) => !!V10 && V10.address.toLowerCase() === COURT.toLowerCase() && epoch >= BigInt(V10.firstEpoch);
+/** Signs an obligation as v1, or v2 in court v10's epochs (needs the opening's trading members and the epoch key). */
+function signFor(o: Parameters<typeof signObligation>[0], secretKey: Uint8Array, opening: Opening, epochKey: Uint8Array) {
+  return isV10Epoch(o.epoch) ? signObligationV2(o, secretKey, { slots: memberSlots(opening), epochKey }) : signObligation(o, secretKey);
+}
 /**
  * The netting proof's capacity (audit M-1): 8 trading members and 64 valid obligations per epoch when the live court is
  * v8 (NettingVerifierV3), 4 and 16 before. An epoch the proof cannot cover could never be enforced by the court.
@@ -194,7 +204,8 @@ async function oblige(debtorRole: Role, creditorRole: Role, qor: string, memo = 
   const creditor = await roleKeys(creditorRole);
   const seq = BigInt(v.obligations.filter((o) => o.obligation.debtor === debtor.address).length + 1);
   const amount = BigInt(Math.round(Number(qor) * 1e6));
-  const obligation = signObligation({ chainId: CHAIN_ID, rollupId: ROLLUP_ID, epoch, seq, debtor: debtor.address, creditor: creditor.address, amount, memo }, debtor.pqcKeypair.secretKey);
+  // The debtor holds the epoch key (its EPOCH_KEY post); on this one-machine testnet the operator's copy is the same key.
+  const obligation = signFor({ chainId: CHAIN_ID, rollupId: ROLLUP_ID, epoch, seq, debtor: debtor.address, creditor: creditor.address, amount, memo }, debtor.pqcKeypair.secretKey, v.opening!, loadKeys().find((k) => k.epoch === epoch)!.key);
   // The debtor hands the signed obligation to the operator, who relays it sealed under the epoch key.
   const op = await connectRole("operator");
   const epochKey = loadKeys().find((k) => k.epoch === epoch)!;
@@ -226,7 +237,7 @@ async function obligeBatch(file: string) {
     const seq = seqs.get(debtor.address) ?? BigInt(v.obligations.filter((o) => o.obligation.debtor === debtor.address).length + 1);
     seqs.set(debtor.address, seq + 1n);
     const amount = BigInt(Math.round(Number(x.qor) * 1e6));
-    const obligation = signObligation({ chainId: CHAIN_ID, rollupId: ROLLUP_ID, epoch, seq, debtor: debtor.address, creditor: creditor.address, amount, memo: x.memo ?? "" }, debtor.pqcKeypair.secretKey);
+    const obligation = signFor({ chainId: CHAIN_ID, rollupId: ROLLUP_ID, epoch, seq, debtor: debtor.address, creditor: creditor.address, amount, memo: x.memo ?? "" }, debtor.pqcKeypair.secretKey, v.opening!, epochKey.key);
     await postAs(op, sealedObligationPost({ rollupId: ROLLUP_ID, epochKey, index: index++, obligation }), `SEALED obligation (${x.debtor} owes ${x.creditor})`);
   }
 }

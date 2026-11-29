@@ -227,7 +227,61 @@ if (dep.memberKeys?.address) {
     const code = ((await evm.getCode({ address: a as Hex })) ?? "0x").toLowerCase();
     if (code.includes(mk)) reads.push(a);
   }
-  console.log(`\nKey rotation: MemberKeys ${dep.memberKeys.address} records re-pins; ${reads.length ? `read by ${reads.join(", ")}` : `NOT ENFORCED yet: the live court ${court} and its verifier ${pair?.address ?? "?"} do not reference it (their code holds no MemberKeys address) and refuse a rotated key with KeyChanged`} (LIMITS §16)`);
+  let rotations = "";
+  if (reads.length) {
+    // the re-pins recorded for the live court (KeyRotated events)
+    const kr = parseAbiItem("event KeyRotated(address indexed court, address indexed account, bytes32 oldKeyHash, bytes32 newKeyHash, uint64 effectiveEpoch, uint256 index)");
+    const from = BigInt(dep.clearingCourtV10?.block ?? 0);
+    const tip = await evm.getBlockNumber();
+    const got: string[] = [];
+    for (let a = from; from > 0n && a <= tip; a += 10_000n) {
+      const b = a + 9_999n > tip ? tip : a + 9_999n;
+      for (const l of await evm.getLogs({ address: dep.memberKeys.address as Hex, event: kr, args: { court: court as Hex }, fromBlock: a, toBlock: b })) got.push(`${l.args.account} from epoch ${l.args.effectiveEpoch}`);
+    }
+    rotations = got.length ? `; re-pins for the live court: ${got.join(", ")}` : "; no re-pin recorded for the live court yet";
+  }
+  console.log(`\nKey rotation: MemberKeys ${dep.memberKeys.address} records re-pins; ${reads.length ? `ENFORCED: the live court and its verifier hold its address and judge every signature by keyHashFor (${reads.join(", ")})${rotations}` : `NOT ENFORCED yet: the live court ${court} and its verifier ${pair?.address ?? "?"} do not reference it (their code holds no MemberKeys address) and refuse a rotated key with KeyChanged`}`);
+}
+
+// Not a requirement: NettingVerifierV5's debtor signatures (each obligation's ML-DSA-87 signature, checked on chain by
+// DebtorSignatures.attestLeaves before the proof), counted per proven epoch from the LeafAttested events.
+if (dep.nettingVerifierV5?.address && dep.debtorSignatures?.address) {
+  const np = parseAbiItem("event NettingProven(bytes32 indexed statementHash, uint64 indexed epoch, uint256 commitment, uint32 count, address submitter)");
+  const la = parseAbiItem("event LeafAttested(uint64 indexed epoch, address indexed debtor, uint256 leaf, bytes32 keyHash)");
+  const from = BigInt(dep.nettingVerifierV5.block ?? 0);
+  const tip = await evm.getBlockNumber();
+  const proven: { epoch: bigint; count: number }[] = [];
+  const attested = new Map<string, Set<string>>();
+  for (let a = from; a <= tip; a += 10_000n) {
+    const b = a + 9_999n > tip ? tip : a + 9_999n;
+    for (const l of await evm.getLogs({ address: dep.nettingVerifierV5.address as Hex, event: np, fromBlock: a, toBlock: b })) proven.push({ epoch: l.args.epoch!, count: Number(l.args.count) });
+    for (const l of await evm.getLogs({ address: dep.debtorSignatures.address as Hex, event: la, fromBlock: a, toBlock: b })) {
+      const k = String(l.args.epoch);
+      if (!attested.has(k)) attested.set(k, new Set());
+      attested.get(k)!.add(`${l.args.debtor}/${l.args.leaf}`);
+    }
+  }
+  const lines = proven.map((p) => `epoch ${p.epoch}: ${p.count} obligations, ${attested.get(String(p.epoch))?.size ?? 0} debtor signatures checked on chain`);
+  console.log(`\nDebtor signatures (NettingVerifierV5 proves an epoch only with every obligation's debtor signature attested): ${lines.length ? lines.join("; ") : "no V5 epoch proven yet"}`);
+}
+
+// Not a requirement: the live court's refusal before a proof, with its revert reason, as recorded by RevertProbe (a
+// plain reverted transaction keeps no revert data on this chain).
+if (dep.revertProbe?.address) {
+  const { decodeErrorResult, decodeEventLog } = await import("viem");
+  const { revertProbeAbi } = await import("./abi/RevertProbe.ts");
+  const dir = `${root}evidence/stark/`;
+  const { readdirSync } = await import("node:fs");
+  const court = String(dep.clearingCourt).toLowerCase();
+  const rec = readdirSync(dir).filter((f) => /^onchain-epoch-\d+\.json$/.test(f)).map((f) => JSON.parse(readFileSync(dir + f, "utf8")))
+    .find((j) => j.refusedBeforeProof?.via === "RevertProbe" && String(j.refusedBeforeProof.court).toLowerCase() === court);
+  if (rec) {
+    const rc = await evm.getTransactionReceipt({ hash: rec.refusedBeforeProof.tx as Hex });
+    const ev = rc.logs.map((l) => { try { return decodeEventLog({ abi: revertProbeAbi, data: l.data, topics: l.topics }); } catch { return undefined; } }).find((d) => d?.eventName === "CallRefused");
+    const data = (ev?.args as { revertData?: Hex } | undefined)?.revertData;
+    const err = data ? decodeErrorResult({ abi: clearingCourtAbi, data }) : undefined;
+    console.log(`\nCourt refusal before the proof (epoch ${rec.epoch}, read from the chain): ${rec.refusedBeforeProof.tx} → ${err ? `${err.errorName}(${(err.args ?? []).join(", ")})` : "no CallRefused event"}`);
+  }
 }
 
 // Not a requirement either: which epochs each netting verifier proved, from its NettingProven events (no key), so the

@@ -10,7 +10,7 @@ import {
   type PqcKeypair,
 } from "@qorechain/sdk";
 import { createRdkClient, type RdkTxClient } from "@qorechain/rdk";
-import { loadMnemonic, roleKeys, type Role, type RoleKeys, roleSeed } from "./keys.ts";
+import { loadMnemonic, pqcGeneration, pqcKeyGeneration, roleKeys, type Role, type RoleKeys, roleSeed } from "./keys.ts";
 
 export const client = createClient(); // qorechain-diana, public endpoints
 export const rdk = createRdkClient(); // same network, RDK reads and rollup transactions
@@ -36,9 +36,10 @@ export interface Account {
 }
 
 /** Connects account `index` of a seed file and registers its ML-DSA-87 key on first use. */
-export async function connect(seedName: string, index = 0, mnemonic = loadMnemonic(seedName)): Promise<Account> {
+export async function connect(seedName: string, index = 0, mnemonic = loadMnemonic(seedName), generation = 0): Promise<Account> {
   const acc = await deriveNativeAccount(mnemonic, { accountIndex: index });
-  const pqcKeypair = derivePqcCanonical(acc.address, mnemonic);
+  // A role whose ML-DSA-87 key was rotated (MsgRotatePQCKey, docs/PROTOCOL.md §3.14) signs with its current generation.
+  const pqcKeypair = pqcKeyGeneration(acc.address, mnemonic, generation);
   const signer = await directSignerFromPrivateKey(acc.privateKey, "qor");
   const tx = await client.connectTx(signer, { pqcKeypair });
   await ensurePqcRegistered(tx, { pqcKeypair, rest: REST });
@@ -53,7 +54,7 @@ export interface RoleAccount extends Account {
 export async function connectRole(role: Role): Promise<RoleAccount> {
   const keys = await roleKeys(role);
   const { mnemonic, index } = roleSeed(role);
-  const account = await connect("testnet", index, mnemonic);
+  const account = await connect("testnet", index, mnemonic, pqcGeneration(role));
   // The signing account must be the role's own: a role with its own seed derives at index 0 of that seed, never at
   // index 0 of the shared seed (which is the operator).
   if (account.address !== keys.address) throw new Error(`${role}: signer ${account.address} is not the role's address ${keys.address}`);

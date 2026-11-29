@@ -13,6 +13,7 @@ import { nettingVerifierAbi } from "./abi/NettingVerifier.ts";
 import { nettingVerifierV2Abi } from "./abi/NettingVerifierV2.ts";
 import { nettingVerifierV3Abi } from "./abi/NettingVerifierV3.ts";
 import { nettingVerifierV4Abi } from "./abi/NettingVerifierV4.ts";
+import { nettingVerifierV5Abi } from "./abi/NettingVerifierV5.ts";
 import { replayAs } from "./epoch.ts";
 import { EVM_RPC } from "./evm.ts";
 import type { Role } from "./keys.ts";
@@ -26,6 +27,7 @@ const verifiers = [
   { version: 2, address: dep.nettingVerifierV2?.address as Hex | undefined, abi: nettingVerifierV2Abi as readonly unknown[] },
   { version: 3, address: dep.nettingVerifierV3?.address as Hex | undefined, abi: nettingVerifierV3Abi as readonly unknown[] },
   { version: 4, address: dep.nettingVerifierV4?.address as Hex | undefined, abi: nettingVerifierV4Abi as readonly unknown[] },
+  { version: 5, address: dep.nettingVerifierV5?.address as Hex | undefined, abi: nettingVerifierV5Abi as readonly unknown[] },
 ].filter((x) => x.address);
 if (!verifiers.length) throw new Error("no NettingVerifier deployed");
 

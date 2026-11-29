@@ -3,7 +3,7 @@
 // minimal L1 balance from the operator, its ML-DSA-87 key registered (connectRole), its ML-KEM-1024 key in the KEM
 // registry, a seal card (hybrid X25519), and a margin in the live court through the relayer. Idempotent.
 //   tsx src/enroll.ts member-d member-e        (between clearing cycles: operator and relayer transactions)
-import { existsSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { execFileSync } from "node:child_process";
 import { homedir } from "node:os";
 import { toBase } from "@qorechain/sdk";
@@ -11,7 +11,7 @@ import { balanceQor, connectRole, rdk } from "./chain.ts";
 import { loadMnemonic, mnemonicFile, roleKeys, type Role } from "./keys.ts";
 import { log } from "./util.ts";
 
-if (existsSync(`${homedir()}/.config/setoff/cycle.lock`)) throw new Error("a clearing cycle is running (cycle.lock): enroll after it");
+if (existsSync(`${homedir()}/.config/setoff/cycle.lock`) && readFileSync(`${homedir()}/.config/setoff/cycle.lock`, "utf8").trim() !== process.env.SETOFF_LOCK_OWNER) throw new Error("a clearing cycle is running (cycle.lock): enroll after it");
 const roles = process.argv.slice(2) as Role[];
 if (!roles.length || roles.some((r) => !/^member-[d-h]$/.test(r))) throw new Error("usage: enroll.ts member-d [member-e …]");
 const L1_QOR = Number(process.env.L1_QOR ?? 25);

@@ -14,7 +14,7 @@ import { mkdirSync, existsSync, readFileSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { createHash } from "node:crypto";
-import { generateMnemonic, deriveNativeAccount } from "@qorechain/sdk";
+import { generateMnemonic, deriveNativeAccount, derivePqcCanonical, generatePqcKeypair, type PqcKeypair } from "@qorechain/sdk";
 import { qledgerKeypairFromSeed } from "@qorechain/rdk";
 import { deriveSealKeys, type SealKeyPair } from "@qorechain/qoreseal";
 
@@ -41,6 +41,8 @@ export const ROLES = [
                         // (~/.config/setoff/watchtower-fleet.mnemonic): it holds nothing else, so its account sequence
                         // is only ever moved by the fleet watcher and a challenge can be signed before it is needed
   "watchtower-fleet-2", // a second fleet challenger with its own seed, kept warm for the other half of each race
+  "member-f",   // a sixth trading member with its own seed, whose ML-DSA-87 key is rotated on QoreChain and in MemberKeys
+                // to show court v10 and NettingVerifierV5 enforcing the rotation (src/rotate.ts member)
 ] as const;
 export type Role = (typeof ROLES)[number];
 
@@ -92,6 +94,25 @@ export async function roleKeys(role: Role, explicit?: string): Promise<RoleKeys>
   const seal = deriveSealKeys({ mnemonic, index });
   const qseed = createHash("sha256").update(`setoff/qledger/v1/${index}/`).update(mnemonic).digest();
   return { role, index, address: acc.address, seal, qledger: qledgerKeypairFromSeed(qseed) };
+}
+
+/**
+ * The generation of a role's ML-DSA-87 key: 0 (the canonical address-bound key) unless the role rotated it on
+ * QoreChain, recorded in ~/.config/setoff/<role>.pqc-generation (a number, mode 600; no key material).
+ */
+export function pqcGeneration(role: Role): number {
+  const f = join(DIR, `${role}.pqc-generation`);
+  return existsSync(f) ? Number(readFileSync(f, "utf8").trim()) : 0;
+}
+
+export function setPqcGeneration(role: Role, g: number) {
+  writeFileSync(join(DIR, `${role}.pqc-generation`), `${g}\n`, { mode: 0o600 });
+}
+
+/** Generation g of an account's ML-DSA-87 key pair: 0 canonical; g > 0 from SHA-256("setoff/pqc-rotation/key/<g>/" ‖ mnemonic). */
+export function pqcKeyGeneration(address: string, mnemonic: string, g: number): PqcKeypair {
+  if (g === 0) return derivePqcCanonical(address, mnemonic);
+  return generatePqcKeypair(createHash("sha256").update(`setoff/pqc-rotation/key/${g}/`).update(mnemonic).digest());
 }
 
 if (import.meta.url === `file://${process.argv[1]}`) {

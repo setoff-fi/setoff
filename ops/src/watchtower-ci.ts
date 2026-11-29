@@ -43,6 +43,7 @@ import { nettingVerifierAbi } from "./abi/NettingVerifier.ts";
 import { nettingVerifierV2Abi } from "./abi/NettingVerifierV2.ts";
 import { nettingVerifierV3Abi } from "./abi/NettingVerifierV3.ts";
 import { nettingVerifierV4Abi } from "./abi/NettingVerifierV4.ts";
+import { nettingVerifierV5Abi } from "./abi/NettingVerifierV5.ts";
 import { log, sleep } from "./util.ts";
 import { Challenger, HIGH_GAS_PRICE, blockFeed, challengeGas, feeOf, priceBelow, txHash, type CommittedBlock, type Signed } from "./race.ts";
 
@@ -228,6 +229,7 @@ log(`statements: ${report.statements.statements} in ${r.epochs.size} epochs, ${r
 
 // ---- 4. Netting proofs ----
 const verifiers = [
+  { version: 5, address: dep.nettingVerifierV5?.address, abi: nettingVerifierV5Abi as readonly unknown[] },
   { version: 4, address: dep.nettingVerifierV4?.address, abi: nettingVerifierV4Abi as readonly unknown[] },
   { version: 3, address: dep.nettingVerifierV3?.address, abi: nettingVerifierV3Abi as readonly unknown[] },
   { version: 2, address: dep.nettingVerifierV2?.address, abi: nettingVerifierV2Abi as readonly unknown[] },
