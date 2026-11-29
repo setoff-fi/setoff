@@ -1,12 +1,7 @@
 // SPDX-License-Identifier: MIT
 pragma solidity ^0.8.24;
 
-interface INettingVerifier {
-    function proven(bytes32 statementHash)
-        external
-        view
-        returns (bool ok, uint256 commitment, uint64 epoch, uint32 count, uint64 provenAt);
-}
+import {INettingVerifier} from "./INettingVerifier.sol";
 
 interface IClearingCourt {
     function lock(bytes calldata statement, bytes calldata operatorSig, bytes calldata debtorCosig, uint8 index)
@@ -24,7 +19,8 @@ interface IClearingCourt {
 ///         locks or claims rests on a plan whose arithmetic was verified on chain by the STARK. Everything the court
 ///         checks (operator signature, the debtor's court-bound co-signature, windows) it still checks itself.
 /// @dev The deployed ClearingCourt v5 accepts `lock` and `claim` from anyone, so the gate is the path that requires
-///      the proof, not a restriction of the court; a court version that reads `proven` itself would make it binding.
+///      the proof, not a restriction of the court. Retired by ClearingCourt v6, which reads `proven` itself in `lock`
+///      and `claim`; kept for the court v5 evidence of epoch 19.
 contract NettingGate {
     IClearingCourt public immutable court;
     INettingVerifier public immutable nettingVerifier;
