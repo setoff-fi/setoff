@@ -11,8 +11,9 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { createPublicClient, decodeEventLog, http, toFunctionSelector, type Abi, type Hex } from "viem";
 import { anchorVerifierAbi } from "./abi/AnchorVerifier.ts";
 import { nettingVerifierAbi } from "./abi/NettingVerifier.ts";
+import { proofProbeAbi } from "./abi/ProofProbe.ts";
 
-const EVENT_ABIS: Abi[] = [clearingCourtAbi as Abi, anchorVerifierAbi as Abi, nettingVerifierAbi as Abi];
+const EVENT_ABIS: Abi[] = [clearingCourtAbi as Abi, anchorVerifierAbi as Abi, nettingVerifierAbi as Abi, proofProbeAbi as Abi];
 import { decodeQledgerTx } from "@qorechain/rdk";
 import { REST } from "./chain.ts";
 import { sleep } from "./util.ts";
