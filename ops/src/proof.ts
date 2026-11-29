@@ -15,8 +15,11 @@ import { proofProbeAbi } from "./abi/ProofProbe.ts";
 
 import { nettingVerifierV2Abi } from "./abi/NettingVerifierV2.ts";
 import { proofProbeV2Abi } from "./abi/ProofProbeV2.ts";
+import { nettingVerifierV3Abi } from "./abi/NettingVerifierV3.ts";
+import { proofProbeV3Abi } from "./abi/ProofProbeV3.ts";
 
-const EVENT_ABIS: Abi[] = [clearingCourtAbi as Abi, anchorVerifierAbi as Abi, nettingVerifierAbi as Abi, proofProbeAbi as Abi, nettingVerifierV2Abi as Abi, proofProbeV2Abi as Abi];
+const EVENT_ABIS: Abi[] = [clearingCourtAbi as Abi, anchorVerifierAbi as Abi, nettingVerifierAbi as Abi, proofProbeAbi as Abi, nettingVerifierV2Abi as Abi, proofProbeV2Abi as Abi,
+  nettingVerifierV3Abi as Abi, proofProbeV3Abi as Abi];
 import { decodeQledgerTx } from "@qorechain/rdk";
 import { REST } from "./chain.ts";
 import { sleep } from "./util.ts";
