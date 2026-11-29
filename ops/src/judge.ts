@@ -9,7 +9,7 @@ import { createPublicClient, http, parseAbiItem, type Hex } from "viem";
 import { sealKeysFromSeed } from "@qorechain/qoreseal";
 import { bytesToHex, equalBytes, hexToBytes, replay } from "@setoff/core";
 import { QledgerLedger, executeQledger } from "@qorechain/rdk";
-import { CHAIN_ID, getJson, rdk } from "./chain.ts";
+import { CHAIN_ID, REST, getJson, rdk } from "./chain.ts";
 import { pqcKey, readInboxOrArchive } from "./inbox.ts";
 import { allBatches, loadReceipt, verifyReceiptPruneSafe } from "./batches.ts";
 import { anchorVerifierAbi } from "./abi/AnchorVerifier.ts";
@@ -22,6 +22,31 @@ const ROLLUP: string = dep.rollupId;
 const evm = createPublicClient({ transport: http("https://evm-testnet.qore.host") });
 type Tx = { tx_response?: { code: number; events?: { type: string; attributes: { key: string; value: string }[] }[]; tx?: { body?: { messages?: { "@type": string }[] } } } };
 const tx = (h: string) => getJson<Tx>(`/cosmos/tx/v1beta1/txs/${h}`).then((j) => j?.tx_response);
+
+// Transaction searches, paced (≤2 REST requests/s) and retried on 429, one page of 25 at a time (a page of batch
+// transactions is about 0.75 MB, well under the node's reply cap).
+type Event = { type: string; attributes: { key: string; value: string }[] };
+type TxResp = { txhash: string; height: string; code: number; events?: Event[] };
+async function searchTxs(query: string): Promise<TxResp[]> {
+  const out: TxResp[] = [];
+  for (let page = 1; ; page++) {
+    let body: { total?: string; tx_responses?: TxResp[] } | undefined;
+    for (let i = 0; ; i++) {
+      await new Promise((r) => setTimeout(r, 500));
+      const res = await fetch(`${REST}/cosmos/tx/v1beta1/txs?query=${encodeURIComponent(query)}&limit=25&page=${page}`);
+      if (res.status === 429 && i < 5) { await new Promise((r) => setTimeout(r, 2000 * 2 ** i)); continue; }
+      must(res.ok, `transaction search answered ${res.status}: ${query}`);
+      body = await res.json();
+      break;
+    }
+    const got = body?.tx_responses ?? [];
+    out.push(...got);
+    if (!got.length || out.length >= Number(body?.total ?? 0)) return out;
+  }
+}
+const attrs = (e: Event) => Object.fromEntries(e.attributes.map((a) => [a.key, a.value])) as Record<string, string>;
+const eventsOf = (t: TxResp, type: string) => (t.events ?? []).filter((e) => e.type === type).map(attrs);
+let withdrawalList: string[] = [];
 
 const results: { req: string; pass: boolean; detail: string; claims: string; ms: number }[] = [];
 async function check(req: string, claims: string, fn: () => Promise<string>) {
@@ -44,7 +69,7 @@ console.log(`Inbox: ${entries.length} entries from the ${inboxSource}\n`);
 const batches = await allBatches(ROLLUP);
 const finalized = batches.filter((b) => b.status === "finalized");
 
-type RawAnchor = { layer_height: string; state_root: string; validator_set_hash: string | null; transaction_count: string; compressed_state_proof: string | null; pqc_aggregate_signature: string; pqc_verified?: boolean };
+type RawAnchor = { layer_height: string; state_root: string; validator_set_hash: string | null; transaction_count: string; compressed_state_proof: string | null; pqc_aggregate_signature: string };
 const b64hex = (s: string | null) => `0x${s ? Buffer.from(s, "base64").toString("hex") : ""}` as Hex;
 
 await check("1. ML-DSA-signed batches", "C10", async () => {
@@ -56,9 +81,19 @@ await check("1. ML-DSA-signed batches", "C10", async () => {
     return x && b64hex(x.state_root).slice(2) === b.stateRoot.replace(/^0x/, "");
   });
   must(anchored.length > 0, "no finalized batch has an anchor with its state root");
-  // Counted as verified by the chain only where the REST answer says so explicitly (pqc_verified === true).
-  const flagged = a.filter((x) => x.pqc_verified === true).length;
-  const absent = a.filter((x) => x.pqc_verified === undefined).length;
+  // What the chain said when it accepted each anchor: the `state_anchored` event of the transaction that carried it
+  // (the batch's MsgSubmitBatch) has a `pqc_verified` attribute. The anchors endpoint does not return that field, so
+  // it is read from the transactions, matched to each anchor by height and state root.
+  const anchoredEv = new Map<string, { pqc: string; txhash: string }>();
+  for (const t of await searchTxs(`state_anchored.layer_id='${ROLLUP}'`)) {
+    if (t.code !== 0) continue;
+    for (const e of eventsOf(t, "state_anchored")) if (e.layer_id === ROLLUP) anchoredEv.set(`${e.layer_height}:${(e.state_root ?? "").toLowerCase()}`, { pqc: e.pqc_verified, txhash: t.txhash });
+  }
+  const evOf = (x: RawAnchor) => anchoredEv.get(`${x.layer_height}:${b64hex(x.state_root).slice(2).toLowerCase()}`);
+  const flagged = a.filter((x) => evOf(x)?.pqc === "true").length;
+  const notFlagged = a.filter((x) => evOf(x) && evOf(x)!.pqc !== "true").map((x) => `#${x.layer_height}`);
+  const noEvent = a.filter((x) => !evOf(x)).map((x) => `#${x.layer_height}`);
+  must(notFlagged.length === 0, `state_anchored events with pqc_verified other than true for anchors ${notFlagged.join(", ")}`);
   // Every anchor's ML-DSA-87 signature verified now, on chain: AnchorVerifier.verifyAnchor runs pqcVerify against the
   // creator's pinned key (one eth_call each; no transaction, no key), paced so the public RPC does not rate-limit us.
   const refused: number[] = [];
@@ -87,16 +122,25 @@ await check("1. ML-DSA-signed batches", "C10", async () => {
     must(subs[0].sequencer && subs[0].sequencer !== creator, `batch #${b.batchIndex} was submitted by the creator ${creator} and has no anchor with its state root`);
     unanchored.push(`#${b.batchIndex} submitted by ${subs[0].sequencer} (not the creator; ${subs[0].txhash.slice(0, 8)}…)`);
   }
-  return `${anchored.length}/${finalized.length} finalized batches have an ML-DSA-87 anchor with their state root${unanchored.length ? `; the others are another submitter's, read from the chain: ${unanchored.join(", ")}` : ""}; all ${a.length} anchors' signatures verified now by AnchorVerifier.verifyAnchor (pqcVerify, eth_call); REST pqc_verified=true on ${flagged}/${a.length} anchors${absent ? ` (field absent on ${absent}, not counted)` : ""}`;
+  return `${anchored.length}/${finalized.length} finalized batches have an ML-DSA-87 anchor with their state root${unanchored.length ? `; the others are another submitter's, read from the chain: ${unanchored.join(", ")}` : ""}; all ${a.length} anchors' signatures verified now by AnchorVerifier.verifyAnchor (pqcVerify, eth_call); pqc_verified=true in the state_anchored event of ${flagged}/${a.length} anchors' transactions${noEvent.length ? ` (no event found for ${noEvent.join(", ")}, not counted)` : ""}`;
 });
 
-await check("2. Withdrawal", "C27", async () => {
-  const t = await tx("4D7A9C0536C389DFF6A5BB56C93847813CFA3B8BBE52CAAD5C088DDF7094A4B1");
-  must(t && t.code === 0, "withdrawal tx not found or failed");
-  const type = t!.tx?.body?.messages?.[0]?.["@type"] ?? "";
-  must(/MsgExecuteWithdrawal/.test(type), `unexpected message ${type}`);
-  return "a qledger-v1 withdrawal executed on L1 after finality (MsgExecuteWithdrawal 4D7A9C05…, success)";
+await check("2. Withdrawal", "C27, C56, C57", async () => {
+  // Every withdrawal the chain paid out of setoff-1: the transactions with an rdk_withdrawal_executed event for it.
+  const paid = (await searchTxs(`rdk_withdrawal_executed.rollup_id='${ROLLUP}'`)).filter((t) => t.code === 0);
+  must(paid.length > 0, "no executed withdrawal for this rollup on chain");
+  const rows = paid.flatMap((t) => eventsOf(t, "rdk_withdrawal_executed").filter((e) => e.rollup_id === ROLLUP).map((e) => ({ t, e })))
+    .sort((x, y) => Number(x.e.batch_index) - Number(y.e.batch_index) || Number(x.e.withdrawal_index) - Number(y.e.withdrawal_index));
+  const qor = (s: string) => `${Number(s.replace(/uqor$/, "")) / 1e6} QOR`;
+  withdrawalList = rows.map(({ t, e }) => `  batch ${e.batch_index} #${e.withdrawal_index}: ${qor(e.amount)} to ${e.recipient} (${t.txhash}, height ${Number(t.height).toLocaleString("en")})`);
+  // The ones PROOF.md cites (C27, C56, C57) must be among them.
+  const cited = ["4D7A9C0536C389DFF6A5BB56C93847813CFA3B8BBE52CAAD5C088DDF7094A4B1", "DB3052D2EABC2F3C6EE7ABA7F2AD89FA8CD70C3E7EF73E4104DEBA3CAC677D47", "99BC69E6E3D982462A88E5E2732EE4492B8B456239CF652A5C91BF59B88931C1"];
+  const missing = cited.filter((h) => !paid.some((t) => t.txhash === h));
+  must(missing.length === 0, `cited withdrawals not found among the executed ones: ${missing.map((h) => h.slice(0, 8)).join(", ")}`);
+  const total = rows.reduce((s, { e }) => s + Number(e.amount.replace(/uqor$/, "")), 0) / 1e6;
+  return `${rows.length} qledger-v1 withdrawals executed on L1 after finality (MsgExecuteWithdrawal, ${total} QOR in all, listed below), including the three PROOF.md cites: 4D7A9C05… (C27), DB3052D2… and 99BC69E6… (C56, C57: two leaves of batch 27, each with its Merkle path)`;
 });
+if (withdrawalList.length) console.log(withdrawalList.join("\n"));
 
 await check("3. Verified settlement receipt", "C41, C46", async () => {
   const b = finalized.find((x) => x.batchIndex === 0)!;
