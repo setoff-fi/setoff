@@ -8,7 +8,7 @@
 //   3. send T_k(z), T_k(ω_1024·z) for every column and H(z)                                         → γ
 //   4. FRI on f = Σ_k γ^2k (T_k − T_k(z))/(x − z) + γ^(2k+1) (T_k − T_k(ωz))/(x − ωz) + γ^80 (H − H(z))/(x − z) + R,
 //      degree < 4096: 7 folding layers (factor 2, challenge β_i after each commitment), remainder of degree < 32
-//   5. proof of work (GRINDING_BITS), then QUERIES positions in [0, 32768)
+//   5. proof of work (params.grindingBits), then params.queries positions in [0, 32768)
 // Zero knowledge: every odd trace row is uniformly random, so the 2·QUERIES + 2 trace evaluations the verifier learns
 // (at the query points, their ω-shifts through H, z and ωz) are uniform; R is uniform of degree < 4096, so f and every
 // FRI layer are uniform and independent of the witness.
@@ -28,12 +28,34 @@ export const LOG_LDE = LOG_FRI_BOUND + LOG_BLOWUP; // 32768 points
 export const LDE = 1 << LOG_LDE;
 export const FRI_LAYERS = 7;
 export const LOG_REMAINDER = LOG_FRI_BOUND - FRI_LAYERS; // remainder degree < 32
-export const QUERIES = 36;
-export const GRINDING_BITS = 22;
 export const SHIFT = 3n;
 export const SEED_TAG = new TextEncoder().encode("SETOFF/v1/stark-netting");
-/** Conjectured security (ethSTARK conjecture): QUERIES · log2(blowup) + grinding, capped by the field (≈ 2^251). */
-export const CONJECTURED_SECURITY_BITS = QUERIES * LOG_BLOWUP + GRINDING_BITS;
+
+/** The two soundness knobs; everything else (field, AIR, blowup, FRI shape) is fixed. */
+export interface StarkParams {
+  queries: number;
+  grindingBits: number;
+}
+/** NettingVerifier v1 (0x49e3…d4b1, court v6, epochs 19–): 36 queries, 22 bits of proof of work. */
+export const PARAMS_V1: StarkParams = Object.freeze({ queries: 36, grindingBits: 22 });
+/**
+ * NettingVerifier v2 (court v7): 80 queries, 26 bits, sized for a quantum adversary. With blowup 8 (rate ρ = 1/8):
+ *   classical  conjectured 80·3 + 26 = 266 bits, proven (Johnson bound, ≈ log2(1/√ρ) = 1.5 bits/query) 80·1.5 + 26 = 146
+ *   QROM       Grover halves every Fiat–Shamir term: conjectured 133 bits, proven 73 bits
+ */
+export const PARAMS_V2: StarkParams = Object.freeze({ queries: 80, grindingBits: 26 });
+export const PARAMS = PARAMS_V2;
+export const QUERIES = PARAMS.queries;
+export const GRINDING_BITS = PARAMS.grindingBits;
+
+/** The soundness figures of a parameter set (bits): see PARAMS_V2. */
+export function securityOf(p: StarkParams) {
+  const conjectured = p.queries * LOG_BLOWUP + p.grindingBits;
+  const proven = (p.queries * LOG_BLOWUP) / 2 + p.grindingBits;
+  return { conjectured, proven, qromConjectured: conjectured / 2, qromProven: proven / 2 };
+}
+/** Conjectured classical security (ethSTARK conjecture) of the current parameters. */
+export const CONJECTURED_SECURITY_BITS = securityOf(PARAMS).conjectured;
 
 const OMEGA_LDE = rootOfUnity(LOG_LDE);
 const OMEGA_ROWS = rootOfUnity(LOG_ROWS); // the "next row" shift (real rows are every other trace row)
@@ -142,7 +164,7 @@ export interface ProveInput {
   testOnlyForgeUnsatisfied?: boolean;
 }
 
-export function prove(input: ProveInput, onStep: (s: string) => void = () => {}): { proof: Proof; pub: PublicInputs } {
+export function prove(input: ProveInput, onStep: (s: string) => void = () => {}, params: StarkParams = PARAMS): { proof: Proof; pub: PublicInputs } {
   const rows = buildRows(input.obligations, input.salt);
   const pub: PublicInputs = {
     statementHash: input.statementHash, commitment: commitmentOf(rows), count: input.obligations.length,
@@ -252,10 +274,11 @@ export function prove(input: ProveInput, onStep: (s: string) => void = () => {})
   onStep("FRI");
 
   // 5. grinding and queries
-  const nonce = tx.grind(GRINDING_BITS);
-  tx.acceptNonce(nonce, GRINDING_BITS);
+  const nonce = tx.grind(params.grindingBits);
+  if (!tx.acceptNonce(nonce, params.grindingBits)) throw new Error("proof of work: the nonce found does not verify");
+  onStep(`proof of work (${params.grindingBits} bits)`);
   const queries: Query[] = [];
-  for (let q = 0; q < QUERIES; q++) {
+  for (let q = 0; q < params.queries; q++) {
     const index = Number(tx.drawWord() & BigInt(LDE - 1));
     const qq: Query = {
       index, trace: lde.map((c) => c[index]), tracePath: traceTree.path(index),
@@ -283,11 +306,11 @@ function fold(lo: bigint, hi: bigint, xInv: bigint, beta: bigint, inv2: bigint):
 }
 
 /** Verifies a proof against its public inputs; returns a reason on failure (mirror of NettingVerifier.sol). */
-export function verify(pub: PublicInputs, proof: Proof): { ok: true } | { ok: false; reason: string } {
+export function verify(pub: PublicInputs, proof: Proof, params: StarkParams = PARAMS): { ok: true } | { ok: false; reason: string } {
   const fail = (reason: string) => ({ ok: false as const, reason });
   if (pub.nets.length !== 4 || pub.members.length !== 4) return fail("shape");
   if (proof.oodZ.length !== WIDTH || proof.oodZw.length !== WIDTH || proof.friRoots.length !== FRI_LAYERS) return fail("shape");
-  if (proof.remainder.length !== 1 << LOG_REMAINDER || proof.queries.length !== QUERIES) return fail("shape");
+  if (proof.remainder.length !== 1 << LOG_REMAINDER || proof.queries.length !== params.queries) return fail("shape");
   const all = [...proof.oodZ, ...proof.oodZw, proof.oodH, ...proof.remainder, ...proof.queries.flatMap((q) => [...q.trace, ...q.hr, ...q.layers.flatMap((l) => l.pair)])];
   if (all.some((v) => v < 0n || v >= P)) return fail("non-canonical field element");
   const ap = airPublic(pub);
@@ -313,7 +336,7 @@ export function verify(pub: PublicInputs, proof: Proof): { ok: true } | { ok: fa
     betas.push(tx.drawElement());
   }
   tx.absorbElements(proof.remainder);
-  if (!tx.acceptNonce(proof.nonce, GRINDING_BITS)) return fail("proof of work");
+  if (!tx.acceptNonce(proof.nonce, params.grindingBits)) return fail("proof of work");
 
   const g = powers(gamma, 2 * WIDTH + 1);
   let cz = 0n, czw = 0n;
@@ -322,7 +345,7 @@ export function verify(pub: PublicInputs, proof: Proof): { ok: true } | { ok: fa
     czw = add(czw, mul(g[2 * k + 1], proof.oodZw[k]));
   }
   const inv2 = inv(2n);
-  for (let q = 0; q < QUERIES; q++) {
+  for (let q = 0; q < params.queries; q++) {
     const qq = proof.queries[q];
     const index = Number(tx.drawWord() & BigInt(LDE - 1));
     if (!verifyPath(proof.traceRoot, leafHash(qq.trace), index, qq.tracePath) || qq.tracePath.length !== LOG_LDE) return fail(`query ${q}: trace path`);

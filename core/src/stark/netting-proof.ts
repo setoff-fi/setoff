@@ -8,7 +8,7 @@ import { nets as netsOf } from "../netting.ts";
 import { P, bytesToBig, feBytes } from "./field.ts";
 import { MEMBERS, SLOTS, packed, type SlotObligation } from "./air.ts";
 import { saltedSponge } from "./poseidon.ts";
-import { prove, verify, type Proof, type PublicInputs } from "./stark.ts";
+import { PARAMS, prove, verify, type Proof, type PublicInputs, type StarkParams } from "./stark.ts";
 
 export * from "./stark.ts";
 export { SLOTS, MEMBERS } from "./air.ts";
@@ -58,12 +58,20 @@ export function netproofMessage(statementHash: Uint8Array, commitment: bigint, i
   return concat(NETPROOF_TAG, statementHash, feBytes(commitment), imageId);
 }
 
+/** Inverse of netproofMessage (strict: exact tag and length). */
+export function decodeNetproof(m: Uint8Array): { statementHash: Uint8Array; commitment: bigint; imageId: Uint8Array } {
+  const n = NETPROOF_TAG.length;
+  if (m.length !== n + 96 || NETPROOF_TAG.some((b, i) => m[i] !== b)) throw new Error("not a netproof message");
+  return { statementHash: m.slice(n, n + 32), commitment: bytesToBig(m.subarray(n + 32, n + 64)), imageId: m.slice(n + 64, n + 96) };
+}
+
 const ZERO20 = new Uint8Array(20);
 
 export interface EpochProof {
   pub: PublicInputs;
   proof: Proof;
   members: string[]; // qor1 per slot ("" for an unused slot)
+  params?: StarkParams;
 }
 
 export function proveEpoch(args: {
@@ -74,6 +82,8 @@ export function proveEpoch(args: {
   onStep?: (s: string) => void;
   /** TESTS ONLY: claim these nets instead of the obligations' (a malicious prover, see ProveInput). */
   testOnlyForgedNets?: Map<string, bigint>;
+  /** PARAMS_V2 (NettingVerifier v2) by default; PARAMS_V1 for the v1 verifier. */
+  params?: StarkParams;
 }): EpochProof {
   const slots = memberSlots(args.opening);
   const net = args.testOnlyForgedNets ?? netsOf(args.obligations);
@@ -88,8 +98,9 @@ export function proveEpoch(args: {
       ...(args.testOnlyForgedNets ? { testOnlyForgeUnsatisfied: true } : {}),
     },
     args.onStep,
+    args.params ?? PARAMS,
   );
-  return { pub, proof, members };
+  return { pub, proof, members, params: args.params ?? PARAMS };
 }
 
 /** The proof as NettingStark.sol's uint256[] layout. */
@@ -121,8 +132,8 @@ export function proofFromWords(words: bigint[]): Proof {
   return { traceRoot, hrRoot, friRoots, oodZ, oodZw, oodH, remainder, nonce, queries };
 }
 
-export function verifyEpochProof(e: EpochProof) {
-  return verify(e.pub, e.proof);
+export function verifyEpochProof(e: EpochProof, params: StarkParams = e.params ?? PARAMS) {
+  return verify(e.pub, e.proof, params);
 }
 
 export const evmMember = (m: string): `0x${string}` => (m ? `0x${bytesToHex(addr(m))}` : `0x${bytesToHex(ZERO20)}`);
