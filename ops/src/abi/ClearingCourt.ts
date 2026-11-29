@@ -51,7 +51,7 @@ export const clearingCourtAbi = [
    {
     "name": "nettingVerifier_",
     "type": "address",
-    "internalType": "contract INettingVerifier"
+    "internalType": "contract INettingVerifierV2"
    }
   ],
   "stateMutability": "nonpayable"
@@ -396,6 +396,19 @@ export const clearingCourtAbi = [
  },
  {
   "type": "function",
+  "name": "imageId",
+  "inputs": [],
+  "outputs": [
+   {
+    "name": "",
+    "type": "bytes32",
+    "internalType": "bytes32"
+   }
+  ],
+  "stateMutability": "view"
+ },
+ {
+  "type": "function",
   "name": "isWatchtower",
   "inputs": [
    {
@@ -565,7 +578,7 @@ export const clearingCourtAbi = [
    {
     "name": "",
     "type": "address",
-    "internalType": "contract INettingVerifier"
+    "internalType": "contract INettingVerifierV2"
    }
   ],
   "stateMutability": "view"
@@ -1580,6 +1593,22 @@ export const clearingCourtAbi = [
   "type": "error",
   "name": "TransferFailed",
   "inputs": []
+ },
+ {
+  "type": "error",
+  "name": "VerifierConfigMismatch",
+  "inputs": []
+ },
+ {
+  "type": "error",
+  "name": "VerifierNamesAnotherCourt",
+  "inputs": [
+   {
+    "name": "court",
+    "type": "address",
+    "internalType": "address"
+   }
+  ]
  },
  {
   "type": "error",
