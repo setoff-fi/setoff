@@ -222,8 +222,8 @@ unless the quorum is 1.
 **Pinned keys (v4).** The operator's and the watchtowers' ML-DSA-87 keys are pinned at deployment
 (`keyHashOf(account)` = keccak256 of the key), a member's on its first margin deposit or first use. Every later
 signature is checked against the registered key only if it still equals the pinned one; otherwise the call reverts
-with `KeyChanged`. Rotating a key therefore cannot void a co-signature, a claim, an attestation or a slash. A member
-cannot re-pin in this version.
+with `KeyChanged`. Rotating a key therefore cannot void a co-signature, a claim, an attestation or a slash. The court
+itself cannot re-pin; the re-pin is recorded in MemberKeys (§3.14), for courts and verifiers that read it (the deployed courts v4 to v9 do not).
 
 - `depositMargin(member)`: anyone adds to `member`'s margin.
 - `requestWithdrawal(member, amountWei, nonce, sig)` with the member's `withdraw` signature (§3.8), then
@@ -504,3 +504,40 @@ journal carries the same `C`; the operator's signature binds `C`, the statement 
 and every member checks `C` against the obligations it opened (`npm run stark:check`); a mismatch is the operator's
 signed false claim. Validity rules outside arithmetic (signatures, `(debtor, seq)` freshness, scope, the epoch's gross cap) are
 checked by members and watchtowers as before (§3.2).
+
+### 3.14 Key rotation (MemberKeys re-pinning)
+
+Courts v4 to v9 and NettingVerifiers V1 to V4 pin each account's ML-DSA-87 key (keccak256 of the 2,592-byte key) on
+first use and refuse any other registered key with `KeyChanged`, so that rotating a key cannot void a co-signature, a
+claim or a slash. The price was that a member, a watchtower or the operator that rotates its key on QoreChain can no
+longer act in that court. [`MemberKeys`](../contracts/src/MemberKeys.sol) is the re-pinning record courts and
+verifiers read instead of pinning themselves: owner-less, one per chain, scoped per `(court, account)`.
+
+1. **Rotate on QoreChain.** The account sends `MsgRotatePQCKey` (hybrid-signed with its old key; both the old and the
+   new key sign the chain's `qorechain-pqc-rotate-v1|chainId|algo|account|oldKey|newKey`). `pqcKeyStatus` (0x0a02) now
+   returns the new key with `possessionProven`. Only the account can do this: it needs its classical key, its old
+   ML-DSA-87 key and the new one.
+2. **Re-pin in MemberKeys.** The OLD key signs
+
+   ```
+   "SETOFF/v1/rotate" | court (20) | account (20) | oldKeyHash (32) | newKeyHash (32) | effectiveEpoch u64   (128 bytes)
+   ```
+
+   and anyone relays `rotate(court, account, oldKey, effectiveEpoch, oldSig)`. MemberKeys checks: `keccak256(oldKey)`
+   is the current pin (the court's own `keyHashOf` pin, or the key enrolled with `enroll`, or the last rotation's);
+   `pqcKeyStatus(account)` returns a registered ML-DSA-87 key with possession proven whose hash is `newKeyHash` and is
+   not the old one; `pqcVerify` (0x0a01) accepts `oldSig` over the message above; `effectiveEpoch` is above the
+   previous rotation's and above `epochFloor(court)`; and the new key was never pinned for this `(court, account)`
+   (no A→B→A replay). Builder: `rotateMessage` / `signRotation` in [`core/src/messages.ts`](../core/src/messages.ts);
+   relay: `npm run rotate -- submit …`.
+3. **Read.** `keyHashFor(court, account, epoch, provenAt)` is the key a signature for `epoch` is judged against: the
+   last rotation with `effectiveEpoch ≤ epoch` recorded strictly before `provenAt` (0 = judged now), else the base pin.
+   `verifyAt(…, pubkey, sig, message)` checks the key against it and the signature with `pqcVerify`.
+
+**What a rotation cannot do.** It cannot void what the old key signed: signatures of epochs before `effectiveEpoch`
+stay judged against the old key, `noteEpoch(court, statementHash)` (anyone, from the court's netting verifier's
+`proven` record) raises the floor below which no rotation can take effect, and a statement proven before the rotation
+was recorded keeps the old key even for a later epoch. It cannot be forced by a stolen classical key (step 1 needs the
+ML-DSA-87 key) nor by a stolen old ML-DSA-87 key alone (step 1 needs the classical key, and step 2 needs the registry
+to hold a key the thief chose, i.e. step 1). It does not recover a LOST old key: without the old key's signature the
+account cannot re-pin (LIMITS.md §16).
