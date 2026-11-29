@@ -19,7 +19,7 @@ import {
 } from "../stark-chain.ts";
 import { CHECKS, FLIPS, flipOneByte, type CheckEvent, type CheckId, type FlipTarget, type Outcome, type ProofCase } from "../stark-verify.ts";
 import { confidentialOf, courtRefusals, type CourtRefusal } from "../stark-facts.ts";
-import { DEPLOYED_COURTS, DEPLOYED_VERIFIERS, courtByAddress, cosignFormOf } from "../deployment.ts";
+import { DEPLOYED_COURTS, DEPLOYED_VERIFIERS, LIVE_COURT, LIVE_VERIFIER, cosignFormOf } from "../deployment.ts";
 import type { WorkerMessage } from "../stark-worker.ts";
 import { Check, ErrorNote, FreshnessBadge, Hash, Section } from "../ui.tsx";
 import { DEMO_READER } from "../demo-reader.ts";
@@ -28,15 +28,9 @@ import numbers from "../../../docs/numbers.json";
 import type { Replay } from "@setoff/core";
 import "./proofs.css";
 
-/** The first verifier that checks every member's co-signature, its court and that court's first epoch (deployments). */
-const FIRST_COSIGN = (() => {
-  const v = DEPLOYED_VERIFIERS.find((x) => x.cosign && x.court);
-  const c = v?.court ? courtByAddress(v.court) : undefined;
-  return v && c?.firstEpoch !== undefined ? { verifier: v.name, court: c.name, epoch: c.firstEpoch } : undefined;
-})();
-/** "Courts v6 to v9": the courts that read a NettingVerifier, oldest to newest. */
+/** "Courts v6 to v9": the earlier courts that read a NettingVerifier, oldest to newest (the History page). */
 const PROOF_COURTS = (() => {
-  const gated = DEPLOYED_COURTS.filter((c) => c.nettingVerifier).map((c) => c.name).reverse();
+  const gated = DEPLOYED_COURTS.filter((c) => c.nettingVerifier && !c.live).map((c) => c.name).reverse();
   return gated.length > 1 ? `Courts ${gated[0]} to ${gated[gated.length - 1]}` : `Court ${gated[0] ?? ""}`;
 })();
 
@@ -109,7 +103,29 @@ interface Data {
   courts: Recorded[];
 }
 
-function useProofs() {
+/** Which proofs a page shows: the live verifier's (the Proofs page) or every earlier one's (the History page). */
+export type Scope = "live" | "history";
+
+/** The verifier the live court reads, and the ones before it. */
+const LIVE_VERIFIERS = VERIFIERS.filter((v) => v.address === LIVE_VERIFIER?.address);
+const EARLIER_VERIFIERS = VERIFIERS.filter((v) => v.address !== LIVE_VERIFIER?.address);
+const LIVE_COURT_LABEL = `court ${LIVE_COURT.name}`;
+const inScope = (scope: Scope, court: string) => (scope === "live") === court.startsWith(LIVE_COURT_LABEL);
+
+/**
+ * The live verifier's refusals on testnet, from evidence/stark-onchain.md and JUDGES.md (reverted or probed calls keep
+ * no event to find them by; each receipt is read back from the chain).
+ */
+const LIVE_REFUSALS: Omit<Recorded, "receipt">[] = LIVE_VERIFIER
+  ? [
+      { epoch: 0, beside: -1, court: LIVE_VERIFIER.name, what: "a proof whose debtor signature was forged", error: "BadDebtorSignature", tx: "0x90b6ca90c713c0ba298966e4ce86ca12fc58bc8b1eb1c5685f11e21a1114b8d0" },
+      { epoch: 0, beside: -1, court: LIVE_VERIFIER.name, what: "the same proof without the debtors' signatures", error: "MissingDebtorSignature", tx: "0x880ce88c1e622373c2848a43ad9b3d47ef82e3bad67bea823b9af91f31b58a51" },
+      { epoch: 44, beside: -1, court: LIVE_VERIFIER.name, what: "member-f's key from before its rotation (MemberKeys, from epoch 44)", error: "BadDebtorSignature", tx: "0x3a55404f0ed636d1d8b505a8a842b2225abc32550220e7253f1e4a6429ad430b" },
+      { epoch: 44, beside: -1, court: LIVE_COURT_LABEL, what: "a co-signature under member-f's rotated-out key", error: "BadCosignature", tx: "0x424f853478f333afe7e32b39f0cb8738a6c3f2527dd2c0f96509f9a5b41632ef" },
+    ]
+  : [];
+
+function useProofs(scope: Scope) {
   const [data, setData] = useState<Data>();
   const [error, setError] = useState<string>();
   const [freshness, setFreshness] = useState<Freshness>();
@@ -117,9 +133,11 @@ function useProofs() {
   const load = useCallback(async () => {
     setError(undefined);
     const read = async (source: Source): Promise<Data> => {
-      const [epochs, probes] = [await readProvenEpochs(source), await readProbeRefusals(source)];
+      const epochs = await readProvenEpochs(source, scope === "live" ? LIVE_VERIFIERS : EARLIER_VERIFIERS);
+      const probes = scope === "live" ? [] : await readProbeRefusals(source);
       const courts: Recorded[] = [];
-      for (const r of courtRefusals()) courts.push({ ...r, receipt: await receiptSummary(r.tx, source) });
+      const refusals = [...courtRefusals().filter((r) => inScope(scope, r.court)), ...(scope === "live" ? LIVE_REFUSALS : [])];
+      for (const r of refusals) courts.push({ ...r, receipt: await receiptSummary(r.tx, source).catch(() => undefined) });
       return { epochs, probes, courts };
     };
     try {
@@ -132,7 +150,7 @@ function useProofs() {
     } catch (e) {
       setError((e as Error).message);
     }
-  }, []);
+  }, [scope]);
   useEffect(() => void load(), [load]);
   return { data, error, reload: load, freshness };
 }
@@ -583,8 +601,11 @@ function Composition({ e19, onVerify }: { e19?: ProvenEpoch; onVerify: () => voi
 
 // ---------------------------------------------------------------- page
 
-export function Proofs() {
-  const { data, error, reload, freshness } = useProofs();
+const verifierName = (version: number) => DEPLOYED_VERIFIERS.find((v) => v.version === version)?.name ?? `NettingVerifier v${version}`;
+
+/** The proofs of `scope`: the live verifier's on the Proofs page, the earlier verifiers' on the History page. */
+export function Proofs({ scope = "live" }: { scope?: Scope }) {
+  const { data, error, reload, freshness } = useProofs(scope);
   const { outsider } = useChain();
   const deepEpoch = Number(routeParam(window.location.hash, "epoch"));
   const deepVerify = routeParam(window.location.hash, "verify") === "1";
@@ -595,51 +616,66 @@ export function Proofs() {
   useEffect(() => {
     if (!data || target) return;
     const deep = data.epochs.find((e) => e.epoch === deepEpoch);
-    const e = deep ?? latest;
+    // A link to an epoch an earlier verifier proved (#/proofs?epoch=19) goes on to the History page.
+    if (scope === "live" && !deep && Number.isInteger(deepEpoch) && (numbers.chain.netting.epochs as number[]).includes(deepEpoch)) {
+      window.location.hash = `/history?epoch=${deepEpoch}${deepVerify ? "&verify=1" : ""}`;
+      return;
+    }
+    const e = deep ?? (scope === "live" ? latest : undefined);
     if (!e) return;
     const t: Target = { kind: "epoch", e };
     setTarget(t);
-    if (!deep || deepVerify) setAutoKey(targetKey(t));
-  }, [data, target, latest, deepEpoch, deepVerify]);
+    if (scope === "live" ? !deep || deepVerify : deepVerify) setAutoKey(targetKey(t));
+  }, [data, target, latest, deepEpoch, deepVerify, scope]);
   const pick = (t: Target) => {
     setTarget(t);
     requestAnimationFrame(() => document.getElementById("verify")?.scrollIntoView({ block: "start", behavior: "smooth" }));
   };
   const e19 = data?.epochs.find((e) => e.epoch === 19);
-  // Until the chain answers: the proven epochs docs:numbers last read from it.
-  const provenList = data ? data.epochs.map((e) => e.epoch) : numbers.chain.netting.epochs;
   const byVerifier = DEPLOYED_VERIFIERS.map((v) => ({ name: v.name, n: data?.epochs.filter((e) => e.verifier.version === v.version).length ?? 0 })).filter((x) => x.n > 0);
 
   return (
     <>
-      <header className="page-head">
-        <p className="kicker seal">Post-quantum · hash-based · no trusted setup</p>
-        <h1>The netting is proven on chain, and you can check it here</h1>
-        <p className="lede">
-          For a proven epoch, confidential ones included, the operator proves with a STARK that the published payment plan
-          is exactly the netting of the epoch's obligations, without revealing one of them. A NettingVerifier verifies it in
-          Solidity on QoreChain's EVM lane, with Keccak-256 and ML-DSA-87 only, and the courts refuse to lock a payment until
-          it has. Not every epoch is proven: {notProvenLine(provenList)}. This page reads every proof back from the chain
-          and runs the same checks in your browser.
-        </p>
-        <p className="muted pf-limits">
-          {FIRST_COSIGN ? `Since epoch ${FIRST_COSIGN.epoch} (${FIRST_COSIGN.verifier}, court ${FIRST_COSIGN.court}) every` : "Every"} member also signs C with ML-DSA-87, so what the chain proves is: the
-          netting of the obligations every member attested to is correct. Since epoch 43 (NettingVerifierV5, court v10) the
-          chain also checks each obligation's debtor ML-DSA-87 signature, over the obligation's leaf the STARK proves,
-          under the key MemberKeys assigns for the epoch; before, members checked those. It does not show that the operator
-          relayed every obligation it was given. Security of the live verifier, NettingVerifierV5: about 125.5 bits against a classical
-          computer (the minimum of 205.1 for the STARK, 128 for Keccak, 125.5 for the commitment C and 125.5 for each
-          obligation's leaf, one 251-bit field element each); about 83.6 bits against a quantum computer, a heuristic, not a
-          proven bound.{" "}
-          <a href={`${REPO}/blob/main/docs/SECURITY.md#nettingverifierv5-the-live-verifier-term-by-term`} target="_blank" rel="noreferrer">
-            Derivation
-          </a>
-          {" · "}
-          <a href={evidenceUrl("stark-onchain.md")} target="_blank" rel="noreferrer">
-            Evidence and limits
-          </a>
-        </p>
-      </header>
+      {scope === "live" ? (
+        <header className="page-head">
+          <p className="kicker seal">Post-quantum · hash-based · no trusted setup</p>
+          <h1>The netting is proven on chain, and you can check it here</h1>
+          <p className="lede">
+            For each epoch the live court settles, confidential ones included, the operator proves with a STARK that the
+            published payment plan is exactly the netting of the epoch's obligations, without revealing one of them.{" "}
+            {LIVE_VERIFIER?.name ?? "The NettingVerifier"} verifies it in Solidity on QoreChain's EVM lane, with Keccak-256
+            and ML-DSA-87 only, together with every member's co-signature over the commitment C and each obligation's
+            debtor signature over its leaf, under the key MemberKeys assigns for the epoch; court {LIVE_COURT.name} refuses to
+            lock a payment until it has. This page reads those proofs back from the chain and runs the same checks in your
+            browser.
+          </p>
+          <p className="muted pf-limits">
+            So what the chain proves is: the netting of the obligations every member attested to, each signed by its debtor,
+            is correct. It does not show that the operator relayed every obligation it was given. Coverage, as last counted
+            from the chain ({numbers.chain.at}): {numbers.chain.netting.proven} of {numbers.chain.epochs.total} epochs proven
+            ({notProvenLine(numbers.chain.netting.epochs)}); the proofs of the earlier
+            verifiers are on the <a href="#/history">History</a> page. Security of {LIVE_VERIFIER?.name ?? "the live verifier"}: about 125.5 bits against a
+            classical computer, about 83.6 bits against a quantum computer (a heuristic, not a proven bound).{" "}
+            <a href={`${REPO}/blob/main/docs/SECURITY.md#nettingverifierv5-the-live-verifier-term-by-term`} target="_blank" rel="noreferrer">
+              Derivation
+            </a>
+            {" · "}
+            <a href={evidenceUrl("stark-onchain.md")} target="_blank" rel="noreferrer">
+              Evidence and limits
+            </a>
+          </p>
+        </header>
+      ) : (
+        <header className="page-head">
+          <h2>The earlier netting verifiers</h2>
+          <p className="lede">
+            Every epoch proven before the live verifier, by {EARLIER_VERIFIERS.map((v) => verifierName(v.version)).join(", ")}, read
+            back from their NettingProven events; any of them can be re-verified here. Also: epoch 19's RISC Zero receipt next to
+            its on-chain proof, the malicious proofs the ProofProbes saw refused, and the earlier courts' refusals of an
+            unproven plan.
+          </p>
+        </header>
+      )}
 
       <FreshnessBadge f={freshness} error={error} />
       {error && !data && <ErrorNote message={error} onRetry={() => void reload()} />}
@@ -650,16 +686,23 @@ export function Proofs() {
         ) : (
           <div className="stamp-card pf-verifier pf-wait" role="status">
             <p className="muted">
-              <span className="spinner" aria-hidden="true" /> Reading the NettingProven events of every NettingVerifier from qorechain-diana…
+              <span className="spinner" aria-hidden="true" />{" "}
+              {scope === "live"
+                ? `Reading ${LIVE_VERIFIER?.name ?? "the live verifier"}'s NettingProven events from qorechain-diana…`
+                : deepVerify || Number.isInteger(deepEpoch) ? `Reading the earlier verifiers' NettingProven events from qorechain-diana…` : "Pick an epoch below to re-verify its proof here."}
             </p>
           </div>
         )}
       </Section>
 
       <Section
-        title={data ? `${data.epochs.length} epochs proven on chain` : "Every proven epoch"}
+        title={
+          scope === "live"
+            ? data ? `${data.epochs.length} epochs proven by ${LIVE_VERIFIER?.name ?? "the live verifier"}` : `Every epoch ${LIVE_VERIFIER?.name ?? "the live verifier"} proved`
+            : data ? `${data.epochs.length} epochs proven by the earlier verifiers` : "Every epoch the earlier verifiers proved"
+        }
         id="epochs"
-        aside={data && <span className="muted">{byVerifier.map((x) => `${x.n} by ${x.name}`).join(" · ")} · read from NettingProven events</span>}
+        aside={data && <span className="muted">{scope === "live" ? `read by court ${LIVE_COURT.name}` : byVerifier.map((x) => `${x.n} by ${x.name}`).join(" · ")} · read from NettingProven events</span>}
       >
         {data ? (
           <ol className="pf-epochs">
@@ -672,13 +715,15 @@ export function Proofs() {
         )}
       </Section>
 
-      <Section title="The composition: epoch 19, two STARKs, one commitment" id="composition">
-        <Composition e19={e19} onVerify={() => e19 && pick({ kind: "epoch", e: e19 })} />
-      </Section>
+      {scope === "history" && (
+        <Section title="The composition: epoch 19, two STARKs, one commitment" id="composition">
+          <Composition e19={e19} onVerify={() => e19 && pick({ kind: "epoch", e: e19 })} />
+        </Section>
+      )}
 
       <Section title="The refusals" id="refusals">
         <div className="pf-refusals">
-          <div>
+          {scope === "history" && <div>
             <h3>The STARK refuses a malicious proof, on chain</h3>
             <p className="muted">
               ProofProbe calls proveStaged in a try/catch and records the revert selector in a successful transaction (a reverted
@@ -701,15 +746,17 @@ export function Proofs() {
               ))}
               {!data && <li className="muted">Reading ProveRefused events…</li>}
             </ul>
-          </div>
+          </div>}
           <div>
-            <h3>The court refuses an unproven plan</h3>
+            <h3>{scope === "live" ? `${LIVE_VERIFIER?.name ?? "The verifier"} and court ${LIVE_COURT.name} refuse, on chain` : "The court refuses an unproven plan"}</h3>
             <p className="muted">
-              {PROOF_COURTS} revert <code>lock</code> and <code>claim</code> with NettingNotProven(H(statement)) until the
-              verifier has proven that statement; the same lock goes through after the proof (see each epoch above). These
-              reverted transactions are the operator's recorded attempts; their receipts are read back from the chain. A
-              reverted receipt carries no revert data, so the error shown is what an <code>eth_call</code> replay of the same
-              call at the block before returns (<code>npm run proof:check</code> replays each;{" "}
+              {scope === "live" ? `Court ${LIVE_COURT.name}` : PROOF_COURTS} revert{scope === "live" ? "s" : ""} <code>lock</code> and <code>claim</code> with
+              NettingNotProven(H(statement)) until the verifier has proven that statement; the same lock goes through after the
+              proof (see each epoch above).{" "}
+              {scope === "live" && `${LIVE_VERIFIER?.name ?? "The verifier"} refuses a forged or missing debtor signature, and a key MemberKeys no longer assigns. `}
+              Their receipts are read back from the chain. A reverted receipt carries no revert data, so the error shown for a
+              refused lock is what an <code>eth_call</code> replay of the same call at the block before returns
+              (<code>npm run proof:check</code> replays each;{" "}
               <a href={`${evidenceUrl("stark-onchain.md")}#replaying-a-refused-lock`} target="_blank" rel="noreferrer">the command</a>).
             </p>
             <ul className="pf-reflist">

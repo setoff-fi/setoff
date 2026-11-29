@@ -38,10 +38,10 @@ const PROBES = DEPLOYED_PROBES.flatMap((p) => {
  * Courts whose MarginLocked events show a proven statement being locked: every court that reads a NettingVerifier, and
  * the court NettingGate stood in front of (court v5, epoch 19) until the first proof-gated court was deployed.
  */
-type LockCourt = { name: string; address: string; fromBlock: bigint; toBlock?: bigint };
+type LockCourt = { name: string; address: string; fromBlock: bigint; toBlock?: bigint; verifier?: string };
 const LOCK_COURTS: LockCourt[] = (() => {
   const gated = DEPLOYED_COURTS.filter((c) => c.nettingVerifier && c.block !== undefined).sort((a, b) => a.n - b.n);
-  const out: LockCourt[] = gated.map((c) => ({ name: `court ${c.name}`, address: c.address, fromBlock: BigInt(c.block!) }));
+  const out: LockCourt[] = gated.map((c) => ({ name: `court ${c.name}`, address: c.address, fromBlock: BigInt(c.block!), verifier: c.nettingVerifier }));
   const gateCourt = NETTING_GATE?.court ? courtByAddress(NETTING_GATE.court) : undefined;
   const v1 = VERIFIERS[0];
   if (gateCourt && v1 && gated[0]) out.unshift({ name: `court ${gateCourt.name} (via NettingGate)`, address: gateCourt.address, fromBlock: v1.fromBlock, toBlock: BigInt(gated[0].block!) });
@@ -122,8 +122,8 @@ export async function rpc<T = unknown>(method: string, params: unknown[], bucket
     if (!(key in f)) throw new Error(`not in the proof recording: ${method}`);
     return f[key] as T;
   }
-  // The public RPC rate-limits: reads are spaced (about four a second from the recorder, eight from a browser).
-  const gap = typeof window === "undefined" ? 250 : 120;
+  // The public RPC rate-limits: the recorder spaces its reads (about four a second); a browser page goes through net.ts's queue.
+  const gap = typeof window === "undefined" ? 250 : 0;
   for (let attempt = 0; ; attempt++) {
     const at = Math.max(Date.now(), lastCall + gap);
     lastCall = at;
@@ -323,11 +323,16 @@ async function receiptOf(hash: string, bucket = "index", source: Source = "auto"
 
 const ZERO20 = (m: Uint8Array) => m.every((b) => b === 0);
 
-/** Every statement NettingVerifier v1 and v2 marked netting proven, oldest first, with the court locks after it. */
-export async function readProvenEpochs(source: Source = "auto"): Promise<ProvenEpoch[]> {
+/**
+ * Every statement the `verifiers` (default: every NettingVerifier) marked netting proven, oldest first, with the court
+ * locks after it (for a subset, only the locks of those verifiers' courts are read).
+ */
+export async function readProvenEpochs(source: Source = "auto", verifiers: VerifierInfo[] = VERIFIERS): Promise<ProvenEpoch[]> {
   const to = await latest(source);
   const out: ProvenEpoch[] = [];
-  for (const v of VERIFIERS) {
+  const every = verifiers.length === VERIFIERS.length;
+  const lockCourts = every ? LOCK_COURTS : LOCK_COURTS.filter((c) => c.verifier && verifiers.some((v) => v.address === c.verifier));
+  for (const v of verifiers) {
     for (const l of await logsIn(v.address, [TOPIC.proven], v.fromBlock, to, "index", source)) {
       const [tx, rc] = [await txOf(l.transactionHash, "index", source), await receiptOf(l.transactionHash, "index", source)];
       const call = { ...decodeProveCall(tx.input), version: v.version };
@@ -344,7 +349,7 @@ export async function readProvenEpochs(source: Source = "auto"): Promise<ProvenE
     }
   }
   const byStatement = new Map(out.map((e) => [e.statementHash, e]));
-  for (const c of LOCK_COURTS) {
+  for (const c of lockCourts) {
     for (const l of await logsIn(c.address, [TOPIC.locked], c.fromBlock, c.toBlock && c.toBlock < to ? c.toBlock : to, "index", source)) {
       const e = byStatement.get(lc(l.topics[2]) as Hex);
       if (!e) continue;
