@@ -13,6 +13,7 @@ import { recordedAnchor, verifyOnChain } from "../src/anchors.ts";
 import { receiptForgeries } from "../src/forge.ts";
 import { DEMO_READER } from "../src/demo-reader.ts";
 import { readRegistry } from "../src/registry.ts";
+import { readStarkStrip } from "../src/landing.ts";
 import { seedBytes } from "../src/data.tsx";
 
 const responses = startRecording();
@@ -54,6 +55,9 @@ for (const c of await readCourts()) {
 // The Network page: the AnchorRegistry's counters and events.
 const reg = await readRegistry();
 console.log(`registry: ${reg.recorded} anchors of ${reg.rollups.length} rollups, ${reg.final} final, ${reg.conflicts} conflicts`);
+// The landing's live strip: NettingProven events of both NettingVerifiers and the latest proof's receipt.
+const strip = await readStarkStrip();
+console.log(`stark: ${strip.epochsProven} epochs proven on chain, latest epoch ${strip.latest.epoch} (${strip.latest.tx}, ${strip.latest.gas} gas)`);
 const out = join(dirname(fileURLToPath(import.meta.url)), "..", "public", "snapshot.json");
 mkdirSync(dirname(out), { recursive: true });
 writeFileSync(out, JSON.stringify({ recordedAt: new Date().toISOString(), responses }));
