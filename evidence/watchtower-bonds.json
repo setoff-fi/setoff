@@ -1,0 +1,62 @@
+{
+  "bond": "0xb87c13c923ec887e7c1138c832669533f437551a",
+  "watcher": "qor1k0vxuzewj0dge307tke62mq375q5t22qmq6y3x",
+  "watcher20": "0xb3d86e0b2e93da8cc5fe5db3a56c11f50145a940",
+  "keyHash": "0x8405fc41f39571e0c8a058f7aeece683abb4b195086056d6d2f6a13f1f19805a",
+  "steps": [
+    {
+      "step": "ML-DSA-87 key registered with proof of possession (pqcKeyStatus)",
+      "keyHash": "0x8405fc41f39571e0c8a058f7aeece683abb4b195086056d6d2f6a13f1f19805a"
+    },
+    {
+      "step": "bond 6 QOR (own MsgSend to the relayer, then bond)",
+      "fundTx": "25D2D5FBA8DB3B7407ADF3A106AD7B047DE2DA66B377B4659E5609F910B0A623",
+      "bondTx": "0xd71f63469a567f7f4e708842a0c4d682623d95b16815bd2083ee0ccf3b76eaf0",
+      "block": 10980046,
+      "gasUsed": "300000"
+    },
+    {
+      "step": "attest batch 75 honest (root 780b528dd563e4244d05af124abff3ec4ec92fe28d54efd490acb8d032e0e82f)",
+      "tx": "0xb77d59468d665de01dc6e6ab8796504821af4ccaf93c0bcd0e5cc7f97b24d6fc",
+      "status": "success",
+      "gasUsed": "750000",
+      "block": 10980056
+    },
+    {
+      "step": "REFUSED: equivocation evidence whose second signature is not the watcher's",
+      "expected": "BadSignature",
+      "tx": "0x33d3f81d691b6d353c2cbaced86e4ca24573550c1038136beccffbe9c9434247",
+      "status": "reverted",
+      "gasUsed": "1250000",
+      "block": 10980058
+    },
+    {
+      "step": "SLASHED: two attestations of one batch signed by the watcher (pqcVerify), reported by the relayer",
+      "tx": "0xfc200dc3bd240c86afb8f5af360e3db37cbcfb76b5155aecbd061aca4bb686d5",
+      "status": "success",
+      "gasUsed": "1250000",
+      "block": 10980060,
+      "amountQor": 6,
+      "reporterRewardQor": 0.6,
+      "burnedQor": 5.4,
+      "reporter": "0xf0bB13b306Db54a66c6289a5B6C3189848875080"
+    }
+  ],
+  "equivocation": {
+    "batch": 75,
+    "rootA": "0x780b528dd563e4244d05af124abff3ec4ec92fe28d54efd490acb8d032e0e82f",
+    "verdictA": 1,
+    "rootB": "0x780b528dd563e4244d05af124abff3ec4ec92fe28d54efd490acb8d032e0e8d0",
+    "verdictB": 1,
+    "messageA": "0x5345544f46462f76312f6174746573740f716f7265636861696e2d6469616e61087365746f66662d31000000000000004b20780b528dd563e4244d05af124abff3ec4ec92fe28d54efd490acb8d032e0e82f01",
+    "messageB": "0x5345544f46462f76312f6174746573740f716f7265636861696e2d6469616e61087365746f66662d31000000000000004b20780b528dd563e4244d05af124abff3ec4ec92fe28d54efd490acb8d032e0e8d001"
+  },
+  "after": {
+    "slashed": true,
+    "bondedQor": 0,
+    "unbondingQor": 0,
+    "replay": "NothingToSlash",
+    "rebond": "WatcherSlashed"
+  },
+  "recordedAt": "2026-11-29T16:57:24.725Z"
+}
