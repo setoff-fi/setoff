@@ -125,7 +125,7 @@ await check("1. ML-DSA-signed batches", "C10", async () => {
   return `${anchored.length}/${finalized.length} finalized batches have an ML-DSA-87 anchor with their state root${unanchored.length ? `; the others are another submitter's, read from the chain: ${unanchored.join(", ")}` : ""}; all ${a.length} anchors' signatures verified now by AnchorVerifier.verifyAnchor (pqcVerify, eth_call); pqc_verified=true in the state_anchored event of ${flagged}/${a.length} anchors' transactions${noEvent.length ? ` (no event found for ${noEvent.join(", ")}, not counted)` : ""}`;
 });
 
-await check("2. Withdrawal", "C27, C56, C57", async () => {
+await check("2. Withdrawal", "C27, C56, C57, C114-C116", async () => {
   // Every withdrawal the chain paid out of setoff-1: the transactions with an rdk_withdrawal_executed event for it.
   const paid = (await searchTxs(`rdk_withdrawal_executed.rollup_id='${ROLLUP}'`)).filter((t) => t.code === 0);
   must(paid.length > 0, "no executed withdrawal for this rollup on chain");
@@ -133,12 +133,12 @@ await check("2. Withdrawal", "C27, C56, C57", async () => {
     .sort((x, y) => Number(x.e.batch_index) - Number(y.e.batch_index) || Number(x.e.withdrawal_index) - Number(y.e.withdrawal_index));
   const qor = (s: string) => `${Number(s.replace(/uqor$/, "")) / 1e6} QOR`;
   withdrawalList = rows.map(({ t, e }) => `  batch ${e.batch_index} #${e.withdrawal_index}: ${qor(e.amount)} to ${e.recipient} (${t.txhash}, height ${Number(t.height).toLocaleString("en")})`);
-  // The ones PROOF.md cites (C27, C56, C57) must be among them.
-  const cited = ["4D7A9C0536C389DFF6A5BB56C93847813CFA3B8BBE52CAAD5C088DDF7094A4B1", "DB3052D2EABC2F3C6EE7ABA7F2AD89FA8CD70C3E7EF73E4104DEBA3CAC677D47", "99BC69E6E3D982462A88E5E2732EE4492B8B456239CF652A5C91BF59B88931C1"];
+  // The ones PROOF.md cites (C27, C56, C57, C114-C116) must be among them.
+  const cited = ["4D7A9C0536C389DFF6A5BB56C93847813CFA3B8BBE52CAAD5C088DDF7094A4B1", "DB3052D2EABC2F3C6EE7ABA7F2AD89FA8CD70C3E7EF73E4104DEBA3CAC677D47", "99BC69E6E3D982462A88E5E2732EE4492B8B456239CF652A5C91BF59B88931C1", "8401C1B83EC15A235DEC6983696E7B01B16F05973CFE5CF4900FA1A6E0E3FD34", "E0BB9A8C454DA25A3229BC5F7473DA7B54FBBE4507023D0EFFD8485DA3994016", "851CC8F51090DDAFB52A920DA28BE6BDF78CABAE42DDB350EACCDA1A140E766C"];
   const missing = cited.filter((h) => !paid.some((t) => t.txhash === h));
   must(missing.length === 0, `cited withdrawals not found among the executed ones: ${missing.map((h) => h.slice(0, 8)).join(", ")}`);
   const total = rows.reduce((s, { e }) => s + Number(e.amount.replace(/uqor$/, "")), 0) / 1e6;
-  return `${rows.length} qledger-v1 withdrawals executed on L1 after finality (MsgExecuteWithdrawal, ${total} QOR in all, listed below), including the three PROOF.md cites: 4D7A9C05… (C27), DB3052D2… and 99BC69E6… (C56, C57: two leaves of batch 27, each with its Merkle path)`;
+  return `${rows.length} qledger-v1 withdrawals executed on L1 after finality (MsgExecuteWithdrawal, ${total} QOR in all, listed below), including the six PROOF.md cites: 4D7A9C05… (C27), DB3052D2… and 99BC69E6… (C56, C57: two leaves of batch 27), 8401C1B8…, E0BB9A8C… and 851CC8F5… (C114-C116: the three leaves of batch 74, each executed by its member with a two-hash Merkle path)`;
 });
 if (withdrawalList.length) console.log(withdrawalList.join("\n"));
 // Not a requirement: withdrawn QOR leaving QoreChain over IBC, every ICS-20 transfer the chain recorded from a member
