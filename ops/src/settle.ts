@@ -52,7 +52,7 @@ async function execute() {
   // operator, which anyone may stand in for.
   const op = await connectRole("operator");
   const byAddress = new Map<string, Role>();
-  for (const m of ["member-a", "member-b", "member-c", "member-d", "member-e"] as Role[]) byAddress.set((await roleKeys(m)).address, m);
+  for (const m of ["member-a", "member-b", "member-c", "member-d", "member-e", "member-f"] as Role[]) byAddress.set((await roleKeys(m)).address, m);
   const env = { chainId: CHAIN_ID, rollupId: ROLLUP_ID };
   // Every batch record (the list endpoint answers 50 at a time, so page with start_index), and the withdrawals the
   // chain already paid (rdk_withdrawal_executed events), which are skipped.
