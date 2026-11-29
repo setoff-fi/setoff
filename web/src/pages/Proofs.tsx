@@ -1,101 +1,625 @@
-import { useState } from "react";
-import { evidenceUrl } from "../config.ts";
+// The netting proofs: every statement NettingVerifier v1 and v2 marked netting proven, read from the chain; any of
+// them rebuilt from its staging calldata and re-verified in this tab (core's TypeScript verifier, in a Web Worker),
+// step by step, with one flipped byte caught at the step that checks it; epoch 19's RISC Zero receipt next to its
+// on-chain proof (the same commitment C); and the refusals: the malicious proof (InvalidProof) and the courts'
+// NettingNotProven before a proof.
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { bytesToHex, hexToBytes, qorAddress } from "@setoff/core";
+import { evidenceUrl, TESTNET_EVM_RPC } from "../config.ts";
 import { useChain } from "../data.tsx";
 import { pqcKey } from "../chain.ts";
-import { NETTING_VERIFIER, PROVED, fetchBundle, verifyInBrowser, type BrowserStarkVerdict } from "../stark.ts";
-import { Check, ErrorNote, Hash, Loading, Section, TxLink } from "../ui.tsx";
+import { dataSource } from "../net.ts";
+import { qor, shortHash, who } from "../format.ts";
+import { routeParam } from "../tour.ts";
+import { PROVED, fetchBundle, verifyInBrowser, type BrowserStarkVerdict } from "../stark.ts";
+import {
+  VERIFIERS, listedMembers, readProbeRefusals, readProvenEpochs, rebuildProof, receiptSummary, verifierPins,
+  type ProbeRefusal, type ProvenEpoch, type VerifierInfo,
+} from "../stark-chain.ts";
+import { CHECKS, FLIPS, flipOneByte, type CheckEvent, type CheckId, type FlipTarget, type Outcome, type ProofCase } from "../stark-verify.ts";
+import { confidentialOf, courtRefusals, type CourtRefusal } from "../stark-facts.ts";
+import type { WorkerMessage } from "../stark-worker.ts";
+import { Check, ErrorNote, Hash, Section } from "../ui.tsx";
+import "./proofs.css";
 
-type Row = { busy?: boolean; error?: string; verdict?: BrowserStarkVerdict; bytes?: number; cycles?: number; commitTx?: string };
+const castHint = (hash: string) => `cast receipt ${hash} --rpc-url ${TESTNET_EVM_RPC}`;
+const ms = (v: number) => (v < 1000 ? `${Math.max(1, Math.round(v))} ms` : `${(v / 1000).toFixed(2)} s`);
+const gas = (g: bigint) => g.toLocaleString("en-US");
 
-function EpochProof({ epoch, file, signatures }: { epoch: number; file: string; signatures: boolean }) {
-  const { outsider } = useChain();
-  const [row, setRow] = useState<Row>({});
-  const run = async () => {
-    if (!outsider) return;
-    setRow({ busy: true });
-    try {
-      const b = await fetchBundle(file);
-      const verdict = await verifyInBrowser(b, outsider.epochs, pqcKey);
-      setRow({ verdict, bytes: b.stats.receiptBytes, cycles: b.stats.totalCycles, commitTx: b.commitment?.tx });
-    } catch (e) {
-      setRow({ error: (e as Error).message });
-    }
+/** An EVM transaction: the hash, a copy button, and the `cast receipt` line that reads it (no explorer opens EVM txs). */
+function EvmTx({ hash, label }: { hash: string; label?: string }) {
+  const [copied, setCopied] = useState<string>();
+  const copy = (what: string, text: string) => {
+    void navigator.clipboard?.writeText(text).then(() => {
+      setCopied(what);
+      setTimeout(() => setCopied(undefined), 1200);
+    });
   };
-  const v = row.verdict;
   return (
-    <li className="batch">
-      <div className="batch-row">
-        <span className="batch-num">Epoch {epoch}</span>
-        <span>Confidential: no published reader key{signatures ? "" : " · receipt without the debtors' signatures"}</span>
-        <button type="button" onClick={() => void run()} disabled={row.busy || !outsider}>
-          {row.busy ? "Verifying…" : "Verify the STARK here"}
+    <span className="pf-tx">
+      {label && <span className="pf-tx-label">{label}</span>}
+      <code title={hash}>{shortHash(hash, 8)}</code>
+      <button type="button" className="copy" aria-label={`Copy transaction hash ${hash}`} onClick={() => copy("hash", hash)}>
+        {copied === "hash" ? "Copied" : "Copy"}
+      </button>
+      <button type="button" className="copy" aria-label={`Copy a cast command that reads the receipt of ${hash}`} title={castHint(hash)} onClick={() => copy("cast", castHint(hash))}>
+        {copied === "cast" ? "Copied" : "cast receipt"}
+      </button>
+    </span>
+  );
+}
+
+// ---------------------------------------------------------------- data
+
+interface Recorded extends CourtRefusal {
+  receipt?: { ok: boolean; gasUsed: bigint; block: number };
+}
+interface Data {
+  epochs: ProvenEpoch[];
+  probes: ProbeRefusal[];
+  courts: Recorded[];
+}
+
+function useProofs() {
+  const [data, setData] = useState<Data>();
+  const [error, setError] = useState<string>();
+  const load = useCallback(async () => {
+    setError(undefined);
+    try {
+      const [epochs, probes] = [await readProvenEpochs(), await readProbeRefusals()];
+      const courts: Recorded[] = [];
+      for (const r of courtRefusals()) courts.push({ ...r, receipt: await receiptSummary(r.tx) });
+      setData({ epochs, probes, courts });
+    } catch (e) {
+      setError((e as Error).message);
+    }
+  }, []);
+  useEffect(() => void load(), [load]);
+  return { data, error, reload: load };
+}
+
+// ---------------------------------------------------------------- the verifier
+
+type Target =
+  | { kind: "epoch"; e: ProvenEpoch }
+  | { kind: "refusal"; r: ProbeRefusal };
+
+const targetKey = (t: Target) => (t.kind === "epoch" ? `e${t.e.tx}` : `r${t.r.tx}`);
+const targetTx = (t: Target) => (t.kind === "epoch" ? t.e.tx : t.r.tx);
+const verifierOf = (t: Target): VerifierInfo => (t.kind === "epoch" ? t.e.verifier : VERIFIERS.find((v) => v.version === t.r.version)!);
+
+interface Rebuild {
+  words: number;
+  stageTxs: { hash: string; block: number; words: number }[];
+  ms: number;
+}
+type StepState = { state: "idle" | "checking" | "ok" | "bad" | "skipped"; detail?: string; ms?: number; done?: number; total?: number };
+
+interface Run {
+  id: number;
+  flipped?: string; // where the byte was flipped
+  rebuild?: Rebuild;
+  rebuildError?: string;
+  steps: Partial<Record<CheckId, StepState>>;
+  outcome?: Outcome;
+}
+
+async function buildCase(t: Target): Promise<{ c: ProofCase; rebuild: Rebuild }> {
+  const v = verifierOf(t);
+  const t0 = performance.now();
+  const r = await rebuildProof(targetTx(t), v);
+  const rebuild = { words: r.words.length, stageTxs: r.stageTxs, ms: performance.now() - t0 };
+  const pins = await verifierPins(v, listedMembers(r.call.members));
+  const operatorKey = await pqcKey(qorAddress(hexToBytes(pins.operator)));
+  const memberKeys = await Promise.all(r.call.members.map((m) => (m.every((b) => b === 0) ? undefined : pqcKey(qorAddress(m)))));
+  const c: ProofCase = {
+    version: r.call.version, statement: r.call.statement, members: r.call.members, nets: r.call.nets, commitment: r.call.commitment,
+    operatorSignature: r.call.operatorSignature, memberSigs: r.call.memberSigs, words: r.words,
+    scope: { chainId: pins.chainId, rollupId: pins.rollupId }, imageId: hexToBytes(pins.imageId), court: pins.court,
+    operatorKey, operatorKeyHash: pins.operatorKeyHash, memberKeys,
+    memberKeyHashes: r.call.members.map((m) => pins.keyHashOf[`0x${bytesToHex(m)}`]),
+  };
+  return { c, rebuild };
+}
+
+function runInWorker(c: ProofCase, onEvent: (e: CheckEvent) => void): Promise<Outcome> {
+  return new Promise((resolve, reject) => {
+    const w = new Worker(new URL("../stark-worker.ts", import.meta.url), { type: "module" });
+    w.onmessage = (m: MessageEvent<WorkerMessage>) => {
+      if (m.data.type === "event") onEvent(m.data.event);
+      else {
+        w.terminate();
+        if (m.data.type === "done") resolve(m.data.outcome);
+        else reject(new Error(m.data.message));
+      }
+    };
+    w.onerror = (e) => {
+      w.terminate();
+      reject(new Error(e.message || "the verifier's worker failed"));
+    };
+    w.postMessage(c);
+  });
+}
+
+function Verifier({ target, autoRun }: { target: Target; autoRun?: boolean }) {
+  const [run, setRun] = useState<Run>();
+  const [busy, setBusy] = useState(false);
+  const [flip, setFlip] = useState<FlipTarget>("random");
+  const cache = useRef(new Map<string, Promise<{ c: ProofCase; rebuild: Rebuild }>>());
+  const seq = useRef(0);
+  const zone = useRef<HTMLDivElement>(null);
+  const v = verifierOf(target);
+  const steps = CHECKS.filter((c) => v.version === 2 || !c.v2only);
+  const expectRefusal = target.kind === "refusal";
+  const reduced = typeof window !== "undefined" && window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+
+  useEffect(() => setRun(undefined), [target]);
+
+  const go = useCallback(async (flipTarget?: FlipTarget) => {
+    const id = ++seq.current;
+    setBusy(true);
+    setRun({ id, steps: {} });
+    const key = targetKey(target);
+    try {
+      if (!cache.current.has(key)) {
+        const p = buildCase(target);
+        p.catch(() => cache.current.delete(key));
+        cache.current.set(key, p);
+      }
+      const { c, rebuild } = await cache.current.get(key)!;
+      let use = c, flipped: string | undefined;
+      if (flipTarget) ({ case: use, where: flipped } = flipOneByte(c, flipTarget));
+      const first = steps[0].id;
+      setRun({ id, rebuild, flipped, steps: { [first]: { state: "checking" } } });
+      const order = steps.map((s) => s.id);
+      const outcome = await runInWorker(use, (e) => {
+        if (seq.current !== id) return;
+        setRun((p) => {
+          if (!p || p.id !== id) return p;
+          const s = { ...p.steps };
+          if (e.kind === "progress") {
+            s[e.id] = { ...(s[e.id] ?? { state: "checking" }), state: "checking", done: e.done, total: e.total };
+            s.fri = { ...(s.fri ?? { state: "checking" }), state: "checking", done: e.done, total: e.total };
+          } else {
+            s[e.id] = e.kind === "pass" ? { ...s[e.id], state: "ok", detail: e.detail, ms: e.ms } : { ...s[e.id], state: "bad", detail: e.reason, ms: e.ms };
+            const next = order[order.indexOf(e.id) + 1];
+            if (e.kind === "pass" && next && !s[next]) s[next] = { state: "checking" };
+            if (e.kind === "fail") for (const o of order.slice(order.indexOf(e.id) + 1)) s[o] = { state: "skipped" };
+          }
+          return { ...p, steps: s };
+        });
+      });
+      if (seq.current === id) setRun((p) => (p && p.id === id ? { ...p, outcome } : p));
+    } catch (e) {
+      if (seq.current === id) setRun({ id, steps: {}, rebuildError: (e as Error).message });
+    } finally {
+      if (seq.current === id) setBusy(false);
+    }
+  }, [target, steps]);
+
+  const auto = useRef(autoRun);
+  useEffect(() => {
+    if (!auto.current) return;
+    auto.current = false;
+    void go();
+  }, [go]);
+
+  const out = run?.outcome;
+  useEffect(() => {
+    if (out && window.innerWidth < 900) zone.current?.scrollIntoView({ block: "nearest", behavior: reduced ? "auto" : "smooth" });
+  }, [out, reduced]);
+
+  const title = target.kind === "epoch" ? `Epoch ${target.e.epoch}'s netting proof` : `The proof ProofProbe${target.r.version === 2 ? "V2" : ""} saw refused (${target.r.error})`;
+  const passed = out ? steps.filter((s) => run?.steps[s.id]?.state === "ok").length : 0;
+  const failedLabel = out?.failedAt ? CHECKS.find((c) => c.id === out.failedAt)?.label : undefined;
+  const where = dataSource() === "snapshot" ? "from the recorded chain responses shipped with this page" : "from qorechain-diana, live";
+  const flips = FLIPS.filter((f) => v.version === 2 || !f.v2only);
+
+  let stamp: { cls: string; top: string; big: string; count: string } | undefined;
+  if (out?.ok) stamp = { cls: "verified", top: `NettingVerifier${v.version === 2 ? "V2" : ""} · Stark252`, big: "Verified", count: `${passed} / ${steps.length} checks` };
+  else if (out && !run?.flipped && expectRefusal) stamp = { cls: "refused", top: "as the chain refused it", big: "Refused", count: failedLabel ?? "" };
+  else if (out) stamp = { cls: "refused", top: run?.flipped ? "one byte flipped" : "not the chain's verdict", big: "Refused", count: failedLabel ? `at ${failedLabel.toLowerCase()}` : "" };
+
+  return (
+    <div className="stamp-card pf-verifier" id="verify">
+      <div className="stamp-body">
+        <div className="stamp-head">
+          <p className="kicker">Verify this proof in your browser · {v.queries} queries · {v.grindingBits}-bit proof of work</p>
+          <p className="stamp-title">{title}</p>
+          <p className="muted pf-sub">
+            Rebuilt {where} from the calldata of its <code>stage</code> transactions, then checked by core's TypeScript verifier
+            (<code>core/src/stark</code>) in a Web Worker, in the order NettingVerifier{v.version === 2 ? "V2" : ""} checks it.
+          </p>
+          {run?.flipped && (
+            <p className="stamp-diff">
+              <span className="now">Flipped:</span> {run.flipped}
+            </p>
+          )}
+        </div>
+        <ol className="stamp-checks pf-checks" aria-live="polite">
+          <li className={`sc ${run?.rebuild ? "ok" : run?.rebuildError ? "bad" : run ? "checking" : "idle"}`}>
+            <span className="sc-mark" aria-hidden="true" />
+            <span className="sc-label">Rebuilt from the chain</span>
+            <span className="sc-why">
+              {run?.rebuild
+                ? `${run.rebuild.words.toLocaleString("en-US")} words (${(run.rebuild.words * 32).toLocaleString("en-US")} bytes) from ${run.rebuild.stageTxs.length} stage transactions, ProofStaged lengths chaining 0 → ${run.rebuild.words.toLocaleString("en-US")} · ${ms(run.rebuild.ms)}`
+                : run?.rebuildError ?? "the words the verifier read back, decoded from each stage(id, words) call before the prove transaction"}
+            </span>
+          </li>
+          {steps.map((s) => {
+            const st = run?.steps[s.id];
+            const state = st?.state ?? "idle";
+            const progress = st?.total && state === "checking" ? ` · query ${st.done} of ${st.total}` : "";
+            return (
+              <li key={s.id} className={`sc ${state === "skipped" ? "idle pf-skipped" : state}`}>
+                <span className="sc-mark" aria-hidden="true" />
+                <span className="sc-label">
+                  {s.label}
+                  {state === "bad" && <span className="caught">caught</span>}
+                </span>
+                <span className="sc-why">
+                  {state === "ok" || state === "bad" ? (
+                    <>
+                      {st?.detail}
+                      {st?.ms ? <span className="pf-ms"> · {ms(st.ms)}</span> : null}
+                    </>
+                  ) : state === "skipped" ? (
+                    "not reached: the chain stops at the first failed check"
+                  ) : (
+                    <>
+                      {s.why}
+                      {progress}
+                    </>
+                  )}
+                </span>
+                {st?.total && (state === "checking" || state === "ok") ? (
+                  <span className="pf-bar" aria-hidden="true">
+                    <span style={{ width: `${((state === "ok" ? st.total : st.done ?? 0) / st.total) * 100}%` }} />
+                  </span>
+                ) : null}
+                <span className="sr-only">{state === "ok" ? "passed" : state === "bad" ? "failed" : state === "checking" ? "checking" : ""}</span>
+              </li>
+            );
+          })}
+        </ol>
+        <div className="stamp-actions">
+          <div className="pf-actions">
+            <button type="button" onClick={() => void go()} disabled={busy}>
+              {busy && !run?.flipped ? "Verifying…" : run ? "Verify the proof again" : "Verify this proof in your browser"}
+            </button>
+            <span className="pf-flip">
+              <button type="button" className="ghost pf-flip-btn" onClick={() => void go(flip)} disabled={busy}>
+                Flip one byte
+              </button>
+              <label className="sr-only" htmlFor="pf-flip-where">Where to flip it</label>
+              <select id="pf-flip-where" value={flip} onChange={(e) => setFlip(e.target.value as FlipTarget)} disabled={busy}>
+                {flips.map((f) => (
+                  <option key={f.id} value={f.id}>
+                    in {f.label}
+                  </option>
+                ))}
+              </select>
+            </span>
+          </div>
+        </div>
+      </div>
+      <div className="stamp-zone" aria-live="polite" ref={zone}>
+        {stamp ? (
+          <div key={`${run!.id}`} className={`stamp ${stamp.cls}`} role="img" aria-label={`${stamp.big}, ${stamp.count}`}>
+            <span className="stamp-ring">
+              <span className="stamp-top">{stamp.top}</span>
+              <strong>{stamp.big}</strong>
+              <span className="stamp-count">{stamp.count}</span>
+              <span className="stamp-bottom">{out ? `${ms(out.ms)} in this browser` : ""}</span>
+            </span>
+          </div>
+        ) : (
+          <div className={`stamp-wait ${busy ? "running" : ""}`} aria-hidden="true">
+            <span>{busy ? "checking" : "not yet checked"}</span>
+          </div>
+        )}
+        {out?.ok && target.kind === "epoch" && (
+          <div className="pf-same">
+            <strong>✓ the same proof the chain accepted</strong>
+            <span className="muted">
+              NettingProven, block {target.e.block.toLocaleString("en-US")}, {gas(target.e.gasUsed)} gas
+            </span>
+            <EvmTx hash={target.e.tx} />
+          </div>
+        )}
+        {out && !out.ok && (
+          <div className="pf-same bad">
+            <strong>{run?.flipped ? `✕ caught at ${failedLabel?.toLowerCase()}` : `✕ ${out.reason}`}</strong>
+            {run?.flipped ? <span className="muted">{out.reason}</span> : target.kind === "refusal" && <span className="muted">On chain: ProveRefused({target.r.error}), block {target.r.block.toLocaleString("en-US")}</span>}
+            {target.kind === "refusal" && !run?.flipped && <EvmTx hash={target.r.tx} />}
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------- the list
+
+function Members({ e }: { e: ProvenEpoch }) {
+  return (
+    <ul className="pf-members">
+      {e.members.map((m, i) => (
+        <li key={m}>
+          <span>{who(m)}</span>
+          <span className={`amount ${e.nets[i] < 0n ? "neg" : ""}`}>
+            {e.nets[i] > 0n ? "+" : ""}
+            {qor(e.nets[i])}
+          </span>
+          {e.verifier.version === 2 && e.call.memberSigs[i]?.length ? (
+            <span className="pf-cosign" title={`cosign2: ${e.call.memberSigs[i].length.toLocaleString("en-US")}-byte ML-DSA-87 signature in the proveStaged calldata`}>
+              cosign2 ✓
+            </span>
+          ) : null}
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+function EpochRow({ e, refusals, onVerify, selected }: { e: ProvenEpoch; refusals: Recorded[]; onVerify: () => void; selected: boolean }) {
+  const conf = confidentialOf(e.epoch);
+  const before = refusals.filter((r) => r.beside === e.epoch);
+  return (
+    <li className={`pf-epoch ${selected ? "on" : ""}`}>
+      <div className="pf-epoch-head">
+        <span className="batch-num">Epoch {e.epoch}</span>
+        <span className={`pf-badge ${conf ? "seal" : conf === false ? "open" : ""}`}>{conf ? "confidential" : conf === false ? "demo" : "not recorded"}</span>
+        <span className="pf-badge ghost">v{e.verifier.version} · {e.verifier.queries} q · {e.verifier.grindingBits} bits</span>
+        <span className="muted pf-count">{e.count} obligations</span>
+        <button type="button" className={selected ? "" : "ghost"} onClick={onVerify}>
+          {selected ? "In the verifier" : "Verify here"}
         </button>
       </div>
-      {row.error && <span className="check bad">{row.error}</span>}
-      {v && (
-        <div className="onchain">
-          <Check ok={v.stark} yes={`STARK valid in this browser (RISC Zero succinct receipt, WASM, ${v.verifyMs.toFixed(0)} ms)`} no={`STARK refused: ${v.starkError ?? ""}`} />
-          {Object.entries(v.journal.checks).map(([k, ok]) => (
-            <Check key={k} ok={ok} yes={k} no={`${k}: no`} />
+      <div className="pf-epoch-body">
+        <Members e={e} />
+        <dl className="pf-facts">
+          <div>
+            <dt>C</dt>
+            <dd><Hash value={`0x${e.commitment.toString(16).padStart(64, "0")}`} /></dd>
+          </div>
+          <div>
+            <dt>Proven</dt>
+            <dd>
+              block {e.block.toLocaleString("en-US")} · {gas(e.gasUsed)} gas <EvmTx hash={e.tx} />
+            </dd>
+          </div>
+          {before.map((r) => (
+            <div key={r.tx}>
+              <dt className="bad">Refused before</dt>
+              <dd>
+                {r.court}: {r.what} → <strong>{r.error}</strong>
+                {r.receipt && ` (receipt: ${r.receipt.ok ? "succeeded" : "reverted"}, ${gas(r.receipt.gasUsed)} gas)`} <EvmTx hash={r.tx} />
+              </dd>
+            </div>
           ))}
-          <span className="muted">
-            {v.commitment && (
-              <>
-                Binds the on-chain netting STARK's commitment <Hash value={v.commitment} /> to these obligations ·{" "}
-              </>
-            )}
-            Guest image <Hash value={v.imageId} /> · receipt {row.bytes?.toLocaleString()} bytes · {row.cycles?.toLocaleString()} cycles
-            {v.committed && row.commitTx && (
-              <>
-                {" "}· committed on chain by the operator (post kind 9) <TxLink hash={row.commitTx} />
-              </>
-            )}
-          </span>
-          {v.onChain && (
-            <Check ok={v.onChain.sameCommitment} yes={`NettingVerifier ${NETTING_VERIFIER.slice(0, 10)}… proved this statement on chain with the same commitment`} no="NettingVerifier: not proven with this commitment" />
+          {e.locks.length > 0 && (
+            <div>
+              <dt className="ok">Locked after</dt>
+              <dd>
+                {e.locks.map((l) => (
+                  <span key={l.tx} className="pf-lock">
+                    {l.court} · payment {l.index} · {who(l.debtor)} <EvmTx hash={l.tx} />
+                  </span>
+                ))}
+              </dd>
+            </div>
           )}
-          <Check
-            ok={v.valid}
-            yes={v.journal.signatures ? "This epoch's net plan is the netting of its obligations, each signed by its debtor" : "This epoch's net plan is the netting of well-formed obligations folding to its obligationsHash"}
-            no="Not proven"
-          />
-        </div>
-      )}
+        </dl>
+      </div>
     </li>
   );
 }
 
+// ---------------------------------------------------------------- composition (epoch 19)
+
+function Composition({ e19, onVerify }: { e19?: ProvenEpoch; onVerify: () => void }) {
+  const { outsider } = useChain();
+  const p = PROVED.find((x) => x.epoch === 19)!;
+  const [row, setRow] = useState<{ busy?: boolean; error?: string; verdict?: BrowserStarkVerdict; bytes?: number; cycles?: number }>({});
+  const run = async () => {
+    if (!outsider) return;
+    setRow({ busy: true });
+    try {
+      const b = await fetchBundle(p.file);
+      const verdict = await verifyInBrowser(b, outsider.epochs, pqcKey);
+      setRow({ verdict, bytes: b.stats.receiptBytes, cycles: b.stats.totalCycles });
+    } catch (err) {
+      setRow({ error: (err as Error).message });
+    }
+  };
+  const v = row.verdict;
+  const chainC = e19 ? `0x${e19.commitment.toString(16).padStart(64, "0")}` : undefined;
+  const receiptC = v?.commitment ? `0x${v.commitment}` : undefined;
+  const same = chainC && receiptC ? chainC.toLowerCase() === receiptC.toLowerCase() : undefined;
+  return (
+    <div className="pf-compose">
+      <div className="pf-col">
+        <p className="kicker">Off chain · RISC Zero receipt (WASM)</p>
+        <h3>C commits to the signed obligations</h3>
+        <p className="muted">
+          A succinct STARK receipt of the guest named by the operator's signature: C is the Poseidon commitment of well-formed
+          obligations of the epoch's opening whose SHA-256 leaves fold to the statement's obligationsHash.
+        </p>
+        <button type="button" onClick={() => void run()} disabled={row.busy || !outsider}>
+          {row.busy ? "Verifying…" : v ? "Verify the receipt again" : "Verify the receipt here"}
+        </button>
+        {row.error && <span className="check bad">{row.error}</span>}
+        {v && (
+          <div className="pf-col-checks">
+            <Check ok={v.stark} yes={`receipt valid (WASM, ${ms(v.verifyMs)})`} no={`receipt refused: ${v.starkError ?? ""}`} />
+            {Object.entries(v.journal.checks).map(([k, ok]) => (
+              <Check key={k} ok={ok} yes={k} no={`${k}: no`} />
+            ))}
+            <span className="muted">
+              image <Hash value={v.imageId} /> · {row.bytes?.toLocaleString("en-US")} bytes · {row.cycles?.toLocaleString("en-US")} cycles
+            </span>
+          </div>
+        )}
+        <p className="pf-c">
+          <span className="muted">C in the journal</span> {receiptC ? <code className="pf-c-val">{receiptC}</code> : <span className="muted">verify the receipt to read it</span>}
+        </p>
+      </div>
+      <div className={`pf-eq ${same === true ? "ok" : same === false ? "bad" : ""}`} aria-live="polite">
+        <span>{same === true ? "=" : same === false ? "≠" : "?"}</span>
+        <small>{same === true ? "the same C" : same === false ? "different C" : "same C?"}</small>
+      </div>
+      <div className="pf-col">
+        <p className="kicker">On chain · NettingVerifier v1</p>
+        <h3>The netting of what C commits to is the plan</h3>
+        <p className="muted">
+          The custom-AIR STARK verified in Solidity: at most 16 obligations committed to by C, each between two listed members,
+          net to the statement's payment plan. Rebuilt from calldata and re-verified in the verifier above.
+        </p>
+        <button type="button" className="ghost" onClick={onVerify} disabled={!e19}>
+          Verify epoch 19's on-chain proof
+        </button>
+        {e19 && (
+          <p className="muted pf-col-checks">
+            NettingProven block {e19.block.toLocaleString("en-US")}, {gas(e19.gasUsed)} gas <EvmTx hash={e19.tx} />
+          </p>
+        )}
+        <p className="pf-c">
+          <span className="muted">C in NettingProven</span> {chainC ? <code className="pf-c-val">{chainC}</code> : <span className="muted">reading…</span>}
+        </p>
+      </div>
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------- page
+
 export function Proofs() {
-  const { outsider, loading, error, refresh } = useChain();
-  if (loading && !outsider) return <Loading what="the epochs" />;
-  if (!outsider) return <ErrorNote message={error ?? "Nothing to show yet."} onRetry={refresh} />;
+  const { data, error, reload } = useProofs();
+  const deepEpoch = Number(routeParam(window.location.hash, "epoch"));
+  const deepVerify = routeParam(window.location.hash, "verify") === "1";
+  const [target, setTarget] = useState<Target>();
+  const latest = useMemo(() => (data ? [...data.epochs].reverse().find((e) => e.verifier.version === 2) ?? data.epochs[data.epochs.length - 1] : undefined), [data]);
+  useEffect(() => {
+    if (!data || target) return;
+    const deep = data.epochs.find((e) => e.epoch === deepEpoch);
+    const e = deep ?? latest;
+    if (e) setTarget({ kind: "epoch", e });
+  }, [data, target, latest, deepEpoch]);
+  const pick = (t: Target) => {
+    setTarget(t);
+    requestAnimationFrame(() => document.getElementById("verify")?.scrollIntoView({ block: "start", behavior: "smooth" }));
+  };
+  const e19 = data?.epochs.find((e) => e.epoch === 19);
+  const v2count = data?.epochs.filter((e) => e.verifier.version === 2).length ?? 0;
+
   return (
     <>
       <header className="page-head">
-        <h1>Netting proofs</h1>
+        <p className="kicker seal">Post-quantum · hash-based · no trusted setup</p>
+        <h1>The netting is proven on chain, and you can check it here</h1>
         <p className="lede">
-          A confidential epoch's obligations are sealed to its members. A STARK, a hash-based proof that stays sound
-          against quantum computers, shows anyone that the published net plan is exactly the netting of the epoch's
-          obligations, each well formed and signed with ML-DSA-87 by its debtor, without revealing one of them. The
-          verifier runs in this tab (RISC Zero, compiled to WebAssembly); the journal is then checked against the
-          operator's signed statement and opening on chain, and its Poseidon commitment against the one the
-          NettingVerifier contract proved on chain for the same statement: the on-chain STARK covers the arithmetic,
-          this receipt binds its commitment to the obligations behind the statement's obligationsHash.
+          For every epoch, confidential ones included, the operator proves with a STARK that the published payment plan is
+          exactly the netting of the epoch's obligations, without revealing one of them. NettingVerifier verifies it in
+          Solidity on QoreChain's EVM lane, with Keccak-256 and ML-DSA-87 only, and the courts refuse to lock a payment until
+          it has. This page reads every proof back from the chain and runs the same checks in your browser.
         </p>
-        <p className="muted">
-          This receipt is verified off chain (the EVM lane verifies the companion netting STARK, not this one). It does
-          not show that the operator relayed every obligation it was given.{" "}
-          <a href={evidenceUrl("stark-netting.md")} target="_blank" rel="noreferrer">
+        <p className="muted pf-limits">
+          Since epoch 29 (NettingVerifierV2, court v7) every member also signs C with ML-DSA-87, so what the chain proves is: the
+          netting of the obligations every member attested to is correct. It does not show that the operator relayed every
+          obligation it was given, nor each debtor's signature (members check those; for epoch 19 the RISC Zero receipt below
+          does, off chain).{" "}
+          <a href={evidenceUrl("stark-onchain.md")} target="_blank" rel="noreferrer">
             Evidence and limits
           </a>
         </p>
       </header>
-      <Section title={`${PROVED.length} proved ${PROVED.length === 1 ? "epoch" : "epochs"}`}>
-        <ol className="batches">
-          {PROVED.map((p) => (
-            <EpochProof key={p.file} {...p} />
-          ))}
-        </ol>
+
+      {error && !data && <ErrorNote message={error} onRetry={() => void reload()} />}
+
+      <Section title="Verify this proof in your browser" id="verifier">
+        {target ? (
+          <Verifier key={targetKey(target)} target={target} autoRun={deepVerify && target.kind === "epoch" && target.e.epoch === deepEpoch} />
+        ) : (
+          <div className="stamp-card pf-verifier pf-wait" role="status">
+            <p className="muted">
+              <span className="spinner" aria-hidden="true" /> Reading the NettingProven events of both verifiers from qorechain-diana…
+            </p>
+          </div>
+        )}
+      </Section>
+
+      <Section
+        title={data ? `${data.epochs.length} epochs proven on chain` : "Every proven epoch"}
+        id="epochs"
+        aside={data && <span className="muted">{data.epochs.length - v2count} by NettingVerifier v1 · {v2count} by NettingVerifierV2 · read from NettingProven events</span>}
+      >
+        {data ? (
+          <ol className="pf-epochs">
+            {[...data.epochs].reverse().map((e) => (
+              <EpochRow key={e.tx} e={e} refusals={data.courts} selected={target?.kind === "epoch" && target.e.tx === e.tx} onVerify={() => pick({ kind: "epoch", e })} />
+            ))}
+          </ol>
+        ) : (
+          !error && <p className="muted"><span className="spinner" aria-hidden="true" /> Reading the chain in windows of 10,000 blocks…</p>
+        )}
+      </Section>
+
+      <Section title="The composition: epoch 19, two STARKs, one commitment" id="composition">
+        <Composition e19={e19} onVerify={() => e19 && pick({ kind: "epoch", e: e19 })} />
+      </Section>
+
+      <Section title="The refusals" id="refusals">
+        <div className="pf-refusals">
+          <div>
+            <h3>The STARK refuses a malicious proof, on chain</h3>
+            <p className="muted">
+              ProofProbe calls proveStaged in a try/catch and records the revert selector in a successful transaction (a reverted
+              one keeps no revert data). The malicious prover moved 1 uqor between two members' nets, kept every Merkle root,
+              FRI layer and the proof of work consistent, and the operator and all three members signed: the STARK alone refuses it.
+            </p>
+            <ul className="pf-reflist">
+              {data?.probes.map((r) => (
+                <li key={r.tx}>
+                  <span className="pf-badge seal">{r.error}</span>
+                  <span>
+                    {r.epoch === 1_000_000 ? "Malicious prover, drill epoch 1,000,000" : `Epoch ${r.epoch}, one word of the proof changed`} · ProofProbe{r.version === 2 ? "V2" : ""} · block {r.block.toLocaleString("en-US")}
+                    {r.gasBefore !== undefined && ` · ${gas(r.gasBefore)} gas passed to the verifier`}
+                  </span>
+                  <EvmTx hash={r.tx} />
+                  <button type="button" className={target?.kind === "refusal" && target.r.tx === r.tx ? "" : "ghost"} onClick={() => pick({ kind: "refusal", r })}>
+                    Verify it here too
+                  </button>
+                </li>
+              ))}
+              {!data && <li className="muted">Reading ProveRefused events…</li>}
+            </ul>
+          </div>
+          <div>
+            <h3>The court refuses an unproven plan</h3>
+            <p className="muted">
+              Courts v6 and v7 revert <code>lock</code> and <code>claim</code> with NettingNotProven(H(statement)) until the
+              verifier has proven that statement; the same lock goes through after the proof (see each epoch above). These
+              reverted transactions are the operator's recorded attempts; their receipts are read back from the chain.
+            </p>
+            <ul className="pf-reflist">
+              {data?.courts.map((r) => (
+                <li key={r.tx}>
+                  <span className="pf-badge seal">{r.error}</span>
+                  <span>
+                    {r.court}: {r.what}
+                    {r.receipt && ` · ${r.receipt.ok ? "succeeded" : "reverted"}, ${gas(r.receipt.gasUsed)} gas, block ${r.receipt.block.toLocaleString("en-US")}`}
+                  </span>
+                  <EvmTx hash={r.tx} />
+                </li>
+              ))}
+            </ul>
+          </div>
+        </div>
+        <p className="muted pf-cast">
+          EVM transactions open in no public explorer: <code>{castHint("<hash>")}</code> (Foundry), or the copy buttons next to
+          each hash.
+        </p>
       </Section>
     </>
   );

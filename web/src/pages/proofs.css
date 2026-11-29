@@ -1,0 +1,90 @@
+/* ---------- the Proofs page: the in-browser STARK verifier, the proven epochs, the composition, the refusals ---------- */
+.pf-limits { margin-top: 12px; max-width: var(--measure); font-size: 0.88rem; }
+.pf-sub { margin-top: 6px; font-size: 0.84rem; max-width: 70ch; }
+.pf-verifier { grid-template-columns: minmax(0, 1fr) 300px; }
+.pf-wait { display: block; min-height: 120px; }
+.pf-checks .sc { grid-template-columns: 26px minmax(0, 13.5em) minmax(0, 1fr); position: relative; }
+.pf-checks .sc-why { overflow-wrap: anywhere; }
+.pf-checks .pf-skipped .sc-why { font-style: italic; }
+.pf-ms { color: var(--ink); font-family: var(--mono); font-size: 0.76rem; }
+.pf-bar { grid-column: 2 / -1; display: block; height: 4px; background: rgba(18, 38, 31, 0.08); margin-top: 2px; }
+.pf-bar span { display: block; height: 100%; background: var(--open); transition: width .15s linear; }
+.pf-actions { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+.pf-flip { display: inline-flex; align-items: stretch; }
+.pf-flip-btn { color: var(--seal); border-color: rgba(126, 29, 42, 0.5); border-right: 0; }
+.pf-flip-btn:hover { background: var(--seal); border-color: var(--seal); color: #fff; }
+.pf-flip select { font: inherit; font-size: 0.84rem; border: 1px solid rgba(126, 29, 42, 0.5); background: var(--sheet); color: var(--ink); padding: 0 8px; border-radius: 0 2px 2px 0; max-width: 100%; }
+.pf-same { display: grid; gap: 4px; justify-items: center; text-align: center; font-size: 0.84rem; }
+.pf-same strong { color: var(--open); font-size: 1rem; }
+.pf-same.bad strong { color: var(--seal); }
+.pf-tx { display: inline-flex; flex-wrap: wrap; gap: 6px; align-items: center; vertical-align: middle; }
+.pf-tx code { font-size: 0.8rem; }
+.pf-tx .copy { font-size: 0.72rem; padding: 2px 7px; font-weight: 500; }
+.pf-tx-label { font-size: 0.8rem; color: var(--mute); }
+
+.pf-epochs { list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--ink); }
+.pf-epoch { border-bottom: 1px solid var(--rule); padding: 12px 8px 14px; transition: background .2s; }
+.pf-epoch.on { background: rgba(30, 90, 67, 0.06); }
+.pf-epoch-head { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+.pf-epoch-head button { margin-left: auto; font-size: 0.84rem; padding: 5px 12px; }
+.pf-count { font-size: 0.86rem; }
+.pf-badge { font-family: var(--mono); font-size: 0.68rem; letter-spacing: 0.08em; text-transform: uppercase; padding: 2px 7px; border: 1px solid var(--rule); color: var(--mute); white-space: nowrap; }
+.pf-badge.seal { color: #fff; background: var(--seal); border-color: var(--seal); }
+.pf-badge.open { color: var(--open); border-color: var(--open); }
+.pf-badge.ghost { text-transform: none; letter-spacing: 0.02em; }
+.pf-epoch-body { display: grid; grid-template-columns: minmax(0, 17em) minmax(0, 1fr); gap: 18px; margin-top: 10px; }
+.pf-members { list-style: none; margin: 0; padding: 0; display: grid; gap: 3px; font-size: 0.88rem; }
+.pf-members li { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 8px; align-items: baseline; }
+.pf-members .amount { font-family: var(--mono); font-size: 0.82rem; color: var(--open); }
+.pf-members .amount.neg { color: var(--seal); }
+.pf-cosign { font-family: var(--mono); font-size: 0.7rem; color: var(--open); }
+.pf-facts { margin: 0; display: grid; gap: 5px; font-size: 0.86rem; }
+.pf-facts > div { display: grid; grid-template-columns: 8.5em minmax(0, 1fr); gap: 10px; align-items: baseline; }
+.pf-facts dt { color: var(--mute); font-size: 0.8rem; }
+.pf-facts dt.bad { color: var(--seal); font-weight: 600; }
+.pf-facts dt.ok { color: var(--open); font-weight: 600; }
+.pf-facts dd { margin: 0; overflow-wrap: anywhere; }
+.pf-lock { display: block; }
+
+.pf-compose { display: grid; grid-template-columns: minmax(0, 1fr) 92px minmax(0, 1fr); gap: 18px; align-items: stretch; }
+.pf-col { background: var(--sheet); border: 1px solid var(--ink); padding: 16px 18px; display: grid; gap: 10px; align-content: start; }
+.pf-col h3 { font-size: 1.08rem; }
+.pf-col .kicker { margin-bottom: 0; }
+.pf-col p.muted { font-size: 0.86rem; }
+.pf-col > button { justify-self: start; }
+.pf-col-checks { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; font-size: 0.86rem; }
+.pf-c { display: grid; gap: 2px; border-top: 1px dashed var(--rule); padding-top: 8px; font-size: 0.8rem; }
+.pf-c-val { font-size: 0.76rem; overflow-wrap: anywhere; color: var(--ink); }
+.pf-eq { display: grid; place-items: center; align-content: center; gap: 4px; color: var(--mute); text-align: center; }
+.pf-eq span { font-family: var(--mono); font-size: 2.6rem; font-weight: 700; line-height: 1; width: 72px; height: 72px; display: grid; place-items: center; border: 2px dashed var(--rule); border-radius: 50%; }
+.pf-eq.ok { color: var(--open); }
+.pf-eq.ok span { border: 3px double var(--open); animation: pop .3s both; }
+.pf-eq.bad { color: var(--seal); }
+.pf-eq small { font-size: 0.74rem; color: inherit; }
+
+.pf-refusals { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 28px; }
+.pf-refusals h3 { font-size: 1.08rem; margin-bottom: 6px; }
+.pf-refusals > div > p { font-size: 0.86rem; }
+.pf-reflist { list-style: none; margin: 12px 0 0; padding: 0; border-top: 1px solid var(--ink); }
+.pf-reflist li { display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: center; padding: 9px 0; border-bottom: 1px solid var(--rule); font-size: 0.86rem; }
+.pf-reflist li > button { font-size: 0.8rem; padding: 4px 10px; }
+.pf-cast { margin-top: 18px; font-size: 0.82rem; overflow-wrap: anywhere; }
+
+@media (max-width: 900px) {
+  .pf-verifier { grid-template-columns: 1fr; }
+  .pf-checks .sc { grid-template-columns: 26px minmax(0, 1fr); }
+  .pf-epoch-body { grid-template-columns: 1fr; }
+  .pf-compose { grid-template-columns: 1fr; }
+  .pf-eq { grid-auto-flow: column; gap: 12px; }
+  .pf-eq span { width: 52px; height: 52px; font-size: 1.9rem; }
+  .pf-refusals { grid-template-columns: 1fr; }
+}
+@media (max-width: 620px) {
+  .pf-facts > div { grid-template-columns: 1fr; gap: 0; }
+  .pf-epoch-head button { margin-left: 0; }
+  .pf-flip { flex-wrap: wrap; }
+  .pf-flip select { min-height: 34px; border-radius: 2px; }
+  .pf-flip-btn { border-right: 1px solid rgba(126, 29, 42, 0.5); }
+  .pf-flip { gap: 6px; }
+}
+@media (prefers-reduced-motion: reduce) { .pf-eq.ok span, .pf-bar span { animation: none; transition: none; } }
