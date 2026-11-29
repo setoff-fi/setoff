@@ -45,9 +45,14 @@ export const ROLLUP_ID = process.env.ROLLUP_ID ?? "setoff-1";
 /** Court v7 (cosign2 co-signatures, NettingVerifierV2) applies from its firstEpoch, when COURT is that court. */
 const V7 = DEPLOYMENT.clearingCourtV7 as { address: string; firstEpoch: number } | undefined;
 const isV7Epoch = (epoch: bigint) => !!V7 && V7.address.toLowerCase() === COURT.toLowerCase() && epoch >= BigInt(V7.firstEpoch);
-/** Court v8 (cosign3 co-signatures over eight member slots, NettingVerifierV3) applies from its firstEpoch. */
-const V8 = DEPLOYMENT.clearingCourtV8 as { address: string; firstEpoch: number } | undefined;
-const LIVE_V8 = !!V8 && V8.address.toLowerCase() === COURT.toLowerCase();
+/**
+ * Courts v8 and v9 (cosign3 over eight member slots; NettingVerifierV3 / V4, 8 members and 64 obligations) apply from
+ * their firstEpoch when COURT is that court.
+ */
+const V8 = [DEPLOYMENT.clearingCourtV9, DEPLOYMENT.clearingCourtV8].find((c) => c?.address?.toLowerCase() === COURT.toLowerCase()) as
+  | { address: string; firstEpoch: number }
+  | undefined;
+const LIVE_V8 = !!V8;
 const isV8Epoch = (epoch: bigint) => LIVE_V8 && epoch >= BigInt(V8!.firstEpoch);
 /**
  * The netting proof's capacity (audit M-1): 8 trading members and 64 valid obligations per epoch when the live court is
