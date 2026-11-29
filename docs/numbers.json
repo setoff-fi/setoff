@@ -9,11 +9,11 @@
       "total": 558
     },
     "claims": {
-      "total": 120,
-      "holding": 120,
-      "checked": 120,
-      "height": 10985072,
-      "at": "2026-11-29 18:59 UTC"
+      "total": 130,
+      "holding": 130,
+      "checked": 130,
+      "height": 10985784,
+      "at": "2026-11-29 19:17 UTC"
     },
     "fleet": {
       "reproduced": 2731,
@@ -26,12 +26,12 @@
     }
   },
   "chain": {
-    "nativeHeight": 10985073,
-    "evmBlock": 10985073,
-    "at": "2026-11-29 18:59 UTC",
+    "nativeHeight": 10985822,
+    "evmBlock": 10985822,
+    "at": "2026-11-29 19:18 UTC",
     "rollup": {
       "batches": 90,
-      "finalized": 83,
+      "finalized": 84,
       "anchors": 89
     },
     "anchorVerifier": {
@@ -200,11 +200,11 @@
         "member-a": 40,
         "member-b": 40,
         "member-c": 40,
-        "member-d": 20,
+        "member-d": 17.5,
         "member-e": 20,
         "member-f": 20
       },
-      "totalMarginQor": 300,
+      "totalMarginQor": 297.5,
       "watchtowers": 4,
       "quorum": 2,
       "firstEpoch": 43
