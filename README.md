@@ -10,7 +10,7 @@
 <p align="center">
   <a href="https://github.com/setoff-fi/setoff/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/setoff-fi/setoff/actions/workflows/ci.yml/badge.svg"></a>
   <a href="https://github.com/setoff-fi/setoff/actions/workflows/verify-testnet.yml"><img alt="Live testnet check" src="https://github.com/setoff-fi/setoff/actions/workflows/verify-testnet.yml/badge.svg"></a>
-  <!-- n:claims.badge --><a href="PROOF.md"><img alt="claims proven on chain" src="https://img.shields.io/badge/claims_on_chain-64%2F64-1E5A43"></a><!-- /n -->
+  <!-- n:claims.badge --><a href="PROOF.md"><img alt="claims proven on chain" src="https://img.shields.io/badge/claims_on_chain-69%2F69-1E5A43"></a><!-- /n -->
   <a href="evidence/stark-onchain.md"><img alt="netting STARK verified on chain" src="https://img.shields.io/badge/netting_STARK-verified_on_chain-1E5A43"></a>
   <img alt="ML-DSA-87" src="https://img.shields.io/badge/signatures-ML--DSA--87-12261F">
   <img alt="ML-KEM-1024" src="https://img.shields.io/badge/sealing-ML--KEM--1024-7E1D2A">
@@ -44,7 +44,7 @@ EVM lane enforces every promise, moved only by post-quantum signatures checked w
 |---|---|
 | The idea | firms owe each other all day; they record it **sealed** (ML-KEM-1024; hybrid ML-KEM-1024 + X25519 epoch keys since epoch 19), **co-sign** the net (ML-DSA-87), and only the net settles on a fraud-proof rollup |
 | What proves the netting | a zero-knowledge, hash-based STARK (Keccak-256 FRI over Stark252, no elliptic curve, no trusted setup; 130 bits conjectured, about 76 proven classically; ≈ 65 / ≈ 38 against a quantum adversary in the QROM), verified on chain by `NettingVerifier`: confidential epoch 19 `0x79af99f6…1016` (18.0M gas), and **every epoch from 25, proven by the daemon in its cycle** (epoch 25 `0x8bde4195…a7ae`); a tampered proof reverts |
-| What you can check | the six requirements: `npm run judge` → **6/6 PASS** in about 10 s with no key; <!-- n:claims.holding -->64/64<!-- /n --> numbered claims re-read from the chain (`npm run proof:check`) |
+| What you can check | the six requirements: `npm run judge` → **6/6 PASS** in about 10 s with no key; <!-- n:claims.holding -->69/69<!-- /n --> numbered claims re-read from the chain (`npm run proof:check`) |
 | What enforces it | ClearingCourt v6 on the EVM lane, moved only by ML-DSA-87 signatures (`pqcVerify`) and **refusing `lock`/`claim` on any statement whose netting is not proven** (`NettingNotProven`): margins, claims, a 2-of-3 watchtower quorum, an equivocation slash (90% burned) |
 | What watches it | our watchtower won a fraud race from the mempool, and re-executes every batch of every qledger-v1 rollup on the testnet (<!-- n:fleet.reproduced -->2,263/2,263<!-- /n --> in the last audit) |
 | What stays private | who owes whom, how much and why; sealed posts padded to one size since epoch 14; a member can disclose one obligation to an auditor, provably, and nothing else |
@@ -144,7 +144,7 @@ Measured at native height 10,959,907 (EVM block 10,959,907), 2026-11-29 08:44 UT
 | Withdrawals executed on L1 | 24 `MsgExecuteWithdrawal` for `setoff-1` |
 | ClearingCourt v6 | `lock`/`claim` only for netting-proven statements; bond 300 QOR; margins member-a 40, member-b 40, member-c 40 QOR; 2-of-3 watchtowers; `firstEpoch` 25 |
 | Fleet audit | 2,263/2,263 batches of 16 qledger-v1 rollups reproduced (2,235 of 15 other rollups), 2026-11-28T20:01 UTC ([audit](evidence/fleet-audit.md)) |
-| Claims | 64/64 hold at height 10,959,863, 2026-11-29 08:43 UTC ([PROOF.md](PROOF.md)) |
+| Claims | 69/69 hold at height 10,961,547, 2026-11-29 09:24 UTC ([PROOF.md](PROOF.md)) |
 | Tests (declared in the test files) | core 31, ops 6, web 46, contracts 175 (Foundry), tools 11 (Python); 269 in all |
 
 <!-- numbers:end -->
@@ -289,7 +289,7 @@ bytecode is checked against the source in CI.
 | [`web/`](web) | the app | <!-- n:tests.web -->46<!-- /n --> |
 | [`tools/`](tools) | the independent Python check, with qledger-v1 re-executed in Python | <!-- n:tests.tools -->11<!-- /n --> unit (RDK vectors) + live checks |
 | [`docs/`](docs) | [protocol](docs/PROTOCOL.md), [metrics](docs/METRICS.md), [numbers](docs/numbers.json), [CBOM](docs/cbom.cdx.json) | |
-| [`evidence/`](evidence) | every drill and deployment ([index](EVIDENCE.md)), [`claims.json`](evidence/claims.json), the checked inbox archive | <!-- n:claims.total -->64<!-- /n --> claims |
+| [`evidence/`](evidence) | every drill and deployment ([index](EVIDENCE.md)), [`claims.json`](evidence/claims.json), the checked inbox archive | <!-- n:claims.total -->69<!-- /n --> claims |
 </details>
 
 <details>
