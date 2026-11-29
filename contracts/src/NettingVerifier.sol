@@ -13,10 +13,12 @@ import {SetoffCodec} from "./SetoffCodec.sol";
 ///         2. the statement's payment plan is exactly the deterministic plan of `nets` (§3.3) and its `count` is the
 ///            proven count, so the plan on chain is the netting of the committed obligations;
 ///         3. the operator signed `"SETOFF/v1/netproof" | H(statement) | commitment | imageId` with its ML-DSA-87 key
-///            (pinned at deployment, checked with pqcVerify), `imageId` being the RISC Zero guest pinned here, whose
-///            off-chain receipt (§3.12) shows that the commitment is to the debtor-signed obligations behind the
-///            statement's obligationsHash. A commitment that does not match the real obligations is the operator's
-///            signed lie, which every member (holding the epoch key, hence the salt) can recompute and expose.
+///            (pinned at deployment, checked with pqcVerify), `imageId` being the RISC Zero guest pinned here.
+///         What the chain therefore proves: SOME at most 16 well-formed obligations, committed to by `commitment`, net to
+///         the public plan. It does not prove that they are the real, debtor-signed obligations behind obligationsHash:
+///         that link rests on the operator's ML-DSA-87 signature over the commitment (a wrong one is a signed,
+///         attributable lie), on every member recomputing the commitment from the obligations it opened (it holds the
+///         epoch key, hence the salt), and, once published, on the RISC Zero receipt of §3.12 (none is published yet).
 ///         The obligations themselves never reach the chain: the proof reveals nothing about them beyond the nets.
 contract NettingVerifier {
     bytes internal constant NETPROOF_PREFIX = "SETOFF/v1/netproof";
