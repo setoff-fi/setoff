@@ -236,7 +236,7 @@
     "verifier": "0xa1dda7ed9f0a4af7b1c42f59e11c0e082321b733",
     "note": "ProofProbeV2: records why NettingVerifierV2 refused a proof (ProveRefused with the selector) in a successful transaction"
   },
-  "relayerWindowNote": "the EVM window allows at most 16 targets: every contract of this file except retiredClearingCourt, nettingGate, proofProbe, anchorVerifierV1, clearingCourtV2, anchorVerifierV2, proofProbeV3, clearingCourtV5, proofProbeV2, clearingCourtV3, clearingCourtV4, nettingVerifier (retired; the relayer no longer sends to them)",
+  "relayerWindowNote": "the EVM window allows at most 16 targets: every contract of this file except retiredClearingCourt, nettingGate, proofProbe, anchorVerifierV1, clearingCourtV2, anchorVerifierV2, proofProbeV3, clearingCourtV5, proofProbeV2, clearingCourtV3, clearingCourtV4, nettingVerifier, clearingCourtV6 (retired; the relayer no longer sends to them)",
   "nettingVerifierV3": {
     "address": "0xcceee0453a1984243d7469c178c5f810e3f83f8b",
     "deployTx": "0x5f071d9e122e19ca40d0af00eea157cea2b031f237de0a524427770e95a63ae8",
@@ -320,7 +320,8 @@
     "proofProbeV2",
     "clearingCourtV3",
     "clearingCourtV4",
-    "nettingVerifier"
+    "nettingVerifier",
+    "clearingCourtV6"
   ],
   "nettingVerifierV4": {
     "address": "0x5cc1176773e7af06d8573ec62d66181fc9182b2b",
@@ -504,5 +505,23 @@
     "member-c": "qor1rega5keerdjfqr7rguvf2e80nenp5k8m6ppp7f",
     "note": "member-a, member-b, member-c of courts up to v9 and of epoch 43 (court v10): derived from the operator's shared testnet seed (ops/src/keys.ts); member-d and member-e always had their own seeds (same addresses in `members`); from epoch 44 the daemon's member-a/b/c are the own-seed accounts in `members`"
   },
-  "membersNote": "from epoch 44 every trading member has its own seed (~/.config/setoff/<role>.mnemonic, mode 600), none derived from the operator seed; enrolled with ops/src/enroll.ts"
+  "membersNote": "from epoch 44 every trading member has its own seed (~/.config/setoff/<role>.mnemonic, mode 600), none derived from the operator seed; enrolled with ops/src/enroll.ts",
+  "watchtowerBond": {
+    "address": "0xb87c13c923ec887e7c1138c832669533f437551a",
+    "deployTx": "0xa7904c10998b62640dbd714d58c7b6cf617265f1675ccf7feefc9c0c55bd1de7",
+    "block": 10979860,
+    "gasUsed": "2325822",
+    "unbondingDelay": 259200,
+    "minBondQor": 5,
+    "reporterSharePercent": 10,
+    "rollups": [
+      {
+        "rollupId": "setoff-1",
+        "anchorVerifier": "0xfb59232790d3ed23117c59e61d3d10c8bce35984",
+        "registry": "0x77c0b7128fe92b450cb0a87e98560749f549589d",
+        "creator": "0x833fd3c33f2be2eddd747c75e9577a71cc6e1345"
+      }
+    ],
+    "note": "WatchtowerBond: open, slashable bonds for rollup watchers; ML-DSA-87 attestations SETOFF/v1/attest | chain | rollup | batch | stateRoot | verdict (pqcVerify against the key pqcKeyStatus returned at the first bond, possession proven); slashed by anyone for equivocation or for contradicting the creator's anchor (AnchorVerifier / AnchorRegistry); 10% to the reporter, 90% to 0x…dEaD; signed unbonding after 3 days, slashable until paid"
+  }
 }
