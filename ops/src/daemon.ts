@@ -17,7 +17,7 @@
 // net transfers → batch → one member withdraws to L1 → pay finalized withdrawals → both watchtowers' rounds →
 // record new anchors in the AnchorVerifier. Results are appended to evidence/operations.jsonl.
 //
-//   tsx src/daemon.ts                 every CYCLE_MINUTES (default 120; the testnet deployment runs with 30)
+//   tsx src/daemon.ts                 every CYCLE_MINUTES (default 30, as on the testnet deployment)
 //   tsx src/daemon.ts --once
 import { execFileSync } from "node:child_process";
 import { appendFileSync, existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -31,7 +31,7 @@ import { log, sleep } from "./util.ts";
 
 export const PERSONAS: Record<string, string> = { "member-a": "Halden Pay", "member-b": "Corvid Remit", "member-c": "Tessel Wallet" };
 const OUT = new URL("../../evidence/operations.jsonl", import.meta.url).pathname;
-const CYCLE_MS = Number(process.env.CYCLE_MINUTES ?? 120) * 60_000;
+const CYCLE_MS = Number(process.env.CYCLE_MINUTES ?? 30) * 60_000;
 
 // Amounts and flows come from a cryptographic random source: a confidential epoch's obligations must not be
 // recomputable from this code (an earlier version used a public seeded generator; see LIMITS §17).
