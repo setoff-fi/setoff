@@ -98,8 +98,8 @@ function Facts({ c }: { c: CourtState }) {
           <small>
             {c.info.live ? (
               <>
-                {c.members.filter((m) => LIVE_MEMBERS.includes(m.member) && m.marginWei > 0n).length} trading members (deployments
-                file, own seeds from epoch 44):{" "}
+                {c.members.filter((m) => LIVE_MEMBERS.includes(m.member) && m.marginWei > 0n).length} trading members (the daemon
+                trades all of them every cycle; own seeds from epoch 44):{" "}
                 {c.members.filter((m) => LIVE_MEMBERS.includes(m.member) && m.marginWei > 0n).map((m, i) => (
                   <span key={m.member}>
                     {i > 0 && ", "}
@@ -366,7 +366,7 @@ export function Court() {
             <p className="note">{live.info.summary}</p>
             <Facts c={live.state} />
           </Section>
-          <Section title="Margin" id="margin" aside={<span className="muted">The live court's trading members (deployments file), read from the chain</span>}>
+          <Section title="Margin" id="margin" aside={<span className="muted">The live court's trading members (deployments/personas.json), read from the chain</span>}>
             <Margins c={live.state} now={now} />
           </Section>
           <Section title="Claims" aside={<span className="muted">A creditor's claim on an unpaid net: the operator's statement plus the debtor's co-signature</span>}>

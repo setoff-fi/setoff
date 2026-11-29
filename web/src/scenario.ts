@@ -1,4 +1,4 @@
-// Pure derivations for the netting picture: the gross obligations of one epoch between the three providers, and the
+// Pure derivations for the netting picture: the gross obligations of one epoch between the members, and the
 // net transfers the statement settles them with.
 import type { EpochView } from "@setoff/core";
 
