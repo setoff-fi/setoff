@@ -127,7 +127,7 @@ function rowText(row: DemoRow): { who: string; what: string } {
   const p = row.post, w = p.what;
   switch (w.type) {
     case "open": return { who: "Operator", what: `opens epoch ${w.epoch}` };
-    case "sealed": return { who: roleName(w.debtor), what: `signs what it owes ${roleName(w.creditor)}; relayed sealed` };
+    case "sealed": return { who: roleName(w.debtor), what: `signs what it owes ${roleName(w.creditor)}; ${p.actor === w.debtor ? "posts it sealed from its own account" : "relayed sealed by the operator"}` };
     case "statement": return { who: "Operator", what: "publishes the net payment plan" };
     case "transfer": return { who: roleName(p.actor), what: `pays its net on the ledger (qledger-v1, ML-DSA-44)` };
     default: return { who: roleName(p.actor), what: p.text };

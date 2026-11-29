@@ -693,7 +693,8 @@ export function Proofs({ scope = "live" }: { scope?: Scope }) {
           </p>
           <p className="muted pf-limits">
             So what the chain proves is: the netting of the obligations every member attested to, each signed by its debtor,
-            is correct. It does not show that the operator relayed every obligation it was given. Coverage, as last counted
+            is correct. It does not show inclusion (that these are all of the epoch's obligations): each debtor posts its own, and
+            members co-sign only a statement that includes every obligation they sent or received. Coverage, as last counted
             from the chain ({numbers.chain.at}): {numbers.chain.netting.proven} of {numbers.chain.epochs.total} epochs proven
             ({notProvenLine(numbers.chain.netting.epochs)}); the proofs of the earlier
             verifiers are on the <a href="#/history">History</a> page. Security of {LIVE_VERIFIER?.name ?? "the live verifier"}: about 125.5 bits against a

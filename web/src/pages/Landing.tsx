@@ -149,8 +149,8 @@ function Hero({ strip }: { strip: StarkStrip }) {
           <p className="lp-lede">
             {personaNames()} owe each other all day. They record every obligation sealed, co-sign
             the net with ML-DSA-87, and an honest-verifier zero-knowledge STARK that QoreChain's EVM verifies on chain proves the
-            netting ({provenLine(strip)}). Only the difference moves. The operator relays the obligations and reads them;
-            the public, the chain and non-members do not.
+            netting ({provenLine(strip)}). Only the difference moves. The operator reads the obligations (it computes the
+            proof); each debtor posts its own, and the public, the chain and non-members do not read them.
           </p>
           <p className="lp-ctas">
             <a className="lp-btn lp-btn-main" href="#/demo">Watch one clearing cycle <span aria-hidden="true">→</span></a>

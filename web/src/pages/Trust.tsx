@@ -1,8 +1,12 @@
 import { REPO, evidenceUrl } from "../config.ts";
 import { Section, TxLink } from "../ui.tsx";
+import numbers from "../../../docs/numbers.json";
+
+/** The first epoch whose proven obligations were all posted by their own debtors (docs:numbers, from the chain). */
+const POSTED_SINCE = (numbers.chain as { posting?: { since?: number } }).posting?.since;
 
 const PUBLIC_PRIVATE: [string, string][] = [
-  ["That the operator posted sealed posts, with their sizes and times", "Who owes whom, the amounts and the memos"],
+  [POSTED_SINCE !== undefined ? `Who posted each sealed obligation, its size and time (since epoch ${POSTED_SINCE} its own debtor; before, the operator)` : "That the operator posted sealed posts, with their sizes and times", "Who owes whom, the amounts and the memos"],
   ["Who the members of each epoch are, and their margin", "Which members dealt with each other"],
   ["The net payment plan and the settlement transfers", "Gross volume and the number of obligations per member"],
   ["Statements, co-signatures and watchtower attestations", ""],
@@ -12,7 +16,9 @@ const THREATS: { who: string; tries: string; stopped: string }[] = [
   {
     who: "Anyone reading the chain",
     tries: "Learn who dealt with whom, and for how much",
-    stopped: "Obligations are sealed with ML-KEM-1024 to the epoch's members and relayed by the operator, so the poster is always the same account.",
+    stopped: POSTED_SINCE !== undefined
+      ? `Obligations are sealed with ML-KEM-1024 to the epoch's members. Since epoch ${POSTED_SINCE} each debtor posts its own, so a post shows only that its poster owes in the epoch (as the netting proof's public inputs do), never to whom or how much.`
+      : "Obligations are sealed with ML-KEM-1024 to the epoch's members and relayed by the operator, so the poster is always the same account.",
   },
   {
     who: "A future quantum computer",
@@ -124,7 +130,9 @@ const DRILLS: Drill[] = [
 ];
 
 const LIMITS = [
-  "One operator orders and relays sealed posts. It can delay obligations, but it cannot forge them or change them unseen.",
+  POSTED_SINCE !== undefined
+    ? `One operator orders the inbox and reads every obligation (it computes the proof). Since epoch ${POSTED_SINCE} each debtor posts its own obligation and members co-sign only a statement that includes every obligation they sent or received: the operator can delay an epoch, not drop, forge or change an obligation unseen.`
+    : "One operator orders and relays sealed posts. It can delay obligations, but it cannot forge them or change them unseen.",
   "Payment attestations need a quorum of two watchtowers in the court; two colluding watchtowers could still cancel a valid claim.",
   "Net payments and their amounts are public by design: only the gross activity is private.",
   "The chain re-executes the ledger, not the netting: the netting is checked by every member before it co-signs.",
