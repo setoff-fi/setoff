@@ -130,7 +130,7 @@ export function block(v: Numbers): string {
     ["Epochs opened", `${c.epochs.total} (latest ${c.epochs.latest}): ${c.epochs.demo} demo (readable with the published observer key), ${c.epochs.confidential} confidential`],
     ["Daemon cycles logged", `${c.daemon.cycles} in [\`evidence/operations.jsonl\`](${rel("evidence/operations.jsonl")}) (epochs ${c.daemon.firstEpoch}–${c.daemon.lastEpoch})`],
     ["Withdrawals executed on L1", `${c.withdrawalsExecuted} \`MsgExecuteWithdrawal\` for \`setoff-1\``],
-    ["ClearingCourt v5", `bond ${qor(c.court.bondQor)}; margins ${margins} QOR; ${c.court.quorum}-of-${c.court.watchtowers} watchtowers; \`firstEpoch\` ${c.court.firstEpoch}`],
+    ["ClearingCourt v6", `\`lock\`/\`claim\` only for netting-proven statements; bond ${qor(c.court.bondQor)}; margins ${margins} QOR; ${c.court.quorum}-of-${c.court.watchtowers} watchtowers; \`firstEpoch\` ${c.court.firstEpoch}`],
     ["Fleet audit", `${n(r.fleet.reproduced)}/${n(r.fleet.batches)} batches of ${r.fleet.rollups} qledger-v1 rollups reproduced (${n(r.fleet.otherBatches)} of ${r.fleet.otherRollups} other rollups), ${r.fleet.at} ([audit](${rel("evidence/fleet-audit.md")}))`],
     ["Claims", `${r.claims.holding}/${r.claims.checked} hold at height ${n(r.claims.height)}, ${r.claims.at} ([PROOF.md](${rel("PROOF.md")}))`],
     ["Tests (declared in the test files)", `core ${r.tests.core}, ops ${r.tests.ops}, web ${r.tests.web}, contracts ${r.tests.contracts} (Foundry), tools ${r.tests.tools} (Python); ${r.tests.total} in all`],
