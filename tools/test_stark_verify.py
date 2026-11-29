@@ -228,3 +228,51 @@ class V2(unittest.TestCase):
         court, img = bytes(20), bytes(32)
         self.assertNotEqual(sv.cosign2_message(court, honest["statementHash"], honest["commitment"], honest["members"], img),
                             sv.cosign2_message(court, honest["statementHash"], honest["commitment"], pub["members"], img))
+
+
+class V3(unittest.TestCase):
+    """NettingVerifierV3's parameters: 8 member and 64 obligation slots (60 columns, LDE 2^17, 9 FRI layers), v2's knobs,
+    the two-length commitment and cosign3."""
+
+    def test_shape_layout_and_digest(self):
+        sh = sv.SHAPE_V3
+        self.assertEqual((sh.width, sh.rows, sh.n_transition, sh.n_boundary), (60, 4096, 114, 23))
+        self.assertEqual(sv.V3.words, 165 + 80 * 222)
+        self.assertNotEqual(sv.param_digest(sv.V3), sv.param_digest(sv.V2))
+        _, pub, _ = load("stark-v3.json")
+        seed = sv.seed_bytes(sv.V3, pub)
+        self.assertEqual(seed[:23], b"SETOFF/v3/stark-netting")
+        self.assertEqual(seed[23:55], sv.param_digest(sv.V3))
+        self.assertEqual(len(seed), 23 + 32 * 4 + 32 * 16)
+
+    def test_full_capacity_small_epoch_and_malicious(self):
+        statement, pub, words = load("stark-v3.json")
+        self.assertEqual((pub["count"], len(pub["members"])), (64, 8))
+        sv.check_binding(statement, pub, SCOPE)
+        sv.verify_stark(pub, words, sv.V3)
+        st_small, small, small_words = load("stark-v3-small.json")
+        sv.verify_stark(small, small_words, sv.V3)
+        _, v2, _ = load("stark-v2.json")
+        self.assertEqual(small["commitment"], v2["commitment"])  # count ≤ 16: v2's 16-slot C
+        with self.assertRaises(sv.Reject):  # the same proof for a count over 16 (another commitment row)
+            sv.verify_stark(dict(small, count=17), small_words, sv.V3)
+        with self.assertRaises(sv.Reject):
+            sv.verify_stark(dict(pub, count=65), words, sv.V3)
+        _, bad, bad_words = load("stark-malicious-v3.json")
+        with self.assertRaises(sv.Reject) as cm:
+            sv.verify_stark(bad, bad_words, sv.V3)
+        self.assertIn("out-of-domain", str(cm.exception))
+        tampered = list(words)
+        tampered[sv.V3.q0 + 12] ^= 1
+        with self.assertRaises(sv.Reject):
+            sv.verify_stark(pub, tampered, sv.V3)
+
+    def test_relabel_and_cosign3(self):
+        _, pub, words = load("stark-relabel-v3.json")
+        sv.verify_stark(pub, words, sv.V3)  # audit H-1: the STARK alone accepts it
+        _, honest, _ = load("stark-v3.json")
+        court, img = bytes(20), bytes(32)
+        m = sv.cosign2_message(court, honest["statementHash"], honest["commitment"], honest["members"], img)
+        self.assertEqual(m[:17], b"SETOFF/v1/cosign3")
+        self.assertEqual(len(m), 293)
+        self.assertNotEqual(m, sv.cosign2_message(court, honest["statementHash"], honest["commitment"], pub["members"], img))
