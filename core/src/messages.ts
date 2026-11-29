@@ -1,5 +1,6 @@
 // Setoff messages (docs/PROTOCOL.md §3): exact encoders, strict decoders, ML-DSA-87 signing.
 import { pqcSign, pqcVerify } from "@qorechain/sdk";
+import { keccak_256 } from "@noble/hashes/sha3";
 import { Reader, addr, concat, enc, sha256, str8, u32, u64, u8 } from "./bytes.ts";
 
 export const SIG_LEN = 4627;
@@ -331,4 +332,66 @@ export function withdrawMessage(a: Scope & { court: string; member: string; amou
 /** The operator's request to withdraw its bond from the court, signed with its ML-DSA-87 key. */
 export function bondOutMessage(a: Scope & { court: string; amountWei: bigint; nonce: bigint }): Uint8Array {
   return concat(BONDOUT_TAG, str8(a.chainId), str8(a.rollupId), addr(a.court), u256(a.amountWei), u64(a.nonce));
+}
+
+// ---------- MemberKeys key re-pinning (docs/PROTOCOL.md §3.14) ----------
+
+export const ROTATE_TAG = enc.encode("SETOFF/v1/rotate");
+export const ROTATE_MESSAGE_LEN = 128;
+
+/** keccak256 of an ML-DSA-87 public key: how the courts, the verifiers and MemberKeys pin a key. */
+export function keyHash(publicKey: Uint8Array): Uint8Array {
+  if (publicKey.length !== ML_DSA_87_PK_LEN) throw new RangeError(`keyHash: a ${ML_DSA_87_PK_LEN}-byte ML-DSA-87 key expected`);
+  return keccak_256(publicKey);
+}
+
+export interface Rotation {
+  court: string; // 0x… court the re-pin applies to
+  member: string; // qor1… or 0x… account (a member, a watchtower or the operator)
+  oldKeyHash: Uint8Array; // keccak256 of the pinned key
+  newKeyHash: Uint8Array; // keccak256 of the key now in QoreChain's PQC registry
+  effectiveEpoch: bigint;
+}
+
+/**
+ * `"SETOFF/v1/rotate" | court (20) | member (20) | oldKeyHash (32) | newKeyHash (32) | effectiveEpoch u64` (128 bytes):
+ * what the OLD key signs so MemberKeys re-pins `member` in `court` to the new registry key from `effectiveEpoch` on.
+ */
+export function rotateMessage(r: Rotation): Uint8Array {
+  if (r.oldKeyHash.length !== 32 || r.newKeyHash.length !== 32) throw new RangeError("rotate: 32-byte key hashes expected");
+  if (bytesEqual(r.oldKeyHash, r.newKeyHash)) throw new RangeError("rotate: the new key is the old key");
+  if (r.effectiveEpoch < 1n) throw new RangeError("rotate: the effective epoch must be at least 1");
+  return concat(ROTATE_TAG, addr(r.court), addr(r.member), r.oldKeyHash, r.newKeyHash, u64(r.effectiveEpoch));
+}
+
+/** Parses a rotation message strictly (tag and exact length). */
+export function decodeRotateMessage(b: Uint8Array): { court: Uint8Array; member: Uint8Array; oldKeyHash: Uint8Array; newKeyHash: Uint8Array; effectiveEpoch: bigint } {
+  if (b.length !== ROTATE_MESSAGE_LEN || !bytesEqual(b.subarray(0, ROTATE_TAG.length), ROTATE_TAG)) throw new Error("not a rotation message");
+  const p = ROTATE_TAG.length;
+  return {
+    court: b.slice(p, p + 20),
+    member: b.slice(p + 20, p + 40),
+    oldKeyHash: b.slice(p + 40, p + 72),
+    newKeyHash: b.slice(p + 72, p + 104),
+    effectiveEpoch: new DataView(b.buffer, b.byteOffset + p + 104, 8).getBigUint64(0),
+  };
+}
+
+/** The rotation message for `oldPublicKey` -> `newPublicKey`, signed with the OLD key's secret (ML-DSA-87). */
+export function signRotation(a: {
+  court: string;
+  member: string;
+  oldPublicKey: Uint8Array;
+  oldSecretKey: Uint8Array;
+  newPublicKey: Uint8Array;
+  effectiveEpoch: bigint;
+}): { message: Uint8Array; signature: Uint8Array } {
+  const message = rotateMessage({
+    court: a.court, member: a.member, oldKeyHash: keyHash(a.oldPublicKey), newKeyHash: keyHash(a.newPublicKey), effectiveEpoch: a.effectiveEpoch,
+  });
+  return { message, signature: sign(a.oldSecretKey, message) };
+}
+
+function bytesEqual(x: Uint8Array, y: Uint8Array): boolean {
+  return x.length === y.length && x.every((v, i) => v === y[i]);
 }
