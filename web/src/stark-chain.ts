@@ -1,5 +1,5 @@
 // The netting STARKs as the chain holds them (docs/PROTOCOL.md §3.13): every NettingProven event of NettingVerifier v1,
-// v2, v3 and v4, the proof each statement was proven with rebuilt from the calldata of its `stage` transactions (exactly the
+// v2, v3, v4 and v5 (v5: with every debtor's signature on its obligation's leaf, from the attestLeaves calldata), the proof each statement was proven with rebuilt from the calldata of its `stage` transactions (exactly the
 // words the verifier read back), the refusals (ProofProbe's ProveRefused, the courts' NettingNotProven) and the court
 // locks that followed. Same steps as tools/stark_verify.py, in the browser.
 //
@@ -12,11 +12,11 @@ import { dataSource, evmKey, evmRpc } from "./net.ts";
 import { DEPLOYED_COURTS, DEPLOYED_PROBES, DEPLOYED_VERIFIERS, NETTING_GATE, courtByAddress } from "./deployment.ts";
 
 /** Words of a proof under each verifier version's parameters (NettingStark*.PROOF_WORDS in contracts/src). */
-const PROOF_WORDS: Record<number, number> = { 1: 5991, 2: 13163, 3: 17925, 4: 27045 };
+const PROOF_WORDS: Record<number, number> = { 1: 5991, 2: 13163, 3: 17925, 4: 27045, 5: 29241 };
 
 export interface VerifierInfo {
-  /** The parameter versions core's verifier implements (PARAMS_V1 … PARAMS_V4). */
-  version: 1 | 2 | 3 | 4;
+  /** The parameter versions core's verifier implements (PARAMS_V1 … PARAMS_V5). */
+  version: 1 | 2 | 3 | 4 | 5;
   address: string;
   /** Deployment block (deploy receipts): logs are read from here. */
   fromBlock: bigint;
@@ -56,13 +56,19 @@ export const ABI = parseAbi([
   "function probe(bytes statement, address[4] members, int256[4] nets, uint256 commitment, bytes operatorSignature, bytes[4] memberSigs, bytes32 id)",
   "function proveStaged(bytes statement, address[8] members, int256[8] nets, uint256 commitment, bytes operatorSignature, bytes[8] memberSigs, bytes32 id)",
   "function probe(bytes statement, address[8] members, int256[8] nets, uint256 commitment, bytes operatorSignature, bytes[8] memberSigs, bytes32 id)",
+  // v5: every obligation slot's leaf and debtor (the Slots struct) before the id; proveStagedFrom reads another uploader's staging
+  "function proveStaged(bytes statement, address[8] members, int256[8] nets, uint256 commitment, bytes operatorSignature, bytes[8] memberSigs, (uint256[64] leaves, uint256[64] debtors) slots, bytes32 id)",
+  "function proveStagedFrom(address uploader, bytes statement, address[8] members, int256[8] nets, uint256 commitment, bytes operatorSignature, bytes[8] memberSigs, (uint256[64] leaves, uint256[64] debtors) slots, bytes32 id)",
 ]);
+/** v5's DebtorSignatures: the debtors' ML-DSA-87 signatures over their leaves. */
+export const ATTEST_ABI = parseAbi(["function attestLeaves(uint64 epoch, address[] debtors, uint256[] leaves, bytes[] sigs)"]);
 export const TOPIC = {
   proven: toEventSelector("NettingProven(bytes32,uint64,uint256,uint32,address)"),
   staged: toEventSelector("ProofStaged(address,bytes32,uint256)"),
   refusedV1: toEventSelector("ProveRefused(bytes32,bytes4,bytes)"),
   refusedV2: toEventSelector("ProveRefused(bytes32,bytes4,bytes,uint256)"),
   locked: toEventSelector("MarginLocked(address,bytes32,uint8,uint64)"),
+  leafAttested: toEventSelector("LeafAttested(uint64,address,uint256,bytes32)"),
 };
 /** Revert selectors the page names. */
 export const ERRORS: Record<string, string> = {
@@ -141,9 +147,9 @@ export interface RawTx { from: string; to: string; input: Hex; blockNumber: Hex;
 export interface RawReceipt { status: Hex; gasUsed: Hex; blockNumber: Hex; transactionIndex: Hex; logs: RawLog[] }
 
 export interface ProveCall {
-  via: "proveStaged" | "probe";
-  /** 1, 2, or 3 for eight member slots (v3 and v4 share the calldata; the verifier tells them apart). */
-  version: 1 | 2 | 3 | 4;
+  via: "proveStaged" | "probe" | "proveStagedFrom";
+  /** 1, 2, or 3 for eight member slots (v3 and v4 share the calldata; the verifier tells them apart); 5 with leaves. */
+  version: 1 | 2 | 3 | 4 | 5;
   statement: Uint8Array;
   members: Uint8Array[]; // 4 (v1, v2) or 8 (v3, v4) × 20 bytes, zeros for an unused slot
   nets: bigint[];
@@ -151,6 +157,11 @@ export interface ProveCall {
   operatorSignature: Uint8Array;
   memberSigs: Uint8Array[]; // v2: one per slot (empty for an unused one); v1: []
   id: Hex;
+  /** v5: per obligation slot, its leaf and its debtor's member slot + 1. */
+  leaves?: bigint[];
+  debtors?: number[];
+  /** v5 proveStagedFrom: whose staging the proof was read from. */
+  uploader?: string;
 }
 
 const bytes = (h: string) => hexToBytes(h.replace(/^0x/, ""));
@@ -159,8 +170,21 @@ const hex0x = (b: Uint8Array): Hex => `0x${bytesToHex(b)}`;
 /** proveStaged / probe calldata (v1 or v2) → its arguments. */
 export function decodeProveCall(input: Hex): ProveCall {
   const d = decodeFunctionData({ abi: ABI, data: input });
-  if (d.functionName !== "proveStaged" && d.functionName !== "probe") throw new Error(`not a prove call: ${d.functionName}`);
-  const a = d.args as readonly unknown[];
+  if (d.functionName !== "proveStaged" && d.functionName !== "probe" && d.functionName !== "proveStagedFrom") throw new Error(`not a prove call: ${d.functionName}`);
+  const all = d.args as readonly unknown[];
+  if (d.functionName === "proveStagedFrom" || all.length === 8) {
+    const from = d.functionName === "proveStagedFrom";
+    const a = from ? all.slice(1) : all;
+    const slots = a[6] as { leaves: readonly bigint[]; debtors: readonly bigint[] };
+    return {
+      via: d.functionName as "proveStaged" | "proveStagedFrom", version: 5,
+      statement: bytes(a[0] as string), members: (a[1] as readonly string[]).map(bytes), nets: [...(a[2] as readonly bigint[])],
+      commitment: a[3] as bigint, operatorSignature: bytes(a[4] as string), memberSigs: (a[5] as readonly string[]).map(bytes),
+      leaves: [...slots.leaves], debtors: slots.debtors.map(Number), id: a[7] as Hex,
+      ...(from ? { uploader: lc(all[0] as string) } : {}),
+    };
+  }
+  const a = all;
   const v2 = a.length === 7;
   const eight = (a[1] as readonly string[]).length === 8;
   return {
@@ -214,10 +238,12 @@ export function assembleStaged(
   prove: { tx: RawTx; call: ProveCall; verifier: string; proofWords: number },
   stages: StageInput[],
 ): Rebuilt {
-  const sender = lc(prove.tx.from);
   const probe = prove.call.via === "probe";
+  // v5 proveStagedFrom: the proof `uploader` staged (its stage transactions are its own, to the verifier)
+  const sender = prove.call.uploader ?? lc(prove.tx.from);
   const uploader = probe ? lc(prove.tx.to) : sender;
   const key = probe ? probeStagingKey(sender, prove.call.id) : prove.call.id;
+  const stageTo = prove.call.uploader ? lc(prove.verifier) : lc(prove.tx.to);
   const at = (b: Hex, i: Hex) => n(b) * 100_000n + n(i);
   const proveAt = at(prove.tx.blockNumber, prove.tx.transactionIndex);
   const ordered = [...stages].sort((x, y) => Number(at(x.log.blockNumber, x.log.logIndex) - at(y.log.blockNumber, y.log.logIndex)));
@@ -227,7 +253,7 @@ export function assembleStaged(
     if (lc(log.address) !== lc(prove.verifier) || log.topics[0] !== TOPIC.staged) throw new Error(`stage ${tx.hash}: not a ProofStaged event of the verifier`);
     if (topicAddr(log.topics[1]) !== uploader || lc(log.topics[2]) !== lc(key)) throw new Error(`stage ${tx.hash}: staged under another (uploader, id) than the prove call reads`);
     if (at(tx.blockNumber, tx.transactionIndex) >= proveAt) continue; // after the proof: not what it read
-    if (lc(tx.from) !== sender || lc(tx.to) !== lc(prove.tx.to)) throw new Error(`stage ${tx.hash}: not sent by the prover's sender to the contract it called`);
+    if (lc(tx.from) !== sender || lc(tx.to) !== stageTo) throw new Error(`stage ${tx.hash}: not sent by the prover's sender to the contract it called`);
     const s = decodeStageCall(tx.input);
     if (lc(s.id) !== lc(prove.call.id)) throw new Error(`stage ${tx.hash}: stages another id`);
     const length = Number(n(log.data));
@@ -328,7 +354,10 @@ export interface VerifierPins {
   operatorKeyHash: Hex;
   imageId: Hex;
   court?: string; // v2
-  keyHashOf: Record<string, Hex>; // v2: lower-case 0x member → pinned hash
+  keyHashOf: Record<string, Hex>; // v2: lower-case 0x member → pinned hash (v5: MemberKeys' keyHashFor for the epoch)
+  /** v5: the MemberKeys registry and the DebtorSignatures contract the verifier reads. */
+  memberKeys?: string;
+  signatures?: string;
 }
 
 const sel = (sig: string) => keccak256(new TextEncoder().encode(sig)).slice(0, 10);
@@ -343,11 +372,30 @@ function abiString(h: Hex): string {
 }
 
 const pins = new Map<string, Promise<VerifierPins>>();
-export function verifierPins(v: VerifierInfo, members: string[] = []): Promise<VerifierPins> {
-  const k = `${v.address}:${members.join(",")}`;
+/**
+ * What the verifier pinned and names. v5 pins nothing itself: the operator's and the members' key hashes are MemberKeys'
+ * keyHashFor(court, account, epoch, provenAt) for the proven statement (`at`), and a key the registry no longer returns
+ * is the verifier's keyOfHash.
+ */
+export function verifierPins(v: VerifierInfo, members: string[] = [], at?: { epoch: bigint; provenAt: bigint }): Promise<VerifierPins> {
+  const k = `${v.address}:${members.join(",")}:${at?.epoch ?? ""}:${at?.provenAt ?? ""}`;
   if (!pins.has(k)) {
     pins.set(k, (async () => {
       const word = (h: Hex) => `0x${h.slice(2, 66)}` as Hex;
+      const addrOf = async (fn: string) => `0x${(await call(v.address, sel(fn))).slice(26, 66)}`;
+      if (v.version === 5) {
+        const court = await addrOf("court()"), memberKeys = await addrOf("memberKeys()");
+        const pad = (x: bigint | string) => (typeof x === "string" ? `${"0".repeat(24)}${x.slice(2).toLowerCase()}` : x.toString(16).padStart(64, "0"));
+        const keyHashFor = async (a: string) => word(await call(memberKeys, `${sel("keyHashFor(address,address,uint64,uint64)")}${pad(court)}${pad(a)}${pad(at?.epoch ?? 0n)}${pad(at?.provenAt ?? 0n)}`));
+        const operator = await addrOf("operator()");
+        const p: VerifierPins = {
+          chainId: abiString(await call(v.address, sel("chainId()"))), rollupId: abiString(await call(v.address, sel("rollupId()"))),
+          operator, operatorKeyHash: await keyHashFor(operator), imageId: word(await call(v.address, sel("imageId()"))),
+          court, keyHashOf: {}, memberKeys, signatures: await addrOf("signatures()"),
+        };
+        for (const m of members) p.keyHashOf[lc(m)] = await keyHashFor(m);
+        return p;
+      }
       const p: VerifierPins = {
         chainId: abiString(await call(v.address, sel("chainId()"))),
         rollupId: abiString(await call(v.address, sel("rollupId()"))),
@@ -373,7 +421,7 @@ export async function rebuildProof(proveTx: Hex, v: VerifierInfo): Promise<Rebui
   const tx = await txOf(proveTx, bucket);
   const call = { ...decodeProveCall(tx.input), version: v.version };
   const probe = call.via === "probe";
-  const uploader = probe ? lc(tx.to) : lc(tx.from);
+  const uploader = probe ? lc(tx.to) : call.uploader ?? lc(tx.from);
   const key = probe ? probeStagingKey(tx.from, call.id) : call.id;
   const block = n(tx.blockNumber);
   const uploaderTopic = `0x${"0".repeat(24)}${uploader.slice(2)}` as Hex;
@@ -385,7 +433,7 @@ export async function rebuildProof(proveTx: Hex, v: VerifierInfo): Promise<Rebui
 
 export interface ProbeRefusal {
   probe: string;
-  version: 1 | 2 | 3 | 4;
+  version: 1 | 2 | 3 | 4 | 5;
   tx: Hex;
   block: number;
   gasUsed: bigint;
@@ -417,6 +465,29 @@ export async function readProbeRefusals(): Promise<ProbeRefusal[]> {
   return out.sort((a, b) => a.block - b.block);
 }
 
+/**
+ * v5: the debtors' signatures a proof's slots carry, per obligation slot: every attestLeaves call to the verifier's
+ * DebtorSignatures that emitted LeafAttested for the epoch before the proof, decoded from its calldata; a slot gets the
+ * signature attested for (its debtor, its leaf). runChecks verifies each with ML-DSA-87.
+ */
+export async function debtorSignatures(v: VerifierInfo, signatures: string, call: ProveCall, proveBlock: bigint, bucket = "index"): Promise<(Uint8Array | undefined)[]> {
+  const epoch = decodeStatement(call.statement).epoch;
+  const logs = await logsIn(signatures, [TOPIC.leafAttested, `0x${epoch.toString(16).padStart(64, "0")}` as Hex], v.fromBlock, proveBlock, bucket);
+  const byKey = new Map<string, Uint8Array>();
+  for (const h of [...new Set(logs.map((l) => l.transactionHash))]) {
+    const tx = await txOf(h, bucket);
+    if (lc(tx.to ?? "") !== lc(signatures)) continue; // relayed through another contract: not decoded
+    const d = decodeFunctionData({ abi: ATTEST_ABI, data: tx.input });
+    const [e, ds, ls, ss] = d.args as readonly [bigint, readonly string[], readonly bigint[], readonly Hex[]];
+    if (e !== epoch) continue;
+    ds.forEach((x, i) => byKey.set(`${lc(x)}:${ls[i]}`, bytes(ss[i])));
+  }
+  return (call.leaves ?? []).map((leaf, i) => {
+    const d = call.debtors?.[i] ?? 0;
+    return d ? byKey.get(`${hex0x(call.members[d - 1]).toLowerCase()}:${leaf}`) : undefined;
+  });
+}
+
 /** A recorded transaction's receipt as the chain returns it now: status and gas (reverted ones keep no logs). */
 export async function receiptSummary(hash: string): Promise<{ ok: boolean; gasUsed: bigint; block: number } | undefined> {
   try {
@@ -429,3 +500,17 @@ export async function receiptSummary(hash: string): Promise<{ ok: boolean; gasUs
 
 /** The listed (non-zero) member slots of a prove call, as lower-case 0x addresses: what verifierPins reads keys for. */
 export const listedMembers = (members: Uint8Array[]): string[] => members.filter((m) => !ZERO20(m)).map((m) => hex0x(m).toLowerCase());
+
+/** v5: when the statement was proven (the verifier's record), for MemberKeys' keyHashFor. */
+export async function provenAtOf(v: VerifierInfo, statementHash: Hex): Promise<bigint> {
+  const r = await call(v.address, `${sel("proven(bytes32)")}${statementHash.slice(2)}`);
+  return BigInt(`0x${r.slice(2 + 64 * 4, 2 + 64 * 5)}`);
+}
+
+/** v5: a key the registry no longer returns, from the verifier's key store (keyOfHash), or undefined. */
+export async function storedKey(v: VerifierInfo, keyHash: Hex): Promise<Uint8Array | undefined> {
+  const r = bytes(await call(v.address, `${sel("keyOfHash(bytes32)")}${keyHash.slice(2)}`));
+  const off = Number(BigInt(hex0x(r.subarray(0, 32))));
+  const len = Number(BigInt(hex0x(r.subarray(off, off + 32))));
+  return len ? r.slice(off + 32, off + 32 + len) : undefined;
+}

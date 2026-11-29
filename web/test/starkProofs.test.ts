@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
 import { encodeFunctionData, keccak256, type Hex } from "viem";
 import { generatePqcKeypair } from "@qorechain/sdk";
-import { cosign2Message, cosign3Message, hexToBytes, sha256, sign } from "@setoff/core";
+import { cosign2Message, cosign3Message, decodeStatement, hexToBytes, leafMessage, sha256, sign } from "@setoff/core";
 import { netproofMessage } from "@setoff/core/stark";
 import { ABI, TOPIC, assembleStaged, decodeProveCall, probeStagingKey, type RawLog, type RawTx, type StageInput } from "../src/stark-chain.ts";
 import { CHECKS, flipOneByte, runChecks, type CheckEvent, type CheckId, type ProofCase } from "../src/stark-verify.ts";
@@ -133,12 +133,12 @@ describe("every check, in the verifier's order", () => {
   it("accepts epoch 19's on-chain proof (v1: binding, the operator's netproof signature, the STARK)", () => {
     const { out, passed } = run(caseV1());
     expect(out).toMatchObject({ ok: true });
-    expect(passed).toEqual(CHECKS.filter((c) => !c.v2only).map((c) => c.id));
+    expect(passed).toEqual(CHECKS.filter((c) => !c.v2only && !c.v5only).map((c) => c.id));
   });
   it("accepts the v2 vector with every member's cosign2", () => {
     const { out, passed } = run(caseV2());
     expect(out).toMatchObject({ ok: true });
-    expect(passed).toEqual(CHECKS.map((c) => c.id));
+    expect(passed).toEqual(CHECKS.filter((c) => !c.v5only).map((c) => c.id));
   });
   it("refuses the malicious prover's v2 proof at the constraints at z, everything before it passing", () => {
     const { out, passed } = run(caseV2(mal));
@@ -195,7 +195,7 @@ describe("v3 and v4 (8 members, 64 obligations)", () => {
   it("accepts a v3 vector (eight slots, cosign3) with every listed member's signature", () => {
     const { out, passed } = run(case8("stark-v3-small.json", 3));
     expect(out).toMatchObject({ ok: true });
-    expect(passed).toEqual(CHECKS.map((c) => c.id));
+    expect(passed).toEqual(CHECKS.filter((c) => !c.v5only).map((c) => c.id));
   });
   it("accepts the v4 vector bound to its verifier, and refuses it for another verifier or chain", () => {
     expect(run(case8("stark-v4-small.json", 4)).out).toMatchObject({ ok: true });
@@ -204,5 +204,74 @@ describe("v3 and v4 (8 members, 64 obligations)", () => {
   });
   it("a changed trace value (after the v4 salt) is caught at the Merkle paths", () => {
     expect(run(flipOneByte(case8("stark-v4-small.json", 4), "trace", () => 0.5).case).out).toMatchObject({ ok: false, failedAt: "merkle" });
+  });
+});
+
+// v5: every obligation slot's leaf and debtor are public inputs; each debtor signs
+// "SETOFF/v2/leaf" | chain | rollup | epoch | L (the vectors are bound to the tests' verifier 0x7e57…0005 on chain 31337).
+const V5_VERIFIER = "0x7e57000000000000000000000000000000000005";
+function case5(file: string): { c: ProofCase; k8: ReturnType<typeof generatePqcKeypair>[] } {
+  const v = vec(file);
+  const statement = hexToBytes(v.statement);
+  const st = decodeStatement(statement);
+  const imageId = hexToBytes("f11b9e32782afecc9ab4d1771d4f3a38a2123565f0ba06ad654201d6a2a84c6e");
+  const members = (v.members as string[]).map(hexToBytes);
+  const commitment = BigInt(v.commitment);
+  const msg = cosign3Message(sha256(statement), COURT8, commitment, members, imageId);
+  const k8 = members.map(() => generatePqcKeypair());
+  const leaves = (v.leaves as string[]).map((x) => BigInt(x));
+  const debtors = v.debtors as number[];
+  const c: ProofCase = {
+    version: 5, statement, members, nets: v.nets.map(BigInt), commitment, operatorSignature: sign(op.secretKey, statement),
+    memberSigs: members.map((m, i) => (m.every((b) => b === 0) ? new Uint8Array() : sign(k8[i].secretKey, msg))),
+    words: (v.proof as string[]).map((w) => BigInt(w)), scope: { chainId: "qorechain-diana", rollupId: "setoff-1" }, imageId, court: COURT8,
+    operatorKey: op.publicKey, operatorKeyHash: kh(op.publicKey), memberKeys: k8.map((k) => k.publicKey), memberKeyHashes: k8.map((k) => kh(k.publicKey)),
+    verifier: V5_VERIFIER, evmChainId: 31337n, leaves, debtors,
+    debtorSigs: leaves.map((l, i) => (debtors[i] ? sign(k8[debtors[i] - 1].secretKey, leafMessage(st, st.epoch, l)) : undefined)),
+  };
+  return { c, k8 };
+}
+
+describe("v5 (every obligation's debtor signature, MemberKeys)", () => {
+  const { c, k8 } = case5("stark-v5-small.json");
+  it("accepts the v5 vector with every debtor's leaf signature, every check in order", () => {
+    const { out, passed } = run(c);
+    expect(out).toMatchObject({ ok: true });
+    expect(passed).toEqual(CHECKS.map((x) => x.id));
+  });
+  it("refuses a missing debtor signature, one by another member's key, one over another leaf", () => {
+    const i = c.debtors!.findIndex((d) => d > 0);
+    const st = decodeStatement(c.statement);
+    const missing = c.debtorSigs!.slice();
+    missing[i] = undefined;
+    expect(run({ ...c, debtorSigs: missing }).out).toMatchObject({ ok: false, failedAt: "debtors", reason: expect.stringMatching(/MissingDebtorSignature/) });
+    const other = c.debtorSigs!.slice();
+    other[i] = sign(k8[c.debtors![i] % 3].secretKey, leafMessage(st, st.epoch, c.leaves![i]));
+    expect(run({ ...c, debtorSigs: other }).out).toMatchObject({ ok: false, failedAt: "debtors", reason: expect.stringMatching(/BadDebtorSignature/) });
+    const j = c.debtors!.findIndex((d, k) => k !== i && d === c.debtors![i]);
+    const swapped = c.debtorSigs!.slice();
+    swapped[i] = c.debtorSigs![j];
+    expect(run({ ...c, debtorSigs: swapped }).out).toMatchObject({ ok: false, failedAt: "debtors" });
+    expect(run(flipOneByte(c, "debtorSig").case).out).toMatchObject({ ok: false, failedAt: "debtors" });
+  });
+  it("refuses a leaf the STARK did not prove (re-signed by its debtor) at the constraints", () => {
+    const i = c.debtors!.findIndex((d) => d > 0);
+    const st = decodeStatement(c.statement);
+    const leaves = c.leaves!.slice();
+    leaves[i] = 12345n;
+    const sigs = c.debtorSigs!.slice();
+    sigs[i] = sign(k8[c.debtors![i] - 1].secretKey, leafMessage(st, st.epoch, 12345n));
+    expect(run({ ...c, leaves, debtorSigs: sigs }).out).toMatchObject({ ok: false, failedAt: "constraints" });
+  });
+  it("decodes v5's proveStaged and proveStagedFrom calldata (the Slots struct before the id)", () => {
+    const v = vec("stark-v5-small.json");
+    const slots = { leaves: (v.leaves as string[]).map(BigInt), debtors: (v.debtors as number[]).map(BigInt) };
+    const args = [v.statement, v.members, v.nets.map(BigInt), BigInt(v.commitment), "0x01", new Array(8).fill("0x"), slots, word(9n)];
+    const d = decodeProveCall(encodeFunctionData({ abi: ABI, functionName: "proveStaged", args: args as never }));
+    expect(d).toMatchObject({ via: "proveStaged", version: 5, id: word(9n) });
+    expect(d.leaves).toEqual(slots.leaves);
+    expect(d.debtors).toEqual(v.debtors);
+    const f = decodeProveCall(encodeFunctionData({ abi: ABI, functionName: "proveStagedFrom", args: [RELAYER, ...args] as never }));
+    expect(f).toMatchObject({ via: "proveStagedFrom", version: 5, uploader: RELAYER });
   });
 });

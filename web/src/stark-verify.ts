@@ -1,33 +1,35 @@
 // Every check NettingVerifier ran before marking a statement netting proven (docs/PROTOCOL.md §3.13), re-run here in
 // the order the contract runs them, reporting each as it passes: the statement binding, the operator's ML-DSA-87
-// signature, every member's cosign2 (v2) or cosign3 (v3, v4: eight member slots), then the STARK with core's TypeScript verifier (core/src/stark), step by step.
+// signature, every member's cosign2 (v2) or cosign3 (v3, v4, v5: eight member slots), v5's debtor signature on every
+// obligation's leaf, then the STARK with core's TypeScript verifier (core/src/stark), step by step.
 // Pure and synchronous: the page runs it in a Web Worker (stark-worker.ts); the tests run it directly.
 import { keccak256 } from "viem";
 import {
-  bytesToHex, cosign2Message, cosign3Message, decodeStatement, hexToBytes, paymentPlan, qorAddress, sha256, verify as mlDsaVerify,
+  bytesToHex, cosign2Message, cosign3Message, decodeStatement, hexToBytes, leafMessage, paymentPlan, qorAddress, sha256, verify as mlDsaVerify,
 } from "@setoff/core";
 import {
-  PARAMS_V1, PARAMS_V2, PARAMS_V3, PARAMS_V4, netproofMessage, proofFromWords, proofWordCount, verify as starkVerify, type PublicInputs, type VerifyStep,
+  PARAMS_V1, PARAMS_V2, PARAMS_V3, PARAMS_V4, PARAMS_V5, netproofMessage, proofFromWords, proofWordCount, verify as starkVerify, type PublicInputs, type VerifyStep,
 } from "@setoff/core/stark";
 
-export type CheckId = "binding" | "operator" | "members" | "format" | "transcript" | "constraints" | "pow" | "merkle" | "fri";
+export type CheckId = "binding" | "operator" | "members" | "debtors" | "format" | "transcript" | "constraints" | "pow" | "merkle" | "fri";
 
-export const CHECKS: { id: CheckId; label: string; why: string; v2only?: boolean }[] = [
+export const CHECKS: { id: CheckId; label: string; why: string; v2only?: boolean; v5only?: boolean }[] = [
   { id: "binding", label: "Statement binding", why: "scope qorechain-diana / setoff-1, H(statement), the proven count, and the payment plan recomputed from the proven nets (§3.3)" },
-  { id: "operator", label: "Operator's ML-DSA-87 signature", why: "under the key the verifier pinned at deployment (keccak256 of the registered key)" },
-  { id: "members", label: "Every member's co-signature (ML-DSA-87)", why: "each listed member signed C and the member order (cosign2 for court v7, cosign3 for courts v8 and v9), under the key the verifier pinned", v2only: true },
+  { id: "operator", label: "Operator's ML-DSA-87 signature", why: "under the key the verifier pinned at deployment (v5: the key MemberKeys assigns for the epoch)" },
+  { id: "members", label: "Every member's co-signature (ML-DSA-87)", why: "each listed member signed C and the member order (cosign2 for court v7, cosign3 for courts v8 to v10), under the key the verifier pinned (v5: MemberKeys)", v2only: true },
+  { id: "debtors", label: "Every debtor's signature on its obligation (ML-DSA-87)", why: "v5: for every proven obligation slot, its debtor signed \"SETOFF/v2/leaf\" | chain | rollup | epoch | L, L the slot's leaf the STARK exposes, under the key MemberKeys assigns", v2only: true, v5only: true },
   { id: "format", label: "Proof well formed", why: "the verifier's proof length, every value a canonical Stark252 element" },
   { id: "transcript", label: "Fiat–Shamir transcript", why: "Keccak-256 seeded with the public inputs (since v2 the parameter digest; v4 also the chain id and the verifier's address): challenges α, z, γ and the FRI β" },
-  { id: "constraints", label: "Constraints at z", why: "the AIR's transition and boundary constraints (78 + 13 for v1/v2, 114 + 23 for v3/v4) at the out-of-domain point equal H(z)" },
+  { id: "constraints", label: "Constraints at z", why: "the AIR's transition and boundary constraints (78 + 13 for v1/v2, 114 + 23 for v3/v4, 142 + 27 + 4 leaf constraints for v5) at the out-of-domain point equal H(z)" },
   { id: "pow", label: "Proof of work", why: "keccak256(transcript ‖ nonce) starts with the required zero bits" },
   { id: "merkle", label: "Merkle paths", why: "per query: the trace row, (H, R) (v4: salted leaves, distinct positions) and the FRI layers open against their committed roots" },
   { id: "fri", label: "FRI layers", why: "per query: the DEEP value, the folds by 2 (7 for v1/v2, 9 for v3/v4) and the remainder polynomial (degree < 32) agree" },
 ];
 
 export interface ProofCase {
-  version: 1 | 2 | 3 | 4;
+  version: 1 | 2 | 3 | 4 | 5;
   statement: Uint8Array;
-  members: Uint8Array[]; // 4 (v1, v2) or 8 (v3, v4) × 20 bytes
+  members: Uint8Array[]; // 4 (v1, v2) or 8 (v3, v4, v5) × 20 bytes
   nets: bigint[];
   commitment: bigint;
   operatorSignature: Uint8Array;
@@ -45,6 +47,11 @@ export interface ProofCase {
   operatorKeyHash: string; // pinned (0x)
   memberKeys: (Uint8Array | undefined)[]; // per slot
   memberKeyHashes: (string | undefined)[]; // pinned per slot (0x)
+  /** v5: per obligation slot, its leaf and its debtor's member slot + 1 (0: inactive), as proven. */
+  leaves?: bigint[];
+  debtors?: number[];
+  /** v5: per obligation slot, the debtor's attested ML-DSA-87 signature over its leaf (from the attestLeaves calldata). */
+  debtorSigs?: (Uint8Array | undefined)[];
 }
 
 export type CheckEvent =
@@ -106,7 +113,7 @@ function binding(c: ProofCase): string {
 
 function operator(c: ProofCase): string {
   if (!c.operatorKey) throw new Refused("operator", "the operator's registered key could not be read");
-  if (kHash(c.operatorKey) !== c.operatorKeyHash.toLowerCase()) throw new Refused("operator", "KeyChanged: the registered key is not the one the verifier pinned");
+  if (kHash(c.operatorKey) !== c.operatorKeyHash.toLowerCase()) throw new Refused("operator", c.version === 5 ? "KeyChanged: the key is not the one MemberKeys assigns for the epoch" : "KeyChanged: the registered key is not the one the verifier pinned");
   const h = sha256(c.statement);
   const msg = c.version >= 2 ? c.statement : netproofMessage(h, c.commitment, c.imageId);
   if (!mlDsaVerify(c.operatorKey, msg, c.operatorSignature)) throw new Refused("operator", c.version >= 2 ? "BadOperatorSignature: not over these statement bytes" : "BadOperatorSignature: not over SETOFF/v1/netproof | H(statement) | C | imageId");
@@ -135,6 +142,35 @@ function members(c: ProofCase): string {
   return `${n} of ${n} listed members signed "SETOFF/v1/${v3 ? "cosign3" : "cosign2"}" | court | H(statement) | C | members | image`;
 }
 
+/** v5: every active slot's debtor signed its leaf, under its member slot's key (the key MemberKeys assigns). */
+function debtors(c: ProofCase): string {
+  const st = decodeStatement(c.statement);
+  const leaves = c.leaves ?? [], ds = c.debtors ?? [];
+  if (leaves.length !== 64 || ds.length !== 64) throw new Refused("debtors", "BadSlots: a leaf and a debtor per obligation slot expected");
+  const seen = new Set<bigint>();
+  let n = 0;
+  for (let i = 0; i < 64; i++) {
+    const d = ds[i];
+    if (d === 0) {
+      if (leaves[i] !== 0n) throw new Refused("debtors", `BadSlots: slot ${i} is inactive with a leaf`);
+      continue;
+    }
+    const m = c.members[d - 1];
+    if (!m || ZERO(m)) throw new Refused("debtors", `BadSlots: slot ${i} names an unused member slot`);
+    if (seen.has(leaves[i])) throw new Refused("debtors", `DuplicateLeaf: slot ${i}`);
+    seen.add(leaves[i]);
+    const who = qorAddress(m);
+    const sig = c.debtorSigs?.[i];
+    if (!sig?.length) throw new Refused("debtors", `MissingDebtorSignature: slot ${i} (${who})`);
+    const key = c.memberKeys[d - 1];
+    if (!key) throw new Refused("debtors", `${who}: key could not be read`);
+    if (!mlDsaVerify(key, leafMessage(st, st.epoch, leaves[i]), sig)) throw new Refused("debtors", `BadDebtorSignature: slot ${i} (${who})`);
+    n++;
+  }
+  if (n !== st.count) throw new Refused("debtors", `BadSlots: ${n} active slots, the statement counts ${st.count}`);
+  return `${n} of ${st.count} obligations carry their debtor's signature over "SETOFF/v2/leaf" | chain | rollup | epoch ${st.epoch} | L`;
+}
+
 /** Runs every check in the contract's order; `emit` sees each one pass (or the one that fails). */
 export function runChecks(c: ProofCase, emit: (e: CheckEvent) => void = () => {}): Outcome {
   const t0 = performance.now();
@@ -149,11 +185,13 @@ export function runChecks(c: ProofCase, emit: (e: CheckEvent) => void = () => {}
     pass("binding", binding(c));
     pass("operator", operator(c));
     if (c.version >= 2) pass("members", members(c));
+    if (c.version === 5) pass("debtors", debtors(c));
 
-    const params = [PARAMS_V1, PARAMS_V2, PARAMS_V3, PARAMS_V4][c.version - 1];
+    const params = [PARAMS_V1, PARAMS_V2, PARAMS_V3, PARAMS_V4, PARAMS_V5][c.version - 1];
     const pub: PublicInputs = {
       statementHash: sha256(c.statement), commitment: c.commitment, count: decodeStatement(c.statement).count, nets: c.nets, members: c.members,
-      ...(c.version === 4 && c.verifier ? { domain: { chainId: c.evmChainId ?? 9800n, verifier: hexToBytes(c.verifier.replace(/^0x/, "")) } } : {}),
+      ...(c.version >= 4 && c.verifier ? { domain: { chainId: c.evmChainId ?? 9800n, verifier: hexToBytes(c.verifier.replace(/^0x/, "")) } } : {}),
+      ...(c.version === 5 ? { leaves: c.leaves ?? [], debtors: c.debtors ?? [] } : {}),
     };
     const expectWords = proofWordCount(params);
     if (c.words.length !== expectWords) throw new Refused("format", `the proof has ${c.words.length} words, this verifier's have ${expectWords}`);
@@ -196,9 +234,9 @@ export function runChecks(c: ProofCase, emit: (e: CheckEvent) => void = () => {}
 
 // ---------------------------------------------------------------- one flipped byte
 
-export type FlipTarget = "random" | "root" | "ood" | "nonce" | "trace" | "statement" | "operatorSig" | "memberSig";
+export type FlipTarget = "random" | "root" | "ood" | "nonce" | "trace" | "statement" | "operatorSig" | "memberSig" | "debtorSig";
 
-export const FLIPS: { id: FlipTarget; label: string; v2only?: boolean }[] = [
+export const FLIPS: { id: FlipTarget; label: string; v2only?: boolean; v5only?: boolean }[] = [
   { id: "random", label: "a random byte of the proof" },
   { id: "root", label: "the trace commitment (a Merkle root)" },
   { id: "ood", label: "an out-of-domain value T₀(z)" },
@@ -207,6 +245,7 @@ export const FLIPS: { id: FlipTarget; label: string; v2only?: boolean }[] = [
   { id: "statement", label: "the statement (last payment's amount)" },
   { id: "operatorSig", label: "the operator's signature" },
   { id: "memberSig", label: "a member's co-signature (cosign2 or cosign3)", v2only: true },
+  { id: "debtorSig", label: "a debtor's signature on its obligation's leaf (v5)", v2only: true, v5only: true },
 ];
 
 const flipWord = (w: bigint, byte: number) => w ^ (1n << BigInt(8 * byte)); // byte 0 = least significant
@@ -218,8 +257,8 @@ const flipWord = (w: bigint, byte: number) => w ^ (1n << BigInt(8 * byte)); // b
 export function flipOneByte(c: ProofCase, target: FlipTarget, rand: () => number = Math.random): { case: ProofCase; where: string } {
   const words = c.words.slice();
   const v3 = c.version >= 3;
-  const q0 = v3 ? 165 : 2 + 7 + 81 + 32 + 1;
-  const salt = c.version === 4 ? 1 : 0; // v4: each query starts with its trace leaf's salt
+  const q0 = c.version === 5 ? 201 : v3 ? 165 : 2 + 7 + 81 + 32 + 1;
+  const salt = c.version >= 4 ? 1 : 0; // v4, v5: each query starts with its trace leaf's salt
   const pickByte = () => Math.floor(rand() * 4);
   const flipAt = (i: number, what: string) => {
     const b = pickByte();
@@ -249,6 +288,13 @@ export function flipOneByte(c: ProofCase, target: FlipTarget, rand: () => number
       const sigs = c.memberSigs.slice();
       sigs[slot] = bytesFlip(sigs[slot], 1000);
       return { case: { ...c, memberSigs: sigs }, where: `member slot ${slot}'s ${v3 ? "cosign3" : "cosign2"}, byte 1000 of ${sigs[slot].length}` };
+    }
+    case "debtorSig": {
+      const ds = (c.debtorSigs ?? []).slice();
+      const slot = ds.findIndex((s) => !!s?.length);
+      if (slot < 0) return flipOneByte(c, "random", rand);
+      ds[slot] = bytesFlip(ds[slot]!, 1000);
+      return { case: { ...c, debtorSigs: ds }, where: `obligation slot ${slot}'s debtor signature, byte 1000 of ${ds[slot]!.length}` };
     }
     default: {
       const i = Math.floor(rand() * words.length);

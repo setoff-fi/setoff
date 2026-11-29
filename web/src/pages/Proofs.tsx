@@ -4,7 +4,8 @@
 // on-chain proof (the same commitment C); and the refusals: the malicious proof (InvalidProof) and the courts'
 // NettingNotProven before a proof.
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { bytesToHex, hexToBytes, qorAddress } from "@setoff/core";
+import { bytesToHex, decodeStatement, hexToBytes, qorAddress, sha256 } from "@setoff/core";
+import { keccak256 } from "viem";
 import { evidenceUrl, REPO, TESTNET_EVM_RPC } from "../config.ts";
 import { useChain } from "../data.tsx";
 import { pqcKey } from "../chain.ts";
@@ -13,7 +14,7 @@ import { qor, shortHash, who } from "../format.ts";
 import { routeParam } from "../tour.ts";
 import { PROVED, fetchBundle, verifyInBrowser, type BrowserStarkVerdict } from "../stark.ts";
 import {
-  VERIFIERS, listedMembers, readProbeRefusals, readProvenEpochs, rebuildProof, receiptSummary, verifierPins,
+  VERIFIERS, debtorSignatures, listedMembers, provenAtOf, readProbeRefusals, readProvenEpochs, rebuildProof, receiptSummary, storedKey, verifierPins,
   type ProbeRefusal, type ProvenEpoch, type VerifierInfo,
 } from "../stark-chain.ts";
 import { CHECKS, FLIPS, flipOneByte, type CheckEvent, type CheckId, type FlipTarget, type Outcome, type ProofCase } from "../stark-verify.ts";
@@ -168,15 +169,27 @@ async function buildCase(t: Target): Promise<{ c: ProofCase; rebuild: Rebuild }>
   const t0 = performance.now();
   const r = await rebuildProof(targetTx(t), v);
   const rebuild = { words: r.words.length, stageTxs: r.stageTxs, ms: performance.now() - t0 };
-  const pins = await verifierPins(v, listedMembers(r.call.members));
-  const operatorKey = await pqcKey(qorAddress(hexToBytes(pins.operator)));
-  const memberKeys = await Promise.all(r.call.members.map((m) => (m.every((b) => b === 0) ? undefined : pqcKey(qorAddress(m)))));
+  // v5: keys as MemberKeys assigned them for the statement's epoch when it was proven
+  const at = v.version === 5
+    ? { epoch: decodeStatement(r.call.statement).epoch, provenAt: await provenAtOf(v, `0x${bytesToHex(sha256(r.call.statement))}`) }
+    : undefined;
+  const pins = await verifierPins(v, listedMembers(r.call.members), at);
+  // a key the registry no longer returns (rotated after the epoch) comes from the verifier's key store
+  const keyOf = async (a: string, h?: string) => {
+    const k = await pqcKey(qorAddress(hexToBytes(a.replace(/^0x/, ""))));
+    if (v.version !== 5 || !h || (k && keccak256(k).toLowerCase() === h.toLowerCase())) return k;
+    return (await storedKey(v, h as `0x${string}`)) ?? k;
+  };
+  const operatorKey = await keyOf(pins.operator, pins.operatorKeyHash);
+  const memberKeys = await Promise.all(r.call.members.map((m) => (m.every((b) => b === 0) ? undefined : keyOf(`0x${bytesToHex(m)}`, pins.keyHashOf[`0x${bytesToHex(m)}`]))));
+  const debtorSigs = v.version === 5 && pins.signatures ? await debtorSignatures(v, pins.signatures, r.call, BigInt(r.tx.blockNumber), targetTx(t).toLowerCase()) : undefined;
   const c: ProofCase = {
     version: r.call.version, statement: r.call.statement, members: r.call.members, nets: r.call.nets, commitment: r.call.commitment,
     operatorSignature: r.call.operatorSignature, memberSigs: r.call.memberSigs, words: r.words,
     scope: { chainId: pins.chainId, rollupId: pins.rollupId }, imageId: hexToBytes(pins.imageId), court: pins.court, verifier: v.address,
     operatorKey, operatorKeyHash: pins.operatorKeyHash, memberKeys,
     memberKeyHashes: r.call.members.map((m) => pins.keyHashOf[`0x${bytesToHex(m)}`]),
+    ...(v.version === 5 ? { leaves: r.call.leaves, debtors: r.call.debtors, debtorSigs } : {}),
   };
   return { c, rebuild };
 }
@@ -208,7 +221,7 @@ function Verifier({ target, autoRun }: { target: Target; autoRun?: boolean }) {
   const seq = useRef(0);
   const zone = useRef<HTMLDivElement>(null);
   const v = verifierOf(target);
-  const steps = CHECKS.filter((c) => v.version >= 2 || !c.v2only);
+  const steps = CHECKS.filter((c) => (v.version >= 2 || !c.v2only) && (v.version >= 5 || !c.v5only));
   const expectRefusal = target.kind === "refusal";
   const reduced = typeof window !== "undefined" && window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
 
@@ -274,7 +287,7 @@ function Verifier({ target, autoRun }: { target: Target; autoRun?: boolean }) {
   const passed = out ? steps.filter((s) => run?.steps[s.id]?.state === "ok").length : 0;
   const failedLabel = out?.failedAt ? CHECKS.find((c) => c.id === out.failedAt)?.label : undefined;
   const where = dataSource() === "snapshot" ? "from the recorded chain responses shipped with this page" : "from qorechain-diana, live";
-  const flips = FLIPS.filter((f) => v.version >= 2 || !f.v2only);
+  const flips = FLIPS.filter((f) => (v.version >= 2 || !f.v2only) && (v.version >= 5 || !f.v5only));
 
   let stamp: { cls: string; top: string; big: string; count: string } | undefined;
   if (out?.ok) stamp = { cls: "verified", top: `NettingVerifier${v.version >= 2 ? `V${v.version}` : ""} · Stark252`, big: "Verified", count: `${passed} / ${steps.length} checks` };
