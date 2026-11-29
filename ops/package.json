@@ -30,6 +30,8 @@
     "proof:check": "tsx src/proof.ts --check",
     "archive": "tsx src/archive.ts",
     "fleet": "tsx src/fleet.ts",
+    "fleet:drill": "tsx src/race-drill.ts",
+    "race:probe": "tsx src/race-probe.ts",
     "timeline3": "tsx src/timeline3.ts",
     "registry": "tsx src/registry.ts",
     "daemon": "tsx src/daemon.ts",
