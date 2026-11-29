@@ -39,7 +39,7 @@ const TRADES: [string, string, string, string][] = [
 ];
 
 step("operator opens the epoch and seals its key to each member (ML-KEM-1024)", "open", "3600");
-for (const [d, c, q, memo] of TRADES) step(`${d} signs an obligation to ${c} (ML-DSA-87); the operator relays it sealed`, "oblige", d, c, q, memo);
+for (const [d, c, q, memo] of TRADES) step(`${d} signs an obligation to ${c} (ML-DSA-87); it posts it sealed from its own account`, "oblige", d, c, q, memo);
 step("operator publishes the net payment plan", "close");
 for (const m of ["member-a", "member-b", "member-c"]) step(`${m} recomputes the plan from the sealed obligations and co-signs`, "cosign", m);
 const r = await replayAs("member-a");
