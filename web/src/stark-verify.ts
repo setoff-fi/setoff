@@ -172,8 +172,10 @@ export function runChecks(c: ProofCase, emit: (e: CheckEvent) => void = () => {}
       if (!formatDone && id !== "format") pass("format", `${c.words.length} words`);
       throw new Refused(id, r.reason);
     }
-    pass("merkle", `${paths.toLocaleString("en-US")} paths over ${params.queries} queries`);
-    pass("fri", `${folds.toLocaleString("en-US")} folds + ${params.queries} remainder evaluations`);
+    // The two run together, query by query (as in the contract): one time for both.
+    const both = lap();
+    emit({ kind: "pass", id: "merkle", detail: `${paths.toLocaleString("en-US")} paths over ${params.queries} queries`, ms: both });
+    emit({ kind: "pass", id: "fri", detail: `${folds.toLocaleString("en-US")} folds + ${params.queries} remainder evaluations, in the same pass over the queries`, ms: 0 });
     return { ok: true, ms: performance.now() - t0 };
   } catch (e) {
     const id = e instanceof Refused ? e.id : "binding";

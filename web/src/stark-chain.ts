@@ -102,14 +102,12 @@ export async function rpc<T = unknown>(method: string, params: unknown[], bucket
     if (!(key in f)) throw new Error(`not in the proof recording: ${method}`);
     return f[key] as T;
   }
-  const node = typeof window === "undefined";
+  // The public RPC rate-limits: reads are spaced (about four a second from the recorder, eight from a browser).
+  const gap = typeof window === "undefined" ? 250 : 120;
   for (let attempt = 0; ; attempt++) {
-    if (node) {
-      // The public RPC rate-limits: at most about four requests a second from the recorder.
-      const wait = lastCall + 250 - Date.now();
-      if (wait > 0) await sleep(wait);
-      lastCall = Date.now();
-    }
+    const at = Math.max(Date.now(), lastCall + gap);
+    lastCall = at;
+    if (at > Date.now()) await sleep(at - Date.now());
     try {
       const r = (await evmRpc(method, params)) as T;
       if (recorder) (recorder[bucket] ??= {})[key] = r;
@@ -414,4 +412,5 @@ export async function receiptSummary(hash: string): Promise<{ ok: boolean; gasUs
   }
 }
 
-export const evmMemberHex = (m: Uint8Array) => hex0x(m);
+/** The listed (non-zero) member slots of a prove call, as lower-case 0x addresses: what verifierPins reads keys for. */
+export const listedMembers = (members: Uint8Array[]): string[] => members.filter((m) => !ZERO20(m)).map((m) => hex0x(m).toLowerCase());
