@@ -20,7 +20,8 @@ STARK (Keccak-256 FRI over Stark252, no elliptic curve, no trusted setup) that t
 (statement, `C`, RISC Zero image); court v6 refuses `lock`/`claim` for any statement not proven. Security: 130 bits
 conjectured, about 76 proven classically; ≈ 65 conjectured, ≈ 38 proven against a quantum adversary (QROM).
 **Checked off chain:** that `C` holds the real debtor-signed obligations (the operator's signature over `C`, every
-member's recomputation, the [RISC Zero receipt](evidence/stark-netting.md)), and that no obligation was left out
+member's recomputation; a [RISC Zero receipt](evidence/stark-netting.md) proving it is being produced, none is published
+yet), and that no obligation was left out
 ([LIMITS §3, §5](LIMITS.md)).
 
 ## Verify it yourself, without a key
