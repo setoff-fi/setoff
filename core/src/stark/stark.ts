@@ -134,6 +134,12 @@ export interface ProveInput {
   statementHash: Uint8Array;
   nets: bigint[];
   members: Uint8Array[];
+  /**
+   * TESTS ONLY: a malicious prover. When the trace violates the AIR, instead of refusing, keep the low-degree part of
+   * the composition (degree < 4096) and commit to it, so every commitment, opening and FRI layer is consistent and only
+   * the out-of-domain identity H(z)·Z(z) = C(z) is false. A sound verifier must reject the result.
+   */
+  testOnlyForgeUnsatisfied?: boolean;
 }
 
 export function prove(input: ProveInput, onStep: (s: string) => void = () => {}): { proof: Proof; pub: PublicInputs } {
@@ -179,8 +185,13 @@ export function prove(input: ProveInput, onStep: (s: string) => void = () => {})
     const bd = boundaryConstraints(cur, ap);
     hEvals[i] = compose(tr, bd, xs[i], alphaPows, mul(sub(xs[i], LAST_ROW_POINT), zerofier[i]), bInv.map((b) => b[i]));
   }
-  const hCoeffs = interpolateOnCoset(hEvals, SHIFT);
-  for (let i = 1 << LOG_FRI_BOUND; i < LDE; i++) if (hCoeffs[i] !== 0n) throw new Error("the trace does not satisfy the AIR");
+  let hCoeffs = interpolateOnCoset(hEvals, SHIFT);
+  if (hCoeffs.some((c, i) => i >= 1 << LOG_FRI_BOUND && c !== 0n)) {
+    if (!input.testOnlyForgeUnsatisfied) throw new Error("the trace does not satisfy the AIR");
+    hCoeffs = hCoeffs.slice(0, 1 << LOG_FRI_BOUND);
+    const low = evaluateOnCoset(hCoeffs, LDE, SHIFT);
+    for (let i = 0; i < LDE; i++) hEvals[i] = low[i];
+  }
   const rCoeffs = Array.from({ length: 1 << LOG_FRI_BOUND }, randomElement);
   const rEvals = evaluateOnCoset(rCoeffs, LDE, SHIFT);
   onStep("composition");

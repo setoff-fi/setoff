@@ -72,9 +72,11 @@ export function proveEpoch(args: {
   statementBytes: Uint8Array;
   epochKey: Uint8Array;
   onStep?: (s: string) => void;
+  /** TESTS ONLY: claim these nets instead of the obligations' (a malicious prover, see ProveInput). */
+  testOnlyForgedNets?: Map<string, bigint>;
 }): EpochProof {
   const slots = memberSlots(args.opening);
-  const net = netsOf(args.obligations);
+  const net = args.testOnlyForgedNets ?? netsOf(args.obligations);
   const members = [...slots, ...new Array(MEMBERS - slots.length).fill("")];
   const { proof, pub } = prove(
     {
@@ -83,6 +85,7 @@ export function proveEpoch(args: {
       statementHash: sha256(args.statementBytes),
       nets: members.map((m) => (m ? net.get(m) ?? 0n : 0n)),
       members: members.map((m) => (m ? addr(m) : ZERO20)),
+      ...(args.testOnlyForgedNets ? { testOnlyForgeUnsatisfied: true } : {}),
     },
     args.onStep,
   );
