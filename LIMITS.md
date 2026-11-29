@@ -24,7 +24,7 @@ bug.
      cosign3 name court v8, which V4 refuses); no proof was sent for those, and their payments cannot be locked or
      claimed. Before: epochs 19, 20 and 24–28 under v1, where the link from `C` to the obligations rested on the
      operator's signature, not the members'; 21–23 not proven; 1–18 predate the proof
-     ([History](docs/HISTORY.md#netting-verifiers-v1-to-v3-and-courts-v6-to-v8)).
+     ([History](docs/HISTORY.md#netting-verifiers-v1-to-v4-and-courts-v6-to-v9)).
    - **Refusals on chain, with their reasons (V5).** Court v10's refusal of epoch 43's lock before the proof, a forged
      debtor signature, the staged proof without the debtors' signatures, and member-f's rotated-out key (by the verifier
      and by the court) were sent through `RevertProbe`, whose `CallRefused` event carries the revert data:
