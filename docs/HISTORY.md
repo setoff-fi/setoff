@@ -25,6 +25,45 @@ accepted after (`0x6dbd6b1b…94ba`); demo epoch 40 (5 trading members, 36 oblig
 proof with every commitment consistent refused (`0x4ffb21ec…20c9`, `InvalidProof`) and a one-word tamper refused at
 the first Merkle path (`0xfb7b003e…a40f`).
 
+### Court v9 and `NettingVerifierV4` on chain, step by step (moved from the README)
+
+A confidential epoch's obligations are readable only by its members. Its net plan is still checkable by anyone: every
+member co-signs, with ML-DSA-87, the commitment `C` it recomputed from the obligations it opened and the member order;
+the operator proves with an honest-verifier zero-knowledge STARK that the plan is the netting of the obligations
+committed by `C`; `NettingVerifierV4` checks the STARK and every member's co-signature on QoreChain's EVM and marks the
+statement netting proven, and court v9 requires it. V4 did not check the debtors' signatures on chain (V5 does).
+
+| Step (court v9, `NettingVerifierV4` `0x5cc11767…2b2b`) | Transaction | Result |
+|---|---|---|
+| Court v9 `lock`, epoch 37, **before** the proof | `0xa67f7a1717ddd8ded9180bf0d441fda82b84cff493e31dcd149562e88069e292` | reverted (no revert data on chain; an `eth_call` replay returns `NettingNotProven`, below) |
+| Confidential epoch 37, 3 trading members, 18 obligations: `proveStaged` (STARK v4 + operator + three co-signatures) | `0x5b425ebe8575c4d9cffbb06923c0bdf6bb55978c021954f9481ab4628e202af2` | netting proven, 21.4M gas (192M staging) |
+| Court v9 `lock`, epoch 37 payment 0 | `0x6dbd6b1b466182f9114ba7bd422ecd17577cf6b49aa81356ff9149bcb39294ba` | margin locked |
+| Demo epoch 40, **5 trading members, 36 obligations**: `proveStaged` with five co-signatures | `0xd07ad708dc4ad222681280555c3cc24d9d3a69733ba6b7c7b57ea9a2b4d25c60` | netting proven, 22.0M gas; lock refused before (`0x9c05fbca…4345`, replay as below), four payments locked after |
+| A forged proof with every commitment consistent (all 1,320 Merkle paths open; nets moved by 1 uqor), signed by the operator and the members | `0x4ffb21ec5d028660d6903801db90a11462b7edb6553ebb2c5fb57c61f1f920c9` | `InvalidProof` recorded on chain (ProofProbeV4's `ProveRefused` event); off chain, the TypeScript and Python verifiers locate it at the out-of-domain check |
+| A one-word tamper of epoch 37's proof | `0xfb7b003e1a9fcde04d6edbe5e03ed0d06f39fd35da74e046bf40845915cea40f` | `InvalidProof`, at the first Merkle path |
+
+A reverted transaction keeps no revert data on chain, so a refused lock's reason is shown by replaying it (same
+sender and calldata, the block before); `npm run proof:check` does this for every refusal it cites:
+
+```bash
+RPC=https://evm-testnet.qore.host T=0xa67f7a1717ddd8ded9180bf0d441fda82b84cff493e31dcd149562e88069e292
+cast call $(cast tx $T to --rpc-url $RPC) $(cast tx $T input --rpc-url $RPC) --from $(cast tx $T from --rpc-url $RPC) \
+  --block $(( $(cast tx $T blockNumber --rpc-url $RPC) - 1 )) --rpc-url $RPC   # reverted: 0xb832f8a9… = NettingNotProven
+```
+
+Court v10 needs no replay: its refusals go through `RevertProbe`, which records the reason as a `CallRefused` event.
+
+### The netting STARK off chain: RISC Zero receipts of epochs 29 and 19
+
+A RISC Zero succinct STARK receipt of confidential epoch 29, [`evidence/stark/epoch-29.json`](../evidence/stark/epoch-29.json),
+off-chain verified, checks the 6 debtors' ML-DSA-87 signatures inside the guest and shows that the `C`
+`NettingVerifierV2` proved commits to those signed, well-formed obligations, whose SHA-256 leaves fold to the
+statement's `obligationsHash` (guest image `2c29daa6…`, reproducible with `prover/reproduce-image-id.sh`, pinned by no
+deployed verifier); an earlier receipt of epoch 19, [`evidence/stark/epoch-19-nosig.json`](../evidence/stark/epoch-19-nosig.json),
+was proved **without the debtors' signatures** (image `f11b9e32…`, the one every deployed verifier pins;
+[`evidence/stark-netting.md`](../evidence/stark-netting.md)). Full record and the zero-knowledge argument:
+[`evidence/stark-onchain.md`](../evidence/stark-onchain.md); format: [`PROTOCOL.md`](PROTOCOL.md) §3.12–3.13.
+
 ## Epochs not proven, and why
 
 The current list is read from the chain by `npm run judge` (each verifier's `NettingProven` events). Coverage: <!-- n:netting.coverage -->25 of 49<!-- /n -->
