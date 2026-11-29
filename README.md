@@ -41,7 +41,7 @@ since epoch 19).
 
 **What the chain proves:** the netting of the obligations every member attested to, each signed by its debtor with
 ML-DSA-87 (checked on chain since epoch 43, court v10), is correct, for
-<!-- n:netting.proven -->21<!-- /n --> epochs so far (`npm run judge` lists them; why the others are not:
+<!-- n:netting.coverage -->21 of 45<!-- /n --> epochs so far (`npm run judge` lists them; why the others are not:
 [History](docs/HISTORY.md#epochs-not-proven-and-why)). **What it does not:** that the operator relayed every
 obligation (LIMITS §5); before epoch 43 (verifiers V1 to V4) the debtors' signatures were checked by members only
 ([LIMITS §3](LIMITS.md)). V5 makes public who the debtor of each obligation is (not the creditor or the amount).
@@ -151,7 +151,7 @@ Measured at native height 10,980,288 (EVM block 10,980,288), 2026-11-29 17:02 UT
 | `setoff-1` batches | 78 submitted, 71 finalized; 77 ML-DSA-87 anchors on L1 |
 | AnchorVerifier (Solidity, `pqcVerify`) | 72 `setoff-1` anchors recorded (`0xfb592327…`) |
 | AnchorRegistry (any rollup) | 48 anchors of 16 rollups recorded; 38 (15 rollups) attested final by a watchtower quorum |
-| Netting proven on chain (every `NettingVerifier`) | 21 statements (epochs not proven: 1–18, 21–23, 30, 32, 38): V1 epochs 19, 20, 24, 25, 26, 27, 28; V2 epochs 29, 31, 33, 34; V3 epochs 35, 36; V4 epochs 37, 39, 40, 41, 42; V5 epochs 43, 44, 45 ([evidence](evidence/stark-onchain.md)) |
+| Netting proven on chain (every `NettingVerifier`) | 21 of 45 epochs proven, 21 statements (not proven: 1–18, 21–23, 30, 32, 38): V1 epochs 19, 20, 24, 25, 26, 27, 28; V2 epochs 29, 31, 33, 34; V3 epochs 35, 36; V4 epochs 37, 39, 40, 41, 42; V5 epochs 43, 44, 45 ([evidence](evidence/stark-onchain.md)) |
 | Epochs opened | 45 (latest 45): 26 demo (readable with the published observer key), 19 confidential |
 | Daemon cycles logged | 27 in [`evidence/operations.jsonl`](evidence/operations.jsonl) (epochs 8–45) |
 | Withdrawals executed on L1 | 32 `MsgExecuteWithdrawal` for `setoff-1` |
