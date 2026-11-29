@@ -70,6 +70,42 @@ refusing another leaf, swapped debtors or leaves, an active slot claimed empty, 
 forged one `bad-signature`) and the vectors. `tools/test_stark_verify.py` (class `V5`) and
 `web/test/starkProofs.test.ts` (v5) check the same in Python and in the browser verifier.
 
+### Zero knowledge for V5: what changes from V4's argument
+
+The formal argument below ("Zero knowledge, stated formally", for NettingStarkV4) carries over to NettingStarkV5 with
+these changes; nothing else in it moves. Claim: NettingStarkV5 is statistically honest-verifier zero knowledge in the
+random-oracle model **relative to its public inputs**, which are V4's (H(statement), C, count, members, nets, the
+deployment) **plus, per obligation slot, its leaf `L_i` and its debtor value `d_i`** (member slot + 1, 0 for an
+inactive slot). The simulator S is given all of them; ε is V4's, ≤ (q_H + L)²/2^256 with L = 2 · 2^17 salted Merkle
+leaves.
+
+- *Trace (Lemma 1).* AIR_V5 has 78 columns instead of 60 (the 18 new ones hold each slot's leaf permutation
+  `hades(v, x, 0)`: its state, squares and cubes, on the block's round rows, then held), on the same 4,096 real rows
+  and 4,096 uniformly random rows per column. Lemma 1 is per column, so the width does not enter it: the verifier
+  still learns T at the 120 query points, their ω-successors, z and ω·z, |S| = 242 ≤ 4096, all off ⟨ω_4096⟩. The
+  private leaf input `x_i` lives only in real rows and is covered like any other witness value.
+- *Composition (Lemma 2).* V5 adds 4 leaf constraints on the leaf rows (the coset `LEAF_SHIFT·⟨LEAF_GEN⟩`, inside the
+  real rows): the trace's leaf lane and debtor value minus the Lagrange interpolants of the public `L_i` and `d_i`,
+  divided by that coset's vanishing polynomial. They read only the current row and public data, so H(x_i) and H(z) are
+  still fixed functions of the public inputs and of T at the points of Lemma 1; Z_leaf(z) ≠ 0 because z^4096 ≠ 1.
+- *FRI (Lemma 3), Merkle commitments (Lemma 4), challenges.* Unchanged: the same masking polynomial R, the same salted
+  Merkle leaves (a fresh 256-bit salt per row, unrelated to the obligation leaves `L_i`), the same distinct-query rule.
+  The transcript seed also absorbs the 64 `L_i` and 64 `d_i` (seed tag `SETOFF/v5/stark-netting`); S has them, so it
+  programs the oracle exactly as in V4.
+
+So a V5 proof reveals what its public inputs reveal, and V5's public inputs reveal more than V4's: **each slot's debtor,
+exactly** (so how many obligations each member owes in the epoch), and each slot's `L_i`. What `L_i` hides rests on
+a different argument from the proof's, and it is computational: `L_i = hades(v_i, x_i, 0)[0]`, with `v_i` packing the
+amount and the (debtor, creditor) slots and `x_i = SHA-256("SETOFF/v2/leaf-x" ‖ blind ‖ body) mod p`, `blind` derived
+from the epoch key. Without the epoch key `x_i` is a random-oracle output an outsider cannot compute, so `L_i` is a
+Poseidon image of (v_i, x_i) with a ≈ 251-bit unknown `x_i`; treating the Poseidon permutation, keyed by `x_i`, as a
+pseudorandom function (an assumption on Poseidon, not proved here), `L_i` tells nothing about the amount or the
+creditor. `C` is in the same position as in V4 (a Poseidon sponge salted from the epoch key). Outside the proof, the
+chain also holds each debtor's ML-DSA-87 signature over `L_i` (the `attestLeaves` calldata): a function of the
+debtor's key and of `L_i`, nothing more. What this does not hide: with the debtors public and the nets public, a small
+epoch narrows the possible obligation graphs further than V4 did (THREAT_MODEL, "What an outsider learns"). This
+argument, like V4's, is ours and not machine-checked.
+
 ## Epochs 37–42: salted leaves, distinct queries, one deployment per proof (NettingVerifierV4, court v9)
 
 `NettingVerifierV4` is NettingVerifierV3 (capacity 8 members and 64 obligations, every rule below) on `NettingStarkV4`, which adds
@@ -680,9 +716,9 @@ openings and remainder, and at each of the 36 query points x the trace row T(x),
 So the proof is honest-verifier zero knowledge, statistically up to the hash: a simulator given the public inputs can
 produce the same distribution (sample the 74 trace evaluations and f + R uniformly, solve the out-of-domain check for
 H(z), program the oracle). The commitment `C` is a keyed Poseidon sponge whose key (the salt) only epoch members
-know, so `C` itself hides the obligations from everyone else. On chain, therefore, nothing about a confidential
-epoch's obligations is learnt beyond the public nets (already public as the payment plan) and the count (already in
-the statement). This argument is ours and not machine-checked.
+know, so `C` itself hides the obligations from everyone else. On chain, therefore, this proof (V1) reveals nothing about a confidential
+epoch's obligations beyond the public nets (already public as the payment plan) and the count (already in
+the statement); V5 also makes each obligation's debtor public (see "Zero knowledge for V5" above). This argument is ours and not machine-checked.
 
 ## Tests
 
