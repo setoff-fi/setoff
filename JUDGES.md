@@ -70,7 +70,7 @@ Measured at native height 10,959,100 (EVM block 10,959,100), 2026-11-29 08:24 UT
 | ClearingCourt v5 | bond 300 QOR; margins member-a 40, member-b 40, member-c 40 QOR; 2-of-3 watchtowers; `firstEpoch` 13 |
 | Fleet audit | 2,263/2,263 batches of 16 qledger-v1 rollups reproduced (2,235 of 15 other rollups), 2026-11-28T20:01 UTC ([audit](evidence/fleet-audit.md)) |
 | Claims | 61/61 hold at height 10,938,098, 2026-11-28 23:54 UTC ([PROOF.md](PROOF.md)) |
-| Tests (declared in the test files) | core 30, ops 6, web 46, contracts 158 (Foundry), tools 11 (Python); 251 in all |
+| Tests (declared in the test files) | core 30, ops 6, web 46, contracts 169 (Foundry), tools 11 (Python); 262 in all |
 
 <!-- numbers:end -->
 
@@ -94,7 +94,7 @@ tampered netting STARK (reverted on chain), 25 replayed court attacks. A red-tea
 
 ## 6. Quality
 
-Tests declared in the repository: <!-- n:tests.total -->251<!-- /n --> in all, of which <!-- n:tests.contracts -->158<!-- /n -->
+Tests declared in the repository: <!-- n:tests.total -->262<!-- /n --> in all, of which <!-- n:tests.contracts -->169<!-- /n -->
 Foundry tests (incl. invariants and shared TypeScript/Solidity vectors); the split is in the block above. CI on every
 push (including `npm run docs:check`, which fails if a count in the docs is stale), a scheduled job that re-verifies the
 live deployment, deployed bytecode checked against the source, a CycloneDX CBOM, an MCP server, and

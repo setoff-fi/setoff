@@ -142,7 +142,7 @@ Measured at native height 10,959,100 (EVM block 10,959,100), 2026-11-29 08:24 UT
 | ClearingCourt v5 | bond 300 QOR; margins member-a 40, member-b 40, member-c 40 QOR; 2-of-3 watchtowers; `firstEpoch` 13 |
 | Fleet audit | 2,263/2,263 batches of 16 qledger-v1 rollups reproduced (2,235 of 15 other rollups), 2026-11-28T20:01 UTC ([audit](evidence/fleet-audit.md)) |
 | Claims | 61/61 hold at height 10,938,098, 2026-11-28 23:54 UTC ([PROOF.md](PROOF.md)) |
-| Tests (declared in the test files) | core 30, ops 6, web 46, contracts 158 (Foundry), tools 11 (Python); 251 in all |
+| Tests (declared in the test files) | core 30, ops 6, web 46, contracts 169 (Foundry), tools 11 (Python); 262 in all |
 
 <!-- numbers:end -->
 
@@ -281,7 +281,7 @@ bytecode is checked against the source in CI.
 | Path | What | Tests (declared in the test files) |
 |---|---|---|
 | [`core/`](core) | the protocol: encodings, ML-DSA-87 signing, netting, sealed posts, inbox replay | <!-- n:tests.core -->30<!-- /n -->, shared vectors |
-| [`contracts/`](contracts) | `ClearingCourt`, `AnchorVerifier`, `AnchorRegistry`, fail-closed `pqcVerify` / `pqcKeyStatus` | <!-- n:tests.contracts -->158<!-- /n --> Foundry, incl. invariants and fuzzing |
+| [`contracts/`](contracts) | `ClearingCourt`, `AnchorVerifier`, `AnchorRegistry`, fail-closed `pqcVerify` / `pqcKeyStatus` | <!-- n:tests.contracts -->169<!-- /n --> Foundry, incl. invariants and fuzzing |
 | [`ops/`](ops) | operator, members, watchtowers, mempool sentinel, fleet watch, court client, drills, `verify`, `proof`, `docs:numbers`, daemon, MCP | <!-- n:tests.ops -->6<!-- /n --> + live checks |
 | [`web/`](web) | the app | <!-- n:tests.web -->46<!-- /n --> |
 | [`tools/`](tools) | the independent Python check, with qledger-v1 re-executed in Python | <!-- n:tests.tools -->11<!-- /n --> unit (RDK vectors) + live checks |
