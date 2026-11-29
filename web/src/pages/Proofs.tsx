@@ -823,3 +823,30 @@ export function Proofs({ scope = "live" }: { scope?: Scope }) {
     </>
   );
 }
+
+/**
+ * The live verifier's latest proof, re-verified in this browser: for the Verify page. The listing and the proof come
+ * from the recording shipped with the page (stark/chain/), so the check finishes in a second or two; the Proofs page
+ * also re-reads them from the chain.
+ */
+export function LatestProofCheck() {
+  const [target, setTarget] = useState<Target>();
+  const [error, setError] = useState<string>();
+  useEffect(() => {
+    let gone = false;
+    readProvenEpochs("recorded", LIVE_VERIFIERS)
+      .then((es) => {
+        if (gone) return;
+        const e = es[es.length - 1];
+        if (e) setTarget({ kind: "epoch", e });
+        else setError("This build's recording holds no proof of the live verifier.");
+      })
+      .catch((e) => !gone && setError(`The proof recording could not be read: ${(e as Error).message}`));
+    return () => {
+      gone = true;
+    };
+  }, []);
+  if (error) return <ErrorNote message={error} />;
+  if (!target) return <p className="muted">Loading the latest proof's recording…</p>;
+  return <Verifier key={targetKey(target)} target={target} autoRun />;
+}

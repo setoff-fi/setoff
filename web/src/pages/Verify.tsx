@@ -6,6 +6,7 @@ import { REPO, TESTNET_EVM_RPC, evidenceUrl, explorerTx, isEvmHash } from "../co
 import { LIVE_COURT, LIVE_VERIFIER } from "../deployment.ts";
 import { shortHash } from "../format.ts";
 import { Section } from "../ui.tsx";
+import { LatestProofCheck } from "./Proofs.tsx";
 
 interface Row {
   req: string;
@@ -140,6 +141,10 @@ export function Verify() {
         </pre>
         <CopyButton text={JUDGE} label="Copy" />
       </div>
+
+      <Section title="The latest netting proof, verified in this browser" id="in-browser" aside={<a href="#/proofs">Every proof →</a>}>
+        <LatestProofCheck />
+      </Section>
 
       <Section title="The six requirements, and the STARK" id="requirements" aside={<a href={`${REPO}/blob/main/JUDGES.md`} target="_blank" rel="noreferrer">The same table in JUDGES.md</a>}>
         <table className="req-table">
