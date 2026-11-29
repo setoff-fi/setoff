@@ -35,6 +35,7 @@ transactions per requirement: [EVIDENCE.md](EVIDENCE.md); <!-- n:claims.total --
 
 1. **The operator reads every obligation**, and nothing proves it relayed all of them ([LIMITS](LIMITS.md) §1, §5).
 2. **V5 reveals each obligation's debtor** (how many each member owes, not to whom or how much); nets are public (§2).
+   A V6 that hides debtors and raises the figures to 128/85 is designed and tested on the `v6-prototype` branch ([docs/V6-DESIGN.md there](https://github.com/setoff-fi/setoff/blob/v6-prototype/docs/V6-DESIGN.md)); not deployed.
 3. **One team runs every role** (operator, members, watchtowers, the `rogue` submitter of the drills), `watchtower-ci`
    included: it runs on GitHub's runners, but we generated its seed and a copy stays on our machine, so it is not an
    independent watchtower (§4); the EVM relayer signs with secp256k1 and carries data (§9, §19).
@@ -49,3 +50,4 @@ transactions per requirement: [EVIDENCE.md](EVIDENCE.md); <!-- n:claims.total --
      key could take what is in transit, not what the court holds (§7, §19).
 5. **Security ≈ 125 bits classically, ≈ 83.6 quantum as a heuristic** ([derivation](docs/SECURITY.md)); reviewed
    internally, not audited; testnet only (§11). Earlier courts and verifiers: [History](docs/HISTORY.md).
+   A V6 that hides debtors and raises the figures to 128/85 is designed and tested on the `v6-prototype` branch ([docs/V6-DESIGN.md there](https://github.com/setoff-fi/setoff/blob/v6-prototype/docs/V6-DESIGN.md)); not deployed.

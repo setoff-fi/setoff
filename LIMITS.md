@@ -19,6 +19,7 @@ bug.
    Epochs 37–42 (court v9, `NettingVerifierV4`) had the same checks without the debtors' signatures.
    - **What V5 reveals beyond V4:** each obligation slot's debtor (so how many obligations each member owes in the
      epoch; not to whom, not how much) and its leaf, which is hiding without the epoch key.
+     A V6 that hides debtors and raises the figures to 128/85 is designed and tested on the `v6-prototype` branch ([docs/V6-DESIGN.md there](https://github.com/setoff-fi/setoff/blob/v6-prototype/docs/V6-DESIGN.md)); not deployed.
    - **Which epochs** (`NettingProven` events; `npm run judge` lists them): from epoch 29, every epoch except **30**
      (two of its three co-signatures are the pre-v2 form, which V2 refuses), **32** (no statement) and **38** (its
      cosign3 name court v8, which V4 refuses); no proof was sent for those, and their payments cannot be locked or
@@ -47,6 +48,7 @@ bug.
      derived QROM bound: min(FRI halved ≈ 102.5, Keccak-256 under BHT ≈ 85, the binding of `C` under BHT ≈ 83.6).
      The derivation, for every version, is in [`docs/SECURITY.md`](docs/SECURITY.md). The verifier is our code,
      reviewed internally ([audit](evidence/stark-audit.md)), not externally audited.
+     A V6 that hides debtors and raises the figures to 128/85 is designed and tested on the `v6-prototype` branch ([docs/V6-DESIGN.md there](https://github.com/setoff-fi/setoff/blob/v6-prototype/docs/V6-DESIGN.md)); not deployed.
    - **Not shown on chain:** that the operator relayed every obligation it received or listed every trading member (§5;
      an omitted member co-signs nothing and sees the mismatch from its own replay); the validity rules outside
      arithmetic (`(debtor, seq)` freshness, the epoch's gross cap, scope): members check them (a debtor's signature
