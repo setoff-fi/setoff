@@ -16,32 +16,32 @@
       "at": "2026-11-29 16:18 UTC"
     },
     "fleet": {
-      "reproduced": 2263,
-      "batches": 2263,
+      "reproduced": 2731,
+      "batches": 2731,
       "rollups": 16,
-      "otherReproduced": 2235,
-      "otherBatches": 2235,
+      "otherReproduced": 2660,
+      "otherBatches": 2660,
       "otherRollups": 15,
-      "at": "2026-11-28T20:01 UTC"
+      "at": "2026-11-29T15:56 UTC"
     }
   },
   "chain": {
-    "nativeHeight": 10978894,
-    "evmBlock": 10978894,
-    "at": "2026-11-29 16:28 UTC",
+    "nativeHeight": 10979838,
+    "evmBlock": 10979838,
+    "at": "2026-11-29 16:51 UTC",
     "rollup": {
-      "batches": 71,
+      "batches": 75,
       "finalized": 71,
-      "anchors": 70
+      "anchors": 74
     },
     "anchorVerifier": {
       "address": "0xfb59232790d3ed23117c59e61d3d10c8bce35984",
-      "recorded": 69
+      "recorded": 72
     },
     "anchorRegistry": {
-      "recorded": 41,
+      "recorded": 44,
       "recordedRollups": 16,
-      "final": 35,
+      "final": 37,
       "finalRollups": 14
     },
     "epochs": {
@@ -85,7 +85,7 @@
     },
     "withdrawalsExecuted": 32,
     "netting": {
-      "proven": 20,
+      "proven": 21,
       "epochs": [
         19,
         20,
@@ -106,7 +106,8 @@
         41,
         42,
         43,
-        44
+        44,
+        45
       ],
       "verifiers": [
         {
@@ -158,10 +159,11 @@
         {
           "key": "nettingVerifierV5",
           "address": "0x9bf73f4289a65eff580be16469386e862571d1b9",
-          "proven": 2,
+          "proven": 3,
           "epochs": [
             43,
-            44
+            44,
+            45
           ]
         }
       ]

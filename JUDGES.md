@@ -33,8 +33,8 @@ EVM: `cast receipt <hash> --rpc-url https://evm-testnet.qore.host`; native: `htt
 
 `python3 tools/stark_verify.py 43` (an independent Python verifier) rebuilds each V5 proof from its staging calldata and
 re-checks the STARK and every ML-DSA-87 signature (operator, 6 members, 30 debtors) under `MemberKeys`' keys.
-**Which epochs are proven** (`NettingProven`; `npm run judge` lists them): <!-- n:netting.proven -->20<!-- /n --> so far, epochs
-<!-- n:netting.ranges -->19–20, 24–29, 31, 33–37, 39–44<!-- /n -->. Not proven: <!-- n:netting.notProven -->1–18, 21–23, 30, 32, 38<!-- /n -->
+**Which epochs are proven** (`NettingProven`; `npm run judge` lists them): <!-- n:netting.proven -->21<!-- /n --> so far, epochs
+<!-- n:netting.ranges -->19–20, 24–29, 31, 33–37, 39–45<!-- /n -->. Not proven: <!-- n:netting.notProven -->1–18, 21–23, 30, 32, 38<!-- /n -->
 ([why](docs/HISTORY.md#epochs-not-proven-and-why)). Court v9 / `NettingVerifierV4` (epochs 37–42) and earlier: [History](docs/HISTORY.md).
 
 ## On chain and off chain

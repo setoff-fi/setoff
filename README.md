@@ -41,7 +41,7 @@ since epoch 19).
 
 **What the chain proves:** the netting of the obligations every member attested to, each signed by its debtor with
 ML-DSA-87 (checked on chain since epoch 43, court v10), is correct, for
-<!-- n:netting.proven -->20<!-- /n --> epochs so far (`npm run judge` lists them; why the others are not:
+<!-- n:netting.proven -->21<!-- /n --> epochs so far (`npm run judge` lists them; why the others are not:
 [History](docs/HISTORY.md#epochs-not-proven-and-why)). **What it does not:** that the operator relayed every
 obligation (LIMITS §5); before epoch 43 (verifiers V1 to V4) the debtors' signatures were checked by members only
 ([LIMITS §3](LIMITS.md)). V5 makes public who the debtor of each obligation is (not the creditor or the amount).
@@ -144,19 +144,19 @@ Every count below is generated, never typed: values in [`docs/numbers.json`](doc
 
 <!-- numbers:start -->
 
-Measured at native height 10,978,894 (EVM block 10,978,894), 2026-11-29 16:28 UTC, by `npm run docs:numbers`; repo numbers re-counted by `npm run docs:check` in CI.
+Measured at native height 10,979,838 (EVM block 10,979,838), 2026-11-29 16:51 UTC, by `npm run docs:numbers`; repo numbers re-counted by `npm run docs:check` in CI.
 
 | What | Value |
 |---|---|
-| `setoff-1` batches | 71 submitted, 71 finalized; 70 ML-DSA-87 anchors on L1 |
-| AnchorVerifier (Solidity, `pqcVerify`) | 69 `setoff-1` anchors recorded (`0xfb592327…`) |
-| AnchorRegistry (any rollup) | 41 anchors of 16 rollups recorded; 35 (14 rollups) attested final by a watchtower quorum |
-| Netting proven on chain (every `NettingVerifier`) | 20 statements (epochs not proven: 1–18, 21–23, 30, 32, 38): V1 epochs 19, 20, 24, 25, 26, 27, 28; V2 epochs 29, 31, 33, 34; V3 epochs 35, 36; V4 epochs 37, 39, 40, 41, 42; V5 epochs 43, 44 ([evidence](evidence/stark-onchain.md)) |
+| `setoff-1` batches | 75 submitted, 71 finalized; 74 ML-DSA-87 anchors on L1 |
+| AnchorVerifier (Solidity, `pqcVerify`) | 72 `setoff-1` anchors recorded (`0xfb592327…`) |
+| AnchorRegistry (any rollup) | 44 anchors of 16 rollups recorded; 37 (14 rollups) attested final by a watchtower quorum |
+| Netting proven on chain (every `NettingVerifier`) | 21 statements (epochs not proven: 1–18, 21–23, 30, 32, 38): V1 epochs 19, 20, 24, 25, 26, 27, 28; V2 epochs 29, 31, 33, 34; V3 epochs 35, 36; V4 epochs 37, 39, 40, 41, 42; V5 epochs 43, 44, 45 ([evidence](evidence/stark-onchain.md)) |
 | Epochs opened | 45 (latest 45): 26 demo (readable with the published observer key), 19 confidential |
 | Daemon cycles logged | 26 in [`evidence/operations.jsonl`](evidence/operations.jsonl) (epochs 8–41) |
 | Withdrawals executed on L1 | 32 `MsgExecuteWithdrawal` for `setoff-1` |
 | ClearingCourt v10 (live) | `lock`/`claim` only for netting-proven statements; bond 300 QOR; margins member-a 40, member-b 40, member-c 40, member-d 20, member-e 20, member-f 20 QOR (total 300 QOR); 2-of-4 watchtowers; `firstEpoch` 43 |
-| Fleet audit | 2,263/2,263 batches of 16 qledger-v1 rollups reproduced (2,235 of 15 other rollups), 2026-11-28T20:01 UTC ([audit](evidence/fleet-audit.md)) |
+| Fleet audit | 2,731/2,731 batches of 16 qledger-v1 rollups reproduced (2,660 of 15 other rollups), 2026-11-29T15:56 UTC ([audit](evidence/fleet-audit.md)) |
 | Claims | 111/111 hold at height 10,978,491, 2026-11-29 16:18 UTC ([PROOF.md](PROOF.md)) |
 | Tests (declared in the test files) | core 68, ops 6, web 109, contracts 328 (Foundry), tools 41 (Python); 552 in all |
 
@@ -167,7 +167,7 @@ Measured at native height 10,978,894 (EVM block 10,978,894), 2026-11-29 16:28 UT
 <td width="25%" align="center"><h3>88%</h3>of the value never moves<br><sub>8 obligations, 20.33 QOR → 2 transfers, 2.49 QOR (one daemon cycle)</sub></td>
 <td width="25%" align="center"><h3>591 ms</h3>to judge a forged batch from the mempool<br><sub>a drill with our own rogue submitter; timing from our log, the upheld challenge on chain</sub></td>
 <td width="25%" align="center"><h3>0 bytes</h3>of an obligation readable without an epoch key<br><sub>who owes whom, how much, why: sealed (demo epochs are opened on purpose)</sub></td>
-<td width="25%" align="center"><h3><!-- n:registry.rollups -->16<!-- /n --> rollups</h3>with anchors notarised on the EVM lane<br><sub><!-- n:fleet.otherBatches -->2,235<!-- /n --> batches of <!-- n:fleet.otherRollups -->15<!-- /n --> other rollups re-executed</sub></td>
+<td width="25%" align="center"><h3><!-- n:registry.rollups -->16<!-- /n --> rollups</h3>with anchors notarised on the EVM lane<br><sub><!-- n:fleet.otherBatches -->2,660<!-- /n --> batches of <!-- n:fleet.otherRollups -->15<!-- /n --> other rollups re-executed</sub></td>
 </tr>
 </table>
 
@@ -248,12 +248,12 @@ Stated plainly in [`LIMITS.md`](LIMITS.md). The main ones:
 - **[`AnchorRegistry`](evidence/anchor-registry.md): a notary for any rollup.** Anyone can record any rollup's anchor:
   the contract rebuilds the v2 anchor bytes and checks the creator's ML-DSA-87 signature with `pqcVerify`. A
   watchtower quorum then attests that the batch **finalized**, so a contract can tell "signed" from "final"; a creator
-  that signed two roots for one height is latched as conflicted. Recorded so far: <!-- n:registry.recorded -->41<!-- /n -->
-  anchors of <!-- n:registry.rollups -->16<!-- /n --> rollups, <!-- n:registry.final -->35<!-- /n --> of them
+  that signed two roots for one height is latched as conflicted. Recorded so far: <!-- n:registry.recorded -->44<!-- /n -->
+  anchors of <!-- n:registry.rollups -->16<!-- /n --> rollups, <!-- n:registry.final -->37<!-- /n --> of them
   (<!-- n:registry.finalRollups -->14<!-- /n --> rollups) attested final by our watchtowers. Every record so far was
   sent by our relayer; the contract is open to anyone.
 - **Our watchtower checks the rest of the network.** In the [last audit](evidence/fleet-audit.md), the batches of the
-  other qledger-v1 rollups were re-executed and reproduced (<!-- n:fleet.other -->2,235 of 2,235<!-- /n -->,
+  other qledger-v1 rollups were re-executed and reproduced (<!-- n:fleet.other -->2,660 of 2,660<!-- /n -->,
   from <!-- n:fleet.otherRollups -->15<!-- /n --> rollups with batches), including a 21,858-entry inbox and posts wrapped in
   authz `MsgExec` that the RDK's reader cannot see (our second reader, `ops/src/inbox2.ts`); the mempool watch covers
   every qledger-v1 rollup.
