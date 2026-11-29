@@ -230,7 +230,7 @@
     "verifier": "0xa1dda7ed9f0a4af7b1c42f59e11c0e082321b733",
     "note": "ProofProbeV2: records why NettingVerifierV2 refused a proof (ProveRefused with the selector) in a successful transaction"
   },
-  "relayerWindowNote": "the EVM window allows at most 16 targets: every contract of this file except retiredClearingCourt, nettingGate, proofProbe, anchorVerifierV1, clearingCourtV2, anchorVerifierV2, proofProbeV3 (retired; the relayer no longer sends to them)",
+  "relayerWindowNote": "the EVM window allows at most 16 targets: every contract of this file except retiredClearingCourt, nettingGate, proofProbe, anchorVerifierV1, clearingCourtV2, anchorVerifierV2, proofProbeV3, clearingCourtV5 (retired; the relayer no longer sends to them)",
   "nettingVerifierV3": {
     "address": "0xcceee0453a1984243d7469c178c5f810e3f83f8b",
     "deployTx": "0x5f071d9e122e19ca40d0af00eea157cea2b031f237de0a524427770e95a63ae8",
@@ -306,7 +306,8 @@
     "anchorVerifierV1",
     "clearingCourtV2",
     "anchorVerifierV2",
-    "proofProbeV3"
+    "proofProbeV3",
+    "clearingCourtV5"
   ],
   "nettingVerifierV4": {
     "address": "0x5cc1176773e7af06d8573ec62d66181fc9182b2b",
@@ -377,5 +378,12 @@
     "gasUsed": "1000000",
     "verifier": "0x5cc1176773e7af06d8573ec62d66181fc9182b2b",
     "note": "ProofProbeV4: records why NettingVerifierV4 refused a proof (ProveRefused with the selector) in a successful transaction"
+  },
+  "memberKeys": {
+    "address": "0x7ea028a55693ac66d87549e6540c77c246226759",
+    "deployTx": "0x011683f5c0aed3da57a0b2a5da1895181639885242c69dc63b925b0f67b46010",
+    "block": 10971121,
+    "gasUsed": "1500000",
+    "note": "MemberKeys: owner-less ML-DSA-87 key re-pinning per (court, account): the old key signs SETOFF/v1/rotate | court | account | oldKeyHash | newKeyHash | effectiveEpoch (pqcVerify), the new key must be the account's registry key (pqcKeyStatus, possession proven); courts and verifiers read keyHashFor / verifyAt"
   }
 }
