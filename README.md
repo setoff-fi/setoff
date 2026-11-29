@@ -179,11 +179,11 @@ Every count below is generated, never typed: values in [`docs/numbers.json`](doc
 
 <!-- numbers:start -->
 
-Measured at native height 10,985,073 (EVM block 10,985,073), 2026-11-29 18:59 UTC, by `npm run docs:numbers`; repo numbers re-counted by `npm run docs:check` in CI.
+Measured at native height 10,985,822 (EVM block 10,985,822), 2026-11-29 19:18 UTC, by `npm run docs:numbers`; repo numbers re-counted by `npm run docs:check` in CI.
 
 | What | Value |
 |---|---|
-| `setoff-1` batches | 90 submitted, 83 finalized; 89 ML-DSA-87 anchors on L1 |
+| `setoff-1` batches | 90 submitted, 84 finalized; 89 ML-DSA-87 anchors on L1 |
 | AnchorVerifier (Solidity, `pqcVerify`) | 89 `setoff-1` anchors recorded (`0xfb592327…`) |
 | AnchorRegistry (any rollup) | 56 anchors of 16 rollups recorded; 45 (15 rollups) attested final by a watchtower quorum |
 | Netting proven on chain (every `NettingVerifier`) | 25 of 49 epochs proven, 25 statements (not proven: 1–18, 21–23, 30, 32, 38): V1 epochs 19, 20, 24, 25, 26, 27, 28; V2 epochs 29, 31, 33, 34; V3 epochs 35, 36; V4 epochs 37, 39, 40, 41, 42; V5 epochs 43, 44, 45, 46, 47, 48, 49 ([evidence](evidence/stark-onchain.md)) |
@@ -191,9 +191,9 @@ Measured at native height 10,985,073 (EVM block 10,985,073), 2026-11-29 18:59 UT
 | Daemon cycles logged | 28 in [`evidence/operations.jsonl`](evidence/operations.jsonl) (epochs 8–46) |
 | Net payments applied by qledger | 95 of 99 (268.56 of 283.56 QOR), inbox re-executed entry by entry; not applied: 5#0, 5#1, 6#0, 47#1; 19 paid late ([late payments](evidence/late-payments.md)) |
 | Withdrawals executed on L1 | 55 `MsgExecuteWithdrawal` for `setoff-1` |
-| ClearingCourt v10 (live) | `lock`/`claim` only for netting-proven statements; bond 300 QOR; margins member-a 40, member-b 40, member-c 40, member-d 20, member-e 20, member-f 20 QOR (total 300 QOR); 2-of-4 watchtowers; `firstEpoch` 43 |
+| ClearingCourt v10 (live) | `lock`/`claim` only for netting-proven statements; bond 300 QOR; margins member-a 40, member-b 40, member-c 40, member-d 17.5, member-e 20, member-f 20 QOR (total 297.5 QOR); 2-of-4 watchtowers; `firstEpoch` 43 |
 | Fleet audit | 2,731/2,731 batches of 16 qledger-v1 rollups reproduced (2,660 of 15 other rollups), 2026-11-29T15:56 UTC ([audit](evidence/fleet-audit.md)) |
-| Claims | 120/120 hold at height 10,985,072, 2026-11-29 18:59 UTC ([PROOF.md](PROOF.md)) |
+| Claims | 130/130 hold at height 10,985,784, 2026-11-29 19:17 UTC ([PROOF.md](PROOF.md)) |
 | Tests (declared in the test files) | core 68, ops 8, web 113, contracts 328 (Foundry), tools 41 (Python); 558 in all |
 
 <!-- numbers:end -->
@@ -247,7 +247,8 @@ Every outcome is a transaction, including the races we lost.
 | An obligation slot whose debtor never signed it (V5) | `DebtorSignatures` refuses a forged debtor signature (`0x90b6ca90…b8d0`, `BadDebtorSignature`), `NettingVerifierV5` refuses the staged proof without the debtors' signatures (`0x880ce88c…8a51`, `MissingDebtorSignature`); both reasons are `RevertProbe` events | [netting STARK](evidence/stark-onchain.md) |
 | A member's rotated-out key (V5, court v10) | from the rotation's epoch, the old key's leaf signature (`0x3a55404f…430b`) and co-signature (`0x424f8534…32ef`, `BadCosignature`) are refused; the new key's are accepted | [key rotation](evidence/key-rotation.md) |
 | Operator signs two plans for one epoch | members co-sign only the honest one; bond slashed on court v5 (epoch 17): 10% to the reporter, **90% burned**; the same evidence refused after a new bond (`AlreadySlashed`) | [court](evidence/court.md) |
-| Debtor does not pay | creditor paid from the debtor's margin after the dispute window | [court](evidence/court.md) |
+| Debtor does not pay | creditor paid from the debtor's margin after the dispute window: on court v10, member-e's claim on member-d's unpaid 2.5 QOR of epoch 47 executed (`0x92e2f287…00b3`) and withdrawn to member-e (`0xe13b874b…2c58`); `execute` inside the window refused (`DisputeWindowOpen`, via `RevertProbe`) | [court v10](evidence/court-v10.md), [court](evidence/court.md) |
+| A claim on a payment the debtor made | court v10 cancels it with 2 of its 4 watchtowers' ML-DSA-87 attestations that the transfer is in a finalized batch (epoch 47, `0x17b18cbc…6444`), before it can execute; a claim on a statement not yet proven is refused (`NettingNotProven`, via `RevertProbe`) | [court v10](evidence/court-v10.md) |
 | Debtor posts a transfer it cannot fund | the ledger skips it; the watchtowers refuse to attest it; the claim is executed | [court](evidence/court.md) |
 | One lying watchtower tries to cancel a valid claim | `QuorumNotMet` | [court](evidence/court.md) |
 | Forged or replayed margin withdrawal | `BadMemberSignature`, `BadNonce` | [court](evidence/court.md) |
@@ -353,7 +354,7 @@ bytecode is checked against the source in CI.
 | [`web/`](web) | the app | <!-- n:tests.web -->113<!-- /n --> |
 | [`tools/`](tools) | a second implementation in Python by the same team (no shared code): the signature and anchor check with qledger-v1 re-executed, and the netting STARK verifier | <!-- n:tests.tools -->41<!-- /n --> unit (RDK vectors) + live checks |
 | [`docs/`](docs) | [protocol](docs/PROTOCOL.md), [metrics](docs/METRICS.md), [numbers](docs/numbers.json), [CBOM](docs/cbom.cdx.json) | |
-| [`evidence/`](evidence) | every drill and deployment ([index](EVIDENCE.md)), [`claims.json`](evidence/claims.json), the checked inbox archive | <!-- n:claims.total -->120<!-- /n --> claims |
+| [`evidence/`](evidence) | every drill and deployment ([index](EVIDENCE.md)), [`claims.json`](evidence/claims.json), the checked inbox archive | <!-- n:claims.total -->130<!-- /n --> claims |
 </details>
 
 <details>

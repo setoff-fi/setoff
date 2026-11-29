@@ -36,6 +36,7 @@ requirements and `npm run proof:check` re-reads every transaction cited in [`PRO
 - [`evidence/inbox/setoff-1.jsonl`](evidence/inbox/setoff-1.jsonl): the inbox archive, checked against every batch's data hash
 
 **Watchtower**
+- [`evidence/court-v10.md`](evidence/court-v10.md): court v10's first claims (demo epoch 47): member-d's unpaid 2.5 QOR claimed by member-e (`0x210c55df…3e8e`), executed from member-d's margin after the 4,200 s dispute window (`0x92e2f287…00b3`) and withdrawn to member-e (`0xe13b874b…2c58`); a false claim on member-f's paid payment cancelled by `watchtower-3` and `watchtower-4`'s PAID attestations, 2 of 4 seats (`0x17b18cbc…6444`); refused through `RevertProbe`: the claim before the proof (`NettingNotProven`, `0x54898365…e0c4`) and `execute` inside the dispute window (`DisputeWindowOpen`, `0x1dce78e9…b56e`)
 - [`evidence/fleet-audit.md`](evidence/fleet-audit.md): <!-- n:fleet.reproduced -->2,731/2,731<!-- /n --> batches of every qledger-v1 rollup reproduced (<!-- n:fleet.other -->2,660 of 2,660<!-- /n --> of the other rollups)
 - [`evidence/court.md`](evidence/court.md): payment attestations for a watchtower quorum (2 of 3 on court v5; court v10: 2 of 4); a lying watchtower refused (`QuorumNotMet`); epoch 17's equivocation slashed, 90% burned
 - [`evidence/watchtower-3.md`](evidence/watchtower-3.md): a watchtower with its own seed
@@ -64,11 +65,11 @@ requirements and `npm run proof:check` re-reads every transaction cited in [`PRO
 
 <!-- numbers:start -->
 
-Measured at native height 10,985,073 (EVM block 10,985,073), 2026-11-29 18:59 UTC, by `npm run docs:numbers`; repo numbers re-counted by `npm run docs:check` in CI.
+Measured at native height 10,985,822 (EVM block 10,985,822), 2026-11-29 19:18 UTC, by `npm run docs:numbers`; repo numbers re-counted by `npm run docs:check` in CI.
 
 | What | Value |
 |---|---|
-| `setoff-1` batches | 90 submitted, 83 finalized; 89 ML-DSA-87 anchors on L1 |
+| `setoff-1` batches | 90 submitted, 84 finalized; 89 ML-DSA-87 anchors on L1 |
 | AnchorVerifier (Solidity, `pqcVerify`) | 89 `setoff-1` anchors recorded (`0xfb592327…`) |
 | AnchorRegistry (any rollup) | 56 anchors of 16 rollups recorded; 45 (15 rollups) attested final by a watchtower quorum |
 | Netting proven on chain (every `NettingVerifier`) | 25 of 49 epochs proven, 25 statements (not proven: 1–18, 21–23, 30, 32, 38): V1 epochs 19, 20, 24, 25, 26, 27, 28; V2 epochs 29, 31, 33, 34; V3 epochs 35, 36; V4 epochs 37, 39, 40, 41, 42; V5 epochs 43, 44, 45, 46, 47, 48, 49 ([evidence](evidence/stark-onchain.md)) |
@@ -76,9 +77,9 @@ Measured at native height 10,985,073 (EVM block 10,985,073), 2026-11-29 18:59 UT
 | Daemon cycles logged | 28 in [`evidence/operations.jsonl`](evidence/operations.jsonl) (epochs 8–46) |
 | Net payments applied by qledger | 95 of 99 (268.56 of 283.56 QOR), inbox re-executed entry by entry; not applied: 5#0, 5#1, 6#0, 47#1; 19 paid late ([late payments](evidence/late-payments.md)) |
 | Withdrawals executed on L1 | 55 `MsgExecuteWithdrawal` for `setoff-1` |
-| ClearingCourt v10 (live) | `lock`/`claim` only for netting-proven statements; bond 300 QOR; margins member-a 40, member-b 40, member-c 40, member-d 20, member-e 20, member-f 20 QOR (total 300 QOR); 2-of-4 watchtowers; `firstEpoch` 43 |
+| ClearingCourt v10 (live) | `lock`/`claim` only for netting-proven statements; bond 300 QOR; margins member-a 40, member-b 40, member-c 40, member-d 17.5, member-e 20, member-f 20 QOR (total 297.5 QOR); 2-of-4 watchtowers; `firstEpoch` 43 |
 | Fleet audit | 2,731/2,731 batches of 16 qledger-v1 rollups reproduced (2,660 of 15 other rollups), 2026-11-29T15:56 UTC ([audit](evidence/fleet-audit.md)) |
-| Claims | 120/120 hold at height 10,985,072, 2026-11-29 18:59 UTC ([PROOF.md](PROOF.md)) |
+| Claims | 130/130 hold at height 10,985,784, 2026-11-29 19:17 UTC ([PROOF.md](PROOF.md)) |
 | Tests (declared in the test files) | core 68, ops 8, web 113, contracts 328 (Foundry), tools 41 (Python); 558 in all |
 
 <!-- numbers:end -->

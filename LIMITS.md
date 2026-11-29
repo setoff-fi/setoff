@@ -84,6 +84,8 @@ bug.
    it no seat; **court v10 seats it** as its fourth watchtower (with `watchtower-3`, `watchtower-4` and `watchtower`,
    quorum 2), so an attestation quorum can include a key that signs from GitHub's machines; it does not attest
    payments yet, and its seed's local copy means its key is not independent of us ([evidence](evidence/watchtower-ci.md)).
+   Court v10's one disproof on chain (epoch 47, [evidence](evidence/court-v10.md)) used `watchtower-3` and
+   `watchtower-4`: two of our own keys on one machine.
    The trading members have their own seeds too: member-d, -e, -f since their enrolment, member-a, -b, -c since epoch
    44 (until epoch 43 they derived from the operator's shared seed); all still run on our machine.
 5. **Censorship of obligations.** The operator could refuse to relay an obligation. The debtor and creditor both know
@@ -113,7 +115,11 @@ bug.
 14. **Bond withdrawal is not tied to epochs.** The operator's bond can leave after `withdrawalDelay` while an epoch
     is open; members should not trade while `pendingBondWithdrawal` is set. (Red-team L12.)
 15. **Claims on paid payments are public to open.** Statements and co-signatures are public, so anyone can open a
-    claim on a paid payment, which the debtor must disprove; the claim deadline bounds when. (Red-team L16.)
+    claim on a paid payment, which the debtor must disprove; the claim deadline bounds when. (Red-team L16.) On court
+    v10 this ran once (epoch 47): the disproof landed 11 minutes before the claim's `unlockAt`. A disproof is still
+    accepted after `unlockAt` while the claim is open, but anyone may `execute` it first; the watchtowers do not yet
+    watch for claims and disprove on their own: the disproof was sent by our drill script
+    ([evidence](evidence/court-v10.md)).
 16. **Key rotation is enforced by court v10 and NettingVerifierV5 only.** Both judge every signature by
     `MemberKeys.keyHashFor(court v10, account, epoch, provenAt)` (verifyAt for V5's checks): member-f rotated its key on
     QoreChain and in MemberKeys from epoch 44, epoch 44 was proven with its new key, and its old key was refused by both

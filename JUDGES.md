@@ -20,10 +20,11 @@ Check a transaction: native `curl https://api-testnet.qore.host/cosmos/tx/v1beta
 | ML-KEM data protection | Each epoch key sealed to every member's registered ML-KEM-1024 key (+ X25519 since epoch 19) | an epoch key envelope: `F4D1CEAF15C4CDBB62B4D54BBF4272947CF0ABD9B1672ACD17D9E1188AB514B9` (native) | `5. ML-KEM data protection` |
 | Threat model | [THREAT_MODEL.md](THREAT_MODEL.md): each threat with its defence and evidence; attacks run on testnet | a forged debtor signature refused (`BadDebtorSignature`): `0x90b6ca90c713c0ba298966e4ce86ca12fc58bc8b1eb1c5685f11e21a1114b8d0` (EVM) | `6. Threat model` (every row has a defence and an evidence link that resolves) |
 | STARK netting (beyond the six) | `NettingVerifierV5` checks the STARK, the operator's and every member's ML-DSA-87 signature and every debtor's; court v10 locks a payment only after | epoch 44, 6 members, 24 obligations: `0x0454c197ffa4d1dd0205c9dcffc674af1b2546f46dcba81ac19af5f0e0028f2d` (EVM) | `Netting proven on chain, per verifier` and `Debtor signatures` (<!-- n:netting.coverage -->25 of 49<!-- /n --> epochs) |
+| Claims and disputes (beyond the six) | Court v10 pays a creditor from the debtor's margin when a proven payment is left unpaid past its deadline and the 4,200 s dispute window, and cancels a claim on a paid payment with 2 of its 4 watchtowers' ML-DSA-87 attestations ([evidence](evidence/court-v10.md)) | epoch 47, member-d's unpaid 2.5 QOR paid to member-e: `0x92e2f287d1e06880f4828c5352b67f1079e3c15f0c1f27070896460028d200b3` (EVM); the false claim cancelled: `0x17b18cbc…6444` | none: `npm run proof:check` re-reads each step |
 
 A second, separate implementation (Python, same team): `python3 tools/stark_verify.py --all` rebuilds every proof that
 emitted `NettingProven` on chain from its calldata and re-checks the STARK and every ML-DSA-87 signature. More
-transactions per requirement: [EVIDENCE.md](EVIDENCE.md); 120 claims re-read by `npm run proof:check`: [PROOF.md](PROOF.md).
+transactions per requirement: [EVIDENCE.md](EVIDENCE.md); 130 claims re-read by `npm run proof:check`: [PROOF.md](PROOF.md).
 
 ## Five honest limits
 
