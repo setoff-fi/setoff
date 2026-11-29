@@ -1,0 +1,90 @@
+{
+  "epoch": 33,
+  "confidential": false,
+  "statementHash": "0x1545109b105b0615eda66219a1c5276789bb4be3486c98b44824dd9e165b37cb",
+  "obligationsHash": "0x31fd47e044da98bdfcdf52cc7848f72e0a37f58a2143d423b0011552712bc214",
+  "count": 5,
+  "members": [
+    "qor1hzlg85ctzu07v874mwjr0qmgtwtfzqxjz9q4ts",
+    "qor1jud6h285leqqpy282c5l7su96xrcveuuvutpue",
+    "qor1rega5keerdjfqr7rguvf2e80nenp5k8m6ppp7f",
+    ""
+  ],
+  "nets": [
+    "-6750000",
+    "250000",
+    "6500000",
+    "0"
+  ],
+  "commitment": "0x018ae5fd853f55421432a24c2577d55d5fdcb822ce30288aeda25c8026224062",
+  "proofBytes": 421216,
+  "verifierVersion": 2,
+  "cosignatures": [
+    {
+      "member": "qor1hzlg85ctzu07v874mwjr0qmgtwtfzqxjz9q4ts",
+      "sigSha256": "0xf7c947eedf2a0f6a64b024c1e108412adb26c4e33a9d3329b481aa42e070ccb3"
+    },
+    {
+      "member": "qor1jud6h285leqqpy282c5l7su96xrcveuuvutpue",
+      "sigSha256": "0x6c70158b00e974f6dbd177e8340280dd508016739b0f5b66ff3c346cbd9a1d1e"
+    },
+    {
+      "member": "qor1rega5keerdjfqr7rguvf2e80nenp5k8m6ppp7f",
+      "sigSha256": "0xa3ca47f7f963f8fde26136d1fc11e14c5a14c44e9442b53db83b48f8a9930d82"
+    }
+  ],
+  "verifier": "0xa1dda7ed9f0a4af7b1c42f59e11c0e082321b733",
+  "imageId": "0xf11b9e32782afecc9ab4d1771d4f3a38a2123565f0ba06ad654201d6a2a84c6e",
+  "stageTxs": [
+    {
+      "tx": "0xf72f67eae311a6553b5ef23703ff15b41c3884a0d016158d7fc4fb5dbff1399f",
+      "gasUsed": "10926831",
+      "block": "10967590"
+    },
+    {
+      "tx": "0xf7da7e2b451053ca4ba8ba0c63c4b2f793346a1dfe5078d0f5adc72e61966ad9",
+      "gasUsed": "10892955",
+      "block": "10967591"
+    },
+    {
+      "tx": "0x8210636b3d3ecf87d1d813ebcc0d19d93589e0828639da5ee2452f57e23df5a5",
+      "gasUsed": "10893123",
+      "block": "10967592"
+    },
+    {
+      "tx": "0xc24aae5516387947064ba496b55506ec3737e88d362be23a3d8001ca7ea059c3",
+      "gasUsed": "10892643",
+      "block": "10967593"
+    },
+    {
+      "tx": "0xda2e0f2ccb2a117a8f2fe4ea945170b00a8efb8bdbfc08c35ed7669b7fc7e070",
+      "gasUsed": "10893051",
+      "block": "10967594"
+    },
+    {
+      "tx": "0x5679210d344f3144c7aa8f086d5495d6235119f8f8ed5d59991970f696fc07bc",
+      "gasUsed": "10892823",
+      "block": "10967595"
+    },
+    {
+      "tx": "0xff0956c3fb8d362398d13afcb0fa19e87805cfcd8d617df40b3fb461727655fa",
+      "gasUsed": "10892511",
+      "block": "10967596"
+    },
+    {
+      "tx": "0xd123304283048071aafb75c6454be8c333d318f7766ef7980a13bba5d70f92c8",
+      "gasUsed": "10892715",
+      "block": "10967597"
+    },
+    {
+      "tx": "0xb477b1ca0373ef25831b2260f483be078dfc417896f70ff60ddc8ad7d25d4b62",
+      "gasUsed": "6383762",
+      "block": "10967598"
+    }
+  ],
+  "verifyTx": "0x054ff584e14d169463b40332697d1bec808a5f9100ec1222dd616b4153a2eaf8",
+  "verifyBlock": "10967599",
+  "verifyGas": "13000000",
+  "operatorSignatureSha256": "0xae0197347813ec50eaaa57e5780f03d8c13b160a3876fe1ff761c158bbd95e88",
+  "derivedFromChain": "written after the fact by tools/epoch_record.py from the NettingProven event, the proveStaged and stage calldata (STARK and ML-DSA-87 signatures re-verified); no proving time or pre-proof court refusal was recorded for this epoch"
+}

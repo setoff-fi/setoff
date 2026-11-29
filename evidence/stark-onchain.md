@@ -82,6 +82,13 @@ ProofProbeV3 retired for these three).
 is false; its three cosign3 name court v8 (`0x5110…76d5`), which V4 refuses (cosign3 names the court), so our submitter
 sent no proof, and court v9 cannot lock its payments.
 
+**Epoch 33** (demo, 5 obligations, V2) was proven outside the evidence tooling, so it had no record and no daemon log
+line; its record, [`evidence/stark/onchain-epoch-33.json`](stark/onchain-epoch-33.json), was rebuilt from the chain by
+`python3 tools/epoch_record.py 33 --demo` (the NettingProven event, the 9 stage transactions and the `proveStaged`
+calldata `0x054ff584e14d169463b40332697d1bec808a5f9100ec1222dd616b4153a2eaf8`, block 10967599; the STARK and the
+operator's and three members' ML-DSA-87 signatures re-verified before writing). It has no proving time and no
+pre-proof refusal, which the chain does not hold.
+
 **Confidential epoch 37 under v4: 3 trading members, 18 obligations** (opened 12:58 UTC, between daemon cycles):
 
 | Step | Transaction | Gas / size | Result |
