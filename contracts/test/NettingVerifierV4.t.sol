@@ -116,9 +116,9 @@ contract NettingVerifierV4Test is Base {
     // ------------------------------------------------------------ parameters, capacity and the honest proof
 
     function test_parametersAndVectorShape() public view {
-        assertEq(NettingStarkV4.QUERIES, 80);
+        assertEq(NettingStarkV4.QUERIES, 120);
         assertEq(NettingStarkV4.GRINDING_BITS, 26);
-        assertEq(NettingStarkV4.PROOF_WORDS, 165 + 80 * 224);
+        assertEq(NettingStarkV4.PROOF_WORDS, 165 + 120 * 224);
         assertEq(proof.length, NettingStarkV4.PROOF_WORDS);
         assertEq(sha256(statement), statementHash);
         assertEq(nv.MEMBERS(), 8);
@@ -194,7 +194,7 @@ contract NettingVerifierV4Test is Base {
         stageAll(id, proof, 1534);
         emit log_named_uint("staging gas, whole v4 proof", g - gasleft());
         assertEq(nv.stagedLength(address(this), id), proof.length);
-        assertEq(nv.stagedChunks(address(this), id).length, 24); // ceil(18085 / 767)
+        assertEq(nv.stagedChunks(address(this), id).length, 36); // ceil(27045 / 767)
         uint256[] memory back = nv.stagedProof(address(this), id);
         assertEq(keccak256(abi.encode(back)), keccak256(abi.encode(proof)));
         bytes[8] memory s = sigs();
@@ -496,10 +496,10 @@ contract NettingVerifierV4Test is Base {
         assertFalse(nv.verifyStark(statementHash, commitment, count, n, m, pr), "another chain");
     }
 
-    /// (b) The query positions the verifier derives are distinct: the proof's 80 queries open 80 distinct trace leaves
+    /// (b) The query positions the verifier derives are distinct: the proof's 120 queries open 120 distinct trace leaves
     /// (their salts differ: each leaf has its own random salt).
     function test_queriesOpenDistinctLeaves() public view {
-        for (uint256 a = 0; a < 80; a++) {
+        for (uint256 a = 0; a < NettingStarkV4.QUERIES; a++) {
             for (uint256 b = 0; b < a; b++) {
                 assertTrue(proof[NettingStarkV4.Q0 + a * NettingStarkV4.Q_STRIDE] != proof[NettingStarkV4.Q0 + b * NettingStarkV4.Q_STRIDE]);
             }

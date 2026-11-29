@@ -30,8 +30,8 @@ interface IStagedNettingVerifierV4 {
 contract ProofProbeV4 {
     IStagedNettingVerifierV4 public immutable verifier;
 
-    /// @notice Gas the probe requires before calling the verifier (proveStaged of a v4 proof needs about 16M).
-    uint256 public constant MIN_GAS = 22_000_000;
+    /// @notice Gas the probe requires before calling the verifier (proveStaged of a v4 proof, 120 queries, needs about 24M).
+    uint256 public constant MIN_GAS = 26_000_000;
 
     event ProveRefused(bytes32 indexed id, bytes4 indexed selector, bytes revertData, uint256 gasBefore);
     event ProveAccepted(bytes32 indexed id, bytes32 statementHash);

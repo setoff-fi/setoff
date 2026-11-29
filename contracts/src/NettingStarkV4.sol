@@ -5,7 +5,7 @@ pragma solidity ^0.8.24;
 /// @notice NettingStarkV3 (8 trading members, 64 obligations per epoch) with three hardenings, for NettingVerifierV4
 ///         (court v9): (a) every trace and (H, R) leaf is keccak256(salt ‖ values) with a 256-bit salt opened only at
 ///         the queried positions, so the commitments hide every unopened row without idealising unsalted leaves;
-///         (b) the 80 query positions are distinct (a repeated draw is redrawn from the transcript); (c) the seed binds
+///         (b) the 120 query positions are distinct (a repeated draw is redrawn from the transcript); (c) the seed binds
 ///         the EVM chain id and the address of the verifier contract running this code (block.chainid, address(this)),
 ///         so a proof is for one deployment only. It is the Solidity twin of core/src/stark/stark.ts with PARAMS_V4
 ///         (air.ts `AIR_V3`): DEEP-ALI + FRI over the Stark252 field
@@ -22,8 +22,8 @@ pragma solidity ^0.8.24;
 ///      16384, LDE 131072 on the coset 3·⟨ω⟩, 9 folding layers (factor 2), remainder of degree < 32.
 ///
 ///      Proof layout (uint256 words): [0] trace root, [1] (H, R) root, [2..10] FRI layer roots, [11..70] T_k(z),
-///      [71..130] T_k(ω·z), [131] H(z), [132..163] remainder coefficients, [164] nonce, then 80 queries of 224 words
-///      (18,085 words in all): trace salt (1) + trace row (60) + path (17), (H, R) salt (1) + (H, R) (2) + path (17),
+///      [71..130] T_k(ω·z), [131] H(z), [132..163] remainder coefficients, [164] nonce, then 120 queries of 224 words
+///      (27,045 words in all): trace salt (1) + trace row (60) + path (17), (H, R) salt (1) + (H, R) (2) + path (17),
 ///      then per FRI layer l: pair (2) + path (16 − l).
 library NettingStarkV4 {
     uint256 internal constant P = 0x0800000000000011000000000000000000000000000000000000000000000001;
@@ -45,7 +45,7 @@ library NettingStarkV4 {
     uint256 internal constant LDE = 1 << LOG_LDE;
     uint256 internal constant FRI_LAYERS = 9;
     uint256 internal constant REMAINDER = 32;
-    uint256 internal constant QUERIES = 80;
+    uint256 internal constant QUERIES = 120;
     uint256 internal constant GRINDING_BITS = 26;
     uint256 internal constant ROWS = 4096;
     uint256 internal constant BLOCK = 128;
