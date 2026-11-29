@@ -52,14 +52,16 @@ bug.
      arithmetic (`(debtor, seq)` freshness, the epoch's gross cap, scope): members check them (a debtor's signature
      covers them through `L`); nor that the proven obligations are the bytes inside the sealed posts (the epoch key is
      not on chain). Before epoch 43 the debtors' signatures were checked by members only.
-   - **Off chain, for epoch 19 only** (§3.12, [`evidence/stark-netting.md`](evidence/stark-netting.md)): a RISC Zero
-     succinct receipt ([`evidence/stark/epoch-19-nosig.json`](evidence/stark/epoch-19-nosig.json), 223 KB) that the
-     same plan nets well-formed obligations folding to `obligationsHash` and that `C` commits to them. It was made
-     **without** the debtors' keys, so it does not re-check their ML-DSA-87 signatures; other epochs have no receipt;
-     it covers v1 obligations only (no V5 epoch); it is checked by the CLI and the browser, not by the chain (verifying it raw in Solidity is estimated at
-     4·10^8–8·10^8 gas). It names guest image `f11b9e32…`, which every deployed verifier pins
-     (`prover/ONCHAIN_IMAGE_ID`); `prover/IMAGE_ID` (`2c29daa6…`) is the later reproducible Docker build of the same
-     guest, which no deployed verifier pins.
+   - **Off chain, for epochs 29 and 19 only** (§3.12, [`evidence/stark-netting.md`](evidence/stark-netting.md)): a
+     RISC Zero succinct receipt of confidential epoch 29 ([`evidence/stark/epoch-29.json`](evidence/stark/epoch-29.json),
+     223 KB) that the plan `NettingVerifierV2` proved nets 6 obligations each signed with ML-DSA-87 by its debtor's
+     registered key (checked inside the guest), well formed, folding to `obligationsHash`, and that `C` commits to them;
+     and an earlier receipt of epoch 19 ([`evidence/stark/epoch-19-nosig.json`](evidence/stark/epoch-19-nosig.json))
+     made **without** the debtors' keys, which does not re-check their signatures. Other epochs have no receipt; both
+     cover v1 obligations only (no V5 epoch); both are off-chain verified (CLI and browser), not by the chain (verifying
+     them raw in Solidity is estimated at 4·10^8–8·10^8 gas). Epoch 29's names `prover/IMAGE_ID` (`2c29daa6…`), the
+     reproducible Docker build (`prover/reproduce-image-id.sh`), which no deployed verifier pins; epoch 19's names
+     `f11b9e32…`, the earlier local build that every deployed verifier pins (`prover/ONCHAIN_IMAGE_ID`).
    - **Liveness and keys.** One member (or, in V5, one debtor) withholding its signature blocks that epoch's
      enforcement in its court. Court v10 and V5 accept a key rotated through MemberKeys from its effective epoch (§16);
      courts v4 to v9 and verifiers V1 to V4 refuse a rotated key (`KeyChanged`). Equivocation slashing does not depend

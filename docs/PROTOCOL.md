@@ -360,9 +360,9 @@ does not need to know where the salt comes from.
 A verifier (`npm run stark -- verify <epoch>` in `ops/`, or the *Proofs* page of the web app, which runs the same
 RISC Zero verifier compiled to WASM) accepts the epoch when:
 
-- the receipt is a valid succinct STARK receipt for the guest image ID the deployed verifiers pin
-  (`prover/ONCHAIN_IMAGE_ID`, `f11b9e32…`, our local build; `prover/IMAGE_ID` is the later reproducible Docker build of
-  the same guest, `2c29daa6…`, pinned by no deployed verifier), with this journal;
+- the receipt is a valid succinct STARK receipt, with this journal, for the image its bundle names, which must be
+  `prover/IMAGE_ID` (`2c29daa6…`, the reproducible Docker build, pinned by no deployed verifier) or the earlier local
+  build of the same guest that the deployed verifiers pin (`prover/ONCHAIN_IMAGE_ID`, `f11b9e32…`);
 - `H(statement)` is the hash of a statement the operator posted and signed (ML-DSA-87) on the rollup's inbox;
 - `H(opening)` is the hash of that epoch's operator-signed opening;
 - the signature flag is set and the keys hash equals the one computed from the parties' keys in the chain's PQC
