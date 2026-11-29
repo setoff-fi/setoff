@@ -130,7 +130,11 @@ if (CHECK) {
   for (const k of Object.keys(repo) as (keyof typeof repo)[]) {
     // Compare the counts only: when they were measured (height, time) is not a drift.
     const strip = (v: unknown) => JSON.stringify(v, (key, val) => (key === "height" || key === "at" ? undefined : val));
-    if (strip(repo[k]) !== strip(saved.repo[k])) problems.push(`${k}: repo now ${JSON.stringify(repo[k])}, docs/numbers.json has ${JSON.stringify(saved.repo[k])}`);
+    if (strip(repo[k]) === strip(saved.repo[k])) continue;
+    const msg = `${k}: repo now ${JSON.stringify(repo[k])}, docs/numbers.json has ${JSON.stringify(saved.repo[k])}`;
+    // Test counts move with every added test: a warning, not a failure. Claims and the fleet audit must match exactly.
+    if (k === "tests") console.warn(`warning (not a failure): ${msg}; refresh with \`npm run docs:numbers -- --offline\``);
+    else problems.push(msg);
   }
 }
 if (repo.claims.total !== repo.claims.checked) problems.push(`PROOF.md checks ${repo.claims.checked} claims, evidence/claims.json has ${repo.claims.total}: run \`npm run proof\``);
