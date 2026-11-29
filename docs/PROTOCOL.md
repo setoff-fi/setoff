@@ -339,7 +339,9 @@ does not need to know where the salt comes from.
 A verifier (`npm run stark -- verify <epoch>` in `ops/`, or the *Proofs* page of the web app, which runs the same
 RISC Zero verifier compiled to WASM) accepts the epoch when:
 
-- the receipt is a valid succinct STARK receipt for the pinned guest image ID (`prover/IMAGE_ID`), with this journal;
+- the receipt is a valid succinct STARK receipt for the guest image ID the deployed verifiers pin
+  (`prover/ONCHAIN_IMAGE_ID`, `f11b9e32…`, our local build; `prover/IMAGE_ID` is the later reproducible Docker build of
+  the same guest, `2c29daa6…`, pinned by no deployed verifier), with this journal;
 - `H(statement)` is the hash of a statement the operator posted and signed (ML-DSA-87) on the rollup's inbox;
 - `H(opening)` is the hash of that epoch's operator-signed opening;
 - the signature flag is set and the keys hash equals the one computed from the parties' keys in the chain's PQC
@@ -365,19 +367,22 @@ does not verify STARKs natively, and no Solidity verifier for these receipts exi
 ### 3.13 Netting proof (honest-verifier zero-knowledge STARK, verified on chain)
 
 **Since court v9 (epoch 37): NettingVerifierV4.** [`NettingVerifierV4`](../contracts/src/NettingVerifierV4.sol) is
-NettingVerifierV3 (below: 8 members, 64 obligations, cosign3, every rule) on
+NettingVerifierV3 (below: capacity 8 members and 64 obligations, cosign3, every rule) on
 [`NettingStarkV4`](../contracts/src/NettingStarkV4.sol): (a) every trace leaf is `keccak256(salt ‖ row)` and every
 (H, R) leaf `keccak256(salt ‖ H ‖ R)`, the 256-bit salt opened with the values at queried positions only; (b) 120 query
 positions, distinct (a repeat is redrawn from the next transcript word); (c) seed =
 `"SETOFF/v4/stark-netting" ‖ paramDigest ‖ chainid ‖ address(verifier) ‖ H(statement) ‖ C ‖ count ‖ nets[8] ‖
 members[8]`, so a proof verifies at one deployment only. Proof: 27,045 words (165 + 120 × 224; per query the trace
-salt, the row, its path, the (H, R) salt, H, R, its path, the FRI layers). Security: 386 / ≈ 205 classically, 193 /
-≈ 102.5 in the QROM before the cap, **128 / 128 classical and 85 / 85 in the QROM** capped by Keccak-256 (BHT). Zero
+salt, the row, its path, the (H, R) salt, H, R, its path, the FRI layers). Security: FRI terms 386 / ≈ 205 classically, capped at **128** by
+Keccak-256's collision resistance. Against a quantum adversary, a heuristic rather than a derived QROM bound: the
+classical terms halved (193 / ≈ 102.5), capped at **≈ 85** by BHT on Keccak-256. The binding of `C` is a separate cap:
+Poseidon (Starknet parameters) at its ≈ 128-bit design level. Zero
 knowledge: honest-verifier, statistical in the random-oracle model, with salted commitments (the argument is in
 `evidence/stark-onchain.md`); 242 evaluations per column ≤ 4096 random rows. Court v9 is the same `ClearingCourt`
 source; cosign3 names it.
 
-**Court v8 (epochs 35–36): NettingVerifierV3, up to 8 trading members and 64 obligations.**
+**Court v8 (epochs 35–36): NettingVerifierV3, capacity 8 trading members and 64 obligations** (Foundry-tested at full
+capacity; the epochs proven on chain so far, under V3 and V4, have 3 trading members and at most 20 obligations).
 [`NettingVerifierV3`](../contracts/src/NettingVerifierV3.sol) is NettingVerifierV2 (below) on a larger AIR, with every
 v2 rule kept: every listed member's co-signature (cosign3, §3.5, over C and the eight ordered member slots) checked with
 `pqcVerify` against pinned keys, the operator's signature over the statement bytes, scope, count and plan, then the
@@ -402,8 +407,8 @@ from the verifier's record.
   131,072 points with 9 FRI layers; seed tag `SETOFF/v3/stark-netting` followed by the digest of v3's fixed parameters
   (60 columns, log trace 13, LDE 2^17, 9 layers, 64 slots, 8 members). Proofs are 17,925 words (573,600 bytes), staged
   as 24 data contracts in 12 transactions. Security: the same figures as v2 (they depend on the rate, queries and
-  grinding, not the trace length): 128 / 128 bits classically after the Keccak-256 cap, 85 conjectured / ≈ 72.7 proven
-  in the QROM. Zero knowledge: 2·80 + 2 = 162 evaluations per column ≤ 4096 random rows.
+  grinding, not the trace length): 128 / 128 bits classically after the Keccak-256 cap; against a quantum adversary,
+  as a heuristic (classical halved), 85 / ≈ 72.7. Zero knowledge: 2·80 + 2 = 162 evaluations per column ≤ 4096 random rows.
 - **Capacity.** At most 64 valid obligations and 8 trading members per epoch: the operator opens no larger epoch and
   relays no 65th obligation into one; members refuse to co-sign past it. The 8-member bound also keeps `proveStaged`'s
   calldata (8 co-signatures of 4,627 bytes) under the public RPC's request size.
@@ -443,9 +448,10 @@ enforced by court v6 or v7 (audit M-1).
 
 **v2 security** (`securityOf` in `core/src/stark/stark.ts`): FRI terms 80·3 + 26 = **266 bits conjectured** and
 80·1.4928 + 26 ≈ **145 bits proven** (BCIKS20 up to the Johnson radius with m = 100: 1.4928 bits per query at rate 1/8)
-classically; in the quantum random-oracle model (Fiat–Shamir loses a square, Chiesa–Manohar–Spooner) **133 bits
-conjectured, ≈ 72.7 bits proven**. Both rest on Keccak-256, whose collision resistance caps them: 128 bits classically
-(so 128 / 128), about 85 bits against BHT quantum collision search with 2^85 quantum memory (so 85 / 72.7 in the QROM).
+classically; against a quantum adversary we halve them (Fiat–Shamir loses at most a square in the QROM,
+Chiesa–Manohar–Spooner; a heuristic, not a bound derived for this protocol): **133 bits conjectured, ≈ 72.7 bits from
+the proven term**. Both rest on Keccak-256, whose collision resistance caps them: 128 bits classically
+(so 128 / 128), about 85 bits against BHT quantum collision search with 2^85 quantum memory (so 85 / 72.7 for the quantum heuristic). The binding of `C` is a separate cap: Poseidon, ≈ 128 bits.
 Zero knowledge: 2·80 + 2 = 162 evaluations per column ≤ 1024 random rows.
 
 The rest of this section describes v1 (court v6, epochs 25–28), unchanged on chain.
@@ -461,7 +467,7 @@ salt  = SHA-256("SETOFF/v1/stark-salt" | epochKey) mod p          p = 2^251 + 17
 v_i   = 16·amount_i + 4·slot(debtor_i) + slot(creditor_i)          v_i = 0 for i > n (16 slots)
 C     = Poseidon sponge, state (0, 0, salt), absorbing (v_1, v_2), …, (v_15, v_16); C = state[0]
 netproof = "SETOFF/v1/netproof" | H(statement) | C[32] | imageId[32]   signed by the operator (ML-DSA-87);
-           imageId = prover/IMAGE_ID, the RISC Zero guest of §3.12
+           imageId = prover/ONCHAIN_IMAGE_ID, the RISC Zero guest of §3.12 the verifiers pin
 ```
 
 Poseidon is Starknet's (Hades, width 3, x³, 8 full + 83 partial rounds, round constant `i` = SHA-256("Hades" ‖ i)).
@@ -503,8 +509,8 @@ out-of-domain values → γ, each FRI root → β_i, remainder, nonce, queries.
 (out-of-domain and batching errors stay below 2^−200). Proven (Johnson-bound) soundness at these parameters is lower,
 about 36·1.5 + 22 = 76 bits; more queries raise it linearly. Keccak-256 is the only assumption, but against a quantum
 adversary in the quantum random-oracle model, Grover search gives a square-root speed-up on Fiat–Shamir itself
-(re-drawing the queries and the grinding), so the bounds roughly halve: **≈ 65 bits conjectured, ≈ 38 bits proven**
-under the QROM. Raising the queries (and the grinding) raises both linearly.
+(re-drawing the queries and the grinding), so we take the bounds as roughly halved: **≈ 65 bits conjectured, ≈ 38 bits from the proven term**, a heuristic
+rather than a derived QROM bound. Raising the queries (and the grinding) raises both linearly.
 
 **Zero knowledge.** The verifier learns trace values at the 36 query points, their row-successors (through H) and z,
 ωz, i.e. at most 74 evaluations of each column; each column has 1024 uniformly random rows, so those evaluations are
@@ -523,8 +529,10 @@ checked by members and watchtowers as before (§3.2).
 Courts v4 to v9 and NettingVerifiers V1 to V4 pin each account's ML-DSA-87 key (keccak256 of the 2,592-byte key) on
 first use and refuse any other registered key with `KeyChanged`, so that rotating a key cannot void a co-signature, a
 claim or a slash. The price was that a member, a watchtower or the operator that rotates its key on QoreChain can no
-longer act in that court. [`MemberKeys`](../contracts/src/MemberKeys.sol) is the re-pinning record courts and
-verifiers read instead of pinning themselves: owner-less, one per chain, scoped per `(court, account)`.
+longer act in that court. [`MemberKeys`](../contracts/src/MemberKeys.sol) is the re-pinning record a future court
+or verifier would read instead of pinning itself: owner-less, one per chain, scoped per `(court, account)`. It is
+deployed and demoed on chain (`evidence/key-rotation.md`), but **no deployed court (v4 to v9) or verifier (V1 to V4)
+reads it yet**: they keep their own pins and still refuse a rotated key.
 
 1. **Rotate on QoreChain.** The account sends `MsgRotatePQCKey` (hybrid-signed with its old key; both the old and the
    new key sign the chain's `qorechain-pqc-rotate-v1|chainId|algo|account|oldKey|newKey`). `pqcKeyStatus` (0x0a02) now
