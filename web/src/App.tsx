@@ -118,7 +118,7 @@ export function App() {
         Skip to content
       </a>
       <Masthead route={route} />
-      <main id="main" tabIndex={-1} className={route === "/" ? "main-landing" : undefined}>
+      <main id="main" tabIndex={-1} className={route === "/" || route === "/network" ? "main-landing" : undefined}>
         <Page key={full} />
       </main>
       <Tour />
