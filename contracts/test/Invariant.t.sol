@@ -77,7 +77,8 @@ contract CourtHandler is Test {
             SetoffCodec.Statement(bytes("qorechain-diana"), bytes("setoff-1"), nextEpoch++, settleBy, bytes32(0), 1, pays)
         );
         bytes memory opSig = base.signFor(operator, stmt);
-        bytes memory co = base.signFor(debtor, SetoffCodec.cosignMessage(address(court), sha256(stmt)));
+        address[4] memory none;
+        bytes memory co = base.signFor(debtor, SetoffCodec.cosign2Message(address(court), sha256(stmt), 1, none, court.imageId()));
         vm.warp(block.timestamp + 1);
         vm.prank(creditor);
         openIds.push(court.claim(stmt, opSig, co, 0));

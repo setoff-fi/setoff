@@ -4,7 +4,7 @@ pragma solidity ^0.8.24;
 import {Base, MockNettingVerifier, MockKeyStatus} from "./Base.sol";
 import {Pqc} from "../src/Pqc.sol";
 import {ClearingCourt} from "../src/ClearingCourt.sol";
-import {INettingVerifier} from "../src/INettingVerifier.sol";
+import {INettingVerifierV2} from "../src/INettingVerifier.sol";
 import {SetoffCodec} from "../src/SetoffCodec.sol";
 
 /// Court v6: `lock` and `claim` require NettingVerifier to have proven the statement's netting (§3.13). Everything
@@ -17,7 +17,7 @@ contract V6Test is Base {
 
     function setUp() public override {
         super.setUp();
-        nv = new MockNettingVerifier();
+        nv = new MockNettingVerifier(operator);
         nv.setStrict(true);
         c6 = new ClearingCourt(CHAIN, ROLLUP, operator, watchtowerSet(), 2, DISPUTE, DELAY, CLAIM_WINDOW, FIRST, nv);
         vm.prank(operator);
@@ -28,13 +28,13 @@ contract V6Test is Base {
     }
 
     function cosign6(address who, bytes memory statement) internal view returns (bytes memory) {
-        return sign(who, SetoffCodec.cosignMessage(address(c6), sha256(statement)));
+        return cosignFor(c6, who, statement);
     }
 
     function test_theVerifierIsFixedAtDeployment() public {
         assertEq(address(c6.nettingVerifier()), address(nv));
         vm.expectRevert(ClearingCourt.NoNettingVerifier.selector);
-        new ClearingCourt(CHAIN, ROLLUP, operator, watchtowerSet(), 2, DISPUTE, DELAY, CLAIM_WINDOW, FIRST, INettingVerifier(address(0)));
+        new ClearingCourt(CHAIN, ROLLUP, operator, watchtowerSet(), 2, DISPUTE, DELAY, CLAIM_WINDOW, FIRST, INettingVerifierV2(address(0)));
     }
 
     function test_unprovenStatementCanNeitherLockNorClaim() public {
@@ -92,7 +92,7 @@ contract V6Test is Base {
         vm.expectRevert(ClearingCourt.BadOperatorSignature.selector);
         c6.lock(s, forged, co, 0);
         bytes memory opSig = sign(operator, s);
-        bytes memory wrongCourt = sign(alice, SetoffCodec.cosignMessage(address(court), sha256(s)));
+        bytes memory wrongCourt = cosignFor(court, alice, s);
         vm.expectRevert(ClearingCourt.BadCosignature.selector);
         c6.lock(s, opSig, wrongCourt, 0);
     }

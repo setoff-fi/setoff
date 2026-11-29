@@ -5,8 +5,7 @@ import {Test} from "forge-std/Test.sol";
 import {ClearingCourt} from "../src/ClearingCourt.sol";
 import {SetoffCodec} from "../src/SetoffCodec.sol";
 import {Pqc} from "../src/Pqc.sol";
-import {INettingVerifier} from "../src/INettingVerifier.sol";
-import {INettingVerifier} from "../src/INettingVerifier.sol";
+import {INettingVerifier, INettingVerifierV2} from "../src/INettingVerifier.sol";
 
 /// @dev Stand-in for the `pqcKeyStatus` precompile: a registry the test fills.
 contract MockKeyStatus {
@@ -42,9 +41,33 @@ contract MockVerify {
     }
 }
 
-/// @dev Stand-in for NettingVerifier's `proven` view (court v6). Open by default (every statement proven) so the
-///      v2-v5 rule tests run unchanged; `setStrict(true)` makes only the statements marked with `setProven` proven.
-contract MockNettingVerifier is INettingVerifier {
+/// @dev Stand-in for NettingVerifierV2's views (court v7). Open by default (every statement proven, commitment 1) so
+///      the v2-v6 rule tests run unchanged; `setStrict(true)` makes only the statements marked with `setProven` proven.
+///      `court()` names whoever asks, so any court constructed with it accepts it.
+contract MockNettingVerifier is INettingVerifierV2 {
+    bytes32 public constant imageId = keccak256("mock image");
+    uint256 public constant COMMITMENT = 1;
+    address public operator;
+    string public chainId = "qorechain-diana";
+    string public rollupId = "setoff-1";
+
+    constructor(address operator_) {
+        operator = operator_;
+    }
+
+    function setOperator(address o) external {
+        operator = o;
+    }
+
+    function court() external view override returns (address) {
+        return msg.sender;
+    }
+
+    /// cosign2 with C = 1 and no member slots, naming the caller (the court).
+    function cosignMessageOf(bytes32 statementHash) external view override returns (bytes memory) {
+        return SetoffCodec.cosign2Message(msg.sender, statementHash, COMMITMENT, [address(0), address(0), address(0), address(0)], imageId);
+    }
+
     bool public strict;
     mapping(bytes32 => bool) public marked;
 
@@ -58,7 +81,7 @@ contract MockNettingVerifier is INettingVerifier {
 
     function proven(bytes32 statementHash) external view override returns (bool, uint256, uint64, uint32, uint64) {
         bool ok = !strict || marked[statementHash];
-        return (ok, ok ? 1 : 0, 0, 0, ok ? 1 : 0);
+        return (ok, COMMITMENT, 0, 0, ok ? 1 : 0);
     }
 }
 
@@ -94,7 +117,7 @@ abstract contract Base is Test {
         register(bob);
         register(carol);
         register(mallory);
-        proofs = new MockNettingVerifier();
+        proofs = new MockNettingVerifier(operator);
         court =new ClearingCourt(CHAIN, ROLLUP, operator, watchtowerSet(), 2, DISPUTE, DELAY, CLAIM_WINDOW, 0, proofs);
         vm.deal(operator, 1_000 ether);
         vm.deal(alice, 1_000 ether);
@@ -190,8 +213,15 @@ abstract contract Base is Test {
         );
     }
 
+    /// The debtor's co-signature court v7 checks: cosign2 over the commitment and image ID of the court's verifier.
     function cosign(address who, bytes memory statement) internal view returns (bytes memory) {
-        return sign(who, SetoffCodec.cosignMessage(address(court), sha256(statement)));
+        return cosignFor(court, who, statement);
+    }
+
+    /// With the mock verifier: C = 1, no member slots (MockNettingVerifier.cosignMessageOf as `c` reads it).
+    function cosignFor(ClearingCourt c, address who, bytes memory statement) internal view returns (bytes memory) {
+        address[4] memory none;
+        return sign(who, SetoffCodec.cosign2Message(address(c), sha256(statement), 1, none, c.imageId()));
     }
 
     function paidFor(bytes memory statement, uint8 index, uint64 batchIndex) internal pure returns (bytes memory) {

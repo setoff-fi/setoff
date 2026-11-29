@@ -20,7 +20,7 @@ contract V5Test is Base {
     }
 
     function cosign5(address who, bytes memory statement) internal view returns (bytes memory) {
-        return sign(who, SetoffCodec.cosignMessage(address(c5), sha256(statement)));
+        return cosignFor(c5, who, statement);
     }
 
     function test_evidenceFromBeforeTheCourtCannotSlashItsBond() public {

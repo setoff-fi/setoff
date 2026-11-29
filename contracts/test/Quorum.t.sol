@@ -73,7 +73,7 @@ contract QuorumTest is Base {
         c2.depositMargin{value: 1 ether}(alice);
         vm.warp(settleBy + 1);
         // A co-signature names its court (§3.5): this one is for c2.
-        bytes memory co = sign(alice, SetoffCodec.cosignMessage(address(c2), sha256(stmt)));
+        bytes memory co = cosignFor(c2, alice, stmt);
         bytes32 id = c2.claim(stmt, opSig, co, 0);
         address[] memory s = one(watchtower2);
         bytes[] memory sigs = attest(s, paid);
