@@ -218,7 +218,7 @@ function Verifier({ target, autoRun }: { target: Target; autoRun?: boolean }) {
   let stamp: { cls: string; top: string; big: string; count: string } | undefined;
   if (out?.ok) stamp = { cls: "verified", top: `NettingVerifier${v.version === 2 ? "V2" : ""} · Stark252`, big: "Verified", count: `${passed} / ${steps.length} checks` };
   else if (out && !run?.flipped && expectRefusal) stamp = { cls: "refused", top: "as the chain refused it", big: "Refused", count: failedLabel ?? "" };
-  else if (out) stamp = { cls: "refused", top: run?.flipped ? "one byte flipped" : "not the chain's verdict", big: "Refused", count: failedLabel ? `at ${failedLabel.toLowerCase()}` : "" };
+  else if (out) stamp = { cls: "refused", top: run?.flipped ? "one byte flipped" : "not the chain's verdict", big: "Refused", count: failedLabel ? `at ${failedLabel}` : "" };
 
   return (
     <div className="stamp-card pf-verifier" id="verify">
@@ -329,7 +329,7 @@ function Verifier({ target, autoRun }: { target: Target; autoRun?: boolean }) {
         )}
         {out && !out.ok && (
           <div className="pf-same bad">
-            <strong>{run?.flipped ? `✕ caught at ${failedLabel?.toLowerCase()}` : `✕ ${out.reason}`}</strong>
+            <strong>{run?.flipped ? `✕ caught at: ${failedLabel}` : `✕ ${out.reason}`}</strong>
             {run?.flipped ? <span className="muted">{out.reason}</span> : target.kind === "refusal" && <span className="muted">On chain: ProveRefused({target.r.error}), block {target.r.block.toLocaleString("en-US")}</span>}
             {target.kind === "refusal" && !run?.flipped && <EvmTx hash={target.r.tx} />}
           </div>
