@@ -93,9 +93,12 @@ async function proveOnChain(epoch: number) {
     const { relayerAccount } = await import("./evm.ts");
     const relayer = (await relayerAccount()).cosmos;
     const before = await balanceQor(relayer);
-    const out = cli(["src/stark-onchain.ts", String(epoch)], {}, 20 * 60_000);
-    const seconds = Math.round((Date.now() - t) / 100) / 10;
+    // The first epoch of a court also records the court refusing its lock before the proof exists.
     const { readFileSync, existsSync } = await import("node:fs");
+    const dep = JSON.parse(readFileSync(new URL("../../deployments/qorechain-diana.json", import.meta.url), "utf8"));
+    const first = dep.clearingCourtV6?.address?.toLowerCase() === String(dep.clearingCourt).toLowerCase() && dep.clearingCourtV6.firstEpoch === epoch;
+    const out = cli(["src/stark-onchain.ts", String(epoch), ...(first ? ["--refuse-first"] : [])], {}, 20 * 60_000);
+    const seconds = Math.round((Date.now() - t) / 100) / 10;
     const file = new URL(`../../evidence/stark/onchain-epoch-${epoch}.json`, import.meta.url).pathname;
     const rec = existsSync(file) ? JSON.parse(readFileSync(file, "utf8")) : undefined;
     if (!out || !rec?.verifyTx) {
@@ -108,6 +111,7 @@ async function proveOnChain(epoch: number) {
       ok: true, seconds, provingSeconds: rec.provingSeconds, proofBytes: rec.proofBytes, commitment: rec.commitment,
       verifyTx: rec.verifyTx, verifyGas: Number(rec.verifyGas), stageTxs: (rec.stageTxs as { tx: string }[]).map((x) => x.tx), stageGas,
       totalGas: stageGas + Number(rec.verifyGas), relayerQor: costQor, ...(window ? { window } : {}),
+      ...(rec.refusedBeforeProof ? { refusedBeforeProof: rec.refusedBeforeProof.tx } : {}),
     };
     log(`epoch ${epoch}: netting proven on chain in ${seconds} s (proving ${rec.provingSeconds} s), ${res.totalGas.toLocaleString("en-US")} gas, ${costQor} QOR, proveStaged ${rec.verifyTx}`);
     return res;
