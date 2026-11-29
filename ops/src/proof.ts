@@ -33,6 +33,8 @@ interface EvmCheck {
   from: string;
   /** An event the transaction must emit, with argument values (decimal strings for numbers, lowercase addresses). */
   event?: { name: string; args: Record<string, string> };
+  /** "reverted" for a claim that a call was refused on chain (default: the transaction succeeded). */
+  status?: "reverted";
 }
 interface Claim {
   id: string;
@@ -99,7 +101,7 @@ async function checkEvm(c: Claim): Promise<{ height: number; problems: string[] 
   const k = c.check as EvmCheck;
   const [tx, rc] = await withRetry(() => Promise.all([evm.getTransaction({ hash: c.tx as Hex }), evm.getTransactionReceipt({ hash: c.tx as Hex })]));
   const problems: string[] = [];
-  if (rc.status !== "success") problems.push(`status ${rc.status}`);
+  if (rc.status !== (k.status ?? "success")) problems.push(`status ${rc.status}`);
   if (tx.from.toLowerCase() !== k.from) problems.push(`from ${tx.from}`);
   if (k.to === null) {
     if (tx.to !== null || !rc.contractAddress) problems.push("not a contract creation");
