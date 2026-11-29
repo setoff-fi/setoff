@@ -151,10 +151,13 @@ Hash-based only (Keccak-256, SHA-256, modexp and `pqcVerify`): no elliptic curve
 verifier is our code, tested and reviewed internally ([audit](evidence/stark-audit.md)), not externally audited.
 Earlier verifiers (v1 to v3, courts v6 to v8), their epochs and transactions: [History](docs/HISTORY.md).
 
-**Off chain, for epoch 19 only:** a RISC Zero succinct STARK receipt,
-[`evidence/stark/epoch-19-nosig.json`](evidence/stark/epoch-19-nosig.json), proved **without the debtors' signatures**,
-shows that the same `C` commits to well-formed obligations whose SHA-256 leaves fold to the statement's
-`obligationsHash` (guest image `f11b9e32…`, the one every deployed verifier pins;
+**Off chain, for epochs 29 and 19 only:** a RISC Zero succinct STARK receipt of confidential epoch 29,
+[`evidence/stark/epoch-29.json`](evidence/stark/epoch-29.json), off-chain verified, checks the 6 debtors' ML-DSA-87
+signatures inside the guest and shows that the `C` `NettingVerifierV2` proved commits to those signed, well-formed
+obligations, whose SHA-256 leaves fold to the statement's `obligationsHash` (guest image `2c29daa6…`, reproducible with
+`prover/reproduce-image-id.sh`, pinned by no deployed verifier); an earlier receipt of epoch 19,
+[`evidence/stark/epoch-19-nosig.json`](evidence/stark/epoch-19-nosig.json), was proved **without the debtors'
+signatures** (image `f11b9e32…`, the one every deployed verifier pins;
 [`evidence/stark-netting.md`](evidence/stark-netting.md)). Full record and the zero-knowledge argument:
 [`evidence/stark-onchain.md`](evidence/stark-onchain.md); format: [`docs/PROTOCOL.md`](docs/PROTOCOL.md) §3.12–3.13.
 
@@ -262,9 +265,9 @@ Stated plainly in [`LIMITS.md`](LIMITS.md). The main ones:
 
 ## Beyond our rollup
 
-- **The netting STARK off chain too.** A RISC Zero succinct receipt for epoch 19 states that `C` commits to
-  well-formed obligations folding to the statement's `obligationsHash`; it was proved without the debtors' signatures
-  ([evidence](evidence/stark-netting.md)).
+- **The netting STARK off chain too.** A RISC Zero succinct receipt for epoch 29, off-chain verified, states that `C`
+  commits to debtor-signed (checked inside), well-formed obligations folding to the statement's `obligationsHash`; the
+  earlier one for epoch 19 was proved without the debtors' signatures ([evidence](evidence/stark-netting.md)).
 - **[`WatchtowerBond`](evidence/watchtower-bonds.md): watchers whose word can be slashed.** Any account with a
   registered ML-DSA-87 key (proof of possession) can bond QOR and sign verdicts on any rollup's batches
   (`SETOFF/v1/attest`, honest or wrong). Anyone slashes a watcher that signs two verdicts for one batch, or one that
