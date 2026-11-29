@@ -211,7 +211,7 @@ e("court", "Court v6 locks epoch 25's payment 0 margin once its netting is prove
 
 PROBE = "0x3582b8de9ce389acc473266abbe631aba590f99f"
 INVALID_PROOF = "0x09bde339"  # NettingVerifier.InvalidProof()
-e("receipt", "A tampered STARK (one trace value flipped) is refused by the STARK itself: on epoch 24's statement, not yet proven, NettingVerifier reverted InvalidProof, recorded by ProofProbe",
+e("receipt", "A tampered STARK (one trace value flipped) is refused by the STARK itself: on epoch 24's statement, not yet proven, NettingVerifier refused it with InvalidProof inside ProofProbe's try/catch, and ProofProbe recorded the selector (the probe's transaction succeeded, status 1)",
   "0x66e9ddf6670280266b9e9f499c20e769943e7ad6b47cf8fe51faa83861881b4a", "stark-onchain.md", PROBE,
   "probe(bytes,address[4],int256[4],uint256,bytes,bytes32)", ("ProveRefused", {"selector": INVALID_PROOF}))
 e("receipt", "Then the honest proof of the same epoch 24 statement is accepted: netting proven",

@@ -969,7 +969,7 @@
   {
    "id": "C65",
    "requirement": "receipt",
-   "claim": "A tampered STARK (one trace value flipped) is refused by the STARK itself: on epoch 24's statement, not yet proven, NettingVerifier reverted InvalidProof, recorded by ProofProbe",
+   "claim": "A tampered STARK (one trace value flipped) is refused by the STARK itself: on epoch 24's statement, not yet proven, NettingVerifier refused it with InvalidProof inside ProofProbe's try/catch, and ProofProbe recorded the selector (the probe's transaction succeeded, status 1)",
    "lane": "evm",
    "tx": "0x66e9ddf6670280266b9e9f499c20e769943e7ad6b47cf8fe51faa83861881b4a",
    "evidence": "stark-onchain.md",
