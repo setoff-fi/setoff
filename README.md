@@ -110,17 +110,20 @@ SHA-256, modexp and `pqcVerify`): no elliptic curve, no pairing, no trusted setu
 | Step | Transaction | Result |
 |---|---|---|
 | Confidential epoch 19 (8 obligations): `proveStaged` | `0x79af99f63c2542a2cc9ec86ad1b98b4a1fdeb88926025250669d07cd86471016` | netting proven, 18,011,965 gas |
-| The same proof with one word changed | `0x140d30511c7c2c803e356ce4839488488a6f15c0a8c9f6a6076bbada32e73de1` | reverted |
+| A tampered copy (one trace value flipped) on demo epoch 24, **before** its honest proof, via `ProofProbe` | `0x66e9ddf6670280266b9e9f499c20e769943e7ad6b47cf8fe51faa83861881b4a` | refused by the STARK: `InvalidProof` recorded (then `0xf10328fb…181b` proves epoch 24) |
 | `NettingGate.lock`, proven epoch 19 | `0x1275d57fc4632ebe2e4e8f1db8f91633adb32b893f4c8e86392bbf84b1eada2e` | court v5 margin locked |
 | `NettingGate.lock`, unproven epoch 18 | `0x5e049813b2b6cc86266be50e759681f380c10894b4961307c38298928484cac3` | reverted `NettingNotProven` |
 | Demo epoch 20 (8 obligations, readable with the published observer key): `proveStaged` | `0x4932e5cafbee1cdb08645a6e24ac4819134c6a51be41229a26fe0178b13e1593` | netting proven, 18,004,508 gas |
 | Court v6 deployed: `lock`/`claim` require `NettingVerifier.proven` | `0x423d4859b2d48a8c53f2a81bb9cb77bcfa5cc295511552a43584627e7a0f4cc7` | `0x0c5cd829…8e26`, `firstEpoch` 25 |
 | Confidential epoch 25, proven **by the daemon in its cycle**: `proveStaged` | `0x8bde4195a3ef3abced0fab02c8850a416633f19e915d1e57db29e33da10da7ae` | netting proven, 17,992,638 gas (156.4M with staging, 102 s, 17.6 QOR) |
 | Court v6 `lock`, epoch 25 payment 0 | `0x7720f0abf80cc1dcd031fc6e0e869e70c6bd31bdebda6ec068c6618168cebfa3` | margin locked |
+| Court v6 `lock`, epoch 26 payment 0, **before** its proof / after | `0xf9b764c131f3158594b2a6df51764306c7cdd0bb593a938fb90277378fe8a954` / `0x87a7a58c62f9790c01e99e1ad4abe5f290de841a3fec9c12c06f6a253549bf63` | reverted (`NettingNotProven`) / margin locked |
 
 Security: 36 FRI queries at blowup 8 and 22 bits of grinding, 130 bits conjectured (ethSTARK), about 76 bits proven; against a quantum adversary (QROM, Grover on Fiat–Shamir) ≈ 65 conjectured, ≈ 38 proven;
 the verifier is our code, tested, not audited. What it does not prove on chain (the link from `C` to the signed
-obligations, which an off-chain RISC Zero receipt and the members cover; inclusion) is in [LIMITS §3](LIMITS.md).
+obligations, which the operator's signature over `C` and the members' recomputation cover, no RISC Zero receipt being
+published yet; inclusion) is in [LIMITS §3](LIMITS.md). The chain proves that *some* at most 16 well-formed committed
+obligations net to the public plan.
 Full record, gas and the zero-knowledge argument: [`evidence/stark-onchain.md`](evidence/stark-onchain.md);
 format: [`docs/PROTOCOL.md`](docs/PROTOCOL.md) §3.12–3.13. No key needed: `npm run proof:check` re-reads these
 transactions (claims C59–C61).
@@ -131,16 +134,16 @@ Every count below is generated, never typed: values in [`docs/numbers.json`](doc
 
 <!-- numbers:start -->
 
-Measured at native height 10,959,907 (EVM block 10,959,907), 2026-11-29 08:44 UTC, by `npm run docs:numbers`; repo numbers re-counted by `npm run docs:check` in CI.
+Measured at native height 10,961,641 (EVM block 10,961,641), 2026-11-29 09:26 UTC, by `npm run docs:numbers`; repo numbers re-counted by `npm run docs:check` in CI.
 
 | What | Value |
 |---|---|
-| `setoff-1` batches | 46 submitted, 42 finalized; 45 ML-DSA-87 anchors on L1 |
-| AnchorVerifier (Solidity, `pqcVerify`) | 45 `setoff-1` anchors recorded (`0xfb592327…`) |
+| `setoff-1` batches | 48 submitted, 42 finalized; 47 ML-DSA-87 anchors on L1 |
+| AnchorVerifier (Solidity, `pqcVerify`) | 47 `setoff-1` anchors recorded (`0xfb592327…`) |
 | AnchorRegistry (any rollup) | 41 anchors of 16 rollups recorded; 35 (14 rollups) attested final by a watchtower quorum |
-| Netting proven on chain (`NettingVerifier`) | 3 statements, epochs 19, 20, 25 ([evidence](evidence/stark-onchain.md)) |
-| Epochs opened | 25 (latest 25): 15 demo (readable with the published observer key), 10 confidential |
-| Daemon cycles logged | 14 in [`evidence/operations.jsonl`](evidence/operations.jsonl) (epochs 8–23) |
+| Netting proven on chain (`NettingVerifier`) | 5 statements, epochs 19, 20, 24, 25, 26 ([evidence](evidence/stark-onchain.md)) |
+| Epochs opened | 26 (latest 26): 16 demo (readable with the published observer key), 10 confidential |
+| Daemon cycles logged | 17 in [`evidence/operations.jsonl`](evidence/operations.jsonl) (epochs 8–26) |
 | Withdrawals executed on L1 | 24 `MsgExecuteWithdrawal` for `setoff-1` |
 | ClearingCourt v6 | `lock`/`claim` only for netting-proven statements; bond 300 QOR; margins member-a 40, member-b 40, member-c 40 QOR; 2-of-3 watchtowers; `firstEpoch` 25 |
 | Fleet audit | 2,263/2,263 batches of 16 qledger-v1 rollups reproduced (2,235 of 15 other rollups), 2026-11-28T20:01 UTC ([audit](evidence/fleet-audit.md)) |
@@ -196,7 +199,7 @@ Every outcome is a transaction, including the races we lost.
 | Forged batch moving 43.5 QOR to the attacker | our watchtower judged it from the mempool in 591 ms; **our challenge upheld in the next block**, 500 QOR reward | [fraud drill 3](evidence/fraud-drill-3.md) |
 | Two earlier forged batches | rejected in the next block, bonds slashed (an outside watcher challenged first; our sentinel agreed in 614 ms) | [drill 1](evidence/fraud-drill-1.md) · [drill 2](evidence/fraud-drill-2.md) |
 | Operator publishes a false net plan | every member refuses to co-sign, watchtowers post signed alerts | [statement drill](evidence/statement-drill.md) |
-| A forged netting proof for a confidential epoch | `NettingVerifier` rejects it: the tampered STARK reverted on chain (`0x140d3051…3de1`); `NettingGate` refuses to lock for unproven epoch 18 (`NettingNotProven`, `0x5e049813…cac3`) | [netting STARK](evidence/stark-onchain.md) |
+| A forged netting proof for a confidential epoch | `NettingVerifier` rejects it with `InvalidProof`, recorded on chain before the honest proof (`0x66e9ddf6…1b4a`); a malicious prover's consistently committed bad trace fails in Foundry and TypeScript; court v6 refuses `lock` before the proof (`0xf9b764c1…a954`); `NettingGate` refuses to lock for unproven epoch 18 (`NettingNotProven`, `0x5e049813…cac3`) | [netting STARK](evidence/stark-onchain.md) |
 | Operator signs two plans for one epoch | members co-sign only the honest one; bond slashed on court v5 (epoch 17): 10% to the reporter, **90% burned**; the same evidence refused after a new bond (`AlreadySlashed`) | [court](evidence/court.md) |
 | Debtor does not pay | creditor paid from the debtor's margin after the dispute window | [court](evidence/court.md) |
 | Debtor posts a transfer it cannot fund | the ledger skips it; the watchtowers refuse to attest it; the claim is executed | [court](evidence/court.md) |
@@ -212,7 +215,8 @@ Every outcome is a transaction, including the races we lost.
 Stated plainly in [`LIMITS.md`](LIMITS.md). The main ones:
 
 - the netting STARK proves on chain the arithmetic of the plan over the committed obligations; that the commitment
-  holds the real, debtor-signed obligations is shown off chain (RISC Zero receipt, members' recomputation). Proofs exist
+  holds the real, debtor-signed obligations rests on the operator's signature over it and the members' recomputation
+  (no RISC Zero receipt is published yet). Proofs exist
   for every epoch from 25 (the daemon proves each one in its cycle) and for epochs 19 and 20; court v6 refuses
   `lock` and `claim` without the proof, courts v2–v5 (epochs 1–24) predate it (LIMITS §3);
 - the court trusts a quorum of watchtowers for payment attestations, and **every role in this testnet deployment is run
