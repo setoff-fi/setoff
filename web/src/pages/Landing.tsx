@@ -54,7 +54,13 @@ function useStarkStrip(): StarkStrip {
     const live = (s: StarkStrip) => {
       if (!alive) return;
       landed = true;
-      set(s);
+      // While only the live verifier is read, the earlier verifiers' epochs (retired contracts: their list no longer
+      // changes) come from the figures already shown, so the count and the "not proven" line stay right.
+      set((prev) => {
+        if (!s.partial) return s;
+        const proven = [...new Set([...prev.proven.filter((e) => e < Math.min(...s.proven)), ...s.proven])].sort((a, b) => a - b);
+        return { ...s, proven, epochsProven: proven.length };
+      });
     };
     const recorded = recordedFirst()
       ? Promise.all([readStarkStrip("recorded"), recordingTime()]).then(([s, recordedAt]) => {
@@ -188,7 +194,7 @@ function LiveStrip({ strip }: { strip: StarkStrip }) {
           : strip.recordedAt
             ? `Recorded ${relative(strip.recordedAt)}${dataSource() === "snapshot" ? " (static copy)" : "; reading the chain…"}`
             : strip.partial
-              ? `Read from QoreChain testnet now: ${verifier.name}'s NettingProven events; counting the earlier ones…`
+              ? `Read from QoreChain testnet now: ${verifier.name}'s NettingProven events (the earlier verifiers' epochs as last counted, re-reading…)`
               : "Read from QoreChain testnet now: NettingProven events"}
       </p>
       <dl className="lp-cells">
@@ -199,7 +205,7 @@ function LiveStrip({ strip }: { strip: StarkStrip }) {
         />
         <Cell k="Proof transaction" v={<code title={strip.latest.tx}>{shortHash(strip.latest.tx, 5)}</code>} src={<>proveStaged · <Copy text={evmReceiptCurl(strip.latest.tx)} label="RPC check" /></>} />
         <Cell k="Gas charged" v={gasLabel(strip.latest.gas)} src="tx receipt: the STARK and every ML-DSA-87 check" />
-        <Cell k="Epochs proven on chain" v={strip.partial ? `${strip.epochsProven}+` : strip.epochsProven} src={<>NettingProven, every verifier since epoch {strip.proven[0] ?? "…"} (<a href="#/history">History</a>)</>} />
+        <Cell k="Epochs proven on chain" v={strip.epochsProven} src={<>NettingProven, every verifier since epoch {strip.proven[0] ?? "…"} (<a href="#/history">History</a>)</>} />
         <Cell
           k="Live court"
           v={`Court ${LIVE_COURT.name}`}
@@ -338,7 +344,7 @@ const ATTACKS = [
   {
     verdict: "Refused on chain", title: "A forged debtor signature",
     body: `Epoch 43's proof with one obligation's leaf signed by another member's key, submitted as the debtor's. The STARK and every co-signature were valid; ${LIVE_VERIFIER?.name ?? "the live verifier"} refused it.`,
-    figure: "BadDebtorSignature", figureNote: "member-a, leaf 0",
+    figure: "Reverted", figureNote: "BadDebtorSignature(member-a, leaf 0)",
     tx: "0x90b6ca90c713c0ba298966e4ce86ca12fc58bc8b1eb1c5685f11e21a1114b8d0", evidence: "stark-onchain.md",
   },
   {
