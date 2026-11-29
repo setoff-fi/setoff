@@ -142,7 +142,7 @@ Measured at native height 10,961,641 (EVM block 10,961,641), 2026-11-29 09:26 UT
 | Withdrawals executed on L1 | 24 `MsgExecuteWithdrawal` for `setoff-1` |
 | ClearingCourt v6 | `lock`/`claim` only for netting-proven statements; bond 300 QOR; margins member-a 40, member-b 40, member-c 40 QOR; 2-of-3 watchtowers; `firstEpoch` 25 |
 | Fleet audit | 2,263/2,263 batches of 16 qledger-v1 rollups reproduced (2,235 of 15 other rollups), 2026-11-28T20:01 UTC ([audit](evidence/fleet-audit.md)) |
-| Claims | 76/76 hold at height 10,965,502, 2026-11-29 11:01 UTC ([PROOF.md](PROOF.md)) |
+| Claims | 89/89 hold at height 10,971,406, 2026-11-29 13:25 UTC ([PROOF.md](PROOF.md)) |
 | Tests (declared in the test files) | core 57, ops 6, web 71, contracts 284 (Foundry), tools 38 (Python); 456 in all |
 
 <!-- numbers:end -->
@@ -290,7 +290,7 @@ bytecode is checked against the source in CI.
 | [`web/`](web) | the app | <!-- n:tests.web -->71<!-- /n --> |
 | [`tools/`](tools) | the independent Python check, with qledger-v1 re-executed in Python | <!-- n:tests.tools -->38<!-- /n --> unit (RDK vectors) + live checks |
 | [`docs/`](docs) | [protocol](docs/PROTOCOL.md), [metrics](docs/METRICS.md), [numbers](docs/numbers.json), [CBOM](docs/cbom.cdx.json) | |
-| [`evidence/`](evidence) | every drill and deployment ([index](EVIDENCE.md)), [`claims.json`](evidence/claims.json), the checked inbox archive | <!-- n:claims.total -->76<!-- /n --> claims |
+| [`evidence/`](evidence) | every drill and deployment ([index](EVIDENCE.md)), [`claims.json`](evidence/claims.json), the checked inbox archive | <!-- n:claims.total -->89<!-- /n --> claims |
 </details>
 
 <details>
