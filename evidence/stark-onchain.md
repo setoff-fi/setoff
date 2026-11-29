@@ -1,6 +1,222 @@
 # A post-quantum STARK of Setoff's netting, verified on chain
 
-## Since epoch 29: every member attests C (NettingVerifierV2, court v7)
+## Since epoch 37: salted leaves, distinct queries, one deployment per proof (NettingVerifierV4, court v9)
+
+`NettingVerifierV4` is NettingVerifierV3 (8 members, 64 obligations, every rule above) on `NettingStarkV4`, which adds
+three hardenings reviewers asked for and raises the queries from 80 to **120**. Each changes the transcript, so v4 has
+its own seed tag (`SETOFF/v4/stark-netting`, and its own parameter digest) and v3 proofs are not v4 proofs.
+
+1. **Salted Merkle leaves.** Every trace leaf is `keccak256(salt ‖ T_0(x) ‖ … ‖ T_59(x))` and every (H, R) leaf
+   `keccak256(salt ‖ H(x) ‖ R(x))`, each salt a fresh uniformly random 256-bit word (Web Crypto). A query opens the
+   salt with the values (the word just before them), 2 words per query; with 120 queries a proof is 27,045 words
+   (865,440 bytes) in 36 data contracts. FRI layers are not salted: they are functions of `f + R`, which is uniform (below).
+2. **Distinct query positions.** The 120 positions are drawn from the transcript as before; a position already drawn is
+   redrawn from the next transcript word (the same rule in TypeScript, Solidity and Python). Each of the 120 tests is
+   at a different point of the LDE, so the security figures count 120 distinct positions, not draws.
+3. **The deployment in the seed.** The seed is `tag ‖ paramDigest ‖ chainid ‖ address(verifier) ‖ H(statement) ‖ C ‖
+   count ‖ nets ‖ members`; in Solidity `block.chainid` and `address(this)` of the verifier contract running the
+   library, so a proof verifies at exactly one address on one chain. The operator proves for the address in
+   `deployments/`.
+
+**Zero knowledge, stated formally.** Claim: NettingStarkV4 is statistically honest-verifier zero knowledge in the random
+oracle model (for Fiat–Shamir, zero knowledge against any verifier, the challenges coming from the oracle). There is a
+simulator S that, given only the public inputs (H(statement), C, count, members, nets, the deployment), outputs proofs
+whose distribution is within statistical distance ε ≤ (q_H + L)²/2^256 of real ones, q_H being the number of oracle
+queries and L = 2 · 2^17 the number of salted leaves.
+
+- *Lemma 1 (trace values).* Column k's polynomial T_k (degree < 8192) interpolates 4096 real values on ⟨ω_4096⟩ and
+  4096 values drawn uniformly from F_p (`randomElement`: 48 random bytes mod p, statistical distance < 2^−130 from
+  uniform). For any set S of at most 4096 points with s^4096 ≠ 1, the vector (T_k(s))_{s ∈ S} is uniform and
+  independent of the real values: adding Z(x)·g(x), with Z the vanishing polynomial of the real rows and g any
+  polynomial of degree < 4096, keeps the real rows and maps the random rows bijectively. The verifier's view depends on
+  T_k at the 120 query points x_i (opened), at ω_4096·x_i (through H(x_i)), at z and at ω·z: |S| = 242 ≤ 4096, and
+  every such point satisfies s^4096 ≠ 1 (the LDE coset 3·⟨ω_131072⟩ avoids ⟨ω_4096⟩, and the verifier refuses
+  z^4096 = 1).
+- *Lemma 2 (H).* H(x_i) and H(z) are fixed functions of the public inputs and of T at x_i, ω·x_i (resp. z, ω·z), so S
+  computes them from the values of Lemma 1.
+- *Lemma 3 (FRI).* R is uniform of degree < 16,384 and committed with H; f + R is then a uniform polynomial of
+  degree < 16,384 independent of f. Every FRI layer, root and the remainder are functions of f + R, and R(x_i) =
+  (f + R)(x_i) − f(x_i). S samples g uniform of degree < 16,384, runs FRI on g honestly and sets R(x_i) from it.
+- *Lemma 4 (commitments, the new part).* An unopened salted leaf is the oracle's answer on (salt ‖ values) with a
+  uniform 256-bit salt never revealed: it is uniform and independent of the values unless the distinguisher queried
+  the oracle at that salt (probability ≤ q_H / 2^256 per leaf). S fills the 2^17 − 120 unopened leaves of each tree
+  with uniform 32-byte strings and the opened ones with the oracle on (fresh salt ‖ simulated values); roots and paths
+  are then distributed as in a real proof. v1–v3 had no salts, so this step relied on the unopened rows' own
+  min-entropy (each holds random rows' evaluations), an argument that holds in the ROM but is not the textbook one;
+  v4 makes it the textbook one.
+- *Challenges.* S samples α, z (with z^4096 ≠ 1), γ, the β's, the nonce and 120 distinct positions first, then programs
+  the oracle at the transcript states it produces; a programming conflict needs a prior query at a fresh 256-bit
+  state (≤ q_H / 2^256 each).
+
+Summing the failure events gives ε. What a proof reveals is therefore what the public inputs reveal: the nets (already
+the public plan), the count (in the statement) and C (salted Poseidon, opened only by members). The argument is ours
+and not machine-checked; the bounds are for the protocol as specified.
+
+**Security (`securityOf(PARAMS_V4)`, 120 distinct queries, 26 bits, rate 1/8).** FRI terms: 120·3 + 26 = 386
+conjectured and 120·1.4928 + 26 ≈ 205.1 proven classically; in the QROM (Chiesa–Manohar–Spooner) 193 conjectured and
+**≈ 102.5 proven**, so the proven quantum FRI term passes 100 bits (v3: ≈ 72.7). Capped by Keccak-256's collision
+resistance: **128 / 128 classical** and **85 / 85 in the QROM** (BHT, which needs 2^85 quantum memory). So in v4 the
+quantum figure is set by the hash, no longer by FRI; going past 85 would need a wider hash than the EVM's Keccak-256
+for the Merkle trees and the transcript, not more queries. Salting adds nothing to soundness and takes nothing from it
+(the Merkle binding is still Keccak-256 collision resistance). Zero knowledge: 242 evaluations per column ≤ 4096
+random rows. What 120 queries cost: proof 27,045 words (+ 9,120), staging ≈ 190M gas per epoch instead of ≈ 127M,
+`proveStaged` 24,070,028 (21,426,559 on chain, epoch 37) in Foundry against v3's 16.3M, still under the 30M per-transaction cap; 160 queries
+(≈ 136 proven QROM FRI bits, still capped at 85) would put `proveStaged` at ≈ 31.4M in Foundry (≈ 0.18M per query),
+at the 30M cap, for no gain in the capped figure.
+
+| Contract | Address | Deploy tx | Gas |
+|---|---|---|---|
+| NettingVerifierV4 (21,677 bytes; names court v9) | `0x5cc1176773e7af06d8573ec62d66181fc9182b2b` | `0xca00649deb2eea81cf34aadbe87e4f1dd8c57eb4cc0d9ab2673afcf3e4a40c71` | 4,845,971 |
+| ClearingCourt v9 (same source as v7 and v8; `firstEpoch` 37; same watchtowers, quorum 2) | `0x2090ef4f11dc71d3966c1b0ce52c8da6abf2bc4f` | `0xdca1b1f465962b5fafd117c31146dc04c788a1133f90ec5de2e3692c3307d9d6` | 3,807,073 |
+| ProofProbeV4 (2,003 bytes, 26M floor) | `0x23dc5b4519b50771493b7133b8fb823dc215d9af` | `0x2a81e99851e51e0c6d83a7630f407a431467d68518e24d05973c043a325fc4e4` | 1,000,000 (minimum charge) |
+| Bond 300 QOR; margins 40 QOR each | court v9 | `0xb06c886e…46d5`; member-a `0x6d0391b0…f0d4`, member-b `0x2b07b080…db04`, member-c `0x81477898…1b1d` | |
+
+Court v8 proved epochs 35 (above) and 36 (the daemon's first v3 epoch: `0xa4099b09…56ad`, 141.4M gas, 15.9 QOR,
+proving 174 s); v9 starts at 37. The relayer window stays at 16 targets (court v2, the second AnchorVerifier and
+ProofProbeV3 retired for these three).
+
+**Confidential epoch 37 under v4: 3 trading members, 18 obligations** (opened 12:58 UTC, between daemon cycles):
+
+| Step | Transaction | Gas / size | Result |
+|---|---|---|---|
+| opening (confidential: no observer) | `476A9DB013912FC168C3B54C31FB485A84C664738964760404AF3CFAC2FBFFB5` | 5,052 B | |
+| statement | `9A50E24D2E7BDEEC0CAD344BF3A376E1225E5E8714E2B6CD1CA396D669D3CD80` | 4,820 B | count 18, 2 payments |
+| the operator announces C (kind 11) | `20F6EF56CF6F5581B9EC389A3AD148C30C5C78137FF3130A77C693F46580BA97` | 4,746 B | `C = 0x043d2cc8…86bc` |
+| member-a / member-b / member-c cosign3 (kind 12), each C recomputed by the member | `B2AAFFA3…B494`, `4C6D87C5…85C2`, `B149966C…C772` | 4,908 B each | equal to the operator's |
+| court v9 `lock`, payment 0, before the proof | `0xa67f7a1717ddd8ded9180bf0d441fda82b84cff493e31dcd149562e88069e292` | 300,000 (minimum charge) | **reverted** (`NettingNotProven`, simulated first) |
+| a tampered copy (word 178: trace value of query 0, after its salt) through ProofProbeV4, 18 staging transactions | | 192,436,666 | stored |
+| **`ProofProbeV4.probe` → `proveStaged` on it, statement not yet proven** (block 10971051) | **`0xfb7b003e1a9fcde04d6edbe5e03ed0d06f39fd35da74e046bf40845915cea40f`** | 15,000,000 (minimum charge) | **`ProveRefused(InvalidProof)`** |
+| stage the honest proof: 18 transactions of two data contracts | `0x07545d41…7aeba` … `0x2efd8604…3053` | 192,128,870 | 36 data contracts, 27,045 words |
+| **`proveStaged`: STARK v4 + the operator's statement signature + 3 members' cosign3** (block 10971070) | **`0x5b425ebe8575c4d9cffbb06923c0bdf6bb55978c021954f9481ab4628e202af2`** | **21,426,559** | **statement `0xddf07781…07a9` netting proven, count 18** |
+| **court v9 `lock`, payment 0** | **`0x6dbd6b1b466182f9114ba7bd422ecd17577cf6b49aa81356ff9149bcb39294ba`** | 583,835 | `MarginLocked` |
+| court v9 `lock`, payment 1 | `0x1a2359a9d6adf2198e51f1c506b5269727c3c652b90093b308cec69a284945bc` | 546,423 | `MarginLocked` |
+
+Proving 357.8 s (TypeScript, 120 queries, on a machine shared with other proving jobs; the 26-bit proof of work is a
+large and variable part), the epoch from opening to the locks 21 min. Record:
+[`evidence/stark/onchain-epoch-37.json`](stark/onchain-epoch-37.json). `python3 tools/stark_verify.py 37` rebuilds the
+proof from the staging calldata, re-verifies it under v4 for this verifier's address on chain 9800 (salts, distinct
+positions), checks the operator's and the three members' ML-DSA-87 signatures against the pinned keys (✓) and rejects
+the tampered copy. Per daemon epoch under v4: ≈ 214M gas (192M staging + 21.4M), about 24 QOR of relayer fees.
+
+**Tests.** `contracts/test/NettingVerifierV4.t.sol` runs every v3 test on the v4 vectors (proved for the verifier the
+tests place at `0x7e57…0004` on chain 31337) and adds: the same proof, statement and signatures refused by a verifier
+of the same configuration at another address and by this one on chain 9800 (`test_aProofIsForOneDeploymentOnly`); the
+120 queries open 120 distinct leaves (`test_queriesOpenDistinctLeaves`); a changed trace or (H, R) salt is refused.
+`core/test/stark-v4.test.ts`: distinct positions where v3's 80 draws among 128 repeat; the v4 figures (≈ 102.5 proven QROM FRI bits, capped at 85); the vectors verify bound to their
+verifier and fail for another address, another chain or none; a changed salt breaks the opened leaf; v4 is no v3; the
+seed layout. `tools/stark_verify.py` (class `V4`) and `web/test/starkProofs.test.ts` (v3 and v4) check the same.
+
+## Epochs 35–36: 8 members and 64 obligations (NettingVerifierV3, court v8)
+
+**What changed.** The AIR of v1/v2 had 4 member slots and 16 obligation slots, so an epoch with a 5th trading member
+or a 17th obligation could not be proven, and courts v6/v7 could never enforce it (audit M-1; until now a cap enforced
+by the operator's tools). `NettingVerifierV3` verifies the same STARK construction on an AIR of **8 member slots and
+64 obligation slots** (`AIR_V3`, `NettingStarkV3`), with every v2 property kept: every listed member's ML-DSA-87
+co-signature over `C` and the ordered member list (cosign3, eight slots, 293 bytes), checked with `pqcVerify` against
+pinned keys; the operator's signature over the statement bytes; scope, count and the deterministic plan; the seed bound
+to the statement and a digest of every fixed parameter; v2's 80 queries and 26 bits of proof of work. Court v8 is the
+same `ClearingCourt` source as v7, deployed with this verifier: `lock` and `claim` check the debtor's cosign3 from the
+verifier's record. The statement on chain is unchanged: **the netting of the obligations that every member attested
+to with ML-DSA-87 is correct**, now for epochs of up to 8 trading members and 64 obligations.
+
+**The RISC Zero guest is untouched.** For `count ≤ 16` the v3 commitment is v2's 16-slot `C` (the AIR commits at
+block 7 and requires every later slot to be empty), and the slot packing is v2's for the first four members, so for an
+epoch the guest covers (≤ 16 obligations, ≤ 4 parties) its journal's `C` is the one NettingVerifierV3 proves:
+`stark-v3-small.json` (v2's vector epoch proved under v3) has exactly `stark-v2.json`'s `C`. Above 16 obligations, `C`
+is the sponge over all 64 slots. Binding the member list inside `C` (audit H-1, fix 1) was considered and not done: it
+would change the guest's `C`, and the guest's image is pinned in every verifier. The list stays bound by every
+member's cosign3.
+
+| Contract | Address | Deploy tx | Gas |
+|---|---|---|---|
+| NettingVerifierV3 (21,472 bytes; names court v8) | `0xcceee0453a1984243d7469c178c5f810e3f83f8b` | `0x5f071d9e122e19ca40d0af00eea157cea2b031f237de0a524427770e95a63ae8` | 4,801,648 |
+| ClearingCourt v8 (15,373 bytes; `firstEpoch` 35; watchtowers `watchtower-3`, `watchtower-4`, `watchtower`, quorum 2) | `0x5110226596f0365961902737a0cd34f43e4176d5` | `0x302a80faa4958182be8e8e92114618de035b8127bd7706b440683f3b5b4eb67f` | 3,807,073 |
+| ProofProbeV3 (2,003 bytes) | `0xc9dab6adf78f4838224f226b6eb8bec08272c079` | `0x6c1a9c05fa8aa7d55b87201ac47881f87c039638b8fe9830d1321e1989fd1a6b` | 1,000,000 (minimum charge) |
+| Bond 300 QOR; margins 40 QOR each | court v8 | `0xa64d74bb…6b27`; member-a `0xcb8ed3db…25a4`, member-b `0xc7d36307…a7e2`, member-c `0x0a0d0e41…fd11` | |
+
+The relayer's EVM window stays at its 16-target maximum: the three new contracts replace NettingGate (in front of court
+v5), ProofProbe v1 and the first AnchorVerifier, which the relayer no longer sends to (`relayerWindowRetired` in
+`deployments/`).
+
+**Demo epoch 35, past v2's capacity: 3 trading members, 20 obligations** (opened 12:06 UTC between two daemon cycles,
+with the tools the daemon calls; the observer's seal seed is published, so anyone can open its obligations and
+recompute `C`):
+
+| Step | Transaction | Gas / size | Result |
+|---|---|---|---|
+| court v8 deployed, then NettingVerifierV3 and ProofProbeV3 (above) | `0x302a80fa…b67f` | | |
+| opening, 20 sealed obligations | `2C0BBC9A9DAE9F327DA5523AEDFEC64A96F7F8B468B899165485EAFEB758D826` (opening) | 5,223 B per sealed post | |
+| statement | `D70277669B5BA9E66260D9C0E5F6C5DC9DB63D348E6154C0409ABFC94523B7E0` | 4,820 B | count 20, 2 payments |
+| the operator announces C (kind 11) | `458B5158EF22F9280AB03E7E6CE52B36EC8357754CAE7F02E7E51BD6CFEE0AA0` | 4,746 B | `C = 0x05cbde19…fbee` (64-slot commitment) |
+| member-a cosign3 (kind 12), C recomputed by member-a, equal to the operator's | `E4F627E47F9CBDEF483D323F5C2DCD482BF445FC31573A280FF141D0717C8E88` | 4,908 B | |
+| member-b cosign3 | `8E5A7ECD6F059252957D40CF5741D0678716187B9B2B1D6811DD5AEC8AE60FD1` | 4,908 B | |
+| member-c cosign3 | `07DBB378093211FC42D01D7584027DD0FE5A9FDBD96DD21A21D2F880FDE24974` | 4,908 B | |
+| court v8 `lock`, payment 0, before the proof (simulated first: `NettingNotProven`) | `0x0a6b33a6f202aa69dba27d6b6b2d1f920b709e536197a5be0a4f38c2f5b50980` | 300,000 (minimum charge) | **reverted** |
+| a tampered copy (word 177: trace value of query 0) staged through ProofProbeV3, 12 transactions | `0x…` (12) | 127,565,410 | stored |
+| **`ProofProbeV3.probe` → `proveStaged` on the tampered copy, statement not yet proven** (block 10968624) | **`0x3a3dfe1267c65bbe428e7df6715fb67cbf6535d3159bfe7f632fcecf86d5fb71`** | 14,500,000 (minimum charge) | **`ProveRefused(InvalidProof)`** |
+| stage the honest proof: 12 transactions of two data contracts | `0x20b68929…1bc3` … `0xe7f4fc85…af5c` | 127,361,440 | 24 data contracts, 17,925 words |
+| **`proveStaged`: STARK v3 + the operator's statement signature + 3 members' cosign3** (block 10968644) | **`0xbe0143f8951040bc3e717b2be293461211fa9e6afed3ff7046edb192dfc8aa8b`** | **14,033,249** | **statement `0x73cacbfe…d9e6` netting proven, count 20** |
+| **court v8 `lock`, payment 0** (debtor's cosign3 from the verifier's record) | **`0x2d6fca1f14a294589ab5ed45e5f405d5a771a52885f734dad41b661b1f819708`** | 583,595 | `MarginLocked` |
+| court v8 `lock`, payment 1 | `0x257756273a252e0e8c236a6debd9a04f837472bf74ae3daa9faec98aeabd4cca` | 546,183 | `MarginLocked` |
+
+Nets: member-a +4.88 QOR, member-b −8.69, member-c +3.81. Timings: proving 90.6 s (TypeScript, the machine shared with
+other jobs at a load average of about 40 on 14 cores), the proof step (prove, refusal, tampered copy, 24 staging
+transactions, `proveStaged`) about 2 min, the epoch from opening to the locks 12 min. Record:
+[`evidence/stark/onchain-epoch-35.json`](stark/onchain-epoch-35.json). `python3 tools/stark_verify.py 35` rebuilds the
+proof from the staging calldata, re-verifies the v3 STARK, checks the operator's and the three members' ML-DSA-87
+cosign3 against the keys the verifier pinned (✓), and rejects the tampered copy (trace Merkle path). Relayer cost of the
+epoch with the tampered run: about 270M gas charged; a daemon epoch (no tampered copy) ≈ 142M (127M staging + 14M).
+
+**Gas at full capacity (8 members, 64 obligations; Foundry, `NettingVerifierV3.t.sol`, the precompile mocked).**
+
+| | v2 (4 / 16) | v3 (8 / 64) |
+|---|---|---|
+| Trace, LDE, FRI layers | 2048 × 40, 2^15, 7 | 8192 × 60, 2^17, 9 |
+| Proof | 13,163 words (421,216 bytes) | 17,925 words (573,600 bytes) |
+| STARK verification | ≈ 10M | ≈ 15.0M (3 members, 8 obligations), 16.9M with the proof passed in memory (8 / 64) |
+| `proveStaged`, all signatures included | 11,079,648 (3 members) | **16,339,970** (8 members); on chain ≈ + 0.15M per `pqcVerify`, so ≈ 17.7M, under the 30M cap |
+| `proveStaged` calldata | ≈ 19 KB | **43,460 bytes** with 8 co-signatures, under the RPC's ≈ 64 KB |
+| Staging (Foundry) | 121M (chain: 93.6M) | 166M in 12 transactions of ≈ 14M (24 data contracts) |
+| Court `lock` (Foundry) | 275,097 | 287,422 |
+
+**Size: why 8 members and 64 obligations.** Gas grows with the logarithm of the AIR (one more Merkle level and one
+more FRI layer per doubling) while proving time and memory grow linearly, and every daemon cycle proves the full AIR
+whatever the epoch's size. Measured with `core/scripts/stark-bench.ts` (80 queries, the machine shared with other
+jobs):
+
+| AIR | Trace | Proof | Proving | Peak memory | `proveStaged` |
+|---|---|---|---|---|---|
+| 8 members, 64 obligations (deployed) | 8192 × 60, LDE 2^17 | 17,925 words | 90.6 s on chain (epoch 35), 168 s under heavier load | ≈ 1.4 GB | 16.3M (Foundry), 14.0M on chain |
+| 8 members, 128 obligations (benchmark only) | 16384 × 60, LDE 2^18 | 19,606 words | 448 s | ≈ 1.7 GB | ≈ 17–18M (extrapolated: +1 Merkle level, +1 FRI layer) |
+
+128 obligations would fit the gas caps too, but doubles the proving time and memory of every 30-minute cycle; 64 is
+the largest size that fits comfortably. More than 8 members would push `proveStaged`'s calldata (one 4,627-byte
+ML-DSA-87 co-signature per member) past the RPC's ≈ 64 KB: 8 members take 43,460 bytes.
+
+**Security** (`securityOf(PARAMS_V3)`, tested equal to v2's): the FRI terms depend on the rate, the queries and the
+grinding, not on the trace length, so v3 keeps v2's figures: 266 conjectured / ≈ 145 proven classically, 133 / ≈ 72.7
+in the QROM, capped by Keccak-256 at **128 / 128** classically and **85 / ≈ 72.7** in the QROM. The commit-phase
+list-decoding error at n = 2^17 is below 2^−166. Zero knowledge: 162 evaluations per column ≤ 4096 random rows.
+Degree budget: transition quotients 2·8191 − 4095 = 12,287 and the last-row boundary 16,381, both < 16,384.
+
+**Tests.** `contracts/test/NettingVerifierV3.t.sol` (27 tests, on `test/vectors/stark-v3*.json` from the TypeScript
+prover): the full-capacity proof (all 8 slots listed, all 64 obligation slots active) verifies and proves with every
+member's cosign3; a count of 65 or 63, and a v2 proof, are refused; the v2-sized epoch proves under v3 with v2's `C`
+and is refused for a count of 17; a missing, forged, other-C, other-image, other-court, v4-form or cosign2-form
+co-signature, a signature in an unused slot, a rotated key, the netproof in place of the statement signature, a wrong
+plan or a duplicated member are refused; the H-1 relabelling of the full vector (same `C`, valid STARK) is refused;
+the malicious prover (20 obligations, everyone signing) is refused with `InvalidProof`, also through ProofProbeV3,
+which refuses to run under 22M gas; 16 tampered regions and a fuzzed word fail; staging, per-uploader slots and
+`unstage`; court v8 refuses `lock` before the proof and the v4, cosign2 and relabelled forms after it, then locks
+and claims; its constructor refuses a verifier naming another court or with another operator. `core/test/stark-v3.test.ts`:
+honest traces of 64, 17, 16 and 1 obligations over 8 members satisfy every constraint; a wrong net or count, an unlisted
+member, the 16-slot `C` claimed for 20 obligations and an obligation hidden after the 16th slot break it; the vectors,
+the v3 seed tag and digest and every constant of `NettingStarkV3.sol`. `core/test/cosign3.test.ts`: cosign3 bytes, the
+post, the 16/64-slot commitment rule and a replay of a 5-member, 18-obligation epoch. `tools/stark_verify.py` (class
+`V3`): the Python verifier, sharing no code with the TypeScript or Solidity ones, accepts the v3 vectors and rejects the
+malicious and tampered ones.
+
+## Epochs 29–34: every member attests C (NettingVerifierV2, court v7)
 
 **What the chain proves now.** For court v7's epochs, `NettingVerifierV2` marks a statement netting proven only if
 every member listed in the proof signed with its ML-DSA-87 key (checked with `pqcVerify` against the key pinned in the
