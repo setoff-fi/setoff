@@ -52,14 +52,15 @@ export interface StarkParams {
 export const PARAMS_V1: StarkParams = Object.freeze({ queries: 36, grindingBits: 22, version: 1 });
 /**
  * NettingVerifier v2 (court v7): 80 queries, 26 bits, sized for a quantum adversary; see securityOf for the figures
- * (FRI terms: 266 conjectured / ≈ 145 proven classically, 133 / ≈ 73 in the QROM; Keccak-256 caps them, see there).
+ * (FRI terms: 266 conjectured / ≈ 145 Johnson-bound classically, 133 / ≈ 73 halved as the quantum heuristic;
+ * Keccak-256 and the binding of C cap them, see there).
  */
 export const PARAMS_V2: StarkParams = Object.freeze({ queries: 80, grindingBits: 26, version: 2 });
 /** NettingVerifierV3 (court v8): v2's soundness knobs (80 queries, 26 bits) on the 8-member, 64-obligation AIR. */
 export const PARAMS_V3: StarkParams = Object.freeze({ queries: 80, grindingBits: 26, version: 3 });
 /**
- * NettingVerifierV4 (court v9): v3's AIR (8 members, 64 obligations), 120 queries (v3: 80) so the proven QROM FRI term
- * passes 100 bits ((120 · 1.4928 + 26) / 2 ≈ 102.5; the Keccak-256 cap of 85 stays), and three hardenings: every
+ * NettingVerifierV4 (court v9): v3's AIR (8 members, 64 obligations), 120 queries (v3: 80) so the halved Johnson-bound FRI
+ * term passes 100 bits ((120 · 1.4928 + 26) / 2 ≈ 102.5; the caps of 85 (Keccak-256) and 83.6 (binding of C) stay), and three hardenings: every
  * trace and (H, R) leaf is keccak256(salt ‖ values) with a fresh 256-bit salt opened only at queried positions (the
  * commitments hide the unopened rows outside the random-oracle idealisation of unsalted leaves), the 120 query
  * positions are distinct (a repeated draw is redrawn from the transcript), and the seed carries the EVM chain id and
@@ -114,6 +115,12 @@ export const FRI_LAYERS = D2.FRI_LAYERS;
 export const JOHNSON_M = 100;
 /** Keccak-256 collision resistance: 128 bits classically, ≈ 85 bits against BHT (which needs 2^85 quantum memory). */
 export const HASH_BITS = { classical: 128, quantumBHT: 85 } as const;
+/**
+ * The binding of the commitment C: one Stark252 field element (p ≈ 2^251), the Poseidon (Hades) output. A generic
+ * birthday search on it costs 2^(251/2) = 2^125.5 classically and ≈ 2^(251/3) ≈ 2^83.6 (BHT, rounded down) against a
+ * quantum adversary; Poseidon's CICO design level (≈ 128) does not raise either. Docs: docs/SECURITY.md.
+ */
+export const COMMITMENT_BITS = { classical: 125.5, quantumBHT: 83.6 } as const;
 
 /**
  * The soundness figures of a parameter set, in bits. FRI terms (t queries, rate ρ = 2^−LOG_BLOWUP, g grinding bits):
@@ -123,7 +130,8 @@ export const HASH_BITS = { classical: 128, quantumBHT: 85 } as const;
  *                n = 2^17 (v3), |F| ≈ 2^251)
  *   QROM         half of each (Fiat–Shamir in the quantum random-oracle model loses a square: Chiesa–Manohar–Spooner)
  * The Merkle commitments and the transcript rest on Keccak-256, so each figure is also capped by its collision bound
- * (128 classical; 85 against BHT). Query draws are with replacement (duplicates are possible and counted as draws:
+ * (128 classical; 85 against BHT), and the binding of C adds its own cap (COMMITMENT_BITS) in `overall`: the figure
+ * we state. The quantum (QROM) figures are a heuristic, not a derived QROM bound. Query draws are with replacement (duplicates are possible and counted as draws:
  * each draw is an independent test). The figures do not depend on the AIR's size: the rate is the same.
  */
 export function securityOf(p: StarkParams) {
@@ -137,6 +145,13 @@ export function securityOf(p: StarkParams) {
     capped: {
       conjectured: Math.min(conjectured, HASH_BITS.classical), proven: Math.min(proven, HASH_BITS.classical),
       qromConjectured: Math.min(qromConjectured, HASH_BITS.quantumBHT), qromProven: Math.min(qromProven, HASH_BITS.quantumBHT),
+    },
+    /** min(FRI term, Keccak-256, binding of C): classical, and the quantum heuristic (FRI halved, BHT on both). */
+    overall: {
+      classicalConjectured: Math.min(conjectured, HASH_BITS.classical, COMMITMENT_BITS.classical),
+      classical: Math.min(proven, HASH_BITS.classical, COMMITMENT_BITS.classical),
+      quantumHeuristicConjectured: Math.min(qromConjectured, HASH_BITS.quantumBHT, COMMITMENT_BITS.quantumBHT),
+      quantumHeuristic: Math.min(qromProven, HASH_BITS.quantumBHT, COMMITMENT_BITS.quantumBHT),
     },
   };
 }

@@ -64,13 +64,15 @@ test("v4 vectors: full capacity and a v2-sized epoch verify, bound to their veri
   assert.deepEqual(verify(rel.pub, rel.proof, PARAMS_V4), { ok: true }); // H-1: only the cosign3 over the order catches it
 });
 
-test("v4 parameters: v3's AIR, 120 queries (proven QROM FRI term > 100 bits, capped at 85), the v4 seed with the deployment", () => {
-  // 120 queries: the proven QROM FRI term passes 100 bits, so the QROM figures are both at the Keccak-256 (BHT) cap of 85
+test("v4 parameters: v3's AIR, 120 queries (halved Johnson-bound FRI term > 100 bits; overall 125.5 classical, 83.6 quantum heuristic), the v4 seed with the deployment", () => {
+  // 120 queries: the halved Johnson-bound FRI term passes 100 bits, so the quantum heuristic is set by the caps: Keccak-256
+  // under BHT (85) and, lower, the binding of C under BHT (83.6); classically the binding of C (125.5) is the lowest
   const s = securityOf(PARAMS_V4);
   assert.equal(s.conjectured, 386);
   assert.ok(s.proven > 205 && s.proven < 206);
   assert.ok(s.qromProven > 102 && s.qromProven < 103);
   assert.deepEqual(s.capped, { conjectured: 128, proven: 128, qromConjectured: 85, qromProven: 85 });
+  assert.deepEqual(s.overall, { classicalConjectured: 125.5, classical: 125.5, quantumHeuristicConjectured: 83.6, quantumHeuristic: 83.6 });
   assert.ok(2 * PARAMS_V4.queries + 2 <= 4096, "zero knowledge: 242 evaluations per column ≤ 4096 random rows");
   const pub = { statementHash: new Uint8Array(32), commitment: 1n, count: 1, nets: new Array(8).fill(0n), members: Array.from({ length: 8 }, () => new Uint8Array(20)), domain: DOMAIN };
   const seed = seedBytes(pub, PARAMS_V4);

@@ -144,8 +144,12 @@ test("v2 parameters: the security figures, the seed tag and parameter digest, an
   assert.ok(s.proven >= 145 && s.proven < 146);
   assert.ok(s.qromProven >= 72.5 && s.qromProven < 73);
   assert.deepEqual(s.capped, { conjectured: 128, proven: 128, qromConjectured: 85, qromProven: s.qromProven });
+  // classical: the binding of C (2^125.5) is below Keccak-256 (128); quantum heuristic: FRI (≈ 72.7) is the lowest
+  assert.deepEqual(s.overall, { classicalConjectured: 125.5, classical: 125.5, quantumHeuristicConjectured: 83.6, quantumHeuristic: s.qromProven });
   const v1 = securityOf(PARAMS_V1);
   assert.equal(v1.capped.conjectured, 128);
+  assert.equal(v1.overall.classicalConjectured, 125.5);
+  assert.equal(v1.overall.classical, v1.proven);
   assert.ok(v1.proven > 75 && v1.proven < 76);
   // zero knowledge budget: 2·queries + 2 evaluations per column ≤ 1024 random rows
   assert.ok(2 * PARAMS_V2.queries + 2 <= 1024);
