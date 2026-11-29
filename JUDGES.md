@@ -14,8 +14,8 @@ that a confidential epoch's plan nets its committed obligations, without reveali
 
 Open [`0x79af99f6…1016`](evidence/stark-onchain.md):
 `NettingVerifier.proveStaged` verified the STARK of confidential epoch 19's netting (8 obligations, 18.0M gas) and
-emitted `NettingProven`. The same proof with one word changed reverted
-([`0x140d3051…3de1`](evidence/stark-onchain.md)),
+emitted `NettingProven`. A tampered copy, sent before the honest proof of demo epoch 24, was refused by the STARK
+itself: `InvalidProof`, recorded by `ProofProbe` ([`0x66e9ddf6…1b4a`](evidence/stark-onchain.md)),
 and `NettingGate` refused to lock margin for unproven epoch 18
 ([`0x5e049813…cac3`](evidence/stark-onchain.md),
 `NettingNotProven`). With no key, `cd ops && npm run proof:check` re-reads them (claims C59–C61). A member holding the
@@ -38,7 +38,7 @@ cd .. && python3 -m venv .venv && .venv/bin/pip install dilithium-py==1.5.1 && .
 
 | # | What | Transaction |
 |---|---|---|
-| 0 | **Netting proven on chain**: `NettingVerifier` verifies the zero-knowledge STARK of confidential epoch 19's netting and the operator's ML-DSA-87 netproof signature (18.0M gas); a tampered copy reverts (`0x140d3051…3de1`), the gate refuses unproven epoch 18 (`0x5e049813…cac3`). Court v6 (`0x0c5cd829…8e26`) refuses `lock`/`claim` itself without the proof, and the daemon proves every epoch from 25 (epoch 25 `0x8bde4195…a7ae`, then v6 locks its margin `0x7720f0ab…bfa3`; claims C62–C64) | `0x79af99f63c2542a2cc9ec86ad1b98b4a1fdeb88926025250669d07cd86471016` |
+| 0 | **Netting proven on chain**: `NettingVerifier` verifies the zero-knowledge STARK of confidential epoch 19's netting and the operator's ML-DSA-87 netproof signature (18.0M gas); a tampered copy is refused with `InvalidProof` before the honest proof (`0x66e9ddf6…1b4a`, C65), the gate refuses unproven epoch 18 (`0x5e049813…cac3`). Court v6 (`0x0c5cd829…8e26`) refuses `lock`/`claim` itself without the proof, and the daemon proves every epoch from 25 (epoch 25 `0x8bde4195…a7ae`, then v6 locks its margin `0x7720f0ab…bfa3`; claims C62–C64) | `0x79af99f63c2542a2cc9ec86ad1b98b4a1fdeb88926025250669d07cd86471016` |
 | 1 | Rollup `setoff-1` created (custom, optimistic, `qledger-v1`, based) | `237C0A5AF144649CCC6D8F5730F71F7A44E7E694219B45EC0213BE5EBF69FFD1` |
 | 2 | A sealed obligation: 4.8 KB nobody outside the epoch can read | `3EEB1806A79CAC972644AB194E956D083BB980BBB43235A62D27BCEF1DABB5C3` |
 | 3 | Batch anchored with the creator's ML-DSA-87 key (receipt 6/6 checks) | `561B7C12B59A944966231F5F7ADA6E7BD0A8F50A7913430F49290345AFEF51C6` |
@@ -56,16 +56,16 @@ All of them, and the rest of the evidence, are indexed in [`EVIDENCE.md`](EVIDEN
 
 <!-- numbers:start -->
 
-Measured at native height 10,959,907 (EVM block 10,959,907), 2026-11-29 08:44 UTC, by `npm run docs:numbers`; repo numbers re-counted by `npm run docs:check` in CI.
+Measured at native height 10,961,641 (EVM block 10,961,641), 2026-11-29 09:26 UTC, by `npm run docs:numbers`; repo numbers re-counted by `npm run docs:check` in CI.
 
 | What | Value |
 |---|---|
-| `setoff-1` batches | 46 submitted, 42 finalized; 45 ML-DSA-87 anchors on L1 |
-| AnchorVerifier (Solidity, `pqcVerify`) | 45 `setoff-1` anchors recorded (`0xfb592327…`) |
+| `setoff-1` batches | 48 submitted, 42 finalized; 47 ML-DSA-87 anchors on L1 |
+| AnchorVerifier (Solidity, `pqcVerify`) | 47 `setoff-1` anchors recorded (`0xfb592327…`) |
 | AnchorRegistry (any rollup) | 41 anchors of 16 rollups recorded; 35 (14 rollups) attested final by a watchtower quorum |
-| Netting proven on chain (`NettingVerifier`) | 3 statements, epochs 19, 20, 25 ([evidence](evidence/stark-onchain.md)) |
-| Epochs opened | 25 (latest 25): 15 demo (readable with the published observer key), 10 confidential |
-| Daemon cycles logged | 14 in [`evidence/operations.jsonl`](evidence/operations.jsonl) (epochs 8–23) |
+| Netting proven on chain (`NettingVerifier`) | 5 statements, epochs 19, 20, 24, 25, 26 ([evidence](evidence/stark-onchain.md)) |
+| Epochs opened | 26 (latest 26): 16 demo (readable with the published observer key), 10 confidential |
+| Daemon cycles logged | 17 in [`evidence/operations.jsonl`](evidence/operations.jsonl) (epochs 8–26) |
 | Withdrawals executed on L1 | 24 `MsgExecuteWithdrawal` for `setoff-1` |
 | ClearingCourt v6 | `lock`/`claim` only for netting-proven statements; bond 300 QOR; margins member-a 40, member-b 40, member-c 40 QOR; 2-of-3 watchtowers; `firstEpoch` 25 |
 | Fleet audit | 2,263/2,263 batches of 16 qledger-v1 rollups reproduced (2,235 of 15 other rollups), 2026-11-28T20:01 UTC ([audit](evidence/fleet-audit.md)) |
@@ -89,7 +89,7 @@ Measured at native height 10,959,907 (EVM block 10,959,907), 2026-11-29 08:44 UT
 
 Attacked on testnet: three forged batches, a false statement, an equivocation, defaults, a false claim, a lying
 watchtower, an unfunded "payment", forged and replayed withdrawals, a removed member, a stolen classical key, a
-tampered netting STARK (reverted on chain), 25 replayed court attacks. A red-team round found 17 issues; every one is fixed or documented
+tampered netting STARK (refused on chain with `InvalidProof`), a malicious prover (Foundry and TypeScript), 25 replayed court attacks. A red-team round found 17 issues; every one is fixed or documented
 ([`THREAT_MODEL.md`](THREAT_MODEL.md)). What remains is in [`LIMITS.md`](LIMITS.md), stated plainly.
 
 ## 6. Quality

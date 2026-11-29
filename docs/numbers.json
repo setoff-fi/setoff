@@ -26,17 +26,17 @@
     }
   },
   "chain": {
-    "nativeHeight": 10959907,
-    "evmBlock": 10959907,
-    "at": "2026-11-29 08:44 UTC",
+    "nativeHeight": 10961641,
+    "evmBlock": 10961641,
+    "at": "2026-11-29 09:26 UTC",
     "rollup": {
-      "batches": 46,
+      "batches": 48,
       "finalized": 42,
-      "anchors": 45
+      "anchors": 47
     },
     "anchorVerifier": {
       "address": "0xfb59232790d3ed23117c59e61d3d10c8bce35984",
-      "recorded": 45
+      "recorded": 47
     },
     "anchorRegistry": {
       "recorded": 41,
@@ -45,24 +45,26 @@
       "finalRollups": 14
     },
     "epochs": {
-      "total": 25,
-      "demo": 15,
+      "total": 26,
+      "demo": 16,
       "confidential": 10,
-      "latest": 25
+      "latest": 26
     },
     "daemon": {
-      "cycles": 14,
+      "cycles": 17,
       "firstEpoch": 8,
-      "lastEpoch": 23
+      "lastEpoch": 26
     },
     "withdrawalsExecuted": 24,
     "netting": {
       "address": "0x49e3f5bddb228d510a94b7311426dc5302b9d4b1",
-      "proven": 3,
+      "proven": 5,
       "epochs": [
         19,
         20,
-        25
+        24,
+        25,
+        26
       ]
     },
     "court": {

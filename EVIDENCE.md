@@ -16,16 +16,16 @@ signature and re-executes every batch of qledger-v1 in Python ([`evidence/withdr
 
 <!-- numbers:start -->
 
-Measured at native height 10,959,907 (EVM block 10,959,907), 2026-11-29 08:44 UTC, by `npm run docs:numbers`; repo numbers re-counted by `npm run docs:check` in CI.
+Measured at native height 10,961,641 (EVM block 10,961,641), 2026-11-29 09:26 UTC, by `npm run docs:numbers`; repo numbers re-counted by `npm run docs:check` in CI.
 
 | What | Value |
 |---|---|
-| `setoff-1` batches | 46 submitted, 42 finalized; 45 ML-DSA-87 anchors on L1 |
-| AnchorVerifier (Solidity, `pqcVerify`) | 45 `setoff-1` anchors recorded (`0xfb592327…`) |
+| `setoff-1` batches | 48 submitted, 42 finalized; 47 ML-DSA-87 anchors on L1 |
+| AnchorVerifier (Solidity, `pqcVerify`) | 47 `setoff-1` anchors recorded (`0xfb592327…`) |
 | AnchorRegistry (any rollup) | 41 anchors of 16 rollups recorded; 35 (14 rollups) attested final by a watchtower quorum |
-| Netting proven on chain (`NettingVerifier`) | 3 statements, epochs 19, 20, 25 ([evidence](evidence/stark-onchain.md)) |
-| Epochs opened | 25 (latest 25): 15 demo (readable with the published observer key), 10 confidential |
-| Daemon cycles logged | 14 in [`evidence/operations.jsonl`](evidence/operations.jsonl) (epochs 8–23) |
+| Netting proven on chain (`NettingVerifier`) | 5 statements, epochs 19, 20, 24, 25, 26 ([evidence](evidence/stark-onchain.md)) |
+| Epochs opened | 26 (latest 26): 16 demo (readable with the published observer key), 10 confidential |
+| Daemon cycles logged | 17 in [`evidence/operations.jsonl`](evidence/operations.jsonl) (epochs 8–26) |
 | Withdrawals executed on L1 | 24 `MsgExecuteWithdrawal` for `setoff-1` |
 | ClearingCourt v6 | `lock`/`claim` only for netting-proven statements; bond 300 QOR; margins member-a 40, member-b 40, member-c 40 QOR; 2-of-3 watchtowers; `firstEpoch` 25 |
 | Fleet audit | 2,263/2,263 batches of 16 qledger-v1 rollups reproduced (2,235 of 15 other rollups), 2026-11-28T20:01 UTC ([audit](evidence/fleet-audit.md)) |
@@ -38,7 +38,7 @@ Measured at native height 10,959,907 (EVM block 10,959,907), 2026-11-29 08:44 UT
 
 | Requirement | Where it is shown |
 |---|---|
-| Netting proven on chain | a zero-knowledge STARK of the netting verified by `NettingVerifier` (confidential epoch 19 `0x79af99f6…1016`, demo epoch 20 `0x4932e5ca…1593`); a tampered proof reverted (`0x140d3051…3de1`); `NettingGate` locked margin for the proven epoch and refused unproven epoch 18 (`0x5e049813…cac3`); court v6 requires the proof in `lock`/`claim`, and the daemon proves every epoch from 25 (epoch 25 `0x8bde4195…a7ae`, v6 lock `0x7720f0ab…bfa3`) ([`evidence/stark-onchain.md`](evidence/stark-onchain.md); claims C59–C64) |
+| Netting proven on chain | a zero-knowledge STARK of the netting verified by `NettingVerifier` (confidential epoch 19 `0x79af99f6…1016`, demo epoch 20 `0x4932e5ca…1593`); a tampered proof refused with `InvalidProof` before the honest proof (`0x66e9ddf6…1b4a`, via `ProofProbe`); `NettingGate` locked margin for the proven epoch and refused unproven epoch 18 (`0x5e049813…cac3`); court v6 requires the proof in `lock`/`claim`, and the daemon proves every epoch from 25 (epoch 25 `0x8bde4195…a7ae`, v6 lock `0x7720f0ab…bfa3`) ([`evidence/stark-onchain.md`](evidence/stark-onchain.md); claims C59–C64) |
 | ML-DSA-signed batches | every batch of `setoff-1` is anchored with the operator's ML-DSA-87 key in the same transaction ([epoch 1](evidence/epoch-1.md), batch 0 `561B7C12…`) |
 | Withdrawal | member-b's 10 QOR qledger withdrawal (`89A2B7D8…`) in batch 2, paid on L1 after finality ([`evidence/withdrawal.md`](evidence/withdrawal.md)) |
 | Verified settlement receipt | three verifiers: the RDK against chain state ([`evidence/receipts/`](evidence/receipts), 6/6 checks, tampered copies fail), the browser (web app), and Solidity: every anchor recorded by [`AnchorVerifier`](evidence/anchor-verifier.md) after `pqcVerify` |
@@ -75,6 +75,6 @@ Measured at native height 10,959,907 (EVM block 10,959,907), 2026-11-29 08:44 UT
 | [`evidence/watchtower-3.md`](evidence/watchtower-3.md) | a third watchtower with its own seed, in court v5's quorum set; the setup incident and its fix |
 | [`evidence/qday-twin.md`](evidence/qday-twin.md) | Q-Day: a classical twin drained with a key recovered from its public key; the same key refused by the court and the chain |
 | [`evidence/redteam.md`](evidence/redteam.md) | 25 court and anchor attacks replayed with `eth_call` against the deployed contracts, each next to an honest control |
-| [`evidence/stark-netting.md`](evidence/stark-netting.md) | the off-chain RISC Zero receipt that the netting commitment holds the debtor-signed obligations (LIMITS §3) |
+| [`evidence/stark-netting.md`](evidence/stark-netting.md) | the RISC Zero receipt that the netting commitment holds the debtor-signed obligations: in progress, none published yet (LIMITS §3) |
 | [`evidence/disclosure.md`](evidence/disclosure.md) | one obligation of confidential epoch 11 disclosed to an auditor, checked against the chain; the others stay sealed |
 | [`evidence/ibc-exit.md`](evidence/ibc-exit.md) | a member's settled QOR leaves QoreChain over IBC to Osmosis testnet |
