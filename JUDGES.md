@@ -40,5 +40,5 @@ Native hashes: `https://api-testnet.qore.host/cosmos/tx/v1beta1/txs/<hash>`. EVM
 | ML-KEM-1024 sealing of epoch keys and obligations (QoreSeal, registered keys only) | [`core/src/posts.ts`](core/src/posts.ts) |
 
 What is attacked and what stays open: [THREAT_MODEL.md](THREAT_MODEL.md), [LIMITS.md](LIMITS.md). Tests:
-<!-- n:tests.total -->269<!-- /n --> declared, <!-- n:tests.contracts -->175<!-- /n --> of them Foundry. Earlier courts
+<!-- n:tests.total -->290<!-- /n --> declared, <!-- n:tests.contracts -->175<!-- /n --> of them Foundry. Earlier courts
 and drills: [docs/HISTORY.md](docs/HISTORY.md).
