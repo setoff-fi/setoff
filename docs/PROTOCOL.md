@@ -492,8 +492,10 @@ transaction; the staged proof stays readable on chain (`stagedProof`).
 argument (`nettingVerifier()`), and its `lock` and `claim` revert `NettingNotProven(H(statement))` unless
 `proven(H(statement))` is true, checked before any signature. A proof is for exact statement bytes: proving one
 statement of an epoch opens no other. `slashEquivocation`, `disprove`, `execute` and withdrawals do not depend on the
-proof (an unproven equivocation still slashes). Every v5 rule is kept. The operations daemon proves every epoch on
-chain right after the co-signatures and before the locks; a cycle whose proof fails goes on and its locks are refused.
+proof (an unproven equivocation still slashes). Every v5 rule is kept. The operations daemon tries to prove each epoch on
+chain right after the co-signatures and before the locks; a cycle whose proof fails goes on and its locks are refused
+(under v1 every epoch 25–28 was proven; later, epochs 30, 32 and 38 were not: 32 has no statement, 30 and 38 lack
+co-signatures the verifier accepts).
 `NettingGate` ([`contracts/src/NettingGate.sol`](../contracts/src/NettingGate.sol)), which forwarded `lock`/`claim` to
 court v5 only for proven statements, is retired: it stays in front of v5 for the epoch-19 evidence.
 

@@ -405,7 +405,7 @@ Re-run: `cd ops && npm run stark:onchain -- <epoch> --tamper --gate` (operator m
 Members check the commitment: `npm run stark:check` (default role `watchtower-3`, which has its own seed).
 Anyone checks the bytecode: `(cd contracts && forge build) && npm run bytecode`.
 
-## Court v6 requires the proof, and the daemon proves every epoch
+## Court v6 requires the proof, and the daemon proved every epoch 25–28
 
 ClearingCourt v6 (`contracts/src/ClearingCourt.sol`) takes `NettingVerifier` as an immutable constructor argument;
 `lock` and `claim` revert `NettingNotProven(H(statement))` unless `proven(H(statement))` is true, before any signature

@@ -44,8 +44,8 @@ bug.
    `qledger-v1` fraud proofs cover the ledger only. Netting is checked by every member before it co-signs and by the
    watchtowers; a statement nobody co-signed has no effect in the court. Two STARKs add to that, both hash-based (no
    Groth16, no pairing, no elliptic curve). On chain so far: confidential epoch 19
-   (`0x79af99f63c2542a2cc9ec86ad1b98b4a1fdeb88926025250669d07cd86471016`), demo epoch 20, and every epoch the
-   daemon runs from 25; a tampered proof was refused by the STARK itself (`InvalidProof`, recorded by `ProofProbe`, `0x66e9ddf6…1b4a`), and court v6
+   (`0x79af99f63c2542a2cc9ec86ad1b98b4a1fdeb88926025250669d07cd86471016`), demo epoch 20, demo epoch 24 and every epoch the
+   daemon ran from 25 to 28; a tampered proof was refused by the STARK itself (`InvalidProof`, recorded by `ProofProbe`, `0x66e9ddf6…1b4a`), and court v6
    refuses `lock` and `claim` on an unproven statement.
    - **On chain** (`docs/PROTOCOL.md` §3.13, [`evidence/stark-onchain.md`](evidence/stark-onchain.md)): `NettingVerifier`
      on the EVM lane verifies an honest-verifier zero-knowledge STARK that the statement's plan is the netting of `count` obligations
@@ -74,9 +74,10 @@ bug.
    arithmetic (signatures, `(debtor, seq)` freshness, the epoch's gross cap). Neither proof shows that the operator
    included every obligation it was given (§5), nor that the proven obligations are the bytes inside the inbox's sealed
    posts (the epoch key is not on chain): members still check both, and only
-   members (who hold the epoch key, hence the salt) can recompute `C`. The daemon proves every epoch from 25 right after the
+   members (who hold the epoch key, hence the salt) can recompute `C`. The daemon proved every epoch 25–28 right after the
    co-signatures (about 2 minutes and 55 QOR of relayer gas each); if a proof fails, that epoch's payments cannot be
-   locked or claimed in court v6, and the cycle goes on. Equivocation slashing does not depend on the proof.
+   locked or claimed in the court, and the cycle goes on (from epoch 29 on, epochs 30, 32 and 38 have no proof: 32 has
+   no statement, 30 and 38 lack co-signatures the verifier accepts). Equivocation slashing does not depend on the proof.
 4. **The court trusts a quorum of watchtowers for payment attestations.** An EVM contract cannot read the rollup's
    ledger, so a claim is cancelled with ML-DSA-87 attestations from `quorum` distinct watchtowers that the payment is in
    a finalized batch. Courts v5 and v6 have three watchtower keys and a quorum of two (v3–v4: two of two): a single dishonest key cannot
