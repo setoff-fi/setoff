@@ -1,4 +1,4 @@
-// The netting proofs: every statement NettingVerifier v1 and v2 marked netting proven, read from the chain; any of
+// The netting proofs: every statement a NettingVerifier (v1 to the live one) marked netting proven, read from the chain; any of
 // them rebuilt from its staging calldata and re-verified in this tab (core's TypeScript verifier, in a Web Worker),
 // step by step, with one flipped byte caught at the step that checks it; epoch 19's RISC Zero receipt next to its
 // on-chain proof (the same commitment C); and the refusals: the malicious proof (InvalidProof) and the courts'
@@ -18,11 +18,24 @@ import {
 } from "../stark-chain.ts";
 import { CHECKS, FLIPS, flipOneByte, type CheckEvent, type CheckId, type FlipTarget, type Outcome, type ProofCase } from "../stark-verify.ts";
 import { confidentialOf, courtRefusals, type CourtRefusal } from "../stark-facts.ts";
+import { DEPLOYED_COURTS, DEPLOYED_VERIFIERS, courtByAddress, cosignFormOf } from "../deployment.ts";
 import type { WorkerMessage } from "../stark-worker.ts";
 import { Check, ErrorNote, Hash, Section } from "../ui.tsx";
 import { DEMO_READER } from "../demo-reader.ts";
 import type { Replay } from "@setoff/core";
 import "./proofs.css";
+
+/** The first verifier that checks every member's co-signature, its court and that court's first epoch (deployments). */
+const FIRST_COSIGN = (() => {
+  const v = DEPLOYED_VERIFIERS.find((x) => x.cosign && x.court);
+  const c = v?.court ? courtByAddress(v.court) : undefined;
+  return v && c?.firstEpoch !== undefined ? { verifier: v.name, court: c.name, epoch: c.firstEpoch } : undefined;
+})();
+/** "Courts v6 to v9": the courts that read a NettingVerifier, oldest to newest. */
+const PROOF_COURTS = (() => {
+  const gated = DEPLOYED_COURTS.filter((c) => c.nettingVerifier).map((c) => c.name).reverse();
+  return gated.length > 1 ? `Courts ${gated[0]} to ${gated[gated.length - 1]}` : `Court ${gated[0] ?? ""}`;
+})();
 
 /**
  * Scrolls `el` into the middle of the viewport unless it is already fully visible below the sticky masthead. With
@@ -378,6 +391,8 @@ function Verifier({ target, autoRun }: { target: Target; autoRun?: boolean }) {
 // ---------------------------------------------------------------- the list
 
 function Members({ e }: { e: ProvenEpoch }) {
+  // cosign2 for NettingVerifierV2's four slots, cosign3 for V3 and V4's eight (deployments `starkParams.members`)
+  const form = cosignFormOf(e.verifier.version);
   return (
     <ul className="pf-members">
       {e.members.map((m, i) => (
@@ -387,9 +402,9 @@ function Members({ e }: { e: ProvenEpoch }) {
             {e.nets[i] > 0n ? "+" : ""}
             {qor(e.nets[i])}
           </span>
-          {e.verifier.version >= 2 && e.call.memberSigs[i]?.length ? (
-            <span className="pf-cosign" title={`cosign2: ${e.call.memberSigs[i].length.toLocaleString("en-US")}-byte ML-DSA-87 signature in the proveStaged calldata`}>
-              cosign2 ✓
+          {form && e.call.memberSigs[i]?.length ? (
+            <span className="pf-cosign" title={`${form}: ${e.call.memberSigs[i].length.toLocaleString("en-US")}-byte ML-DSA-87 signature in the proveStaged calldata`}>
+              {form} ✓
             </span>
           ) : null}
         </li>
@@ -556,7 +571,7 @@ export function Proofs() {
     requestAnimationFrame(() => document.getElementById("verify")?.scrollIntoView({ block: "start", behavior: "smooth" }));
   };
   const e19 = data?.epochs.find((e) => e.epoch === 19);
-  const v2count = data?.epochs.filter((e) => e.verifier.version >= 2).length ?? 0;
+  const byVerifier = DEPLOYED_VERIFIERS.map((v) => ({ name: v.name, n: data?.epochs.filter((e) => e.verifier.version === v.version).length ?? 0 })).filter((x) => x.n > 0);
 
   return (
     <>
@@ -570,7 +585,7 @@ export function Proofs() {
           it has. This page reads every proof back from the chain and runs the same checks in your browser.
         </p>
         <p className="muted pf-limits">
-          Since epoch 29 (NettingVerifierV2, court v7) every member also signs C with ML-DSA-87, so what the chain proves is: the
+          {FIRST_COSIGN ? `Since epoch ${FIRST_COSIGN.epoch} (${FIRST_COSIGN.verifier}, court ${FIRST_COSIGN.court}) every` : "Every"} member also signs C with ML-DSA-87, so what the chain proves is: the
           netting of the obligations every member attested to is correct. It does not show that the operator relayed every
           obligation it was given, nor each debtor's signature (members check those; for epoch 19 the RISC Zero receipt below
           does, off chain).{" "}
@@ -588,7 +603,7 @@ export function Proofs() {
         ) : (
           <div className="stamp-card pf-verifier pf-wait" role="status">
             <p className="muted">
-              <span className="spinner" aria-hidden="true" /> Reading the NettingProven events of both verifiers from qorechain-diana…
+              <span className="spinner" aria-hidden="true" /> Reading the NettingProven events of every NettingVerifier from qorechain-diana…
             </p>
           </div>
         )}
@@ -597,7 +612,7 @@ export function Proofs() {
       <Section
         title={data ? `${data.epochs.length} epochs proven on chain` : "Every proven epoch"}
         id="epochs"
-        aside={data && <span className="muted">{data.epochs.length - v2count} by NettingVerifier v1 · {v2count} by NettingVerifierV2 or later · read from NettingProven events</span>}
+        aside={data && <span className="muted">{byVerifier.map((x) => `${x.n} by ${x.name}`).join(" · ")} · read from NettingProven events</span>}
       >
         {data ? (
           <ol className="pf-epochs">
@@ -643,7 +658,7 @@ export function Proofs() {
           <div>
             <h3>The court refuses an unproven plan</h3>
             <p className="muted">
-              Courts v6 and v7 revert <code>lock</code> and <code>claim</code> with NettingNotProven(H(statement)) until the
+              {PROOF_COURTS} revert <code>lock</code> and <code>claim</code> with NettingNotProven(H(statement)) until the
               verifier has proven that statement; the same lock goes through after the proof (see each epoch above). These
               reverted transactions are the operator's recorded attempts; their receipts are read back from the chain.
             </p>

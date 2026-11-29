@@ -206,7 +206,7 @@ export const FLIPS: { id: FlipTarget; label: string; v2only?: boolean }[] = [
   { id: "trace", label: "a trace value opened at query 0" },
   { id: "statement", label: "the statement (last payment's amount)" },
   { id: "operatorSig", label: "the operator's signature" },
-  { id: "memberSig", label: "a member's cosign2", v2only: true },
+  { id: "memberSig", label: "a member's co-signature (cosign2 or cosign3)", v2only: true },
 ];
 
 const flipWord = (w: bigint, byte: number) => w ^ (1n << BigInt(8 * byte)); // byte 0 = least significant
@@ -248,7 +248,7 @@ export function flipOneByte(c: ProofCase, target: FlipTarget, rand: () => number
       const slot = c.memberSigs.findIndex((s) => s.length > 0);
       const sigs = c.memberSigs.slice();
       sigs[slot] = bytesFlip(sigs[slot], 1000);
-      return { case: { ...c, memberSigs: sigs }, where: `member slot ${slot}'s cosign2, byte 1000 of ${sigs[slot].length}` };
+      return { case: { ...c, memberSigs: sigs }, where: `member slot ${slot}'s ${v3 ? "cosign3" : "cosign2"}, byte 1000 of ${sigs[slot].length}` };
     }
     default: {
       const i = Math.floor(rand() * words.length);
