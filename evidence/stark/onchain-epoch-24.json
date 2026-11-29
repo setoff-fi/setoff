@@ -1,0 +1,107 @@
+{
+  "epoch": 24,
+  "confidential": false,
+  "statementHash": "0x7f0fb9796c45686df2ef672e655e23ac8f7d8b555de9ec5008534b55d08f53dd",
+  "obligationsHash": "0xbd7e0a27c2eb22f30cda830a0c368afd914dfd79906418fb5ca02b8e4a6fdf47",
+  "count": 6,
+  "members": [
+    "qor1hzlg85ctzu07v874mwjr0qmgtwtfzqxjz9q4ts",
+    "qor1jud6h285leqqpy282c5l7su96xrcveuuvutpue",
+    "qor1rega5keerdjfqr7rguvf2e80nenp5k8m6ppp7f",
+    ""
+  ],
+  "nets": [
+    "500000",
+    "4450000",
+    "-4950000",
+    "0"
+  ],
+  "commitment": "0x07830e334664eff79dd487247243457829e27dfaba976778a70e0621c8755e2f",
+  "proofBytes": 191712,
+  "provingSeconds": 17.1,
+  "security": {
+    "conjecturedBits": 130,
+    "queries": 36,
+    "blowup": 8,
+    "grindingBits": 22,
+    "field": "Stark252 (p = 2^251 + 17·2^192 + 1)",
+    "hash": "Keccak-256"
+  },
+  "tampered": {
+    "word": 135,
+    "what": "trace value of column 12 at the first query",
+    "probe": "0x3582b8de9ce389acc473266abbe631aba590f99f",
+    "id": "0xbcfd46b7a781070cb4edaa8c72a450c4de685a508ae89f11cba244a76c5f70d4",
+    "stageTxs": [
+      {
+        "tx": "0xd713260f1c6911d08b9d0347ba1c40ccadce27bfb93323d5a49417f22ac488d2",
+        "gasUsed": "23137380",
+        "block": "10961466"
+      },
+      {
+        "tx": "0x9632b9c43310944afa53ca491c87a30e5a1bca569d22cef1dbc6175a13721986",
+        "gasUsed": "23120724",
+        "block": "10961469"
+      },
+      {
+        "tx": "0x68b403c9ff8919120210b2ef2639f5b1626a1eeb2e1eb457d63f07e01cb2e68c",
+        "gasUsed": "23121060",
+        "block": "10961470"
+      },
+      {
+        "tx": "0xd29911304e1385d3dfca73e288ba5f5fc123732336dde2094b7c85c4dc74d203",
+        "gasUsed": "23121312",
+        "block": "10961471"
+      },
+      {
+        "tx": "0x0fe83851a7f790f647628a8e18224df11dfd385cbad652640c4b15a89af09d78",
+        "gasUsed": "23121156",
+        "block": "10961472"
+      },
+      {
+        "tx": "0x2004437cfd2dd34837aca85794ec3fbb89967ecd5510e1a146c4699e56866994",
+        "gasUsed": "22913124",
+        "block": "10961473"
+      }
+    ],
+    "tx": "0x66e9ddf6670280266b9e9f499c20e769943e7ad6b47cf8fe51faa83861881b4a",
+    "gasUsed": "15000000",
+    "block": "10961474",
+    "refusedWith": "InvalidProof",
+    "selector": "0x09bde339",
+    "beforeHonestProof": true
+  },
+  "verifier": "0x49e3f5bddb228d510a94b7311426dc5302b9d4b1",
+  "imageId": "0xf11b9e32782afecc9ab4d1771d4f3a38a2123565f0ba06ad654201d6a2a84c6e",
+  "stageTxs": [
+    {
+      "tx": "0x692ea06153189954d3d297d7cc09642dae13faff495a5fc6cd78c7e29dc46cf6",
+      "gasUsed": "27741780",
+      "block": "10961475"
+    },
+    {
+      "tx": "0xe614abdf994bf775fe5b7988ef0b8e0f4c0ded62e88d6bf3fd6305e4483a7f84",
+      "gasUsed": "27725292",
+      "block": "10961476"
+    },
+    {
+      "tx": "0xd24fb41dd18ddcf3c4296f4debb6384bf3e68b5ba62dd207d719f391c14dc463",
+      "gasUsed": "27725604",
+      "block": "10961477"
+    },
+    {
+      "tx": "0xaf7c8d0e9660c9d1d4ad762fbda536c09711a039b138c25f49dcca9f6e5c7e2e",
+      "gasUsed": "27725676",
+      "block": "10961478"
+    },
+    {
+      "tx": "0x36537798bee60c3006b4249b4d116b70f11813783588139d36940975c94c2607",
+      "gasUsed": "27517794",
+      "block": "10961479"
+    }
+  ],
+  "verifyTx": "0xf10328fb0ee48eb86d371e007278da926c7233d41d06b88d7a0333346993181b",
+  "verifyBlock": "10961480",
+  "verifyGas": "18005876",
+  "operatorSignatureSha256": "0x19a3166d68ced95ef3ee76570691402f289c99012e94d0b1ea906e93500ff3f0"
+}

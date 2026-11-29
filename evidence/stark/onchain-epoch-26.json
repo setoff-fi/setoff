@@ -1,0 +1,73 @@
+{
+  "epoch": 26,
+  "confidential": false,
+  "statementHash": "0x2fd1a30d34093f5c049c8bdbaa07dd51d1c39d1265c38909d15331ad5792fe6f",
+  "obligationsHash": "0x673f0d575859d62db4cea177e958c594bfc438560984c6c8d42cb2393e1bf897",
+  "count": 8,
+  "members": [
+    "qor1hzlg85ctzu07v874mwjr0qmgtwtfzqxjz9q4ts",
+    "qor1jud6h285leqqpy282c5l7su96xrcveuuvutpue",
+    "qor1rega5keerdjfqr7rguvf2e80nenp5k8m6ppp7f",
+    ""
+  ],
+  "nets": [
+    "4630000",
+    "-9350000",
+    "4720000",
+    "0"
+  ],
+  "commitment": "0x0671e02be25c05f8fadbf6e77c7206f05abe815242e5b6675abeb0a623ca8658",
+  "proofBytes": 191712,
+  "provingSeconds": 98.7,
+  "security": {
+    "conjecturedBits": 130,
+    "queries": 36,
+    "blowup": 8,
+    "grindingBits": 22,
+    "field": "Stark252 (p = 2^251 + 17·2^192 + 1)",
+    "hash": "Keccak-256"
+  },
+  "refusedBeforeProof": {
+    "court": "0x0c5cd829c6d65dbcf01bce0a826f085a10928e26",
+    "function": "lock",
+    "index": 0,
+    "error": "NettingNotProven",
+    "tx": "0xf9b764c131f3158594b2a6df51764306c7cdd0bb593a938fb90277378fe8a954",
+    "gasUsed": "300000",
+    "block": "10961234",
+    "status": "reverted"
+  },
+  "verifier": "0x49e3f5bddb228d510a94b7311426dc5302b9d4b1",
+  "imageId": "0xf11b9e32782afecc9ab4d1771d4f3a38a2123565f0ba06ad654201d6a2a84c6e",
+  "stageTxs": [
+    {
+      "tx": "0x8328f0762a01ed07df960dc02ae21c3e9b614d6c55a87ef77c3d5742e760e13c",
+      "gasUsed": "27741672",
+      "block": "10961235"
+    },
+    {
+      "tx": "0x303b28ce881efeb5af4d7bf9651b1629ad31e31a58043d94221b0f3f0be4dd6b",
+      "gasUsed": "27725376",
+      "block": "10961236"
+    },
+    {
+      "tx": "0xa3008a8a8e17f7bfbac0f33283ae722d7cd08e42cdd4fb1ef97e2e8ff5374a6c",
+      "gasUsed": "27725292",
+      "block": "10961237"
+    },
+    {
+      "tx": "0xc2bb9ae1ecce3db1c17b1eb4cd70ba491a8ddded8ce77e1f85182c3b2f064930",
+      "gasUsed": "27725160",
+      "block": "10961238"
+    },
+    {
+      "tx": "0x9be714e8cd9bbfcbc39d1f759c1a115e1af26c5e12ba85f7576825e0e7ddaadf",
+      "gasUsed": "27517458",
+      "block": "10961239"
+    }
+  ],
+  "verifyTx": "0xccdd73032291f1561c058985b0d20f65fd13a187e3e5a63023a07e52155c1251",
+  "verifyBlock": "10961240",
+  "verifyGas": "17995684",
+  "operatorSignatureSha256": "0xd30a54824b87451040850ec4a310126e08bcc7ff31cce145f69d676d74a21ed1"
+}
