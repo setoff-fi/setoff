@@ -168,6 +168,14 @@ mod tests {
         assert!(!super::EARLIER_IMAGE_IDS.contains(&super::image_id_hex().as_str()));
     }
 
+    /// prover/ONCHAIN_IMAGE_ID (what the deployed NettingVerifiers pin and ops signs in netproof / cosign messages) must
+    /// be an image these verifiers accept.
+    #[test]
+    fn onchain_image_id_is_accepted() {
+        let onchain = include_str!("../../ONCHAIN_IMAGE_ID").trim();
+        assert!(onchain == super::image_id_hex() || super::EARLIER_IMAGE_IDS.contains(&onchain));
+    }
+
     /// The epoch 19 receipt, proved by the earlier local build, still verifies under that earlier image ID only.
     #[test]
     fn earlier_build_receipt_still_verifies() {
