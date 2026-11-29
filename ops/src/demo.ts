@@ -4,7 +4,7 @@
 //
 //   tsx src/demo.ts            the clearing epoch (about two minutes)
 //   tsx src/demo.ts --stark    plus the netting STARK verified on chain: the court refuses to lock before the proof,
-//                              the proof is verified with every member's co-signature, then the court locks (≈ 4 min)
+//                              the proof is verified with every member's co-signature, then the court locks (≈ 14 min: start it before a live demo)
 // It holds ~/.config/setoff/cycle.lock while it runs and refuses to start during a daemon cycle.
 import { execFileSync } from "node:child_process";
 import { nettingSavings } from "@setoff/core";
