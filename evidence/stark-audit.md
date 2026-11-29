@@ -323,7 +323,7 @@ The findings above are kept as they were written (audited revision `7051197`). E
 | ID | Resolution | Where |
 |---|---|---|
 | H-1 | **Fixed (fix 2, through the co-signature, not the AIR).** Every listed member signs `cosign2 = "SETOFF/v1/cosign2" \| court v7 \| H(statement) \| C \| members[4] \| imageId` (a prefix and a length, 213 bytes, distinct from the court's 68-byte `cosign`), with `members` the opening's trading members in opening order. `NettingVerifierV2` requires that signature from every non-zero `members[i]` (the same list the STARK and the plan use, so the signer set follows from the proven data), checks them all with `pqcVerify` against pinned keys before writing the record, and stores the member list and `keccak256(members, nets)`. A relabelled or substituted list is a different message: refused unless the listed members signed it. `stark:check` now compares the proof's member slots with the opening's (v1 from the calldata, v2 from the record). Not done: binding the members inside `C` (fix 1), because the RISC Zero guest computes the same `C` and its image cannot be rebuilt in this change; the composition with the receipt (§3.12) is kept. | `521d05c`, `b59e29a`, `c3d2dcc`; Foundry `test_refusesRelabelledMembersEvenWithAValidStark` (vector `stark-relabel-v2.json`: same `C`, valid STARK, refused), `test_courtV7LocksAndClaims…` (relabelled cosign2 refused by court v7); TS `audit H-1` test; Python `test_relabelled_members_keep_a_valid_stark`; on chain: epoch 29 proven with three cosign2 over the opening's order, `0x3d2569bb1c3dac6c4bd12d07b8e79f05428947fd24b6f3d9c29133b9c31c7146` |
-| M-1 | **Fixed in the operator's tools and the members' rule; documented.** The operator opens no epoch with more than 4 trading members and relays no 17th valid obligation into an epoch (the debtor signs it for the next epoch); a member refuses to co-sign an epoch over capacity. `SLOTS`/`MEMBERS` unchanged. | `c5f644c` (`ops/src/epoch.ts` `open`, `oblige`, `cosign`); PROTOCOL §3.13 "Capacity"; LIMITS §3 |
+| M-1 | **Fixed (v3, court v8, from epoch 35): the AIR now covers 8 trading members and 64 obligations**, and the cap that remains is a protocol rule. `NettingVerifierV3` / `NettingStarkV3` (`AIR_V3`: 64 obligation slots in 32 blocks, 8 member slots, 8192 × 60 trace, LDE 2^17, 9 FRI layers; v2's 80 queries and 26 bits) prove an epoch of up to 64 valid obligations between up to 8 trading members; the operator opens no larger epoch and relays no 65th obligation into one, and members refuse to co-sign past it (cosign3, §3.5). For count ≤ 16 the commitment is v2's 16-slot C (two-length commitment), so the RISC Zero guest's C still composes. On chain: epoch 35, 20 obligations, proven `0xbe0143f8951040bc3e717b2be293461211fa9e6afed3ff7046edb192dfc8aa8b`. Before (court v7): the cap of 4 members and 16 obligations was enforced by the same tools (`c5f644c`). | NettingStarkV3.sol, NettingVerifierV3.sol, `core/src/stark/air.ts`; Foundry `test_verifiesAProofAtFullCapacity` (64 obligations, 8 members), `test_refusesPastCapacityAndOtherShapes`, `test_smallEpochKeepsTheV2Commitment`; core `stark-v3.test.ts`; Python `V3`; PROTOCOL §3.13; LIMITS §3 |
 | M-2 | **Fixed.** `NettingVerifierV2` takes the operator's ML-DSA-87 signature over the statement bytes (the one posted in the inbox) instead of a separate `netproof` message, so anyone holding the statement and the members' co-signatures can submit; the members' cosign2 bind `C`. The `netproof` message remains only as the operator's announcement of `C` (post kind 11), which members compare with their own before co-signing. Liveness, stated: a proof needs every listed member's cosign2 (one member withholding blocks that epoch's enforcement) and the operator's statement signature. Key rotation: still refused for the operator and the members (no re-pin in this version; a new verifier and court pair would be deployed), documented in LIMITS §3. | `b59e29a`, `c5f644c`; Foundry `test_needsTheOperatorsStatementSignature`; PROTOCOL §3.13 |
 | L-1 | **Fixed.** `securityOf` states the FRI terms with the BCIKS20 slack (m = 100, 1.4928 bits per query), the QROM halving (Chiesa–Manohar–Spooner), and the Keccak-256 cap (128 classical, ≈ 85 against BHT). v1: 128 (130 uncapped) / ≈ 75.7 classical, 65 / ≈ 37.8 QROM. v2 (80 queries, 26 bits): 266 / ≈ 145.4 uncapped, **128 / 128** classical, **133 → 85 capped / ≈ 72.7** QROM. | `119293a`; test `v2 parameters: the security figures…`; evidence/stark-onchain.md "Security of the v2 parameters" |
 | L-2 | **Fixed.** Court v7's constructor requires `verifier.court() == this` (`VerifierNamesAnotherCourt`), and the verifier's `operator()`, `chainId()` and `rollupId()` equal its own (`VerifierConfigMismatch`); the image ID is read from the verifier. | `1cf8639`; Foundry `test_courtV7ChecksItsVerifier`; deploy tx `0x982a6d0e9957eb397b3ea6cfa68bab12ae69f5efe3060f3a502dc0237fce8026` |
@@ -338,3 +338,44 @@ The findings above are kept as they were written (audited revision `7051197`). E
 
 v1 (`NettingVerifier` `0x49e3…d4b1`, court v6, epochs 19–28) is deployed and immutable, so the findings stand for it;
 its bytecode still matches `contracts/src/NettingVerifier.sol` and `NettingStark.sol`, which are kept unchanged.
+
+## v3 (NettingVerifierV3 and court v8, from epoch 35): what carries over
+
+Every resolution above holds for v3, re-checked against the larger AIR:
+
+- **H-1**: fix 2 again, through cosign3 (`"SETOFF/v1/cosign3" | court v8 | H(statement) | C | members[8] | imageId`, 293
+  bytes, a distinct tag and length). Fix 1 (the member list inside `C`) is still not taken: it would change the `C` the
+  RISC Zero guest computes, and that guest's image is pinned on chain (`imageId` in every verifier). Foundry
+  `test_refusesRelabelledMembersEvenWithAValidStark` on `stark-relabel-v3.json` (64 obligations, same `C`, a valid
+  STARK, refused for the members' signatures).
+- **M-2, L-2, L-3, L-4**: unchanged contracts logic (statement signature, court checks its verifier, ProofProbeV3 with a
+  22M floor, data-contract staging with `unstage`; v3 proofs are 17,925 words in 24 data contracts).
+- **L-1**: the figures do not depend on the trace length (same rate, queries and grinding): 128 / 128 classical after
+  the Keccak-256 cap, 85 / ≈ 72.7 in the QROM. The commit-phase list-decoding error at n = 2^17 stays below 2^−166.
+- **I-4, I-5**: `count ≤ 64`, `C < p`, `|net| < 2^128` refused before hashing; seed tag `SETOFF/v3/stark-netting` and v3's
+  parameter digest (60 columns, log trace 13, LDE 2^17, 9 layers, 64 slots, 8 members); every hard-coded constant of
+  `NettingStarkV3.sol` recomputed in `core/test/stark-v3.test.ts`.
+- **I-6 and the degree budget**: 162 evaluations per column ≤ 4096 random rows; transition quotients of degree
+  2·8191 − 4095 = 12,287 and the last-row boundary 16,381, both < 16,384 (the FRI bound).
+- **New in v3, the two-length commitment**: for `count ≤ 16` the AIR places `C` at block 7 and also requires the count
+  to be complete at the end of block 7 (so every later slot is empty: counts are 0/1 per slot, no wrap); for
+  `count > 16`, at block 31. The selector is a public input the verifier derives from the proven count, never the
+  prover's choice. Tested: an obligation moved past the 16th slot with the 16-slot `C` claimed breaks the AIR
+  (`stark-v3.test.ts`), the small vector refuses count 17 (TS, Solidity, Python).
+
+## v4 (NettingVerifierV4 and court v9, from epoch 37): three hardenings and 120 queries
+
+- **I-5, duplicate queries: fixed.** The 120 query positions are distinct: a position already drawn is redrawn from
+  the next transcript word, in TypeScript (`drawQueries`), Solidity (`NettingStarkV4.verify`) and Python. The figures
+  count 120 distinct positions.
+- **I-6, ZK argument: made formal.** Trace and (H, R) leaves are `keccak256(salt ‖ values)` with a fresh 256-bit salt
+  opened only at queried positions, so the commitments hide the unopened rows by the standard argument; the proof that
+  the view is simulable (lemmas on the trace's random rows, H, the FRI mask and the salted commitments, with the
+  statistical distance) is written out in [`stark-onchain.md`](stark-onchain.md), section v4. 2·120 + 2 = 242
+  evaluations per column ≤ 4096 random rows.
+- **Domain separation across deployments (new).** The seed carries `block.chainid` and the verifier's own address
+  (`address(this)` in the library), so a proof verifies at one address on one chain; Foundry
+  `test_aProofIsForOneDeploymentOnly`.
+- **L-1, the figures.** 120 queries, 26 bits: 386 / ≈ 205 classically, 193 / ≈ 102.5 in the QROM before the cap; capped
+  by Keccak-256, 128 / 128 classically and 85 / 85 in the QROM: the proven quantum figure is now set by the hash, not
+  by FRI.
