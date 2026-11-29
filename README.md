@@ -14,16 +14,16 @@
 
 Payment providers record what they owe each other as obligations sealed with ML-KEM-1024 (+ X25519), co-sign the net
 plan with ML-DSA-87, and settle only the net on `setoff-1`, a `qledger-v1` rollup with ML-DSA-87 anchors and fraud
-proofs. **Proven on chain:** `NettingVerifier` on QoreChain's EVM (chain 9800) verifies a zero-knowledge, hash-based
-STARK (Keccak-256 FRI over Stark252, no elliptic curve, no trusted setup) that the public plan is the netting of at most
-16 well-formed obligations committed by a salted Poseidon commitment `C`, plus the operator's ML-DSA-87 signature over
-(statement, `C`, RISC Zero image); court v6 refuses `lock`/`claim` for any statement not proven. Security: 130 bits
-conjectured, about 76 proven classically; ≈ 65 conjectured, ≈ 38 proven against a quantum adversary (QROM).
-**Checked off chain:** that `C` holds the real debtor-signed obligations (the operator's signature over `C`, every
-member's recomputation, and a [RISC Zero STARK receipt](evidence/stark-netting.md) for confidential epoch 19 whose
-journal binds the same `C` to the statement's `obligationsHash` and plan; the debtors' ML-DSA-87 signatures are checked
-by the members, not inside that receipt), and that no obligation was left out
-([LIMITS §3, §5](LIMITS.md)).
+proofs. **Proven on chain (since epoch 29):** the netting of the obligations that every member attested to with
+ML-DSA-87 is correct. `NettingVerifierV2` on QoreChain's EVM (chain 9800) verifies a zero-knowledge, hash-based STARK
+(Keccak-256 FRI over Stark252, no elliptic curve, no trusted setup) that the public plan is the netting of the
+obligations committed by a salted Poseidon commitment `C`, and checks with `pqcVerify` that **every** listed member
+signed `C` (which it recomputed from the obligations it opened) and the member order, and that the operator signed the
+statement; court v7 refuses `lock`/`claim` for any statement not proven. Security: 80 queries and 26 bits of proof of
+work, 133 bits conjectured and ≈ 73 proven against a quantum adversary (QROM), capped classically at Keccak-256's 128.
+**Not proven on chain:** that the operator relayed every obligation (LIMITS §5), and each obligation's debtor signature
+(members check those; a [RISC Zero STARK receipt](evidence/stark-netting.md) for confidential epoch 19 binds the same
+`C` to the statement's `obligationsHash` and plan off chain) ([LIMITS §3](LIMITS.md)).
 
 ## Verify it yourself, without a key
 
@@ -62,13 +62,23 @@ cd .. && python3 -m venv .venv && .venv/bin/pip install dilithium-py==1.5.1 && .
 
 ## Netting proven on chain
 
-A confidential epoch's obligations are readable only by its members. Its net plan is still checkable by anyone: the
-operator proves with a zero-knowledge STARK that the plan is the netting of `count` well-formed obligations between the
-listed members, committed by a salted Poseidon commitment `C`, and signs (statement, `C`, RISC Zero image) with ML-DSA-87.
-`NettingVerifier` checks both on QoreChain's EVM and marks the statement netting-proven. Hash-based only (Keccak-256,
-SHA-256, modexp and `pqcVerify`): no elliptic curve, no pairing, no trusted setup.
+A confidential epoch's obligations are readable only by its members. Its net plan is still checkable by anyone: every
+member co-signs, with ML-DSA-87, the commitment `C` it recomputed from the obligations it opened and the member order;
+the operator proves with a zero-knowledge STARK that the plan is the netting of the obligations committed by `C`;
+`NettingVerifierV2` checks the STARK and every member's co-signature on QoreChain's EVM and marks the statement netting
+proven, and court v7 requires it. So anyone can verify the netting of the obligations every member attested to.
+Hash-based only (Keccak-256, SHA-256, modexp and `pqcVerify`): no elliptic curve, no pairing, no trusted setup.
 
-| Step | Transaction | Result |
+| Step (court v7, NettingVerifierV2) | Transaction | Result |
+|---|---|---|
+| Court v7 deployed (`0x815ccb64…1a37`, `firstEpoch` 29) with NettingVerifierV2 (`0xa1dda7ed…b733`) | `0x982a6d0e9957eb397b3ea6cfa68bab12ae69f5efe3060f3a502dc0237fce8026` | the verifier names the court; the court checks it |
+| Confidential epoch 29: three members' cosign2 over `C` (e.g. member-a) | `E760E207F9B62B2FE5FD836502C73AC869C8D1B622FD5FD3C8482CC88527CA17` | each `C` recomputed by the member, equal to the operator's |
+| Court v7 `lock`, epoch 29, **before** the proof | `0x7938816dc2ddfd3bc024515b1c9304d869925aad963d726f9e89361b84dbc6d5` | reverted (`NettingNotProven`) |
+| Epoch 29 `proveStaged`: STARK v2 + operator + all three members' ML-DSA-87 | `0x3d2569bb1c3dac6c4bd12d07b8e79f05428947fd24b6f3d9c29133b9c31c7146` | netting proven, ≈ 11.7M gas (93.6M staging), 60 s |
+| Court v7 `lock`, epoch 29 payment 0 (debtor's cosign2) | `0x64b30aafd4701221e2e891f38d7d2752488ff1dfc23b29c128124d62c3d62ead` | margin locked |
+| A **malicious prover's** proof (consistently committed, one constraint violated), signed by the operator and all members | `0xa3681998aec8df024ab5658984b872de81dac4efbccdd4716625b02da11fc332` | refused by the STARK: `InvalidProof` recorded by ProofProbeV2 |
+
+| Step (court v6, NettingVerifier v1, epochs 19–28) | Transaction | Result |
 |---|---|---|
 | Confidential epoch 19 (8 obligations): `proveStaged` | `0x79af99f63c2542a2cc9ec86ad1b98b4a1fdeb88926025250669d07cd86471016` | netting proven, 18,011,965 gas |
 | A tampered copy (one trace value flipped) on demo epoch 24, **before** its honest proof, via `ProofProbe` | `0x66e9ddf6670280266b9e9f499c20e769943e7ad6b47cf8fe51faa83861881b4a` | refused by the STARK: `InvalidProof` recorded (then `0xf10328fb…181b` proves epoch 24) |
@@ -78,10 +88,12 @@ SHA-256, modexp and `pqcVerify`): no elliptic curve, no pairing, no trusted setu
 | Court v6 `lock`, epoch 25 payment 0 | `0x7720f0abf80cc1dcd031fc6e0e869e70c6bd31bdebda6ec068c6618168cebfa3` | margin locked |
 | Court v6 `lock`, epoch 26 payment 0, **before** its proof / after | `0xf9b764c131f3158594b2a6df51764306c7cdd0bb593a938fb90277378fe8a954` / `0x87a7a58c62f9790c01e99e1ad4abe5f290de841a3fec9c12c06f6a253549bf63` | reverted (`NettingNotProven`) / margin locked |
 
-Security: 36 FRI queries at blowup 8 and 22 bits of grinding, 130 bits conjectured (ethSTARK), about 76 bits proven; against a quantum adversary (QROM, Grover on Fiat–Shamir) ≈ 65 conjectured, ≈ 38 proven;
-the verifier is our code, tested, not audited. What it does not prove on chain (the link from `C` to the signed
-obligations, which the operator's signature over `C` and the members' recomputation cover; inclusion) is in
-[LIMITS §3](LIMITS.md). The chain proves that *some* at most 16 well-formed committed obligations net to the public plan.
+Security of v2: 80 FRI queries at blowup 8 and 26 bits of grinding: 266 bits conjectured and ≈ 145 proven for the FRI
+terms classically, 133 and ≈ 72.7 in the QROM; Keccak-256's collision bound caps them at 128 classically and about 85
+against a quantum collision search (v1: 128 capped / ≈ 76, 65 / ≈ 38). The verifier is our code, tested and reviewed
+internally ([audit](evidence/stark-audit.md)), not externally audited. What it does not prove on chain (inclusion; the
+debtors' signatures on each obligation) is in [LIMITS §3](LIMITS.md). Before epoch 29 (v1) the chain proved only that
+*some* committed obligations net to the plan, the link to the real ones resting on the operator's signature over `C`.
 
 **The other half, off chain, for epoch 19:** a RISC Zero succinct STARK receipt (FRI, Poseidon2; no Groth16 wrap),
 [`evidence/stark/epoch-19-nosig.json`](evidence/stark/epoch-19-nosig.json) (223 KB, proved in 892 s at 2.8 GB, verified
@@ -92,7 +104,7 @@ with no key, then checks its journal against the inbox and against `NettingVerif
 (the guest can, at ≈ 19× the proving time): [`evidence/stark-netting.md`](evidence/stark-netting.md).
 Full record, gas and the zero-knowledge argument: [`evidence/stark-onchain.md`](evidence/stark-onchain.md);
 format: [`docs/PROTOCOL.md`](docs/PROTOCOL.md) §3.12–3.13. No key needed: `npm run proof:check` re-reads these
-transactions (claims C59–C69). Earlier steps (`NettingGate` in front of court v5): [History](docs/HISTORY.md).
+transactions (claims C59–C76). Earlier steps (`NettingGate` in front of court v5): [History](docs/HISTORY.md).
 
 ## The numbers
 
@@ -113,7 +125,7 @@ Measured at native height 10,961,641 (EVM block 10,961,641), 2026-11-29 09:26 UT
 | Withdrawals executed on L1 | 24 `MsgExecuteWithdrawal` for `setoff-1` |
 | ClearingCourt v6 | `lock`/`claim` only for netting-proven statements; bond 300 QOR; margins member-a 40, member-b 40, member-c 40 QOR; 2-of-3 watchtowers; `firstEpoch` 25 |
 | Fleet audit | 2,263/2,263 batches of 16 qledger-v1 rollups reproduced (2,235 of 15 other rollups), 2026-11-28T20:01 UTC ([audit](evidence/fleet-audit.md)) |
-| Claims | 69/69 hold at height 10,961,547, 2026-11-29 09:24 UTC ([PROOF.md](PROOF.md)) |
+| Claims | 76/76 hold at height 10,965,502, 2026-11-29 11:01 UTC ([PROOF.md](PROOF.md)) |
 | Tests (declared in the test files) | core 39, ops 6, web 49, contracts 199 (Foundry), tools 32 (Python); 325 in all |
 
 <!-- numbers:end -->
@@ -178,11 +190,11 @@ Every outcome is a transaction, including the races we lost.
 
 Stated plainly in [`LIMITS.md`](LIMITS.md). The main ones:
 
-- the netting STARK proves on chain the arithmetic of the plan over the committed obligations; that the commitment
-  holds the real, debtor-signed obligations rests on the operator's signature over it and the members' recomputation
-  (a RISC Zero receipt is published for epoch 19, [evidence](evidence/stark-netting.md)). Proofs exist
-  for every epoch from 25 (the daemon proves each one in its cycle) and for epochs 19 and 20; court v6 refuses
-  `lock` and `claim` without the proof; earlier courts predate it ([History](docs/HISTORY.md), LIMITS §3);
+- the netting STARK proves on chain that the plan is the netting of the obligations every member attested to (since
+  epoch 29, court v7); it does not show that the operator relayed every obligation, nor each obligation's debtor
+  signature (members check it; a RISC Zero receipt is published for epoch 19, [evidence](evidence/stark-netting.md)).
+  Epochs 25–28 were proven under v1, where the link from `C` to the obligations rested on the operator's signature;
+  earlier courts predate the proof ([History](docs/HISTORY.md), LIMITS §3);
 - the court trusts a quorum of watchtowers for payment attestations, and **every role in this testnet deployment is run
   by us**: court v6's three watchtowers are `watchtower-3` and `watchtower-4`, which have their own seeds, and
   `watchtower` (shared testnet seed), so every 2-of-3 quorum includes an independently seeded key; still one machine,
@@ -256,7 +268,7 @@ bytecode is checked against the source in CI.
 | [`web/`](web) | the app | <!-- n:tests.web -->49<!-- /n --> |
 | [`tools/`](tools) | the independent Python check, with qledger-v1 re-executed in Python | <!-- n:tests.tools -->32<!-- /n --> unit (RDK vectors) + live checks |
 | [`docs/`](docs) | [protocol](docs/PROTOCOL.md), [metrics](docs/METRICS.md), [numbers](docs/numbers.json), [CBOM](docs/cbom.cdx.json) | |
-| [`evidence/`](evidence) | every drill and deployment ([index](EVIDENCE.md)), [`claims.json`](evidence/claims.json), the checked inbox archive | <!-- n:claims.total -->69<!-- /n --> claims |
+| [`evidence/`](evidence) | every drill and deployment ([index](EVIDENCE.md)), [`claims.json`](evidence/claims.json), the checked inbox archive | <!-- n:claims.total -->76<!-- /n --> claims |
 </details>
 
 <details>
