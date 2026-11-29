@@ -410,7 +410,16 @@ contract NettingVerifierV4Test is Base {
             uint256(0), 1, 5, 10, NettingStarkV4.OOD + 3, NettingStarkV4.OOD + 100, NettingStarkV4.OOD + 120, NettingStarkV4.REM + 7,
             NettingStarkV4.NONCE, q, q + 12, q + 60, q + 70, q + 78, q + 79, q + 90, q + 100, NettingStarkV4.PROOF_WORDS - 1
         ];
-        for (uint256 i = 0; i < spots.length; i++) assertFalse(stark(tampered(spots[i], 1)), "tampered word accepted");
+        // one copy out of storage, flipped and restored in memory (27,045 words: reading it from storage per spot would
+        // pass the test's gas limit)
+        uint256[] memory pr = proof;
+        int256[8] memory n = nets;
+        address[8] memory m = members;
+        for (uint256 i = 0; i < spots.length; i++) {
+            pr[spots[i]] ^= 1;
+            assertFalse(nv.verifyStark(statementHash, commitment, count, n, m, pr), "tampered word accepted");
+            pr[spots[i]] ^= 1;
+        }
     }
 
     function test_rejectsWrongPublicInputs() public view {
