@@ -73,6 +73,26 @@ cd .. && python3 -m venv .venv && .venv/bin/pip install dilithium-py==1.5.1 && .
 [Netting STARK](evidence/stark-onchain.md) · [Threat model](THREAT_MODEL.md) · [Limits](LIMITS.md) ·
 [Protocol](docs/PROTOCOL.md) · [History](docs/HISTORY.md)
 
+## Run your own watchtower
+
+Anyone can run a bonded Setoff watchtower with their own key in a few minutes, with no Docker and nothing to ask us
+for but test QOR: `cd ops && npm run join -- --name <you>` ([WATCHTOWER.md](WATCHTOWER.md): ten steps, macOS or
+Linux, Node 22). The seed is generated on your machine and stays there. Your account registers its ML-DSA-87 key,
+opens its own EVM window limited to `WatchtowerBond`, bonds from its own balance, attests every new `setoff-1` batch
+after re-executing it from the chain, and challenges a wrong batch with its own key. Our relayer is not involved.
+
+**What counts as independent:** a watchtower whose key was generated on someone else's machine and never sent to us.
+You can check this without trusting us: its address is not in
+[`deployments/qorechain-diana.json`](deployments/qorechain-diana.json), which lists every key we hold, test watchers
+included. Its `Bonded` event names the watcher itself as `from`, and its attestations are EVM transactions sent from
+its own address (`npm run join -- --list`, `npm run join -- --name <you> --status`). The chain cannot show who is
+behind an address. A key we generated on a second machine would pass the same checks, so we count only people who
+come forward.
+
+**So far: none.** Every bonded watcher is ours: `watchtower-3`, `watchtower-4`, `watchtower-ci`, the slashed
+throwaway of the bond demo, and `team-test-1`, our own end-to-end test of `npm run join` (declared in
+`deployments.watchtowerBond.teamTestWatchers`).
+
 ## The six requirements
 
 | Requirement | How Setoff meets it | Best transaction | Check it yourself |

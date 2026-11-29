@@ -154,14 +154,20 @@ bug.
     one equivocating throwaway watcher was slashed on chain ([`evidence/watchtower-bonds.md`](evidence/watchtower-bonds.md)).
     What it does not give: (a) **independent people.** The bonded watchers are watchtower-3, watchtower-4 and
     watchtower-ci, all run by our team: their seeds are on our machine, and watchtower-ci's is also a GitHub secret. A
-    bond stops a key from signing two verdicts for free. It does not make our watchers different people. (b) **Rule (b)
+    bond stops a key from signing two verdicts for free. It does not make our watchers different people. Anyone can
+    now bond their own with `npm run join` ([WATCHTOWER.md](WATCHTOWER.md)), with a key generated on their machine.
+    None has so far: the only bond made that way is `team-test-1`, our own test, declared in the deployments file.
+    The chain shows that a watcher's address is not one we declare and that it bonded and attested from that
+    address. It cannot show that the person behind it is not one of us. (b) **Rule (b)
     makes the creator's anchor the reference.** For setoff-1 the creator is our operator, and an anchor is signed when a
     batch is submitted, before its challenge window ends. A watcher that rightly says "wrong" to a fraudulent root the
     creator anchored can be slashed under (b), and one that says "honest" to it cannot be. A fraudulent batch is
     answered on the RDK with a fraud proof (`MsgChallengeBatch`), and the EVM cannot read that outcome. Rule (a),
-    equivocation, needs no reference. (c) **Bonds go through our relayer.** Native watchers send no EVM transactions,
-    so the watcher's `MsgSend` pays the relayer, which then calls `bond`. Between the two transactions the relayer holds
-    the funds. (d) **Not shown on chain:** unbonding, withdrawal to a native watcher's address, and a rule-(b) slash.
+    equivocation, needs no reference. (c) **Our watchers' bonds go through our relayer.** Our native watchers (coin type
+    118 keys) cannot sign an EVM transaction for their own address, so the watcher's `MsgSend` pays the relayer, which
+    then calls `bond`. Between the two transactions the relayer holds the funds. A watcher made by `npm run join` is
+    eth-native: it opens its own EVM window (hybrid-signed, scoped to `WatchtowerBond`) and calls `bond` and `attest`
+    itself, with no relayer. (d) **Not shown on chain:** unbonding, withdrawal to a native watcher's address, and a rule-(b) slash.
     These are Foundry-tested only. (e) **Relaying.** watchtower-ci's inbox attestations reach the contract when
     watchtower-3 (or anyone) relays them. Its bond is slashable from the first signature, whether or not that
     attestation was relayed. (f) Nothing reads these attestations yet: no court or verifier gates on them.
