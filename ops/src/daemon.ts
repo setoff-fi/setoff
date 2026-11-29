@@ -1,37 +1,46 @@
 // The Setoff operations daemon: runs the clearing house on testnet on a schedule, with a concrete scenario.
 //
-// Scenario: three payment providers settle their mutual flows once per cycle instead of payment by payment.
-//   member-a  Halden Pay     a card acquirer: merchants' card payments, refunds, chargebacks
-//   member-b  Corvid Remit   a remittance operator (Europe → West Africa corridor)
-//   member-c  Tessel Wallet  a consumer wallet: top-ups by card, remittances received, cash-outs
-// Every cycle they owe each other for card top-ups, refunds, remittance payouts, FX conversions and chargebacks.
-// In this demo 1 QOR stands for 1,000 EUR of settlement value.
+// Scenario: six payment providers settle their mutual flows once per cycle instead of payment by payment (the list,
+// shared with the web app, is deployments/personas.json; every one trades in every epoch, in this order):
+//   member-a  Halden Pay        a card acquirer: merchants' card payments, refunds, chargebacks
+//   member-b  Corvid Remit      a remittance operator (Europe → West Africa corridor)
+//   member-c  Tessel Wallet     a consumer wallet: top-ups by card, remittances and salaries received, cash-outs
+//   member-d  Marlow Bank       a merchant bank: merchants' settlement accounts, employers' payroll accounts
+//   member-e  Pellam Payroll    a payroll provider: salaries into wallets, contractor payouts abroad
+//   member-f  Quillon Exchange  a crypto off-ramp: stablecoin cash-outs to bank accounts and wallets
+// Every cycle they owe each other for card top-ups, refunds, remittance payouts, FX conversions, chargebacks, merchant
+// settlement, payroll and stablecoin cash-outs. In this demo 1 QOR stands for 1,000 EUR of settlement value.
 //
-// Each cycle: top up ledger accounts if needed → open an epoch (demo epochs include the published observer, every
-// other one is confidential) → 5–8 sealed obligations, 17–24 in every fourth (busy) cycle (at most 64: the netting
-// proof's capacity since court v8; 16 before) → statement and the operator's announced commitment C → three
-// co-signatures (court v8: each member's cosign3 over the C IT recomputed and the opening's member order; a member
-// refuses if the operator's C differs) → the netting STARK proved and verified on chain (court v8's epochs:
-// NettingVerifierV3, 8 members / 64 obligations, 80 queries, every member's cosign3 checked with pqcVerify; court v7's:
-// NettingVerifierV2; earlier: v1) → margin locks in the court (v8 checks the debtor's cosign3) →
-// net transfers → batch → one member withdraws to L1 → pay finalized withdrawals → both watchtowers' rounds →
-// record new anchors in the AnchorVerifier and the AnchorRegistry (attested final once finalized) → re-execute the inbox
-// and record which net payments qledger APPLIED (`settledQor` counts only those; a skipped transfer is recorded with its
+// Each cycle: top up members' L1 and ledger accounts if needed → open an epoch with the six trading members (demo
+// epochs include the published observer, every other one is confidential) → 10–16 sealed obligations, every member in
+// at least one, 26–36 in every fourth (busy) cycle (at most 64: the netting proof's capacity since court v8; 16
+// before) → statement and the operator's announced commitment C → six co-signatures (each member's cosign3 over the C
+// IT recomputed and the opening's member order; a member refuses if the operator's C differs) → the netting STARK
+// proved and verified on chain (court v10's epochs: NettingVerifierV5, 8 members / 64 obligations, every member's
+// cosign3 and every obligation's debtor signature checked with pqcVerify) → expired margin locks released and each
+// debtor's margin topped up to cover its locks → margin locks in the court (it checks the debtor's cosign3) → net
+// transfers → batch → two members withdraw to L1 → pay finalized withdrawals → the watchtowers' rounds → record new
+// anchors in the AnchorVerifier and the AnchorRegistry (attested final once finalized) → re-execute the inbox and
+// record which net payments qledger APPLIED (`settledQor` counts only those; a skipped transfer is recorded with its
 // reason). Results are appended to evidence/operations.jsonl.
 //
 //   tsx src/daemon.ts                 every CYCLE_MINUTES (default 30, as on the testnet deployment)
 //   tsx src/daemon.ts --once
+//   CYCLE_LOCK_OWNER=<s>              the cycle lock's owner string (default: the process id), so a cycle can run
+//                                     under a lock its caller already took
 import { execFileSync } from "node:child_process";
-import { appendFileSync, existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { homedir } from "node:os";
+import { appendFileSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { homedir, tmpdir } from "node:os";
+import { join } from "node:path";
 import { randomBytes } from "node:crypto";
 import { ledgerAt } from "./inbox.ts";
 import { rdk } from "./chain.ts";
 import { replayAs, ROLLUP_ID } from "./epoch.ts";
 import { roleKeys, type Role } from "./keys.ts";
+import { PERSONAS, TRADING } from "./personas.ts";
 import { log, sleep } from "./util.ts";
 
-export const PERSONAS: Record<string, string> = { "member-a": "Halden Pay", "member-b": "Corvid Remit", "member-c": "Tessel Wallet" };
+export { PERSONAS };
 const OUT = new URL("../../evidence/operations.jsonl", import.meta.url).pathname;
 const CYCLE_MS = Number(process.env.CYCLE_MINUTES ?? 30) * 60_000;
 
@@ -41,6 +50,7 @@ const rng = () => () => randomBytes(4).readUInt32BE(0) / 2 ** 32;
 
 type Flow = [Role, Role, string, [number, number]];
 const FLOWS: Flow[] = [
+  // Halden Pay, Corvid Remit, Tessel Wallet
   ["member-c", "member-a", "Card top-ups processed", [3, 9]],
   ["member-a", "member-c", "Merchant refunds to wallet holders", [0.5, 2.5]],
   ["member-b", "member-c", "Remittance payouts credited to wallets", [4, 12]],
@@ -49,19 +59,52 @@ const FLOWS: Flow[] = [
   ["member-b", "member-a", "Card chargebacks", [0.2, 1.5]],
   ["member-c", "member-a", "Interchange and scheme fees", [0.1, 0.8]],
   ["member-b", "member-a", "Corridor liquidity fee", [0.3, 1.2]],
+  // Marlow Bank: merchant settlement and employers' payroll
+  ["member-a", "member-d", "Card sales settled to merchants' accounts", [4, 10]],
+  ["member-d", "member-a", "Merchant processing fees", [0.2, 1.2]],
+  ["member-d", "member-e", "Employers' payroll funding", [5, 12]],
+  // Pellam Payroll: salaries and contractors
+  ["member-e", "member-c", "Salaries paid into wallets", [3, 9]],
+  ["member-e", "member-b", "Contractor payouts abroad", [1, 4]],
+  ["member-e", "member-d", "Payroll tax withholdings remitted", [0.5, 2.5]],
+  // Quillon Exchange: stablecoin on- and off-ramp
+  ["member-c", "member-f", "Stablecoin purchases by wallet holders", [1, 5]],
+  ["member-f", "member-c", "Stablecoin cash-outs to wallets", [2, 7]],
+  ["member-f", "member-d", "Stablecoin cash-outs to bank accounts", [2, 6]],
+  ["member-b", "member-f", "Corridor stablecoin liquidity bought", [1, 4]],
+  ["member-f", "member-b", "Stablecoin remittances paid out in XOF", [0.5, 3]],
 ];
 
+function shuffle<T>(xs: T[], r: () => number): T[] {
+  const a = [...xs];
+  for (let i = a.length - 1; i > 0; i--) {
+    const j = Math.floor(r() * (i + 1));
+    [a[i], a[j]] = [a[j], a[i]];
+  }
+  return a;
+}
+
 /**
- * A cycle's obligations: 5–8 of the flows; every fourth cycle is a busy one with 17–24 (each flow two or three times,
- * different amounts), past v2's 16-obligation capacity, which court v8's NettingVerifierV3 proves (64 at most).
+ * A cycle's obligations: 10–16 of the flows, chosen so that every trading member owes or is owed in at least one;
+ * every fourth cycle is a busy one with 26–36 (each flow up to twice, different amounts), within the netting proof's
+ * capacity (64 since court v8; 16 before).
  */
-function obligations(epoch: number) {
+function obligations(epoch: number, busyAllowed = courtCapacity() > 16) {
   const r = rng();
-  const busy = epoch % 4 === 0 && courtCapacity() > 16;
-  const n = busy ? 17 + Math.floor(r() * 8) : 5 + Math.floor(r() * 4);
-  const pool = busy ? [...FLOWS, ...FLOWS, ...FLOWS] : FLOWS;
-  const picks = [...pool].sort(() => r() - 0.5).slice(0, n);
-  return picks.map(([d, c, what, [lo, hi]]) => {
+  const busy = epoch % 4 === 0 && busyAllowed;
+  const n = busy ? 26 + Math.floor(r() * 11) : 10 + Math.floor(r() * 7);
+  const pool = shuffle(busy ? [...FLOWS, ...FLOWS] : FLOWS, r);
+  // First the flows that bring in a member not yet in the cycle, then the rest of the shuffled pool.
+  const uncovered = new Set<Role>(TRADING);
+  const picks: number[] = [];
+  pool.forEach(([d, c], i) => {
+    if (!uncovered.has(d) && !uncovered.has(c)) return;
+    picks.push(i);
+    uncovered.delete(d);
+    uncovered.delete(c);
+  });
+  for (let i = 0; i < pool.length && picks.length < n; i++) if (!picks.includes(i)) picks.push(i);
+  return shuffle(picks.map((i) => pool[i]), r).map(([d, c, what, [lo, hi]]) => {
     const amount = Math.round((lo + r() * (hi - lo)) * 100) / 100;
     const count = 40 + Math.floor(r() * 900);
     return { debtor: d, creditor: c, amount: amount.toFixed(2), memo: `${what}, cycle ${epoch} (${count} payments)` };
@@ -167,8 +210,9 @@ const LOCK = `${homedir()}/.config/setoff/cycle.lock`;
 
 async function cycle() {
   // A live demo (src/demo.ts) holds the same lock with the operator account: wait for it, up to 20 minutes.
-  for (let i = 0; i < 120 && existsSync(LOCK) && readFileSync(LOCK, "utf8").trim() !== String(process.pid); i++) await sleep(10_000);
-  writeFileSync(LOCK, String(process.pid));
+  const owner = process.env.CYCLE_LOCK_OWNER ?? String(process.pid);
+  for (let i = 0; i < 120 && existsSync(LOCK) && readFileSync(LOCK, "utf8").trim() !== owner; i++) await sleep(10_000);
+  writeFileSync(LOCK, owner);
   try {
     await runCycle();
   } finally {
@@ -183,7 +227,7 @@ async function runCycle() {
   {
     const { connectRole, balanceQor } = await import("./chain.ts");
     const { toBase } = await import("@qorechain/sdk");
-    for (const m of ["member-a", "member-b", "member-c"] as Role[]) {
+    for (const m of TRADING) {
       const addr = (await roleKeys(m)).address;
       if ((await balanceQor(addr)) < 60) {
         const op = await connectRole("operator");
@@ -195,9 +239,11 @@ async function runCycle() {
   // 1. Ledger balances.
   const inbox = await rdk.rest.getInbox(ROLLUP_ID);
   const ledger = await ledgerAt(ROLLUP_ID, inbox.headSequence);
-  for (const m of ["member-a", "member-b", "member-c"] as Role[]) {
+  // Every trading member keeps at least 25 QOR on its qledger account, so its net payments apply (a transfer above the
+  // balance is skipped by qledger); `pay` also tops up first if the balance is short of what it owes.
+  for (const m of TRADING) {
     const bal = Number(ledger.get((await roleKeys(m)).qledger.accountId).balance) / 1e6;
-    if (bal < 25) cli(["src/epoch.ts", "deposit", m, "30"]);
+    if (bal < 25) cli(["src/epoch.ts", "deposit", m, String(Math.ceil(30 - bal))]);
   }
   // 2. The epoch.
   const r0 = await replayAs("operator");
@@ -205,15 +251,23 @@ async function runCycle() {
   const confidential = next % 2 === 1;
   record.epoch = next;
   record.confidential = confidential;
+  record.members = TRADING.map((m) => PERSONAS[m]);
   const opened = cli(["src/epoch.ts", "open", String(Number(process.env.SETTLE_SECONDS ?? 900))], confidential ? { OBSERVERS: "" } : {});
   record.open = txs(opened);
   const obls = obligations(next);
   // A confidential epoch's obligations are logged as a count only: the log is public, the obligations are not.
   record.obligations = confidential ? { count: obls.length } : obls.map((o) => ({ from: PERSONAS[o.debtor], to: PERSONAS[o.creditor], qor: Number(o.amount), memo: o.memo }));
-  for (const o of obls) cli(["src/epoch.ts", "oblige", o.debtor, o.creditor, o.amount, o.memo]);
+  // Each debtor signs its obligations, the operator relays them sealed: one process and one inbox replay for all.
+  const dir = mkdtempSync(join(tmpdir(), "setoff-obligations-"));
+  try {
+    writeFileSync(join(dir, "obligations.json"), JSON.stringify(obls.map((o) => ({ debtor: o.debtor, creditor: o.creditor, qor: o.amount, memo: o.memo }))), { mode: 0o600 });
+    record.sealed = txs(cli(["src/epoch.ts", "oblige-batch", join(dir, "obligations.json")]));
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
   const closed = cli(["src/epoch.ts", "close"]);
   record.statement = txs(closed);
-  for (const m of ["member-a", "member-b", "member-c"]) cli(["src/epoch.ts", "cosign", m, String(next)]);
+  for (const m of TRADING) cli(["src/epoch.ts", "cosign", m, String(next)]);
   // 3. Prove the epoch's netting with the STARK and verify it on chain (staged upload, proveStaged): courts v6 and v7
   //    refuse lock and claim on a statement that is not netting-proven; v2 also needs every member's cosign2 from
   //    step 2. A failed proof is logged and the cycle goes on (its locks then revert with NettingNotProven).
@@ -221,16 +275,30 @@ async function runCycle() {
   const v = r1.epochs.get(BigInt(next));
   const plan = v?.agreed?.statement.payments ?? [];
   if (v?.agreed) record.nettingProof = await proveOnChain(next);
-  // 4. Lock every payment's debtor margin in the court, then pay.
+  // 4. Lock every payment's debtor margin in the court, then pay. A lock counts against the debtor's margin until its
+  //    claim window closes and someone calls `release`: release the expired ones, then top each debtor's margin up so
+  //    that it covers what is already locked plus this epoch's payments (a claim is paid from the margin, at most).
+  const roleOf = new Map<string, Role>();
+  for (const m of TRADING) roleOf.set((await roleKeys(m)).address, m);
+  const due = new Map<Role, bigint>();
+  for (const p of plan) if (roleOf.has(p.debtor)) due.set(roleOf.get(p.debtor)!, (due.get(roleOf.get(p.debtor)!) ?? 0n) + p.amount);
+  if (plan.length && (record.nettingProof as { ok?: boolean } | undefined)?.ok) {
+    record.released = txs(cli(["src/court.ts", "release-expired"]));
+    record.margins = [] as { member: string; txs: string[] }[];
+    for (const [m, u] of due) {
+      const t = txs(cli(["src/court.ts", "cover", m, (Number(u) / 1e6).toFixed(6)]));
+      if (t.length) (record.margins as { member: string; txs: string[] }[]).push({ member: PERSONAS[m], txs: t });
+    }
+  }
   record.locks = [];
   for (let i = 0; i < plan.length; i++) (record.locks as string[]).push(...txs(cli(["src/court.ts", "lock", String(next), String(i)])));
-  const debtors = new Set(plan.map((p) => p.debtor));
-  for (const m of ["member-a", "member-b", "member-c"] as Role[]) if (debtors.has((await roleKeys(m)).address)) cli(["src/epoch.ts", "pay", m, String(next)]);
+  record.transfers = [];
+  for (const m of TRADING) if (due.has(m)) (record.transfers as string[]).push(...txs(cli(["src/epoch.ts", "pay", m, String(next)])));
   record.batch = txs(cli(["src/epoch.ts", "batch"]));
   // 5. A withdrawal to L1 (rotating member), paying finalized withdrawals, watchtowers, anchors.
   // Two members withdraw each cycle, so every batch's withdrawals root is a Merkle tree with several leaves.
-  const ms = ["member-a", "member-b", "member-c"] as Role[];
-  const ws = [ms[next % 3], ms[(next + 1) % 3]];
+  const ms = TRADING;
+  const ws = [ms[next % ms.length], ms[(next + 1) % ms.length]];
   record.withdrawals = ws.map((w, k) => ({ member: PERSONAS[w], txs: txs(cli(["src/settle.ts", "withdraw", w, (1 + k + (next % 3) * 0.25).toFixed(2)])) }));
   record.batchAfterWithdrawals = txs(cli(["src/epoch.ts", "batch"]));
   record.withdrawalsPaid = txs(cli(["src/settle.ts", "execute"]));
