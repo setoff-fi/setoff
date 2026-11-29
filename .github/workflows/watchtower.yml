@@ -6,7 +6,7 @@ name: watchtower-ci
 # It never pushes: its log is the job summary and a JSON report kept as an artifact.
 on:
   schedule:
-    - cron: "*/15 * * * *"
+    - cron: "7,37 * * * *"
   workflow_dispatch:
     inputs:
       watch_minutes:

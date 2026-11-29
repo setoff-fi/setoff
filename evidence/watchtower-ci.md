@@ -2,7 +2,7 @@
 
 Every other Setoff watchtower runs on our machine. `watchtower-ci` (`qor1604alu0kh9xe37yvay4cvmcx8q6xc0q4lhh6z5`)
 runs on **GitHub's runners**, from [`.github/workflows/watchtower.yml`](../.github/workflows/watchtower.yml), every
-15 minutes and on demand. It has:
+30 minutes and on demand. It has:
 
 - **its own seed**, generated for it alone and stored only as the repository Actions secret `WATCHTOWER_CI_MNEMONIC`
   (`SETOFF_MNEMONIC_WATCHTOWER_CI` in the job); nothing is derived from the shared testnet seed, and the job holds no
@@ -113,7 +113,7 @@ mempool sentinel next to the sequencer.
 ## Limits
 
 - GitHub runs scheduled workflows late under load (this repository's 6-hourly `verify-testnet` has started up to 80
-  minutes after its slot), so "every 15 minutes" is a target, not a guarantee; the 3,600 s challenge window allows
+  minutes after its slot), so "every 30 minutes" is a target, not a guarantee; the 3,600 s challenge window allows
   several missed slots. A forced run is `gh workflow run watchtower.yml` (optionally `-f watch_minutes=N`).
 - The secret is held by GitHub and by whoever administers the repository; it is a separate key on separate
   infrastructure, not a separate organization.
