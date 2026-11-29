@@ -30,13 +30,18 @@ export const SEED_TAG = new TextEncoder().encode("SETOFF/v1/stark-netting");
 export const SEED_TAG_V2 = new TextEncoder().encode("SETOFF/v2/stark-netting");
 /** The v3 seed tag (8 member slots, 64 obligation slots, two-length commitment), followed by v3's parameter digest. */
 export const SEED_TAG_V3 = new TextEncoder().encode("SETOFF/v3/stark-netting");
+/**
+ * The v4 seed tag (v3's AIR; salted trace and (H, R) leaves, distinct query positions, and the verifier's EVM chain id
+ * and address in the seed), followed by v4's parameter digest.
+ */
+export const SEED_TAG_V4 = new TextEncoder().encode("SETOFF/v4/stark-netting");
 
 /** The two soundness knobs and the transcript version; the version also fixes the AIR's shape. */
 export interface StarkParams {
   queries: number;
   grindingBits: number;
   /** 1: seed = SEED_TAG ‖ …; 2: seed = SEED_TAG_V2 ‖ paramDigest ‖ …; 3: SEED_TAG_V3 ‖ paramDigest ‖ … (v3 AIR) */
-  version: 1 | 2 | 3;
+  version: 1 | 2 | 3 | 4;
   /**
    * BENCHMARKS ONLY: another AIR shape on the v3 transcript (e.g. 8 members and 128 obligations), to measure what a
    * larger verifier would cost. No deployed verifier takes such a proof (the shape is in the parameter digest).
@@ -52,7 +57,17 @@ export const PARAMS_V1: StarkParams = Object.freeze({ queries: 36, grindingBits:
 export const PARAMS_V2: StarkParams = Object.freeze({ queries: 80, grindingBits: 26, version: 2 });
 /** NettingVerifierV3 (court v8): v2's soundness knobs (80 queries, 26 bits) on the 8-member, 64-obligation AIR. */
 export const PARAMS_V3: StarkParams = Object.freeze({ queries: 80, grindingBits: 26, version: 3 });
-export const PARAMS = PARAMS_V3;
+/**
+ * NettingVerifierV4 (court v9): v3's AIR (8 members, 64 obligations) and soundness knobs, with three hardenings: every
+ * trace and (H, R) leaf is keccak256(salt ‖ values) with a fresh 256-bit salt opened only at queried positions (the
+ * commitments hide the unopened rows outside the random-oracle idealisation of unsalted leaves), the 80 query
+ * positions are distinct (a repeated draw is redrawn from the transcript), and the seed carries the EVM chain id and
+ * the verifier's address (a proof is for one deployment only).
+ */
+export const PARAMS_V4: StarkParams = Object.freeze({ queries: 80, grindingBits: 26, version: 4 });
+export const PARAMS = PARAMS_V4;
+/** v4's hardenings: salted leaves, distinct queries, the deployment in the seed. */
+export const isV4 = (p: StarkParams): boolean => p.version === 4;
 export const QUERIES = PARAMS.queries;
 export const GRINDING_BITS = PARAMS.grindingBits;
 
@@ -71,7 +86,7 @@ export interface Domain {
 }
 const domains = new Map<Air, Domain>();
 export const airOfParams = (p: StarkParams): Air =>
-  p.version === 3 ? (p.benchShape ? airOf(p.benchShape.members, p.benchShape.slots) : AIR_V3) : AIR_V2;
+  p.version >= 3 ? (p.benchShape ? airOf(p.benchShape.members, p.benchShape.slots) : AIR_V3) : AIR_V2;
 export function domainOf(p: StarkParams): Domain {
   const air = airOfParams(p);
   const hit = domains.get(air);
@@ -147,6 +162,8 @@ export interface PublicInputs {
   count: number;
   nets: bigint[]; // signed, per member slot
   members: Uint8Array[]; // 20-byte addresses per slot; all zero = unused slot
+  /** v4: the verifier contract the proof is for (EVM chain id and 20-byte address), bound into the seed. */
+  domain?: { chainId: bigint; verifier: Uint8Array };
 }
 
 export function airPublic(pi: PublicInputs, air: Air = AIR_V2): AirPublic {
@@ -163,10 +180,17 @@ const word = (v: bigint): Uint8Array => feBytes(v < 0n ? (1n << 256n) + v : v);
 
 /**
  * keccak seed = TAG ‖ statementHash ‖ C ‖ count ‖ int256 nets[M] ‖ uint256 members[M] (abi.encodePacked); in v2 the
- * tag is SEED_TAG_V2 followed by paramDigest, in v3 SEED_TAG_V3 followed by v3's paramDigest.
+ * tag is SEED_TAG_V2 followed by paramDigest, in v3 SEED_TAG_V3 followed by v3's paramDigest, in v4 SEED_TAG_V4,
+ * v4's paramDigest, uint256 chain id and uint256(verifier address).
  */
 export function seedBytes(pi: PublicInputs, params: StarkParams = PARAMS): Uint8Array {
-  const head = params.version === 3 ? [SEED_TAG_V3, paramDigest(params)] : params.version === 2 ? [SEED_TAG_V2, paramDigest(params)] : [SEED_TAG];
+  let head: Uint8Array[];
+  if (params.version === 4) {
+    if (!pi.domain || pi.domain.verifier.length !== 20) throw new RangeError("v4: the verifier's chain id and address are part of the seed");
+    const v = new Uint8Array(32);
+    v.set(pi.domain.verifier, 12);
+    head = [SEED_TAG_V4, paramDigest(params), word(pi.domain.chainId), v];
+  } else head = params.version === 3 ? [SEED_TAG_V3, paramDigest(params)] : params.version === 2 ? [SEED_TAG_V2, paramDigest(params)] : [SEED_TAG];
   const parts = [...head, pi.statementHash, feBytes(pi.commitment), word(BigInt(pi.count)), ...pi.nets.map(word)];
   for (const m of pi.members) {
     const w = new Uint8Array(32);
@@ -188,6 +212,9 @@ export interface Query {
   tracePath: Uint8Array[];
   hr: bigint[]; // [H(x), R(x)]
   hrPath: Uint8Array[];
+  /** v4: the 256-bit salts of the opened trace and (H, R) leaves (leaf = keccak256(salt ‖ values)). */
+  traceSalt?: bigint;
+  hrSalt?: bigint;
   layers: { pair: bigint[]; path: Uint8Array[] }[];
 }
 
@@ -206,6 +233,34 @@ export interface Proof {
 // Web Crypto (Node 19+ and browsers), so the verifier below also bundles for the browser.
 function randomElement(): bigint {
   return bytesToBig(globalThis.crypto.getRandomValues(new Uint8Array(48))) % P;
+}
+
+/** n uniformly random 256-bit leaf salts (v4), from Web Crypto in 64 KiB requests. */
+function randomSalts(n: number): bigint[] {
+  const out = new Array<bigint>(n);
+  const per = 2048; // 2048 × 32 bytes = the 65,536-byte getRandomValues limit
+  for (let i = 0; i < n; i += per) {
+    const k = Math.min(per, n - i);
+    const b = globalThis.crypto.getRandomValues(new Uint8Array(32 * k));
+    for (let j = 0; j < k; j++) out[i + j] = bytesToBig(b.subarray(32 * j, 32 * j + 32));
+  }
+  return out;
+}
+
+/**
+ * The query positions: `count` draws of the transcript mod `lde`; in v4 a position already drawn is redrawn (the next
+ * transcript word), so the positions are distinct. Prover and verifier draw them the same way.
+ */
+export function drawQueries(tx: Transcript, count: number, lde: number, distinct: boolean): number[] {
+  const out: number[] = [];
+  const seen = new Set<number>();
+  while (out.length < count) {
+    const index = Number(tx.drawWord() & BigInt(lde - 1));
+    if (distinct && seen.has(index)) continue;
+    seen.add(index);
+    out.push(index);
+  }
+  return out;
 }
 
 const domainPoint = (logN: number, shift: bigint, i: number): bigint => mul(shift, pow(rootOfUnity(logN), BigInt(i)));
@@ -236,6 +291,8 @@ export interface ProveInput {
   statementHash: Uint8Array;
   nets: bigint[];
   members: Uint8Array[];
+  /** v4: the verifier the proof is for (bound into the seed). */
+  domain?: { chainId: bigint; verifier: Uint8Array };
   /**
    * TESTS ONLY: a malicious prover. When the trace violates the AIR, instead of refusing, keep the low-degree part of
    * the composition (degree < 2T) and commit to it, so every commitment, opening and FRI layer is consistent and only
@@ -252,7 +309,7 @@ export function prove(input: ProveInput, onStep: (s: string) => void = () => {},
   const rows = air.buildRows(input.obligations, input.salt);
   const pub: PublicInputs = {
     statementHash: input.statementHash, commitment: air.commitmentOf(rows, input.obligations.length), count: input.obligations.length,
-    nets: input.nets, members: input.members,
+    nets: input.nets, members: input.members, ...(input.domain ? { domain: input.domain } : {}),
   };
   const ap = airPublic(pub, air);
   const tx = new Transcript(seedBytes(pub, params));
@@ -272,7 +329,11 @@ export function prove(input: ProveInput, onStep: (s: string) => void = () => {},
   }
   rows.length = 0;
   onStep("trace LDE");
-  const traceTree = new MerkleTree(Array.from({ length: LDE }, (_, i) => leafHash(lde.map((c) => c[i]))));
+  // v4: leaf = keccak256(salt ‖ row) with a fresh 256-bit salt per leaf, opened only at the queried positions
+  const salted = isV4(params);
+  const traceSalts = salted ? randomSalts(LDE) : [];
+  const hrSalts = salted ? randomSalts(LDE) : [];
+  const traceTree = new MerkleTree(Array.from({ length: LDE }, (_, i) => leafHash(salted ? [traceSalts[i], ...lde.map((c) => c[i])] : lde.map((c) => c[i]))));
   tx.absorb(traceTree.root);
   const alpha = tx.drawElement();
   const alphaPows = powers(alpha, D.ALPHA_COUNT);
@@ -305,7 +366,7 @@ export function prove(input: ProveInput, onStep: (s: string) => void = () => {},
   const rCoeffs = Array.from({ length: 1 << LOG_FRI_BOUND }, randomElement);
   const rEvals = evaluateOnCoset(rCoeffs, LDE, SHIFT);
   onStep("composition");
-  const hrTree = new MerkleTree(Array.from({ length: LDE }, (_, i) => leafHash([hEvals[i], rEvals[i]])));
+  const hrTree = new MerkleTree(Array.from({ length: LDE }, (_, i) => leafHash(salted ? [hrSalts[i], hEvals[i], rEvals[i]] : [hEvals[i], rEvals[i]])));
   tx.absorb(hrTree.root);
   const z = tx.drawElement();
   if (pow(z, BigInt(ROWS)) === 1n) throw new Error("unlucky z");
@@ -367,11 +428,11 @@ export function prove(input: ProveInput, onStep: (s: string) => void = () => {},
   if (!tx.acceptNonce(nonce, params.grindingBits)) throw new Error("proof of work: the nonce found does not verify");
   onStep(`proof of work (${params.grindingBits} bits)`);
   const queries: Query[] = [];
-  for (let q = 0; q < params.queries; q++) {
-    const index = Number(tx.drawWord() & BigInt(LDE - 1));
+  for (const index of drawQueries(tx, params.queries, LDE, salted)) {
     const qq: Query = {
       index, trace: lde.map((c) => c[index]), tracePath: traceTree.path(index),
       hr: [hEvals[index], rEvals[index]], hrPath: hrTree.path(index), layers: [],
+      ...(salted ? { traceSalt: traceSalts[index], hrSalt: hrSalts[index] } : {}),
     };
     let idx = index;
     for (let l = 0; l < FRI_LAYERS; l++) {
@@ -426,6 +487,7 @@ export function verify(
   // public inputs in range, so their seed encoding is the only one (audit I-4)
   if (pub.count < 0 || pub.count > air.SLOTS || pub.commitment < 0n || pub.commitment >= P) return fail("public input range");
   if (pub.nets.some((n) => n >= 1n << 128n || n <= -(1n << 128n))) return fail("public input range");
+  if (isV4(params) && (!pub.domain || pub.domain.verifier.length !== 20)) return fail("shape: a v4 proof is for one verifier (chain id and address)");
   const ap = airPublic(pub, air);
   const tx = new Transcript(seedBytes(pub, params));
   tx.absorb(proof.traceRoot);
@@ -464,11 +526,16 @@ export function verify(
     czw = add(czw, mul(g[2 * k + 1], proof.oodZw[k]));
   }
   const inv2 = inv(2n);
+  const salted = isV4(params);
+  if (salted && proof.queries.some((q) => q.traceSalt === undefined || q.hrSalt === undefined || q.traceSalt < 0n || q.traceSalt >= 1n << 256n || q.hrSalt < 0n || q.hrSalt >= 1n << 256n)) return fail("shape");
+  const positions = drawQueries(tx, params.queries, LDE, salted);
   for (let q = 0; q < params.queries; q++) {
     const qq = proof.queries[q];
-    const index = Number(tx.drawWord() & BigInt(LDE - 1));
-    if (!verifyPath(proof.traceRoot, leafHash(qq.trace), index, qq.tracePath) || qq.tracePath.length !== LOG_LDE) return fail(`query ${q}: trace path`);
-    if (!verifyPath(proof.hrRoot, leafHash(qq.hr), index, qq.hrPath) || qq.hrPath.length !== LOG_LDE) return fail(`query ${q}: composition path`);
+    const index = positions[q];
+    const traceLeaf = leafHash(salted ? [qq.traceSalt!, ...qq.trace] : qq.trace);
+    const hrLeaf = leafHash(salted ? [qq.hrSalt!, ...qq.hr] : qq.hr);
+    if (!verifyPath(proof.traceRoot, traceLeaf, index, qq.tracePath) || qq.tracePath.length !== LOG_LDE) return fail(`query ${q}: trace path`);
+    if (!verifyPath(proof.hrRoot, hrLeaf, index, qq.hrPath) || qq.hrPath.length !== LOG_LDE) return fail(`query ${q}: composition path`);
     const x = domainPoint(LOG_LDE, SHIFT, index);
     let a = 0n, b = 0n;
     for (let k = 0; k < WIDTH; k++) {

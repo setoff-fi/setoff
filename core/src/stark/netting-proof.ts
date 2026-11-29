@@ -6,7 +6,7 @@ import { addr, bytesToHex, qorAddress } from "../bytes.ts";
 import type { Opening, SignedObligation } from "../messages.ts";
 import { nets as netsOf } from "../netting.ts";
 import { bytesToBig, feBytes } from "./field.ts";
-import { PARAMS, airOfParams, domainOf, prove, verify, type Proof, type PublicInputs, type StarkParams } from "./stark.ts";
+import { PARAMS, airOfParams, domainOf, isV4, prove, verify, type Proof, type PublicInputs, type StarkParams } from "./stark.ts";
 import { memberSlots, slotObligations, starkSalt } from "./commitment.ts";
 
 export * from "./commitment.ts";
@@ -32,6 +32,8 @@ export function proveEpoch(args: {
   onStep?: (s: string) => void;
   /** TESTS ONLY: claim these nets instead of the obligations' (a malicious prover, see ProveInput). */
   testOnlyForgedNets?: Map<string, bigint>;
+  /** v4: the verifier contract (EVM chain id, address) the proof is for. */
+  domain?: { chainId: bigint; verifier: Uint8Array };
   /** PARAMS_V3 (NettingVerifierV3) by default; PARAMS_V2 / PARAMS_V1 for the v2 / v1 verifiers (4 members, 16 slots). */
   params?: StarkParams;
 }): EpochProof {
@@ -46,6 +48,7 @@ export function proveEpoch(args: {
       statementHash: sha256(args.statementBytes),
       nets: members.map((m) => (m ? net.get(m) ?? 0n : 0n)),
       members: members.map((m) => (m ? addr(m) : ZERO20)),
+      ...(args.domain ? { domain: args.domain } : {}),
       ...(args.testOnlyForgedNets ? { testOnlyForgeUnsatisfied: true } : {}),
     },
     args.onStep,
@@ -59,7 +62,9 @@ export function proofWords(p: Proof): bigint[] {
   const w = (b: Uint8Array) => bytesToBig(b);
   const out: bigint[] = [w(p.traceRoot), w(p.hrRoot), ...p.friRoots.map(w), ...p.oodZ, ...p.oodZw, p.oodH, ...p.remainder, p.nonce];
   for (const q of p.queries) {
-    out.push(...q.trace, ...q.tracePath.map(w), ...q.hr, ...q.hrPath.map(w));
+    // v4: each salt sits right before the values it salts (the leaf hashes those consecutive words)
+    const ts = q.traceSalt === undefined ? [] : [q.traceSalt], hs = q.hrSalt === undefined ? [] : [q.hrSalt];
+    out.push(...ts, ...q.trace, ...q.tracePath.map(w), ...hs, ...q.hr, ...q.hrPath.map(w));
     for (const l of q.layers) out.push(...l.pair, ...l.path.map(w));
   }
   return out;
@@ -68,14 +73,14 @@ export function proofWords(p: Proof): bigint[] {
 /** Words of a proof for these parameters: 3 + layers + 2W + 1 + 32 + 1, then per query W + 2·LOG_LDE + 2 + Σ (2 + depth). */
 export function proofWordCount(params: StarkParams = PARAMS): number {
   const d = domainOf(params), w = d.air.WIDTH;
-  let perQuery = w + 2 * d.LOG_LDE + 2;
+  let perQuery = w + 2 * d.LOG_LDE + 2 + (isV4(params) ? 2 : 0);
   for (let l = 0; l < d.FRI_LAYERS; l++) perQuery += 2 + d.LOG_LDE - 1 - l;
   return 2 + d.FRI_LAYERS + 2 * w + 1 + 32 + 1 + params.queries * perQuery;
 }
 
 /** Inverse of proofWords for these parameters' shape (query positions are re-derived by the verifier; here 0). */
 export function proofFromWords(words: bigint[], params: StarkParams = PARAMS): Proof {
-  const d = domainOf(params), w = d.air.WIDTH;
+  const d = domainOf(params), w = d.air.WIDTH, salted = isV4(params);
   let i = 0;
   const take = (n: number) => words.slice(i, (i += n));
   const b = (v: bigint) => feBytes(v);
@@ -84,10 +89,13 @@ export function proofFromWords(words: bigint[], params: StarkParams = PARAMS): P
   const oodZ = take(w), oodZw = take(w), oodH = take(1)[0], remainder = take(32), nonce = take(1)[0];
   const queries = [];
   while (i < words.length) {
-    const trace = take(w), tracePath = take(d.LOG_LDE).map(b), hr = take(2), hrPath = take(d.LOG_LDE).map(b);
+    const traceSalt = salted ? take(1)[0] : undefined;
+    const trace = take(w), tracePath = take(d.LOG_LDE).map(b);
+    const hrSalt = salted ? take(1)[0] : undefined;
+    const hr = take(2), hrPath = take(d.LOG_LDE).map(b);
     const layers = [];
     for (let l = 0; l < d.FRI_LAYERS; l++) layers.push({ pair: take(2), path: take(d.LOG_LDE - 1 - l).map(b) });
-    queries.push({ index: 0, trace, tracePath, hr, hrPath, layers });
+    queries.push({ index: 0, trace, tracePath, hr, hrPath, layers, ...(salted ? { traceSalt, hrSalt } : {}) });
   }
   return { traceRoot, hrRoot, friRoots, oodZ, oodZw, oodH, remainder, nonce, queries };
 }
