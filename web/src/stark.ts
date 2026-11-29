@@ -6,6 +6,7 @@ import {
   type EpochView, type JournalCheck, type StarkBundle,
 } from "@setoff/core";
 import { evmClient } from "./court.ts";
+import { DEPLOYED_VERIFIERS } from "./deployment.ts";
 
 /** Published proof bundles (web/public/stark/, copied from evidence/stark/). */
 export const PROVED: { epoch: number; file: string; signatures: boolean }[] = [{ epoch: 19, file: "epoch-19-nosig.json", signatures: false }];
@@ -49,10 +50,9 @@ function b64(s: string): Uint8Array {
   return out;
 }
 
-/** The NettingVerifier on the EVM lane (deployments/qorechain-diana.json, docs/PROTOCOL.md §3.13). */
-export const NETTING_VERIFIER = "0x49e3f5bddb228d510a94b7311426dc5302b9d4b1";
-/** Every NettingVerifier (v1, v2, v3; same `proven` view): a receipt's statement is looked up in each, in this order. */
-export const NETTING_VERIFIERS = [NETTING_VERIFIER, "0xa1dda7ed9f0a4af7b1c42f59e11c0e082321b733", "0xcceee0453a1984243d7469c178c5f810e3f83f8b"] as const;
+/** The NettingVerifiers on the EVM lane (deployments/qorechain-diana.json, docs/PROTOCOL.md §3.13), oldest first, same `proven`
+ * view: a receipt's statement is looked up in each, in this order. */
+export const NETTING_VERIFIERS = DEPLOYED_VERIFIERS.map((v) => v.address as `0x${string}`);
 const provenAbi = [{
   type: "function", name: "proven", stateMutability: "view", inputs: [{ name: "statementHash", type: "bytes32" }],
   outputs: [{ name: "", type: "bool" }, { name: "commitment", type: "uint256" }, { name: "epoch", type: "uint64" }, { name: "count", type: "uint32" }, { name: "provenAt", type: "uint64" }],

@@ -1,17 +1,19 @@
 // Reads the ClearingCourts on the EVM lane (chain 9800) through the app's transport (proxy, snapshot or direct).
-// v7 is the live court (epochs from 29: lock and claim only for statements whose netting STARK NettingVerifierV2 verified
-// with every member's ML-DSA-87 co-signature over the commitment); v6, v5, v4, v3 and v2 keep the history of epochs 1–28
-// (see deployments/qorechain-diana.json).
+// The live court and its history come from deployments/qorechain-diana.json (src/deployment.ts): courts from v6 on lock
+// and claim only for statements whose netting STARK their NettingVerifier proved; the earlier courts keep the history
+// of the first epochs.
 import { createPublicClient, custom, type Address, type Hex } from "viem";
 import { evmAddress } from "@setoff/core";
 import { clearingCourtAbi } from "./courtAbi.ts";
 import { claimsFrom, qorOf, slashesFrom, type ClaimRow, type CourtLog, type Slash } from "./courtModel.ts";
 import { evmRpc } from "./net.ts";
-
-export type CourtVersion = "v7" | "v6" | "v5" | "v4" | "v3" | "v2";
+import { DEPLOYED_COURTS, verifierByAddress, verifierFacts, type DeployedCourt } from "./deployment.ts";
 
 export interface CourtInfo {
-  version: CourtVersion;
+  /** "v9" */
+  version: string;
+  /** The version number: v4 and later add the claim window and pinned keys, v5 and later per-payment locks. */
+  n: number;
   address: Address;
   /** The block the court was deployed in: logs are read from here. */
   fromBlock: bigint;
@@ -19,34 +21,42 @@ export interface CourtInfo {
   summary: string;
 }
 
-export const COURTS: CourtInfo[] = [
-  {
-    version: "v7", address: "0x815ccb6498c58b9ef67ea8bec1a542cd9ded1a37", fromBlock: 10_965_031n, live: true,
-    summary: "Settles epochs from 29: lock and claim are refused (NettingNotProven) unless NettingVerifierV2 verified the epoch's netting STARK on chain together with the operator's and every member's ML-DSA-87 co-signature over the commitment and the ordered member list; watchtowers 3, 4 and 1 with a quorum of two; every v6 rule kept.",
-  },
-  {
-    version: "v6", address: "0x0c5cd829c6d65dbcf01bce0a826f085a10928e26", fromBlock: 10_959_355n, live: false,
-    summary: "Settled epochs 25–28: lock and claim are refused (NettingNotProven) unless NettingVerifier verified the epoch's netting STARK on chain; watchtowers 3, 4 and 1 with a quorum of two (3 and 4 have their own seeds); every v5 rule kept.",
-  },
-  {
-    version: "v5", address: "0x9f4ab698bc49af261aec930a070ab687a6d5d535", fromBlock: 10_927_535n, live: false,
-    summary: "Settled epochs 13–24: three watchtowers (a quorum of two, the third with its own seed), each payment's margin locked per payment and released when it is paid, an epoch slashed at most once.",
-  },
-  {
-    version: "v4", address: "0xCed7212d62f89582f2C13C8cc0c0C8c0EB19a5Ab", fromBlock: 10_921_212n, live: false,
-    summary: "After the red-team round: keys pinned on first use, margin locked until the claim window ends, co-signatures that name the court, a 24 h claim window, an equivocation slash that pays the reporter 10% and burns 90%, creditors paid by pull.",
-  },
-  {
-    version: "v3", address: "0x1b7aad7641a6417006fb50d74eddaf2978726bc1", fromBlock: 10_920_456n, live: false,
-    summary: "Two watchtowers with a quorum of two. Holds epoch 5: a claim disproved by both watchtowers, and a lying watchtower whose lone attestation was refused.",
-  },
-  {
-    version: "v2", address: "0xa0d0254976df3a71cd7b169b0719b157826b6366", fromBlock: 10_916_509n, live: false,
-    summary: "One watchtower. Holds epochs 1–2: the equivocation slash, a claim paid from margin, a claim disproved, and a margin withdrawal signed with ML-DSA-87.",
-  },
-];
+/** What the courts before the netting proof hold (fixed history, deployments/qorechain-diana.json notes). */
+const HISTORY: Record<number, string> = {
+  5: "three watchtowers (a quorum of two, the third with its own seed), each payment's margin locked per payment and released when it is paid, an epoch slashed at most once.",
+  4: "After the red-team round: keys pinned on first use, margin locked until the claim window ends, co-signatures that name the court, a 24 h claim window, an equivocation slash that pays the reporter 10% and burns 90%, creditors paid by pull.",
+  3: "Two watchtowers with a quorum of two. Holds epoch 5: a claim disproved by both watchtowers, and a lying watchtower whose lone attestation was refused.",
+  2: "One watchtower. Holds epochs 1–2: the equivocation slash, a claim paid from margin, a claim disproved, and a margin withdrawal signed with ML-DSA-87.",
+};
 
-export const COURT = COURTS[0].address;
+function epochsLabel(c: DeployedCourt, next?: DeployedCourt): string | undefined {
+  if (c.firstEpoch === undefined) return undefined;
+  const last = c.lastEpoch ?? (next?.firstEpoch !== undefined ? next.firstEpoch - 1 : undefined);
+  if (c.live) return `Settles epochs from ${c.firstEpoch}`;
+  return last !== undefined ? `Settled epochs ${c.firstEpoch}–${last}` : `Settled epochs from ${c.firstEpoch}`;
+}
+
+/** A court's one-line summary, from what the deployments file says about it and the verifier it reads. */
+export function courtSummary(c: DeployedCourt, next?: DeployedCourt): string {
+  const epochs = epochsLabel(c, next);
+  const v = c.nettingVerifier ? verifierByAddress(c.nettingVerifier) : undefined;
+  if (v) {
+    const sigs = v.cosign
+      ? ` together with the operator's and every member's ML-DSA-87 ${v.cosign} over the commitment and the ordered member list (${v.members} slots)`
+      : "";
+    const tw = c.quorum && c.watchtowers ? `; ${c.watchtowers.length} watchtowers with a quorum of ${c.quorum}` : "";
+    return `${epochs ?? "Settles epochs"}: lock and claim are refused (NettingNotProven) unless ${v.name} (${verifierFacts(v).join(", ")}) verified the epoch's netting STARK on chain${sigs}${tw}.`;
+  }
+  const h = HISTORY[c.n] ?? c.note ?? "";
+  return epochs ? `${epochs}: ${h}` : h;
+}
+
+/** Every court of deployments/qorechain-diana.json, newest first; the live one is `clearingCourt`. */
+export const COURTS: CourtInfo[] = DEPLOYED_COURTS.filter((c) => c.block !== undefined).map((c, i, all) => ({
+  version: c.name, n: c.n, address: c.address as Address, fromBlock: BigInt(c.block!), live: c.live, summary: courtSummary(c, all[i - 1]),
+}));
+
+export const COURT = COURTS.find((c) => c.live)!.address;
 export const MEMBERS = [
   "qor1hzlg85ctzu07v874mwjr0qmgtwtfzqxjz9q4ts",
   "qor1jud6h285leqqpy282c5l7su96xrcveuuvutpue",
@@ -130,13 +140,13 @@ const ZERO_HASH = `0x${"0".repeat(64)}`;
 export async function readCourt(info: CourtInfo = COURTS[0], nowSec = Math.floor(Date.now() / 1000)): Promise<CourtState> {
   const read = <T,>(functionName: string, args: readonly unknown[] = []) =>
     evmClient.readContract({ address: info.address, abi: clearingCourtAbi, functionName: functionName as never, args: args as never }) as Promise<T>;
-  const v5 = info.version === "v5" || info.version === "v6" || info.version === "v7"; // v5 reads exist in v6 and v7 too
-  const v4 = info.version === "v4" || v5; // v4 reads exist in v5 too
+  const v5 = info.n >= 5; // v5 reads exist in every later court
+  const v4 = info.n >= 4; // v4 reads exist in every later court
   const [operator, disputeWindow, withdrawalDelay, bondWei, totalMarginWei] = await Promise.all([
     read<string>("operator"), read<bigint>("disputeWindow"), read<bigint>("withdrawalDelay"), read<bigint>("bond"), read<bigint>("totalMargin"),
   ]);
   let watchtowers: string[], quorum = 1;
-  if (info.version === "v2") {
+  if (info.n === 2) {
     watchtowers = [(await evmClient.readContract({ address: info.address, abi: v2Abi, functionName: "watchtower" })) as string];
   } else {
     [watchtowers, quorum] = await Promise.all([read<readonly string[]>("watchtowers").then((w) => [...w]), read<number>("quorum").then(Number)]);

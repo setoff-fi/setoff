@@ -1,4 +1,6 @@
 // Fixed facts about the deployment the app reads (see evidence/setup.md).
+import { EARLIER_DEPLOYED_COURTS, LIVE_COURT } from "./deployment.ts";
+
 export const ROLLUP_ID = "setoff-1";
 export const CHAIN_ID = "qorechain-diana";
 
@@ -24,16 +26,10 @@ export const WATCHTOWER = "qor1mkd5kf4u0lp7enlzm3wm3s77uwn53rgkzwe9lv";
 /** Watchtower 3 has its own seed (not derived from the shared testnet seed); a member of every epoch from cycle 10. */
 export const WATCHTOWER_3 = "qor1hy8yxz6esnvhkmukjhfkttjy4quc926sqyeldr";
 export const WATCHTOWERS = [WATCHTOWER, "qor1m6cfrk2uvqdayyndaqdquzp80wp8vnmlxx0lhj", WATCHTOWER_3, "qor1l9mfl5mqtz7auf55lu4t4e0aa9j9r8yszyw86h"];
-/** The ClearingCourt co-signatures name (deployments/qorechain-diana.json `clearingCourt`, v7 from epoch 29). */
-export const COSIGN_COURT = "0x815ccb6498c58b9ef67ea8bec1a542cd9ded1a37";
-/** Earlier courts whose co-signatures are still read (`clearingCourtV5`, `V4`, `V3`, `V2`). */
-export const EARLIER_COURTS = [
-  "0x0c5cd829c6d65dbcf01bce0a826f085a10928e26",
-  "0x9f4ab698bc49af261aec930a070ab687a6d5d535",
-  "0xCed7212d62f89582f2C13C8cc0c0C8c0EB19a5Ab",
-  "0x1b7aad7641a6417006fb50d74eddaf2978726bc1",
-  "0xa0d0254976df3a71cd7b169b0719b157826b6366",
-];
+/** The ClearingCourt co-signatures name: the live one (deployments/qorechain-diana.json `clearingCourt`). */
+export const COSIGN_COURT = LIVE_COURT.address;
+/** Every earlier court (`clearingCourtV<n>`), newest first: their co-signatures are still read, each tagged with its court. */
+export const EARLIER_COURTS = EARLIER_DEPLOYED_COURTS.map((c) => c.address);
 
 // The public explorer (explore.qore.network) opens on mainnet unless the visitor has picked Testnet there, and it has no
 // EVM transaction view. Links go to the testnet's own REST instead: the raw transaction, or an account's registered PQC key.

@@ -1,0 +1,152 @@
+// The deployment the app reads, from deployments/qorechain-diana.json (the source of truth): which ClearingCourt is live
+// (`clearingCourt`), every court that came before it (`clearingCourtV<n>`), and every NettingVerifier (`nettingVerifier`,
+// `nettingVerifierV<n>`) with its STARK parameters and the court it serves. Nothing here names a "latest" version: a new
+// court or verifier in the deployments file shows up in the app as the live one.
+import dep from "../../deployments/qorechain-diana.json";
+
+type Raw = Record<string, unknown>;
+const D = dep as unknown as Raw;
+const lc = (a: string) => a.toLowerCase();
+const num = (x: unknown): number | undefined => (typeof x === "number" ? x : typeof x === "string" && /^\d+$/.test(x) ? Number(x) : undefined);
+
+/**
+ * Deployment blocks of the contracts whose entry predates the `block` field (read from their deploy receipts): logs are
+ * read from here.
+ */
+const HISTORY_BLOCKS: Record<string, number> = {
+  "0xa0d0254976df3a71cd7b169b0719b157826b6366": 10_916_509, // court v2
+  "0x1b7aad7641a6417006fb50d74eddaf2978726bc1": 10_920_456, // court v3
+  "0xced7212d62f89582f2c13c8cc0c0c8c0eb19a5ab": 10_921_212, // court v4
+  "0x9f4ab698bc49af261aec930a070ab687a6d5d535": 10_927_535, // court v5
+  "0x49e3f5bddb228d510a94b7311426dc5302b9d4b1": 10_937_400, // NettingVerifier (v1)
+};
+
+/** NettingVerifier v1's STARK parameters (its entry predates `starkParams`; core's PARAMS_V1). */
+const V1_PARAMS = { queries: 36, grindingBits: 22, members: 4, slots: 16 };
+
+export interface DeployedVerifier {
+  version: number;
+  /** "NettingVerifier" for v1, "NettingVerifierV<n>" after. */
+  name: string;
+  address: string;
+  block: number;
+  court?: string;
+  imageId?: string;
+  queries: number;
+  grindingBits: number;
+  /** Trading-member slots of the AIR (and of the co-signature). */
+  members: number;
+  /** Obligation slots of the AIR. */
+  slots: number;
+  saltedLeaves: boolean;
+  distinctQueries: boolean;
+  /** The chain id and the verifier's address are in the Fiat-Shamir seed: a proof is for this deployment only. */
+  deploymentInSeed: boolean;
+  /** The members' co-signature form the verifier checks: none (v1), cosign2 (four slots), cosign3 (eight slots). */
+  cosign?: "cosign2" | "cosign3";
+  security?: { proven?: number; qromProven?: number; capped?: { proven?: number; qromProven?: number } };
+  note?: string;
+}
+
+export interface DeployedCourt {
+  /** The court's version number (`clearingCourtV<n>`). */
+  n: number;
+  /** "v9" */
+  name: string;
+  address: string;
+  block?: number;
+  firstEpoch?: number;
+  lastEpoch?: number;
+  nettingVerifier?: string;
+  watchtowers?: string[];
+  quorum?: number;
+  note?: string;
+  live: boolean;
+}
+
+const verifierKeys = Object.keys(D).filter((k) => /^nettingVerifier(V\d+)?$/.test(k));
+export const DEPLOYED_VERIFIERS: DeployedVerifier[] = verifierKeys
+  .map((k): DeployedVerifier => {
+    const v = D[k] as Raw;
+    const version = k === "nettingVerifier" ? 1 : Number(k.slice("nettingVerifierV".length));
+    const p = (v.starkParams ?? {}) as Raw;
+    const address = lc(String(v.address));
+    const members = num(p.members) ?? (version === 1 ? V1_PARAMS.members : 4);
+    return {
+      version,
+      name: version === 1 ? "NettingVerifier" : `NettingVerifierV${version}`,
+      address,
+      block: num(v.block) ?? HISTORY_BLOCKS[address] ?? 0,
+      court: typeof v.court === "string" ? lc(v.court) : undefined,
+      imageId: typeof v.imageId === "string" ? lc(v.imageId) : undefined,
+      queries: num(p.queries) ?? V1_PARAMS.queries,
+      grindingBits: num(p.grindingBits) ?? V1_PARAMS.grindingBits,
+      members,
+      slots: num(p.slots) ?? (version === 1 ? V1_PARAMS.slots : 16),
+      saltedLeaves: p.saltedLeaves === true,
+      distinctQueries: p.distinctQueries === true,
+      deploymentInSeed: p.deploymentInSeed === true,
+      cosign: version === 1 ? undefined : members > 4 ? "cosign3" : "cosign2",
+      security: v.security as DeployedVerifier["security"],
+      note: typeof v.note === "string" ? v.note : undefined,
+    };
+  })
+  .sort((a, b) => a.version - b.version);
+
+export const LIVE_COURT_ADDRESS = lc(String(D.clearingCourt));
+
+const courtKeys = Object.keys(D).filter((k) => /^clearingCourtV\d+$/.test(k));
+/** Every court of the deployment, newest first; exactly one is live (`clearingCourt`). */
+export const DEPLOYED_COURTS: DeployedCourt[] = courtKeys
+  .map((k): DeployedCourt => {
+    const c = D[k] as Raw;
+    const n = Number(k.slice("clearingCourtV".length));
+    const address = lc(String(c.address));
+    const verifier = typeof c.nettingVerifier === "string" ? lc(c.nettingVerifier) : DEPLOYED_VERIFIERS.find((v) => v.court === address)?.address;
+    return {
+      n, name: `v${n}`, address,
+      block: num(c.block) ?? HISTORY_BLOCKS[address],
+      firstEpoch: num(c.firstEpoch), lastEpoch: num(c.lastEpoch),
+      nettingVerifier: verifier,
+      watchtowers: Array.isArray(c.watchtowers) ? (c.watchtowers as string[]) : undefined,
+      quorum: num(c.quorum),
+      note: typeof c.note === "string" ? c.note : undefined,
+      live: address === LIVE_COURT_ADDRESS,
+    };
+  })
+  .sort((a, b) => b.n - a.n);
+
+const liveCourt = DEPLOYED_COURTS.find((c) => c.live);
+if (!liveCourt) throw new Error(`deployments: clearingCourt ${LIVE_COURT_ADDRESS} is none of the clearingCourtV<n> entries`);
+export const LIVE_COURT: DeployedCourt = liveCourt;
+
+/** The courts before the live one, newest first. */
+export const EARLIER_DEPLOYED_COURTS = DEPLOYED_COURTS.filter((c) => !c.live);
+
+/** The verifier the live court reads. */
+export const LIVE_VERIFIER: DeployedVerifier | undefined = DEPLOYED_VERIFIERS.find((v) => v.address === LIVE_COURT.nettingVerifier || v.court === LIVE_COURT.address);
+
+export const verifierByVersion = (version: number) => DEPLOYED_VERIFIERS.find((v) => v.version === version);
+export const verifierByAddress = (address: string) => DEPLOYED_VERIFIERS.find((v) => v.address === lc(address));
+export const courtByAddress = (address: string) => DEPLOYED_COURTS.find((c) => c.address === lc(address));
+/** "court v9", or a shortened address for a court the deployments file does not list. */
+export const courtLabel = (address: string) => {
+  const c = courtByAddress(address);
+  return c ? `court ${c.name}` : `court ${address.slice(0, 10)}…`;
+};
+
+/** The court that settles `epoch`: the one with the highest firstEpoch at or below it (courts v5 and later name one). */
+export function courtOfEpoch(epoch: number): DeployedCourt | undefined {
+  return DEPLOYED_COURTS.filter((c) => c.firstEpoch !== undefined && c.firstEpoch <= epoch).sort((a, b) => b.firstEpoch! - a.firstEpoch!)[0];
+}
+
+/** The co-signature form a verifier checks, by its version: none for v1, cosign2 for four slots, cosign3 for eight. */
+export const cosignFormOf = (version: number): "cosign2" | "cosign3" | undefined => verifierByVersion(version)?.cosign ?? (version >= 3 ? "cosign3" : version === 2 ? "cosign2" : undefined);
+
+/** "120 distinct queries, 26-bit grinding, salted leaves, bound to the chain id and verifier address": what a verifier checks. */
+export function verifierFacts(v: DeployedVerifier): string[] {
+  const out = [`${v.queries}${v.distinctQueries ? " distinct" : ""} queries`, `${v.grindingBits}-bit grinding`, `${v.members} member slots`, `${v.slots} obligations`];
+  if (v.saltedLeaves) out.push("salted leaves");
+  if (v.deploymentInSeed) out.push("bound to its address and chain id");
+  return out;
+}
