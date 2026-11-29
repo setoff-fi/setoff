@@ -5,7 +5,7 @@ import {Base} from "./Base.sol";
 import {ClearingCourt} from "../src/ClearingCourt.sol";
 import {SetoffCodec} from "../src/SetoffCodec.sol";
 
-/// Court v5 rules added after the 28 Nov jury round: no replay of evidence older than the court, an epoch slashes
+/// Court v5 rules added after the 28 Nov internal review: no replay of evidence older than the court, an epoch slashes
 /// once, and a lock freezes only the payment it covers.
 contract V5Test is Base {
     ClearingCourt internal c5;
