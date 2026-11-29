@@ -8,6 +8,7 @@ library SetoffCodec {
     bytes internal constant STATEMENT_PREFIX = "SETOFF/v1/stmt";
     bytes internal constant COSIGN_PREFIX = "SETOFF/v1/cosign";
     bytes internal constant COSIGN2_PREFIX = "SETOFF/v1/cosign2";
+    bytes internal constant COSIGN3_PREFIX = "SETOFF/v1/cosign3";
     bytes internal constant PAID_PREFIX = "SETOFF/v1/paid";
     bytes internal constant WITHDRAW_PREFIX = "SETOFF/v1/withdraw";
     bytes internal constant BONDOUT_PREFIX = "SETOFF/v1/bondout";
@@ -105,6 +106,19 @@ library SetoffCodec {
         return abi.encodePacked(
             COSIGN2_PREFIX, court, statementHash, commitment, members[0], members[1], members[2], members[3], imageId
         );
+    }
+
+    /// @notice `"SETOFF/v1/cosign3" | court (20) | H(statement) | C (32) | members[8] (8 × 20) | imageId (32)` (§3.5,
+    ///         court v8): cosign2 for NettingVerifierV3's eight member slots (293 bytes, a distinct tag and length).
+    ///         NettingVerifierV3 requires it from every listed member, court v8 from the debtor.
+    function cosign3Message(address court, bytes32 statementHash, uint256 commitment, address[8] memory members, bytes32 imageId)
+        internal
+        pure
+        returns (bytes memory)
+    {
+        bytes memory ms = abi.encodePacked(members[0], members[1], members[2], members[3]);
+        ms = abi.encodePacked(ms, members[4], members[5], members[6], members[7]);
+        return abi.encodePacked(COSIGN3_PREFIX, court, statementHash, commitment, ms, imageId);
     }
 
     /// @notice `"SETOFF/v1/paid" | H(statement) | index u8 | batchIndex u64`.
