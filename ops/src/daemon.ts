@@ -19,7 +19,7 @@
 //   tsx src/daemon.ts                 every CYCLE_MINUTES (default 120; the testnet deployment runs with 30)
 //   tsx src/daemon.ts --once
 import { execFileSync } from "node:child_process";
-import { appendFileSync, rmSync, writeFileSync } from "node:fs";
+import { appendFileSync, existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { randomBytes } from "node:crypto";
 import { ledgerAt } from "./inbox.ts";
@@ -134,6 +134,8 @@ async function proveOnChain(epoch: number) {
 const LOCK = `${homedir()}/.config/setoff/cycle.lock`;
 
 async function cycle() {
+  // A live demo (src/demo.ts) holds the same lock with the operator account: wait for it, up to 20 minutes.
+  for (let i = 0; i < 120 && existsSync(LOCK) && readFileSync(LOCK, "utf8").trim() !== String(process.pid); i++) await sleep(10_000);
   writeFileSync(LOCK, String(process.pid));
   try {
     await runCycle();

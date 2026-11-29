@@ -1,4 +1,5 @@
 // Connect seed-derived testnet accounts to QoreChain with hybrid (secp256k1 + ML-DSA-87) signing.
+import "./fetch-retry.ts";
 import {
   createClient,
   deriveNativeAccount,
