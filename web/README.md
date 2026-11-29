@@ -23,6 +23,12 @@ anything is shown. The public testnet REST sends no CORS headers, so every read 
 - `npm run build` without `VITE_REST`: a static build that reads `public/snapshot.json`, recorded from the chain by
   `npm run snapshot`. Receipt verification replays the recorded chain answers.
 
+**Snapshot first, then live.** In a live build (dev, preview, a proxy), every page first renders from the recordings
+shipped with it (`public/snapshot.json`, `public/stark/chain/index.json`, `public/network.json`), with no network read
+but those files, then reads the chain in the background. A badge says which is on screen: "Snapshot from 12 min ago,
+reading live…", then "Live". The source is passed down each read (`Source` in `src/net.ts`), so a recorded pass never
+mixes with a live one; a read the recording lacks just waits for the live pass.
+
 The Court page reads the EVM JSON-RPC (`https://evm-testnet.qore.host`, no CORS either) the same way: dev and preview
 forward `/evm`, `VITE_EVM` points a live build at a CORS-enabled proxy, and the snapshot records each call by method
 and params.

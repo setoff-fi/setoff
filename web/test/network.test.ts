@@ -197,11 +197,12 @@ describe("fleet evidence", () => {
   const audit = parseFleetAudit(readFileSync(new URL("../../evidence/fleet-audit.md", import.meta.url), "utf8"));
 
   it("reads the fleet audit: time, total and one row per rollup", () => {
-    expect(audit.at).toBe("2026-11-28T20:01:00Z");
+    // The audit is re-run as the fleet grows: check the shape, not one run's numbers.
+    expect(audit.at).toMatch(/^\d{4}-\d\d-\d\dT\d\d:\d\d(:\d\d)?Z$/);
     expect(audit.total).toBe(audit.reproduced);
     expect(audit.rows.length).toBeGreaterThan(10);
     const w = audit.rows.find((r) => r.rollup === "wicketgate-pay")!;
-    expect(w).toMatchObject({ batches: 41, reproduced: 41 });
+    expect(w.reproduced).toBe(w.batches);
     expect(audit.rows.reduce((s, r) => s + r.reproduced, 0)).toBe(audit.reproduced);
   });
 
