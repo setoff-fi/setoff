@@ -3,10 +3,10 @@
     "tests": {
       "core": 39,
       "ops": 6,
-      "web": 49,
+      "web": 68,
       "contracts": 199,
       "tools": 32,
-      "total": 325
+      "total": 344
     },
     "claims": {
       "total": 76,
