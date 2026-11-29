@@ -1,10 +1,59 @@
 # History (appendix)
 
-What came before the current deployment. Nothing here is needed to judge Setoff today: the active contracts are
-ClearingCourt v6 and `NettingVerifier` ([README](../README.md), [JUDGES](../JUDGES.md)). Every record stays on chain and
+What came before the current deployment. Nothing here is needed to judge Setoff today: the live contracts are
+ClearingCourt v9 and `NettingVerifierV4` ([README](../README.md), [JUDGES](../JUDGES.md)). Every record stays on chain and
 is linked from its evidence file; `npm run proof:check` still re-reads the claims that cite it ([PROOF.md](../PROOF.md)).
 
-## Courts v2 to v5
+## Netting verifiers v1 to v3 and courts v6 to v8
+
+Each verifier is fixed in its court at deployment and names it back; a newer pair never migrated state. Which epochs
+each proved is read from their `NettingProven` events (`npm run judge`). Security figures for every version:
+[`SECURITY.md`](SECURITY.md).
+
+| Verifier (court) | Address | Epochs proven | What it checked, or why it was replaced |
+|---|---|---|---|
+| `NettingVerifier` v1 (court v6 `0x0c5cd829…8e26`, `firstEpoch` 25) | `0x49e3f5bd…d4b1` | 19, 20, 24–28 | the STARK (36 queries, 22 bits; 4 members, 16 obligations) and the **operator's** signature over `C` only: the link from `C` to the real obligations rested on that signature |
+| `NettingVerifierV2` (court v7 `0x815ccb64…1a37`, `firstEpoch` 29) | `0xa1dda7ed…b733` | 29, 31, 33, 34 | 80 queries, 26 bits, and **every** listed member's cosign2 over the `C` it recomputed and the member order (audit H-1); still 4 members and 16 obligations |
+| `NettingVerifierV3` (court v8 `0x51102265…76d5`, `firstEpoch` 35) | `0xcceee045…8f8b` | 35, 36 | capacity 8 members and 64 obligations (audit M-1), cosign3; 80 queries, unsalted leaves; replaced for salted leaves, distinct queries and the deployment in the seed (V4) |
+
+Not proven by any verifier: epochs 1–18 (before the first verifier; 18 was refused by `NettingGate`, below), 21–23
+(court v5's epochs, which the daemon did not prove), 30 (two of its three co-signatures are the pre-v2 form, so V2
+cannot accept it), 32 (no statement) and 38 (its cosign3 name court v8, which V4 refuses).
+
+**Court v7 / V2, epochs 29–34** ([evidence](../evidence/stark-onchain.md#epochs-2934-every-member-attests-c-nettingverifierv2-court-v7)):
+
+| Step | Transaction | Result |
+|---|---|---|
+| Court v7 `lock`, epoch 29, **before** the proof | `0x7938816dc2ddfd3bc024515b1c9304d869925aad963d726f9e89361b84dbc6d5` | reverted, no revert data on chain; `eth_call` replay: `NettingNotProven` ([how](../evidence/stark-onchain.md#replaying-a-refused-lock)) |
+| Epoch 29 `proveStaged`: STARK v2 + operator + all three members' cosign2 | `0x3d2569bb1c3dac6c4bd12d07b8e79f05428947fd24b6f3d9c29133b9c31c7146` | netting proven, ≈ 11.7M gas (93.6M staging), 60 s |
+| Court v7 `lock`, epoch 29 payment 0 (debtor's cosign2) | `0x64b30aafd4701221e2e891f38d7d2752488ff1dfc23b29c128124d62c3d62ead` | margin locked |
+| A **false statement** (nets forged by 1 uqor; every commitment, Merkle path, FRI layer and the proof of work consistent), signed by the operator and all three members | `0xa3681998aec8df024ab5658984b872de81dac4efbccdd4716625b02da11fc332` | `InvalidProof` recorded by ProofProbeV2; located at the constraint check by the off-chain verifiers |
+
+**Court v8 / V3, epochs 35–36:** epoch 35, 3 trading members, 20 obligations, proven
+`0xbe0143f8951040bc3e717b2be293461211fa9e6afed3ff7046edb192dfc8aa8b` (14.0M gas, 127M staging), its lock refused before
+(`0x0a6b33a6…0980`, replayed as above) and accepted after (`0x2d6fca1f…9708`); epoch 36 proven by the daemon
+(`0xa4099b09…56ad`).
+
+**Court v6 / v1, epochs 19–28:** confidential epoch 19 proven `0x79af99f63c2542a2cc9ec86ad1b98b4a1fdeb88926025250669d07cd86471016`;
+a tampered proof refused by the STARK (`InvalidProof`, recorded by `ProofProbe`, `0x66e9ddf6…1b4a`); court v6 refused
+epoch 26's lock before its proof (`0xf9b764c1…a954`, replayed as above) and the daemon proved every epoch 25–28 right
+after the co-signatures (about 2 minutes and 55 QOR of relayer gas each). What v1 proved: that *some* at most 16
+well-formed obligations committed by `C` net to the plan, plus the operator's signature over `C`; the link to the real,
+debtor-signed obligations was the operator's signature (a wrong `C` a signed, attributable lie) and every member's
+recomputation of `C`. Details: [`evidence/stark-onchain.md`](../evidence/stark-onchain.md#court-v6-and-nettingverifier-v1-epochs-1928).
+
+## Watchtower sets, court by court
+
+| Courts | Watchtowers (quorum) |
+|---|---|
+| v2 | `watchtower` alone (1 of 1) |
+| v3, v4 | `watchtower`, `watchtower-2`, both from the shared testnet seed (2 of 2) |
+| v5 | `watchtower`, `watchtower-2`, [`watchtower-3`](../evidence/watchtower-3.md) (own seed) (2 of 3) |
+| v6, v7, v8, v9 | `watchtower-3` and `watchtower-4` (own seeds), `watchtower` (shared seed) (2 of 3), read from each court's `watchtowers()` on chain |
+
+`watchtower-ci` ([evidence](../evidence/watchtower-ci.md)), on GitHub's runners with its own seed, has a seat in no court.
+
+## Courts v1 to v6
 
 Each court is a separate contract; a newer one never migrated state from an older one. Details and every transaction:
 [`evidence/court.md`](../evidence/court.md).
@@ -16,7 +65,7 @@ Each court is a separate contract; a newer one never migrated state from an olde
 | v3 | `0x1b7aad76…6bc1` | 3–12 (v3, v4) | two watchtowers, quorum 2; epoch 5: a transfer that never executed is not a payment |
 | v4 | `0xCed7212d…a5Ab` | 3–12 (v3, v4) | after the red-team round: keys pinned with `pqcKeyStatus`, co-signatures name the court, claim deadline, slash burns 90%; the [red team](../evidence/redteam.md)'s 25 attacks were replayed against it |
 | v5 | `0x9f4ab698…d535` | 13–24 | `firstEpoch` (old statements refused, `EpochBeforeCourt`), one slash per epoch (`AlreadySlashed`), per-payment locks, three watchtowers with quorum 2 (`watchtower`, `watchtower-2`, [`watchtower-3`](../evidence/watchtower-3.md)); epoch 17's equivocation slashed (claim C54, `0xb56ccb2e…efa6`) |
-| v6 (active) | `0x0c5cd829…8e26` | from 25 | `lock`/`claim` require `NettingVerifier.proven` |
+| v6 | `0x0c5cd829…8e26` | 25–28 | `lock`/`claim` require `NettingVerifier.proven`; courts v7 to v9 above |
 
 ## NettingGate (in front of court v5, retired)
 
@@ -27,7 +76,7 @@ court v5 and locked margin only for a netting-proven statement (claim C61,
 | Step | Transaction | Result |
 |---|---|---|
 | `NettingGate.lock`, proven epoch 19 | `0x1275d57fc4632ebe2e4e8f1db8f91633adb32b893f4c8e86392bbf84b1eada2e` | court v5 margin locked |
-| `NettingGate.lock`, unproven epoch 18 | `0x5e049813b2b6cc86266be50e759681f380c10894b4961307c38298928484cac3` | reverted `NettingNotProven` |
+| `NettingGate.lock`, unproven epoch 18 | `0x5e049813b2b6cc86266be50e759681f380c10894b4961307c38298928484cac3` | reverted, no revert data on chain; `eth_call` replay: `NettingNotProven` (claim C98) |
 
 The first tamper run on epoch 19 (`0x140d3051…3de1`) was sent after the honest proof and stopped at `AlreadyProven`, so
 it shows nothing about the STARK; the tamper evidence is the later `ProofProbe` run on epoch 24 (`0x66e9ddf6…1b4a`,
