@@ -141,19 +141,14 @@ await check("2. Withdrawal", "C27, C56, C57, C114-C116", async () => {
   return `${rows.length} qledger-v1 withdrawals executed on L1 after finality (MsgExecuteWithdrawal, ${total} QOR in all, listed below), including the six PROOF.md cites: 4D7A9C05… (C27), DB3052D2… and 99BC69E6… (C56, C57: two leaves of batch 27), 8401C1B8…, E0BB9A8C… and 851CC8F5… (C114-C116: the three leaves of batch 74, each executed by its member with a two-hash Merkle path)`;
 });
 if (withdrawalList.length) console.log(withdrawalList.join("\n"));
-// Not a requirement: withdrawn QOR leaving QoreChain over IBC, every ICS-20 transfer the chain recorded from a member
-// address in the deployments file (ibc_transfer events), with the channel the packet left on.
+// Not a requirement: withdrawn QOR leaving QoreChain over IBC, every ICS-20 transfer the chain recorded from any address
+// of the deployments file (members, their earlier shared-seed addresses, watchtowers, …; src/ibc-exits.ts), with the
+// channel the packet left on.
 {
-  const members = Object.values(dep.members as Record<string, string>);
-  const exits: string[] = [];
-  for (const m of members) {
-    for (const t of (await searchTxs(`ibc_transfer.sender='${m}'`)).filter((x) => x.code === 0)) {
-      const tr = eventsOf(t, "ibc_transfer")[0];
-      const pk = eventsOf(t, "send_packet")[0];
-      exits.push(`  ${Number(tr.amount) / 1e6} QOR from ${m} to ${tr.receiver} over ${pk?.packet_src_channel} → ${pk?.packet_dst_channel} (${t.txhash}, height ${Number(t.height).toLocaleString("en")})`);
-    }
-  }
-  console.log(`IBC exits of withdrawn QOR (ICS-20, read from the chain): ${exits.length}${exits.length ? `\n${exits.join("\n")}` : ""}`);
+  const { ibcExits } = await import("./ibc-exits.ts");
+  const exits = await ibcExits(dep);
+  const lines = exits.map((x) => `  ${x.amountUqor / 1e6} QOR from ${x.role} ${x.sender} to ${x.receiver} over ${x.srcChannel} → ${x.dstChannel} (${x.txhash}, height ${x.height.toLocaleString("en")})`);
+  console.log(`IBC exits of withdrawn QOR (ICS-20, read from the chain, every address of the deployments file searched): ${exits.length}${lines.length ? `\n${lines.join("\n")}` : ""}`);
 }
 
 await check("3. Verified settlement receipt", "C41, C46", async () => {

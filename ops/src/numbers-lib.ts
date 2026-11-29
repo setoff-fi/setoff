@@ -12,7 +12,7 @@ import { raceSummary, raceTable, type RaceRecord } from "./races-lib.ts";
 export const ROOT = new URL("../../", import.meta.url).pathname;
 export const NUMBERS_FILE = `${ROOT}docs/numbers.json`;
 /** The files whose blocks and inline values are generated. */
-export const DOCS = ["README.md", "JUDGES.md", "EVIDENCE.md", "docs/METRICS.md", "LIMITS.md", "THREAT_MODEL.md", "AI_USAGE.md", "docs/HISTORY.md", "evidence/withdrawal.md", "evidence/fleet-races.md"];
+export const DOCS = ["README.md", "JUDGES.md", "EVIDENCE.md", "docs/METRICS.md", "LIMITS.md", "THREAT_MODEL.md", "AI_USAGE.md", "docs/HISTORY.md", "evidence/withdrawal.md", "evidence/fleet-races.md", "evidence/ibc-exit.md"];
 
 export interface RepoNumbers {
   tests: { core: number; ops: number; web: number; contracts: number; tools: number; total: number };
@@ -29,7 +29,10 @@ export interface ChainNumbers {
   anchorRegistry: { recorded: number; recordedRollups: number; final: number; finalRollups: number };
   /** `demoList`: the epochs the published observer key opens (read since the field was added; absent in older files). */
   epochs: { total: number; demo: number; confidential: number; latest: number; demoList?: number[]; trading?: [number, number][] };
-  daemon: { cycles: number; firstEpoch: number; lastEpoch: number };
+  /** `lastAt`: when the last logged cycle started (ISO; absent in older files). */
+  daemon: { cycles: number; firstEpoch: number; lastEpoch: number; lastAt?: string };
+  /** Every IBC exit from an address of the deployments file (src/ibc-exits.ts). Absent in older files. */
+  ibcExits?: { txhash: string; height: number; role: string }[];
   withdrawalsExecuted: number;
   /**
    * Net payments of the epochs' statements that qledger-v1 APPLIED, the inbox re-executed entry by entry
@@ -181,6 +184,8 @@ export function inlineValues(v: Numbers): Record<string, string> {
     "epochs.demoRanges": c.epochs.demoList ? ranges(c.epochs.demoList) : "see `npm run judge`",
     "epochs.confidentialRanges": c.epochs.demoList ? ranges(confidentialOf(c.epochs.demoList, c.epochs.latest)) : "see `npm run judge`",
     "daemon.cycles": String(c.daemon.cycles),
+    "daemon.last": c.daemon.lastAt ? `epoch ${c.daemon.lastEpoch}, started ${c.daemon.lastAt.slice(0, 16).replace("T", " ")} UTC` : `epoch ${c.daemon.lastEpoch}`,
+    "ibc.exits": c.ibcExits ? `${c.ibcExits.length === 0 ? "none" : c.ibcExits.length === 1 ? "one" : c.ibcExits.length === 2 ? "two" : String(c.ibcExits.length)} so far${c.ibcExits.length ? ` (${c.ibcExits.map((x) => `\`${x.txhash.slice(0, 8)}…\` from ${x.role}`).join(", ")})` : ""}` : "see `npm run judge`",
     "withdrawals": String(c.withdrawalsExecuted),
     "payments.applied": c.payments ? `${c.payments.applied} of ${c.payments.payments}` : "see `npm run judge`",
     "netting.proven": String(c.netting.proven),
@@ -216,7 +221,7 @@ export function block(v: Numbers): string {
     ["AnchorRegistry (any rollup)", `${n(c.anchorRegistry.recorded)} anchors of ${c.anchorRegistry.recordedRollups} rollups recorded; ${n(c.anchorRegistry.final)} (${c.anchorRegistry.finalRollups} rollups) attested final by a watchtower quorum`],
     ["Netting proven on chain (every `NettingVerifier`)", `${coverage(c.netting.epochs, c.epochs.total)} epochs proven, ${c.netting.proven} statements (not proven: ${ranges(notProven(c.netting.epochs, c.epochs.latest))}): ${c.netting.verifiers.map((v) => `${v.key.replace(/^nettingVerifier/, "") || "V1"} epoch${v.epochs.length === 1 ? "" : "s"} ${v.epochs.join(", ") || "none"}`).join("; ")} ([evidence](${rel("evidence/stark-onchain.md")}))`],
     ["Epochs opened", `${c.epochs.total} (latest ${c.epochs.latest}): ${c.epochs.demo} demo (readable with the published observer key), ${c.epochs.confidential} confidential${trading(c)}`],
-    ["Daemon cycles logged", `${c.daemon.cycles} in [\`evidence/operations.jsonl\`](${rel("evidence/operations.jsonl")}) (epochs ${c.daemon.firstEpoch}–${c.daemon.lastEpoch})`],
+    ["Daemon cycles logged", `${c.daemon.cycles} in [\`evidence/operations.jsonl\`](${rel("evidence/operations.jsonl")}) (epochs ${c.daemon.firstEpoch}–${c.daemon.lastEpoch}${c.daemon.lastAt ? `; last cycle started ${c.daemon.lastAt.slice(0, 16).replace("T", " ")} UTC` : ""})`],
     ...(c.payments ? [["Net payments applied by qledger", `${c.payments.applied} of ${c.payments.payments} (${c.payments.appliedQor} of ${c.payments.plannedQor} QOR), inbox re-executed entry by entry; not applied: ${c.payments.unapplied.join(", ") || "none"}${c.payments.late ? `; ${c.payments.late} paid late ([late payments](${rel("evidence/late-payments.md")}))` : ""}`] as [string, string]] : []),
     ...(c.races ? [["Fraud races on `setoff-1`", `${c.races.rejected} batches rejected after a fraud proof: ${raceSummary(c.races)} ([every race](${rel("evidence/fleet-races.md")}))`] as [string, string]] : []),
     ["Withdrawals executed on L1", `${c.withdrawalsExecuted} \`MsgExecuteWithdrawal\` for \`setoff-1\``],

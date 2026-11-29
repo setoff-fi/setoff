@@ -101,8 +101,13 @@ async function chainNumbers(): Promise<ChainNumbers> {
   const payments = { ...summarize(paymentOutcomes({ chainId: CHAIN_ID, rollupId: ROLLUP }, outside.epochs.values(), entries, { statementOf: publicStatement, batches })), late };
   console.log("payments", payments);
 
-  const ops = readFileSync(`${ROOT}evidence/operations.jsonl`, "utf8").split("\n").filter(Boolean).map((l) => JSON.parse(l) as { epoch: number });
-  const daemon = { cycles: ops.length, firstEpoch: ops[0]?.epoch ?? 0, lastEpoch: ops[ops.length - 1]?.epoch ?? 0 };
+  const ops = readFileSync(`${ROOT}evidence/operations.jsonl`, "utf8").split("\n").filter(Boolean).map((l) => JSON.parse(l) as { epoch: number; startedAt?: string });
+  const daemon = { cycles: ops.length, firstEpoch: ops[0]?.epoch ?? 0, lastEpoch: ops[ops.length - 1]?.epoch ?? 0, lastAt: ops[ops.length - 1]?.startedAt };
+
+  // Every IBC exit from an address of the deployments file (src/ibc-exits.ts), for evidence/ibc-exit.md.
+  const { ibcExits: readIbcExits } = await import("./ibc-exits.ts");
+  const ibcExits = (await readIbcExits(dep)).map((x) => ({ txhash: x.txhash, height: x.height, role: x.role }));
+  console.log("ibc exits", ibcExits);
 
   const w = await getJson<{ total: string }>(`/cosmos/tx/v1beta1/txs?query=${encodeURIComponent(`rdk_withdrawal_executed.rollup_id='${ROLLUP}'`)}&limit=1`);
   const withdrawalsExecuted = Number(w?.total ?? 0);
@@ -146,7 +151,7 @@ async function chainNumbers(): Promise<ChainNumbers> {
 
   return {
     nativeHeight, evmBlock, at: `${tip!.block.header.time.slice(0, 16).replace("T", " ")} UTC`,
-    rollup, anchorVerifier, anchorRegistry, epochs, daemon, withdrawalsExecuted, payments, netting, races, court: courtNumbers,
+    rollup, anchorVerifier, anchorRegistry, epochs, daemon, ibcExits, withdrawalsExecuted, payments, netting, races, court: courtNumbers,
   };
 }
 
