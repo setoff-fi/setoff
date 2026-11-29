@@ -43,7 +43,7 @@ Every Setoff post is `"STF1" | kind u8 | body`. Anything else in the inbox is ei
 |---|---|---|---|
 | 1 | `EPOCH_OPEN` | operator | `opening | sig` |
 | 2 | `EPOCH_KEY` | operator | `epoch u64 | addr member | envelope` (QoreSeal `sealEpochKey` to that one member) |
-| 3 | `SEALED` | operator (relay) | a QoreSeal `sealBatch` blob, context `"setoff/" + rollupId`, holding one `obligation` |
+| 3 | `SEALED` | the obligation's debtor (or the operator, relaying) | a QoreSeal `sealBatch` blob, context `"setoff/" + rollupId`, holding one `obligation` |
 | 4 | `STATEMENT` | operator | `statement | sig` |
 | 5 | `COSIGN` | member | `addr member | H(statement) | sig` |
 | 6 | `PAID` | watchtower | `paid | sig` |
@@ -57,9 +57,14 @@ Every Setoff post is `"STF1" | kind u8 | body`. Anything else in the inbox is ei
 One post per member is used for epoch keys because a `qledger-v1` post is at most 6 KiB and an ML-KEM-1024 entry
 costs 1,632 bytes per recipient.
 
-The operator relays every sealed obligation, so the chain shows **who posted** (always the operator) and the time,
-and, in the post, nothing about who owes whom or how much (since epoch 43 the netting proof makes each obligation's
-debtor public, §3.13). Since 28 Nov (epoch 14 onwards) the sealed plaintext is the obligation
+A sealed obligation counts if its poster is its **debtor** (a trading member of the epoch, posting from its own
+account) or the operator; a member's post of an obligation it does not owe, and anyone else's, is ignored. The
+operator relayed every sealed obligation until debtor posting began; since then each debtor posts its own, and every
+member replays all of them, so the operator cannot leave one out of the statement unseen: a member co-signs only the
+statement (and, from court v7, the commitment C) it recomputes from every sealed obligation of the epoch on chain, not
+from a list the operator gives. The chain shows **who posted** each sealed post and when, and its epoch (in the clear
+QoreSeal header), and nothing about whom it is owed to or how much; that a member posted it says it owes in the epoch,
+which NettingVerifierV5's public inputs show anyway for a proven epoch (§3.13). Since 28 Nov (epoch 14 onwards) the sealed plaintext is the obligation
 followed by zero bytes up to `SEALED_OBLIGATION_LEN` = 5,120 bytes, so every sealed post has the same size and the
 size no longer reveals the memo; a reader refuses any non-zero byte after the signature. Posts sealed earlier have
 their natural length and are still read.

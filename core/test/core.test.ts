@@ -7,7 +7,7 @@ import {
   encodeOpening, decodeOpening, signObligation, decodeObligation, verifyObligation,
   encodeStatement, decodeStatement, statementHash, cosignMessage, legacyCosignMessage, MAX_OBLIGATION_UQOR, encodePaid, decodePaid, encodeAlert, decodeAlert, sign, verify,
   nets, paymentPlan, obligationsHash, nettingSavings,
-  KIND, post, parsePost, signedBody, epochKeyPost, sealedObligationPost, cosignPost, MAX_POST,
+  KIND, post, parsePost, signedBody, epochKeyPost, sealedObligationPost, sealedPostEpoch, cosignPost, MAX_POST,
   replay, buildStatement, type InboxEntry, type Obligation,
 } from "../src/index.ts";
 
@@ -227,6 +227,39 @@ test("replay: posts not from the operator cannot open epochs or inject obligatio
   const entries: InboxEntry[] = [{ seq: 0n, height: 1n, poster: evil.address, payload: post(KIND.open, signedBody(ob, sign(evil.pqc.secretKey, ob))) }];
   const r = await replay({ chainId, rollupId, operator: op.address, watchtower: wt.address, pqcKey: async (a) => keysOf.get(a) }, entries);
   assert.equal(r.epochs.size, 0);
+});
+
+test("replay: a debtor posts its own sealed obligation; another member or an outsider cannot post one for it", async () => {
+  const op = party(10), wt = party(11), A = party(1), B = party(2), C = party(3), evil = party(66);
+  const keysOf = new Map([op, wt, A, B, C, evil].map((p) => [p.address, p.pqc.publicKey]));
+  const epochKey = { epoch: 3n, key: new Uint8Array(32).fill(7) };
+  const opening = { chainId, rollupId, epoch: 3n, settleBy: 10n, members: [A, B, C].map((p) => ({ member: p.address, accountId: p.accountId })) };
+  const ob = encodeOpening(opening);
+  const ab = signObligation({ chainId, rollupId, epoch: 3n, seq: 1n, debtor: A.address, creditor: B.address, amount: 100n, memo: "" }, A.pqc.secretKey);
+  const bc = signObligation({ chainId, rollupId, epoch: 3n, seq: 1n, debtor: B.address, creditor: C.address, amount: 40n, memo: "" }, B.pqc.secretKey);
+  const ca = signObligation({ chainId, rollupId, epoch: 3n, seq: 1n, debtor: C.address, creditor: A.address, amount: 25n, memo: "" }, C.pqc.secretKey);
+  const entries: InboxEntry[] = [];
+  const add = (poster: string, payload: Uint8Array) => entries.push({ seq: BigInt(entries.length), height: 1n, poster, payload });
+  add(op.address, post(KIND.open, signedBody(ob, sign(op.pqc.secretKey, ob))));
+  for (const p of [A, B, C]) add(op.address, epochKeyPost({ chainId, rollupId, epochKey, member: p.address, recipient: recipientOf(p.seal) }));
+  add(A.address, sealedObligationPost({ rollupId, epochKey, index: 0, obligation: ab })); // A posts its own: counts
+  add(C.address, sealedObligationPost({ rollupId, epochKey, index: 1, obligation: bc })); // C posts B's: ignored
+  add(evil.address, sealedObligationPost({ rollupId, epochKey, index: 2, obligation: ca })); // not a member: ignored
+  add(op.address, sealedObligationPost({ rollupId, epochKey, index: 3, obligation: ca })); // relayed: still counts
+  // The operator's statement leaves out A's obligation, which A posted itself.
+  const omitting = buildStatement({ chainId, rollupId, opening, obligations: [ca] });
+  add(op.address, post(KIND.statement, signedBody(omitting.bytes, sign(op.pqc.secretKey, omitting.bytes))));
+  const asB = await replay({ chainId, rollupId, operator: op.address, watchtower: wt.address, pqcKey: async (a) => keysOf.get(a), reader: { address: B.address, keys: B.seal } }, entries);
+  const e = asB.epochs.get(3n)!;
+  assert.deepEqual(e.obligations.map((o) => [o.poster, o.obligation.debtor, o.status]), [[A.address, A.address, "valid"], [op.address, C.address, "valid"]]);
+  assert.equal(e.expected!.statement.count, 2);
+  // The statement that omits A's self-posted obligation is not the one B recomputes: B will not co-sign it.
+  assert.equal(e.matches, false);
+  assert.equal(e.agreed, undefined);
+  // Without the key, anyone sees which epoch each sealed post belongs to and who posted it, not what it says.
+  const outside = await replay({ chainId, rollupId, operator: op.address, watchtower: wt.address, pqcKey: async (a) => keysOf.get(a) }, entries);
+  assert.equal(outside.epochs.get(3n)!.unreadableSealed.length, 3); // A's, C's (a member, unreadable) and the operator's
+  assert.equal(sealedPostEpoch(parsePost(entries[4].payload)!.body), 3n);
 });
 
 test("replay: attestations count from every listed watchtower and from no one else", async () => {

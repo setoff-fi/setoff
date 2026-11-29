@@ -82,6 +82,17 @@ export function sealedObligationPost(args: { rollupId: string; epochKey: EpochKe
   return post(KIND.sealed, sealed.blob);
 }
 
+/**
+ * The epoch in a sealed post's clear QoreSeal header (bytes 6–13 of the blob), readable without the key; undefined if
+ * the body is not a QoreSeal batch. Lets anyone attribute a sealed post to its epoch and see who posted it.
+ */
+export function sealedPostEpoch(body: Uint8Array): bigint | undefined {
+  if (body.length < 23 || body[0] !== 0x51 || body[1] !== 0x53 || body[2] !== 0x42 || body[3] !== 0x54) return undefined;
+  let e = 0n;
+  for (let i = 6; i < 14; i++) e = (e << 8n) | BigInt(body[i]);
+  return e;
+}
+
 export function openSealedObligation(args: { rollupId: string; body: Uint8Array; keys: EpochKey[] }): { epoch: bigint; obligation: SignedObligation } {
   const opened = openBatch({ blob: args.body, keys: args.keys });
   if (opened.context !== sealedContext(args.rollupId)) throw new Error("sealed post for another rollup");

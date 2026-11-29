@@ -9,7 +9,7 @@ import {
 } from "./messages.ts";
 import { obligationsHash, nets, paymentPlan } from "./netting.ts";
 import { decodeProofCommitment, type ProofCommitment } from "./stark.ts";
-import { KIND, openEpochKeyPost, openSealedObligation, parseCosign2Body, parseCosign3Body, parseCosignBody, parseEpochKeyBody, parsePost, splitSigned } from "./posts.ts";
+import { KIND, openEpochKeyPost, openSealedObligation, sealedPostEpoch, parseCosign2Body, parseCosign3Body, parseCosignBody, parseEpochKeyBody, parsePost, splitSigned } from "./posts.ts";
 import { cosign2Message, cosign3Message } from "./messages.ts";
 import { decodeNetproof, memberSlots, nettingCommitment } from "./stark/commitment.ts";
 
@@ -45,6 +45,8 @@ export interface SeenObligation {
   seq: bigint; // inbox position
   obligation: SignedObligation;
   status: ObligationStatus;
+  /** The account that posted it: its debtor (debtor-posted, §3) or the operator (relayed). */
+  poster: string;
 }
 
 export interface SeenStatement {
@@ -189,14 +191,20 @@ export async function replay(ctx: ReplayContext, entries: InboxEntry[]): Promise
           break;
         }
         case KIND.sealed: {
-          if (e.poster !== ctx.operator) break;
+          // A sealed obligation is posted by its debtor from its own account (§3), or relayed by the operator (every
+          // epoch before debtor posting, and still accepted). A post by anyone else, or a member's post of an
+          // obligation it does not owe, is ignored: nobody but the debtor and the operator can add to an epoch.
+          const byOperator = e.poster === ctx.operator;
+          const headerEpoch = sealedPostEpoch(p.body) ?? current;
+          if (!byOperator && !(headerEpoch !== undefined && isParty(ep(headerEpoch), e.poster))) break;
           let opened;
           try {
             opened = openSealedObligation({ rollupId: ctx.rollupId, body: p.body, keys });
           } catch {
-            if (current !== undefined) ep(current).unreadableSealed.push(e.seq);
+            if (headerEpoch !== undefined) ep(headerEpoch).unreadableSealed.push(e.seq);
             break;
           }
+          if (!byOperator && opened.obligation.debtor !== e.poster) break;
           const v = ep(opened.epoch);
           v.readable = true;
           v.sealedPosts.push(e.seq);
@@ -229,7 +237,7 @@ export async function replay(ctx: ReplayContext, entries: InboxEntry[]): Promise
           if (status === "valid") seen.add(key);
           // An obligation counts only if posted before the epoch's first statement.
           if (v.statements.length > 0 && status === "valid") status = "wrong-scope";
-          v.obligations.push({ seq: e.seq, obligation: o, status });
+          v.obligations.push({ seq: e.seq, obligation: o, status, poster: e.poster });
           break;
         }
         case KIND.statement: {
