@@ -382,7 +382,7 @@ knowledge: honest-verifier, statistical in the random-oracle model, with salted 
 source; cosign3 names it.
 
 **Court v8 (epochs 35–36): NettingVerifierV3, capacity 8 trading members and 64 obligations** (Foundry-tested at full
-capacity; the epochs proven on chain so far, under V3 and V4, have 3 trading members and at most 20 obligations).
+capacity; the epochs proven on chain so far, under V3 and V4, have up to 5 trading members and 36 obligations: epoch 40).
 [`NettingVerifierV3`](../contracts/src/NettingVerifierV3.sol) is NettingVerifierV2 (below) on a larger AIR, with every
 v2 rule kept: every listed member's co-signature (cosign3, §3.5, over C and the eight ordered member slots) checked with
 `pqcVerify` against pinned keys, the operator's signature over the statement bytes, scope, count and plan, then the

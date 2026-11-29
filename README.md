@@ -24,7 +24,7 @@ that the public plan is the netting of the obligations committed by a salted Pos
 order, and that the operator signed the statement; court v9 refuses `lock`/`claim` for any statement not proven.
 Which verifier proved which epoch: V2 29, 31, 33, 34 (court v7); V3 35, 36 (court v8, 80 queries, unsalted leaves);
 V4 from 37 (court v9); epoch 38 is not proven (its co-signatures name court v8). The AIR's capacity is 8 trading members
-and 64 obligations (Foundry-tested); on chain so far: 3 trading members, at most 20 obligations. Security of V4: 120
+and 64 obligations (Foundry-tested); on chain so far: up to 5 trading members and 36 obligations (epoch 40). Security of V4: 120
 distinct queries, 26 bits of proof of work, salted leaves, the proof bound to the verifier's address; 128 bits
 classically (capped by Keccak-256); against a quantum adversary ≈ 85 bits as a **heuristic** (the classical FRI terms
 halved, then capped by BHT on Keccak-256), not a derived QROM bound; the binding of `C` is a separate cap, Poseidon at
@@ -77,7 +77,7 @@ the operator proves with an honest-verifier zero-knowledge STARK that the plan i
 `NettingVerifierV4` checks the STARK and every member's co-signature on QoreChain's EVM and marks the statement netting
 proven, and court v9 requires it. So anyone can verify the netting of the obligations every member attested to. The
 AIR takes up to 8 trading members and 64 obligations (Foundry-tested at full capacity; court v7's took 4 and 16); the
-epochs proven on chain so far have 3 trading members and at most 20 obligations.
+epochs proven on chain so far have up to 5 trading members and 36 obligations (epoch 40).
 
 | Step (court v9, NettingVerifierV4; court v8, NettingVerifierV3) | Transaction | Result |
 |---|---|---|
@@ -209,7 +209,7 @@ Stated plainly in [`LIMITS.md`](LIMITS.md). The main ones:
   epoch 29, court v7); it does not show that the operator relayed every obligation, nor each obligation's debtor
   signature (members check it; a RISC Zero receipt, proved without the debtors' signatures, is published for epoch 19,
   [evidence](evidence/stark-netting.md)). The AIR's 8 members and 64 obligations are tested capacity: the epochs proven
-  on chain so far have 3 trading members and at most 20 obligations.
+  on chain so far have up to 5 trading members and 36 obligations (epoch 40).
   Epochs 25–28 were proven under v1, where the link from `C` to the obligations rested on the operator's signature;
   earlier courts predate the proof ([History](docs/HISTORY.md), LIMITS §3);
 - the court trusts a quorum of watchtowers for payment attestations, and **every role in this testnet deployment is run

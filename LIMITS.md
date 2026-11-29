@@ -16,8 +16,8 @@ bug.
    `0xbe0143f8…aa8b`. **Epoch 38 is not proven** by any verifier: its members' cosign3 name court v8, which V4 refuses,
    so no proof was sent and its payments cannot be locked in court v9. **Capacity is not usage:** the v3/v4 AIR has 8
    member and 64 obligation slots (Foundry-tested at full capacity; the operator opens no larger epoch and members
-   refuse to co-sign past it), but every epoch proven on chain so far has 3 trading members and at most 20
-   obligations. **Security figures:** 128 bits classically for v2, v3 and v4 (capped by Keccak-256's collision
+   refuse to co-sign past it), but the largest epoch proven on chain so far has 5 trading members and 36 obligations
+   (epoch 40, `0xd07ad708…5c60`). **Security figures:** 128 bits classically for v2, v3 and v4 (capped by Keccak-256's collision
    resistance). Against a quantum adversary we give a heuristic, not a derived QROM bound: the classical FRI terms
    halved, then capped by BHT on Keccak-256: ≈ 85 for v4 (≈ 102.5 before the cap), ≈ 73 for v2 and v3 (≈ 85 from the
    conjectured term). The binding of `C` is a separate cap: Poseidon (Starknet parameters) at its ≈ 128-bit design
