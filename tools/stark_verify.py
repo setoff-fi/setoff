@@ -22,6 +22,7 @@ sent to (PARAMS below), never the ones a proof file claims; a file with no verif
     python3 tools/stark_verify.py 19                 # epoch 19, rebuilt from the chain's calldata
     python3 tools/stark_verify.py --all              # every evidence/stark/onchain-epoch-*.json (and tampered copies)
     python3 tools/stark_verify.py contracts/test/vectors/stark.json   # offline
+    … --no-signature (skip the ML-DSA-87 check)  --params=blowup=8,friLayers=7,queries=36,grindingBits=22
 Exit status 0 iff every honest proof is accepted and every tampered/malicious one is rejected.
 """
 import base64
@@ -180,11 +181,35 @@ VERIFIER_PARAMS = {"0x49e3f5bddb228d510a94b7311426dc5302b9d4b1": V1}
 KNOWN_PARAMS = [V1]
 
 
+def params_from(d, name):
+    """A parameter set from a dict: blowup (or logBlowup), friLayers, queries, grindingBits, optional seedTag."""
+    log_blowup = d["logBlowup"] if "logBlowup" in d else int(d["blowup"]).bit_length() - 1
+    return Params(name, int(d.get("logTrace", 11)), int(log_blowup), int(d["friLayers"]), int(d["queries"]),
+                  int(d["grindingBits"]), d.get("seedTag", "SETOFF/v1/stark-netting").encode())
+
+
+def _deployed_params(verifier):
+    """`starkParams` of the deployments entry whose address is `verifier` (pinned in the repository, like PARAMS)."""
+    try:
+        dep = json.loads((ROOT / "deployments/qorechain-diana.json").read_text())
+    except (OSError, ValueError):
+        return None
+    for k, v in dep.items():
+        if isinstance(v, dict) and str(v.get("address", "")).lower() == verifier and isinstance(v.get("starkParams"), dict):
+            return params_from(v["starkParams"], k)
+    return None
+
+
+OVERRIDE = []  # --params blowup=8,friLayers=7,queries=36,grindingBits=22 (for a verifier not registered yet)
+
+
 def params_for(verifier=None, words=None):
+    if OVERRIDE:
+        return OVERRIDE[0]
     if verifier:
-        p = VERIFIER_PARAMS.get(verifier.lower())
+        p = VERIFIER_PARAMS.get(verifier.lower()) or _deployed_params(verifier.lower())
         if p is None:
-            raise Reject(f"no parameter set registered for verifier {verifier}")
+            raise Reject(f"no parameter set registered for verifier {verifier} (add it to VERIFIER_PARAMS or use --params)")
         return p
     matches = [p for p in KNOWN_PARAMS if p.words == words]
     if len(matches) != 1:
@@ -828,6 +853,11 @@ def main(argv):
         print(__doc__)
         return 2
     signature = "--no-signature" not in flags
+    for a in argv:
+        if a.startswith("--params="):
+            kv = dict(x.split("=", 1) for x in a[len("--params="):].split(","))
+            OVERRIDE.append(params_from(kv, "override"))
+            print(f"parameters overridden: {OVERRIDE[0]}")
     ok = True
 
     def report(label, expect_ok, fn):

@@ -68,6 +68,9 @@ class Field(unittest.TestCase):
             sv.params_for(verifier="0x" + "00" * 20)
         more = sv.Params("x", 11, 3, 7, 40, 22, b"t")
         self.assertEqual(more.words, 123 + 40 * 163)
+        d = sv.params_from({"blowup": 16, "friLayers": 8, "queries": 30, "grindingBits": 24}, "d")
+        self.assertEqual((d.log_lde, d.log_rem, d.conjectured_bits), (16, 4, 144))
+        self.assertEqual(d.words, 2 + 8 + 81 + 16 + 1 + 30 * (40 + 16 + 2 + 16 + sum(2 + 15 - l for l in range(8))))
 
     def test_hades_constants(self):
         c = sv.hades_constants()
