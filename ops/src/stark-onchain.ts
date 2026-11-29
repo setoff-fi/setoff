@@ -147,7 +147,7 @@ async function sender() {
 if (!dry) {
   if (!dep.nettingVerifier?.address) throw new Error("no NettingVerifier in deployments (npm run stark:deploy)");
   const address = verifierAddress;
-  const imageId = hexToBytes(readFileSync(`${root}prover/IMAGE_ID`, "utf8").trim());
+  const imageId = hexToBytes(readFileSync(`${root}prover/ONCHAIN_IMAGE_ID`, "utf8").trim());
   let opSig: Uint8Array;
   let memberSigs: Hex[] = [];
   if (COSIGNED) {

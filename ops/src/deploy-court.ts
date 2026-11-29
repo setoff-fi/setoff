@@ -32,7 +32,7 @@ const depFile = `${root}deployments/qorechain-diana.json`;
 const dep = JSON.parse(readFileSync(depFile, "utf8"));
 const artifact = (n: string) => JSON.parse(readFileSync(`${root}contracts/out/${n}.sol/${n}.json`, "utf8"));
 const courtArt = artifact("ClearingCourt"), nvArt = artifact("NettingVerifierV4"), probeArt = artifact("ProofProbeV4");
-const imageId = `0x${readFileSync(`${root}prover/IMAGE_ID`, "utf8").trim()}` as Hex;
+const imageId = `0x${readFileSync(`${root}prover/ONCHAIN_IMAGE_ID`, "utf8").trim()}` as Hex;
 const chain = defineChain({ id: 9800, name: "qorechain-diana", nativeCurrency: { name: "QOR", symbol: "QOR", decimals: 18 }, rpcUrls: { default: { http: [EVM_RPC] } } });
 const pub = createPublicClient({ chain, transport: http(EVM_RPC) });
 if (dep.clearingCourtV9?.address) throw new Error(`court v9 already deployed at ${dep.clearingCourtV9.address}`);

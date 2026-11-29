@@ -17,7 +17,7 @@ const depFile = `${root}deployments/qorechain-diana.json`;
 const dep = JSON.parse(readFileSync(depFile, "utf8"));
 const art = JSON.parse(readFileSync(`${root}contracts/out/NettingVerifier.sol/NettingVerifier.json`, "utf8"));
 const gateArt = JSON.parse(readFileSync(`${root}contracts/out/NettingGate.sol/NettingGate.json`, "utf8"));
-const imageId = `0x${readFileSync(`${root}prover/IMAGE_ID`, "utf8").trim()}` as Hex;
+const imageId = `0x${readFileSync(`${root}prover/ONCHAIN_IMAGE_ID`, "utf8").trim()}` as Hex;
 const chain = defineChain({ id: 9800, name: "qorechain-diana", nativeCurrency: { name: "QOR", symbol: "QOR", decimals: 18 }, rpcUrls: { default: { http: [EVM_RPC] } } });
 const pub = createPublicClient({ chain, transport: http(EVM_RPC) });
 

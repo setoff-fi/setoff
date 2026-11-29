@@ -60,7 +60,7 @@ const isV8Epoch = (epoch: bigint) => LIVE_V8 && epoch >= BigInt(V8!.firstEpoch);
  */
 export const PROOF_MEMBERS = LIVE_V8 ? MEMBERS_V3 : MEMBERS_V2;
 export const PROOF_SLOTS = LIVE_V8 ? SLOTS_V3 : SLOTS_V2;
-const IMAGE_ID = () => hexToBytes(readFileSync(new URL("../../prover/IMAGE_ID", import.meta.url), "utf8").trim());
+const IMAGE_ID = () => hexToBytes(readFileSync(new URL("../../prover/ONCHAIN_IMAGE_ID", import.meta.url), "utf8").trim());
 // Trading members of the next epoch (override with MEMBERS=member-a,member-b to remove one) and non-trading readers.
 const MEMBERS = (process.env.MEMBERS?.split(",") ?? ["member-a", "member-b", "member-c"]) as Role[];
 // Non-trading readers. The observer's seal seed is published so anyone can open demo epochs; OBSERVERS= (empty)

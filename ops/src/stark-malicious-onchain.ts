@@ -58,7 +58,7 @@ const local = verifyEpochProof(ep);
 if (local.ok) throw new Error("the TypeScript verifier accepted the malicious proof");
 log(`malicious proof built (${((Date.now() - t0) / 1000).toFixed(1)} s); TypeScript refuses it: ${local.reason}`);
 const words = proofWords(ep.proof);
-const imageId = hexToBytes(readFileSync(`${root}prover/IMAGE_ID`, "utf8").trim());
+const imageId = hexToBytes(readFileSync(`${root}prover/ONCHAIN_IMAGE_ID`, "utf8").trim());
 const court = dep.nettingVerifierV2.court as string;
 const opAcc = await connectRole("operator");
 const opSig = sign(opAcc.pqcKeypair.secretKey, statementBytes);
