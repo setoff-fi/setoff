@@ -29,6 +29,7 @@ export function ourAccounts(dep: Record<string, any>): Map<string, string> {
   for (const w of dep.fleetWatchers ?? []) add(w, w.label);
   for (const w of dep.watchtowerBond?.teamTestWatchers ?? []) add(w, w.label);
   add(dep.rogue, "rogue (drill submitter)");
+  add(dep.standbySubmitter, "standby submitter");
   add(dep.operator, "operator");
   add(dep.relayer?.native, "relayer");
   for (const [m, a] of Object.entries(dep.members ?? {})) add(a, m);

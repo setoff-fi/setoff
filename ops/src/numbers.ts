@@ -50,8 +50,19 @@ async function chainNumbers(): Promise<ChainNumbers> {
   console.log(`native height ${nativeHeight}, EVM block ${evmBlock}`);
 
   const batches = await allBatches(ROLLUP);
-  const anchors = (await getJson<{ anchors: unknown[] }>(`/qorechain/multilayer/v1/anchors/${ROLLUP}`))?.anchors ?? [];
-  const rollup = { batches: batches.length, finalized: batches.filter((b) => b.status === "finalized").length, anchors: anchors.length };
+  const anchors = (await getJson<{ anchors: { layer_height: string }[] }>(`/qorechain/multilayer/v1/anchors/${ROLLUP}`))?.anchors ?? [];
+  // A batch with no anchor at its height: who submitted it (the sender of the MsgSubmitBatch that consumed its inbox).
+  const anchoredAt = new Set(anchors.map((a) => Number(a.layer_height)));
+  const unanchored: { batch: number; submitter: string; label?: string; tx: string }[] = [];
+  for (const b of batches.filter((x) => !anchoredAt.has(x.batchIndex))) {
+    const q = `rdk_inbox_consumed.rollup_id='${ROLLUP}' AND rdk_inbox_consumed.batch_index='${b.batchIndex}'`;
+    const res = await getJson<{ tx_responses?: { txhash: string; code?: number; events?: { type: string; attributes?: { key: string; value: string }[] }[] }[] }>(`/cosmos/tx/v1beta1/txs?query=${encodeURIComponent(q)}&limit=5`);
+    const tx = (res?.tx_responses ?? []).filter((t) => !t.code).pop();
+    const submitter = tx?.events?.find((e) => e.type === "message" && e.attributes?.some((a) => a.key === "sender"))?.attributes?.find((a) => a.key === "sender")?.value ?? b.submitter ?? "unknown";
+    const label = submitter === dep.standbySubmitter?.address ? "the standby submitter" : submitter === dep.operator ? "the operator" : submitter === dep.rogue ? "the rogue" : undefined;
+    unanchored.push({ batch: b.batchIndex, submitter, ...(label ? { label } : {}), tx: tx?.txhash ?? "" });
+  }
+  const rollup = { batches: batches.length, finalized: batches.filter((b) => b.status === "finalized").length, anchors: anchors.length, unanchored };
   console.log("rollup", rollup);
 
   const recorded = Number(await evm.readContract({ address: dep.anchorVerifier.address, abi: anchorVerifierAbi, functionName: "recordedCount" }));
