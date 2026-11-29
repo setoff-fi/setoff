@@ -1,0 +1,23 @@
+[package]
+name = "setoff-stark-wasm"
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+description = "Browser and Node verifier for Setoff netting STARKs (RISC Zero succinct receipts)"
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+risc0-zkvm = { version = "3.1.0", default-features = false }
+setoff-netting = { path = "../netting" }
+wasm-bindgen = "0.2"
+bincode = "1"
+hex = "0.4"
+sha2 = "0.10"
+
+[profile.release]
+opt-level = 3
+lto = true
+
+[workspace]
