@@ -190,13 +190,29 @@ contract NettingVerifierV5Test is Base {
         s = v.slots;
         (s.leaves[3], s.leaves[4]) = (s.leaves[4], s.leaves[3]);
         assertFalse(h.verify(pubOf(v, s), v.proof), "leaves swapped");
-        s = v.slots;
+    }
+
+    /// The STARK refuses an active slot claimed empty.
+    function test_starkRefusesAnEmptiedSlot() public {
+        deployCodeTo("NettingStarkV5Harness.sol:NettingStarkV5Harness", "", VERIFIER);
+        NettingStarkV5Harness h = NettingStarkV5Harness(VERIFIER);
+        NettingVerifierV5.Slots memory s = v.slots;
         s.leaves[63] = 0;
         s.debtors[63] = 0;
         assertFalse(h.verify(pubOf(v, s), v.proof), "an active slot claimed empty");
+    }
+
+    function test_starkSmallVector() public {
+        deployCodeTo("NettingStarkV5Harness.sol:NettingStarkV5Harness", "", VERIFIER);
+        NettingStarkV5Harness h = NettingStarkV5Harness(VERIFIER);
         Vec memory small = load("test/vectors/stark-v5-small.json");
         assertTrue(h.verify(pubOf(small, small.slots), small.proof), "the small vector");
-        // a v4 proof is no v5 proof
+    }
+
+    /// A v4 proof (27,045 words) is no v5 proof.
+    function test_starkRefusesAV4Proof() public {
+        deployCodeTo("NettingStarkV5Harness.sol:NettingStarkV5Harness", "", VERIFIER);
+        NettingStarkV5Harness h = NettingStarkV5Harness(VERIFIER);
         assertFalse(h.verify(pubOf(v, v.slots), vm.parseJsonUintArray(vm.readFile("test/vectors/stark-v4.json"), ".proof")), "a v4 proof");
     }
 
