@@ -112,7 +112,7 @@ that epoch. Court v5 binds statements to epochs it opened after its deployment.
 
 ## Court v5: old evidence cannot be replayed, an epoch slashes once, a lock freezes only its payment
 
-The jury round of 28 Nov found that v4's bond could be slashed by anyone, forever, with epoch 2's public statements, and
+An internal review on 28 Nov found that v4's bond could be slashed by anyone, forever, with epoch 2's public statements, and
 that `lock` froze a member's whole margin. Court v5 (`contracts/src/ClearingCourt.sol`, tests `test/V5.t.sol`):
 
 - `firstEpoch` (13): statements of earlier epochs, signed before the court existed, can neither be claimed nor slash its
