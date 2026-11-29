@@ -3,6 +3,7 @@
 //   npm run stark:onchain -- <epoch> --dry      prove and verify locally only
 //   … --tamper   also stage the proof with one word flipped and send proveStaged, which must revert
 //   … --gate     also lock payment 0 through NettingGate (proven) and try the previous epoch (unproven: reverts)
+//   … --refuse-first  first send court v6 `lock` for payment 0 before the proof exists (must revert NettingNotProven)
 // The operator reads the epoch (it holds every epoch key), signs "SETOFF/v1/netproof" | H(statement) | C with its
 // ML-DSA-87 key (locally, no operator transaction), and the relayer submits. Nothing about the obligations is
 // written anywhere: the evidence file holds the public statement, the nets (public in the plan), the commitment and
@@ -19,6 +20,7 @@ import {
 } from "@setoff/core/stark";
 import { nettingVerifierAbi } from "./abi/NettingVerifier.ts";
 import { nettingGateAbi } from "./abi/NettingGate.ts";
+import { clearingCourtAbi } from "./abi/ClearingCourt.ts";
 import { replayAs } from "./epoch.ts";
 import { EVM_RPC, relayerAccount } from "./evm.ts";
 import { roleSeed } from "./keys.ts";
@@ -131,6 +133,27 @@ if (!dry) {
   const proveArgs = (key: Hex) => [args.statement, args.members, args.nets, args.commitment, hx(opSig), key] as const;
   const recBefore = (await pub.readContract({ address, abi, functionName: "proven", args: [id] })) as readonly [boolean, bigint, bigint, number, bigint];
   if (recBefore[0]) throw new Error(`epoch ${epoch} is already proven on chain`);
+  // --refuse-first: court v6 is shown refusing this very statement before its proof exists. The call is simulated
+  // first (the revert must be NettingNotProven, not anything else), then sent so the refusal is a transaction.
+  const court = dep.clearingCourt as Hex;
+  const courtCosig = () => {
+    const debtor = st.statement.payments[0]?.debtor;
+    const c = debtor ? v.cosigns.get(debtor) : undefined;
+    if (!c?.valid || c.form !== "court" || c.court?.toLowerCase() !== court.toLowerCase()) throw new Error(`epoch ${epoch}: no co-signature of payment 0's debtor naming court ${court}`);
+    return hx(c.sig);
+  };
+  if (process.argv.includes("--refuse-first")) try {
+    const lockArgs = [args.statement, hx(st.sig), courtCosig(), 0] as const;
+    const reason = await pub.simulateContract({ address: court, abi: clearingCourtAbi, functionName: "lock", args: lockArgs, account: acc.evm as Hex })
+      .then(() => "accepted", (e: unknown) => String((e as { shortMessage?: string; message?: string }).shortMessage ?? (e as Error).message));
+    if (!reason.includes("NettingNotProven")) throw new Error(`court v6 lock before the proof: expected NettingNotProven, got ${reason.slice(0, 200)}`);
+    const u = await expectRevert(court, lockArgs, "lock", clearingCourtAbi, 600_000n);
+    log(`court v6 lock (epoch ${epoch}, payment 0) before the proof: reverted NettingNotProven ${u.tx} gas ${u.gasUsed}`);
+    out.refusedBeforeProof = { court, function: "lock", index: 0, error: "NettingNotProven", ...u };
+  } catch (e) {
+    // The refusal is evidence, not a step of the proof: the proof still goes on chain.
+    log(`  ! refusal before the proof not recorded: ${(e as Error).message.slice(0, 200)}`);
+  }
   const stages = await stageAll(id, words);
   const p = await send(address, proveArgs(id), "proveStaged", abi, PROVE_GAS);
   log(`NettingVerifier.proveStaged ${p.tx} block ${p.block} gas ${p.gasUsed}`);
