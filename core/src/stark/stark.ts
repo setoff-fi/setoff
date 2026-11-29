@@ -61,7 +61,7 @@ export const PARAMS_V3: StarkParams = Object.freeze({ queries: 80, grindingBits:
  * NettingVerifierV4 (court v9): v3's AIR (8 members, 64 obligations), 120 queries (v3: 80) so the proven QROM FRI term
  * passes 100 bits ((120 · 1.4928 + 26) / 2 ≈ 102.5; the Keccak-256 cap of 85 stays), and three hardenings: every
  * trace and (H, R) leaf is keccak256(salt ‖ values) with a fresh 256-bit salt opened only at queried positions (the
- * commitments hide the unopened rows outside the random-oracle idealisation of unsalted leaves), the 80 query
+ * commitments hide the unopened rows outside the random-oracle idealisation of unsalted leaves), the 120 query
  * positions are distinct (a repeated draw is redrawn from the transcript), and the seed carries the EVM chain id and
  * the verifier's address (a proof is for one deployment only).
  */
