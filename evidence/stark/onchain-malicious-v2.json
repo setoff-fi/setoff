@@ -1,0 +1,94 @@
+{
+  "what": "a malicious prover's proof (nets forged by 1 uqor; the trace violates the final-sum rule; every commitment, opening, FRI layer and the proof of work consistent), operator and all three members signing, through ProofProbeV2",
+  "epoch": 1000000,
+  "statement": "0x5345544f46462f76312f73746d740f716f7265636861696e2d6469616e61087365746f66662d3100000000000f4240000000006553f100e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b85500000004021e51da5b391b64900fc347189564ef9e661a58fb971baba8f4fe400091475629ff4385d18786679c000000000006ddd0b8be83d30b171fe61fd5dba43783685b969100d2971baba8f4fe400091475629ff4385d18786679c00000000001cfde1",
+  "statementHash": "0xcd69dd92ba130d5f3d976b7bf82ee1e88adc9fd29074fd661c244eec47af06ba",
+  "members": [
+    "qor1hzlg85ctzu07v874mwjr0qmgtwtfzqxjz9q4ts",
+    "qor1jud6h285leqqpy282c5l7su96xrcveuuvutpue",
+    "qor1rega5keerdjfqr7rguvf2e80nenp5k8m6ppp7f",
+    ""
+  ],
+  "nets": [
+    "-1900001",
+    "2350001",
+    "-450000",
+    "0"
+  ],
+  "commitment": "0x02eb2eaa635d1c50f184d6baa890fde441a8b40ffdda6d7ed3e24b05edc4ded8",
+  "proofWords": 13163,
+  "tsRejection": "out-of-domain constraint check",
+  "verifier": "0xa1dda7ed9f0a4af7b1c42f59e11c0e082321b733",
+  "probe": "0x7ebb1a18c9af5a2b34c7a21a55d75041ce8089f6",
+  "stagedId": "0x354b09d81c87b25496b3cc715670ac9bce1258f8466ce5e883e9c28b15df516e",
+  "stageTxs": [
+    {
+      "tx": "0xadccd54cf4beb3a6e46571a0f9f35b558ee3fd5c18b9d3b592b88ea288769da7",
+      "gasUsed": "10943831",
+      "block": "10965399"
+    },
+    {
+      "tx": "0x76f62cd7304cb4fe0e60c492c8ad9f730c5ed282e1bd32f379730b8e19c389fb",
+      "gasUsed": "10910147",
+      "block": "10965400"
+    },
+    {
+      "tx": "0x8b10128b6dc78c70b6e134055aec5779d49da91e7f6a81ba1d60d5442cfdc3c3",
+      "gasUsed": "10910435",
+      "block": "10965401"
+    },
+    {
+      "tx": "0x3f8ebbce988536f5e4ffa5a452eeb88cd0a24578e9233b08585424d55ffd11c4",
+      "gasUsed": "10910171",
+      "block": "10965402"
+    },
+    {
+      "tx": "0xa78654aa16063ad8028d190457a965755314b2246a66e381c750710970295e93",
+      "gasUsed": "10910615",
+      "block": "10965403"
+    },
+    {
+      "tx": "0xc819e18cb9b4c52e5c159b02f52522ed2b5fa84c785fb84e7ea06a617fba4b37",
+      "gasUsed": "10910039",
+      "block": "10965404"
+    },
+    {
+      "tx": "0x2f0c4edc35f5a78e3503f6fa52dc1c890a8f48a80036172fea2fab1f7966114d",
+      "gasUsed": "10910471",
+      "block": "10965405"
+    },
+    {
+      "tx": "0x8d6967c385719cb4fe8aa0d1a22301108106acb038ba2aff30cf329d7efdff3d",
+      "gasUsed": "10909847",
+      "block": "10965406"
+    },
+    {
+      "tx": "0x13dab0f7c06273f20c0384606d866e3aa143a3fea2aa4d883ee5a051ca81c584",
+      "gasUsed": "6394143",
+      "block": "10965407"
+    }
+  ],
+  "tx": "0xa3681998aec8df024ab5658984b872de81dac4efbccdd4716625b02da11fc332",
+  "gasUsed": "14500000",
+  "block": "10965408",
+  "refusedWith": "InvalidProof",
+  "selector": "0x09bde339",
+  "gasBefore": "28675425",
+  "params": {
+    "queries": 80,
+    "grindingBits": 26,
+    "version": 2
+  },
+  "security": {
+    "conjectured": 266,
+    "proven": 145.4,
+    "qromConjectured": 133,
+    "qromProven": 72.7,
+    "capped": {
+      "conjectured": 128,
+      "proven": 128,
+      "qromConjectured": 85,
+      "qromProven": 72.7
+    }
+  }
+}
