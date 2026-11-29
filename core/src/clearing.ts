@@ -11,7 +11,7 @@ import { obligationsHash, nets, paymentPlan } from "./netting.ts";
 import { decodeProofCommitment, type ProofCommitment } from "./stark.ts";
 import { KIND, openEpochKeyPost, openSealedObligation, parseCosign2Body, parseCosignBody, parseEpochKeyBody, parsePost, splitSigned } from "./posts.ts";
 import { cosign2Message } from "./messages.ts";
-import { decodeNetproof, nettingCommitment } from "./stark/netting-proof.ts";
+import { decodeNetproof, nettingCommitment } from "./stark/commitment.ts";
 
 export interface InboxEntry {
   seq: bigint;
