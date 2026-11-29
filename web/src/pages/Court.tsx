@@ -287,7 +287,7 @@ function Margins({ c, now }: { c: CourtState; now: number }) {
 function Claims({ c, now }: { c: CourtState; now: number }) {
   if (c.claims.length === 0) return <p className="muted">No claim has been opened in this court.</p>;
   return (
-    <table className="split-table court-table">
+    <table className="split-table court-table claims-table">
       <thead>
         <tr>
           <th scope="col">Payment</th>
@@ -300,26 +300,26 @@ function Claims({ c, now }: { c: CourtState; now: number }) {
       <tbody>
         {c.claims.map((x) => (
           <tr key={x.claimId}>
-            <td>
+            <td data-label="Payment">
               Epoch {String(x.epoch)}, #{x.index}
               <div className="row-meta">
                 statement <Hash value={x.statementHash} n={6} />
               </div>
             </td>
-            <td>
+            <td data-label="Debtor → creditor">
               <Who address={x.debtor} /> → <Who address={x.creditor} />
             </td>
-            <td>
+            <td data-label="Amount">
               <Amount uqor={weiToUqor(x.amountWei)} />
             </td>
-            <td>
+            <td data-label="Opened">
               {timeLabel(iso(x.openedAt))}
               <div className="row-meta">
                 <TxLink hash={x.openTx} />
               </div>
               <div className="row-meta">executable from {timeLabel(iso(x.unlockAt))}</div>
             </td>
-            <td>
+            <td data-label="Outcome">
               <ClaimStatusCell row={x} now={now} quorum={c.quorum} />
             </td>
           </tr>

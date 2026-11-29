@@ -422,4 +422,11 @@ main > *:nth-child(3) { animation-delay: 120ms; }
   .req-table td::before { content: attr(data-label); display: block; font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.06em; color: var(--mute); }
   .req-judge { white-space: normal; }
   .req-cmd { flex-direction: column; align-items: stretch; }
+  /* The court's claims: one card per claim, each cell labelled, the outcome in view (no sideways scroll). */
+  .court-table.claims-table { overflow-x: visible; }
+  .claims-table thead { display: none; }
+  .claims-table, .claims-table tbody, .claims-table tr, .claims-table td { display: block; width: 100%; }
+  .claims-table tr { border-bottom: 1px solid var(--ink); padding: 10px 0; }
+  .claims-table td { border: 0; padding: 4px 0; }
+  .claims-table td::before { content: attr(data-label); display: block; font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.06em; color: var(--mute); }
 }

@@ -19,6 +19,8 @@ export const ROLES: Record<string, string> = {
   qor14ug5kgf6xqzcslw5ttywkwxe0k80uhl4zhvhpp: "Observer",
   qor17za38vcxmd22vmrz3xjmdsccnpygw5yqtgyegr: "Court relayer",
   qor166qka3q5k49cvmhmk5vvy4yw28zta5f7kaax0a: "Standby submitter",
+  // Court v10's fourth watchtower seat: the challenger GitHub Actions runs (deployments `watchtowerCi`).
+  ...((dep as { watchtowerCi?: { address: string } }).watchtowerCi ? { [(dep as { watchtowerCi: { address: string } }).watchtowerCi.address]: "Watchtower CI" } : {}),
 };
 
 export const WATCHTOWER = "qor1mkd5kf4u0lp7enlzm3wm3s77uwn53rgkzwe9lv";
