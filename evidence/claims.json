@@ -1815,6 +1815,181 @@
      }
     }
    }
+  },
+  {
+   "id": "C112",
+   "requirement": "withdrawal",
+   "claim": "member-d (its own seed) signs a 1.5 QOR qledger-v1 withdrawal to its own L1 address, after depositing 6 QOR",
+   "lane": "native",
+   "tx": "16FBE4148294D0F85EB9F2E2B8544BBA504EE8ECE55600F5089859287D705880",
+   "evidence": "withdrawal.md",
+   "check": {
+    "type": "/qorechain.rdk.v1.MsgPostRollupData",
+    "signer": "qor13w7z56ch37yple7qjmvxvcllapeu9xz5xhxj3p",
+    "qledgerTx": true
+   }
+  },
+  {
+   "id": "C113",
+   "requirement": "withdrawal",
+   "claim": "Batch 74 commits member-d's and member-e's three withdrawals in one withdrawals root (anchored with ML-DSA-87)",
+   "lane": "native",
+   "tx": "2CD25227DB3B318E0DC33337DE2382E132F51FB9E2278FE7A424D6CB8073C5EB",
+   "evidence": "withdrawal.md",
+   "check": {
+    "type": "/qorechain.rdk.v1.MsgSubmitBatch",
+    "signer": "qor1svla8sel903wmht50367j4m6w8xxuy693ys9k5",
+    "events": [
+     {
+      "type": "rdk_inbox_consumed"
+     }
+    ]
+   }
+  },
+  {
+   "id": "C114",
+   "requirement": "withdrawal",
+   "claim": "member-d executes withdrawal 50 of batch 74 (1.5 QOR to its own address) itself, with a two-hash Merkle path over the batch's three withdrawals",
+   "lane": "native",
+   "tx": "8401C1B83EC15A235DEC6983696E7B01B16F05973CFE5CF4900FA1A6E0E3FD34",
+   "evidence": "withdrawal.md",
+   "check": {
+    "type": "/qorechain.rdk.v1.MsgExecuteWithdrawal",
+    "signer": "qor13w7z56ch37yple7qjmvxvcllapeu9xz5xhxj3p",
+    "events": [
+     {
+      "type": "rdk_withdrawal_executed",
+      "attrs": {
+       "batch_index": "74",
+       "withdrawal_index": "50",
+       "recipient": "qor13w7z56ch37yple7qjmvxvcllapeu9xz5xhxj3p"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "id": "C115",
+   "requirement": "withdrawal",
+   "claim": "member-e executes withdrawal 51 of batch 74 (2.5 QOR to its own address) itself, with a two-hash Merkle path over the batch's three withdrawals",
+   "lane": "native",
+   "tx": "E0BB9A8C454DA25A3229BC5F7473DA7B54FBBE4507023D0EFFD8485DA3994016",
+   "evidence": "withdrawal.md",
+   "check": {
+    "type": "/qorechain.rdk.v1.MsgExecuteWithdrawal",
+    "signer": "qor1yxt6drp8w8g92rgf4ejkuhwasxe2l0g5f2yjzm",
+    "events": [
+     {
+      "type": "rdk_withdrawal_executed",
+      "attrs": {
+       "batch_index": "74",
+       "withdrawal_index": "51",
+       "recipient": "qor1yxt6drp8w8g92rgf4ejkuhwasxe2l0g5f2yjzm"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "id": "C116",
+   "requirement": "withdrawal",
+   "claim": "member-d executes withdrawal 52 of batch 74 (1.25 QOR to its own address) itself, with a two-hash Merkle path over the batch's three withdrawals",
+   "lane": "native",
+   "tx": "851CC8F51090DDAFB52A920DA28BE6BDF78CABAE42DDB350EACCDA1A140E766C",
+   "evidence": "withdrawal.md",
+   "check": {
+    "type": "/qorechain.rdk.v1.MsgExecuteWithdrawal",
+    "signer": "qor13w7z56ch37yple7qjmvxvcllapeu9xz5xhxj3p",
+    "events": [
+     {
+      "type": "rdk_withdrawal_executed",
+      "attrs": {
+       "batch_index": "74",
+       "withdrawal_index": "52",
+       "recipient": "qor13w7z56ch37yple7qjmvxvcllapeu9xz5xhxj3p"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "id": "C117",
+   "requirement": "withdrawal",
+   "claim": "member-d sends 1 QOR of its withdrawal to its Osmosis testnet address over IBC channel-1 (credited ~15 s later)",
+   "lane": "native",
+   "tx": "FD7E260C798383E21C0453DDF845D2D5F95C5B2DA5DA93D7600E85D709E6A9DE",
+   "evidence": "ibc-exit.md",
+   "check": {
+    "type": "/ibc.applications.transfer.v1.MsgTransfer",
+    "signer": "qor13w7z56ch37yple7qjmvxvcllapeu9xz5xhxj3p",
+    "events": [
+     {
+      "type": "send_packet",
+      "attrs": {
+       "packet_src_channel": "channel-1"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "id": "C118",
+   "requirement": "receipt",
+   "claim": "The AnchorRegistry records setoff-1's batch 0 anchor after pqcVerify; the batch 0 settlement receipt's root is this registered root",
+   "lane": "evm",
+   "tx": "0x6c8fc7cc5e8597b85761564de34672ec6e8450bb9753247b74ab9b89b019e6b1",
+   "evidence": "anchor-registry.md",
+   "check": {
+    "to": "0x77c0b7128fe92b450cb0a87e98560749f549589d",
+    "function": "recordAnchor(string,address,uint64,bytes,bytes,uint64,bytes,bytes)",
+    "from": "0xf0bb13b306db54a66c6289a5b6c3189848875080",
+    "event": {
+     "name": "AnchorRecorded",
+     "args": {
+      "layerHeight": "0",
+      "stateRoot": "0x3b748a22b9f669ce0590dbc17e2f324e4929195b3ce34b89b1a359b13edf0b80"
+     }
+    }
+   }
+  },
+  {
+   "id": "C119",
+   "requirement": "receipt",
+   "claim": "Both watchtowers attest setoff-1's batch 0 final in the AnchorRegistry (ML-DSA-87, quorum 2)",
+   "lane": "evm",
+   "tx": "0x10c10e56978b9e24d0b6d751c22117d47f5cb005f623df81f7aee61a8f3ca129",
+   "evidence": "anchor-registry.md",
+   "check": {
+    "to": "0x77c0b7128fe92b450cb0a87e98560749f549589d",
+    "function": "attestFinal(string,address,uint64,bytes,address[],bytes[])",
+    "from": "0xf0bb13b306db54a66c6289a5b6c3189848875080",
+    "event": {
+     "name": "AnchorFinal",
+     "args": {
+      "layerHeight": "0"
+     }
+    }
+   }
+  },
+  {
+   "id": "C120",
+   "requirement": "receipt",
+   "claim": "Both watchtowers attest setoff-1's batch 74 (the withdrawals batch) final in the AnchorRegistry",
+   "lane": "evm",
+   "tx": "0x45f3928b7827d97ec2d6fdeca5fc984bb41ffa471265f760e7f247ade8810870",
+   "evidence": "anchor-registry.md",
+   "check": {
+    "to": "0x77c0b7128fe92b450cb0a87e98560749f549589d",
+    "function": "attestFinal(string,address,uint64,bytes,address[],bytes[])",
+    "from": "0xf0bb13b306db54a66c6289a5b6c3189848875080",
+    "event": {
+     "name": "AnchorFinal",
+     "args": {
+      "layerHeight": "74",
+      "stateRoot": "0x040f1607351d222bcb5a4b7422270ca1dfc72fbce3923cb66843679bf2c3e66e"
+     }
+    }
+   }
   }
  ]
 }

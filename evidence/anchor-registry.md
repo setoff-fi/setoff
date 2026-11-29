@@ -32,3 +32,28 @@ Finality attestations (both watchtowers, ML-DSA-87, checked on chain), for examp
 Any contract on the EVM lane can now ask `isFinal(layerId, creator, height)` for any rollup on the network instead of
 trusting an off-chain receipt. The rollup → creator binding is not readable on the EVM, so consumers check the creator
 against `/qorechain/rdk/v1/rollup/<id>`; entries are keyed by creator, so a forger can only record under its own key.
+
+## setoff-1: the notary kept current
+
+Until 29 Nov the registry held three `setoff-1` anchors (#12–#14, none final): `record` takes each rollup's latest three
+and was run by hand. Now every daemon cycle runs `npm run registry -- setoff`, which records `setoff-1`'s newest anchors
+not yet recorded (pqcVerify in the contract) and has both watchtowers attest final each recorded one whose RDK batch
+finalized with that root. Batch 0 (whose receipt the judge checks) and batches 2 and 27 (withdrawals PROOF.md cites) were
+backfilled.
+
+| Anchor | Recorded | Attested final (2 of 2 watchtowers) |
+|---|---|---|
+| #0 | `0x6c8fc7cc5e8597b85761564de34672ec6e8450bb9753247b74ab9b89b019e6b1` | `0x10c10e56978b9e24d0b6d751c22117d47f5cb005f623df81f7aee61a8f3ca129` |
+| #2 | `0x2e0103372ebddbce8250472cf850df40e49575c1fbc1c40bc669e28d72157b59` | `0xee4b462cd08f672877514eac88fbab53d0547f2ff101d74ddb57005bb4ac52ab` |
+| #27 | `0x53ff47db0284255982c663e8bdef46f68c9ed866cec7d16eb0ce6967bfa4bf2a` | `0xb5c73a8a4792ec77f3e1714ddf0e5bcc6df959836286f7180ad74dbcf27ef8d2` |
+| #71 | `0x52373ffb36e6135f9d716ad431ac716a3ba2ea2f7ff6f90771f5eebbc3d39067` | |
+| #72 | `0xf1905798953c8cf177fe9d2b11fc00cd284f2a0dfd35d198ec1ffaab37b3ca24` | `0xb374124b509e0d7a67006b02c448cebf0382822f8b2e27c93cc6d23850aeee45` |
+| #73 | `0x334820969a7a64428e1bb2d968753e6e7a33182d5d6792d4199ade6be70ed6be` | `0xf7c421fc4c403ce9289c07bd835b69ff3339590e4ed350f1a244f95a42114ce9` |
+| #74 (three withdrawals) | `0x11c05728a100e7a5fce820910db37ce8f3fdfa6c8f1ef74a3f2e42c367622859` | `0x45f3928b7827d97ec2d6fdeca5fc984bb41ffa471265f760e7f247ade8810870` |
+| #80–#83 | `0x2a73a157…bbdf`, `0x28b39909…e164`, `0xe7782de0…1edf`, `0xd3334ab1…05fb` | after their challenge window |
+
+**Receipts read the registered root.** `npm run judge` (requirement 3) rebuilds batch 0's settlement receipt, verifies it
+against chain state, then reads `anchorOf("setoff-1", creator, 0)` from the registry: the registered root must equal the
+receipt's (and the tampered copy's must not); it does the same for the newest finalized batch the registry holds (run of
+29 Nov 18:10 UTC: #74, final). `npm run verify` checks every finalized batch's receipt against its registry entry where
+one exists and lists those not registered.
