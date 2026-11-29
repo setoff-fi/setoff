@@ -55,6 +55,15 @@ const retired = new Set(retiredKeys.map((k) => String(dep[k]?.address ?? dep[k] 
 
 const acc = await relayerAccount();
 const before = (await fetchEvmWindow({ rest: REST, address: acc.cosmos })) as { allowedTargets?: string[] };
+// Every EVM contract of this deployment, so re-scoping never drops a target the daemon or a check still calls.
+const known = Object.values(dep).flatMap((x) => {
+  if (typeof x === "string") return [x];
+  if (x && typeof x === "object" && typeof (x as { address?: unknown }).address === "string") return [(x as { address: string }).address];
+  return [];
+}).filter((a) => /^0x[0-9a-fA-F]{40}$/.test(a) && a.toLowerCase() !== dep.relayer.evm.toLowerCase());
+const kept = [...new Set([...(before.allowedTargets ?? []), ...known].map((t) => t.toLowerCase()))].filter((t) => !retired.has(t));
+if (kept.length + 3 > 16) throw new Error(`${kept.length} kept window targets + 3 new ones, the maximum is 16`);
+log(`relayer window: ${kept.length} targets kept, ${retired.size} retired (${retiredKeys.join(", ")})`);
 await openWindow(acc, { blocks: 80, maxTxs: 3, maxValueQor: 20 });
 const wallet = createWalletClient({ chain, transport: http(EVM_RPC), account: privateKeyToAccount(acc.privateKey as Hex) });
 const nonce = await pub.getTransactionCount({ address: acc.evm as Hex, blockTag: "pending" });
@@ -73,13 +82,7 @@ const court = await deploy(courtArt as never, [dep.chainId, dep.rollupId, operat
 if (court.address !== predictedCourt.toLowerCase()) throw new Error(`court v8 at ${court.address}, the verifier names ${predictedCourt}`);
 const probe = await deploy(probeArt as never, [nv.address], 2_000_000n, "ProofProbeV3");
 
-// Every EVM contract of this deployment, so re-scoping never drops a target the daemon or a check still calls.
-const known = Object.values(dep).flatMap((x) => {
-  if (typeof x === "string") return [x];
-  if (x && typeof x === "object" && typeof (x as { address?: unknown }).address === "string") return [(x as { address: string }).address];
-  return [];
-}).filter((a) => /^0x[0-9a-fA-F]{40}$/.test(a) && a.toLowerCase() !== dep.relayer.evm.toLowerCase());
-const targets = [...new Set([...(before.allowedTargets ?? []), ...known, nv.address, court.address, probe.address].map((t) => t.toLowerCase()))].filter((t) => !retired.has(t));
+const targets = [...kept, nv.address, court.address, probe.address];
 if (targets.length > 16) throw new Error(`${targets.length} window targets, the maximum is 16`);
 await openWindow(acc, { blocks: 17_000, maxTxs: 200, maxValueQor: 3_000, allowedTargets: targets });
 
