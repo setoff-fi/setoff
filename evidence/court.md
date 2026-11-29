@@ -174,6 +174,6 @@ so every quorum includes an independently seeded key. Court v5 is history (`clea
 
 | Step | Transaction |
 |---|---|
-| **v6 `lock`, payment 0, before the proof: reverted (`NettingNotProven` by `eth_call` just before; claim C67)** (block 10961234) | `0xf9b764c131f3158594b2a6df51764306c7cdd0bb593a938fb90277378fe8a954` |
+| **v6 `lock`, payment 0, before the proof: reverted, no revert data on chain (`NettingNotProven` by `eth_call` replay, [how](stark-onchain.md#replaying-a-refused-lock); claim C67)** (block 10961234) | `0xf9b764c131f3158594b2a6df51764306c7cdd0bb593a938fb90277378fe8a954` |
 | `proveStaged` by the daemon: netting proven | `0xccdd73032291f1561c058985b0d20f65fd13a187e3e5a63023a07e52155c1251` |
 | **v6 `lock`, payment 0, after the proof: `MarginLocked`** (claim C69) | `0x87a7a58c62f9790c01e99e1ad4abe5f290de841a3fec9c12c06f6a253549bf63` |

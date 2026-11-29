@@ -52,14 +52,11 @@ Summing the failure events gives ε. What a proof reveals is therefore what the 
 the public plan), the count (in the statement) and C (salted Poseidon, opened only by members). The argument is ours
 and not machine-checked; the bounds are for the protocol as specified.
 
-**Security (`securityOf(PARAMS_V4)`, 120 distinct queries, 26 bits, rate 1/8).** FRI terms: 120·3 + 26 = 386
-conjectured and 120·1.4928 + 26 ≈ 205.1 proven classically, capped by Keccak-256's collision resistance at **128 /
-128**. Against a quantum adversary we state a **heuristic, not a derived QROM bound**: the classical terms halved
-(Fiat–Shamir loses at most a square in the QROM, Chiesa–Manohar–Spooner), 193 and ≈ 102.5 (v3: ≈ 72.7), capped at
-**≈ 85** by BHT collision search on Keccak-256 (which needs 2^85 quantum memory). The binding of `C` is a separate cap:
-Poseidon (Starknet parameters) at its ≈ 128-bit design level (audit I-2). So in v4 the quantum heuristic is set by the
-hash, no longer by FRI; going past 85 would need a wider hash than the EVM's Keccak-256
-for the Merkle trees and the transcript, not more queries. Salting adds nothing to soundness and takes nothing from it
+**Security (`securityOf(PARAMS_V4)`, 120 distinct queries, 26 bits, rate 1/8).** FRI terms 386 conjectured and
+≈ 205.1 proven classically, capped by Keccak-256 at **128**. Against a quantum adversary, a **heuristic, not a derived
+QROM bound**: min(FRI halved ≈ 102.5, Keccak-256 under BHT ≈ 85, the Poseidon binding of `C` under BHT ≈ 84) =
+**≈ 84** (v2/v3: ≈ 72.7, set by FRI). The whole derivation (Johnson term, grinding under Grover, both caps) is in
+[`docs/SECURITY.md`](../docs/SECURITY.md); going past 84 would need a wider hash and a wider commitment, not more queries. Salting adds nothing to soundness and takes nothing from it
 (the Merkle binding is still Keccak-256 collision resistance). Zero knowledge: 242 evaluations per column ≤ 4096
 random rows. What 120 queries cost: proof 27,045 words (+ 9,120), staging ≈ 190M gas per epoch instead of ≈ 127M,
 `proveStaged` 24,070,028 (21,426,559 on chain, epoch 37) in Foundry against v3's 16.3M, still under the 30M per-transaction cap; 160 queries
@@ -97,7 +94,7 @@ pre-proof refusal, which the chain does not hold.
 | statement | `9A50E24D2E7BDEEC0CAD344BF3A376E1225E5E8714E2B6CD1CA396D669D3CD80` | 4,820 B | count 18, 2 payments |
 | the operator announces C (kind 11) | `20F6EF56CF6F5581B9EC389A3AD148C30C5C78137FF3130A77C693F46580BA97` | 4,746 B | `C = 0x043d2cc8…86bc` |
 | member-a / member-b / member-c cosign3 (kind 12), each C recomputed by the member | `B2AAFFA3…B494`, `4C6D87C5…85C2`, `B149966C…C772` | 4,908 B each | equal to the operator's |
-| court v9 `lock`, payment 0, before the proof | `0xa67f7a1717ddd8ded9180bf0d441fda82b84cff493e31dcd149562e88069e292` | 300,000 (minimum charge) | **reverted** (`NettingNotProven`, simulated first) |
+| court v9 `lock`, payment 0, before the proof | `0xa67f7a1717ddd8ded9180bf0d441fda82b84cff493e31dcd149562e88069e292` | 300,000 (minimum charge) | **reverted**, no revert data on chain; `eth_call` replay: `NettingNotProven` ([replay](#replaying-a-refused-lock)) |
 | a tampered copy (one word changed: word 178, a trace value of query 0, after its salt) through ProofProbeV4, 18 staging transactions | | 192,436,666 | stored |
 | **`ProofProbeV4.probe` → `proveStaged` on it, statement not yet proven** (block 10971051) | **`0xfb7b003e1a9fcde04d6edbe5e03ed0d06f39fd35da74e046bf40845915cea40f`** | 15,000,000 (minimum charge) | **`ProveRefused(InvalidProof)`**: query 0's trace leaf no longer opens to the trace root, so the first Merkle path fails. This is a tamper, not a consistent false statement; the consistent false statement refused at the constraints is V2's (`0xa3681998…c332`, below) |
 | stage the honest proof: 18 transactions of two data contracts | `0x07545d41…7aeba` … `0x2efd8604…3053` | 192,128,870 | 36 data contracts, 27,045 words |
@@ -137,7 +134,7 @@ published, so anyone can open the obligations and recompute C):
 | 36 sealed obligations (`epoch.ts oblige-batch`), statement | statement `834F36D6FC244BEB4521C63878E04DE1E810128C19EE1A1C52E8CADADDB8B964` | 4,916 B | count 36, 4 payments |
 | the operator announces C (kind 11) | `EE4A8B8684055CF004190344C1F4F6AAD2E3896804F08972EF4379D17671C665` | 4,746 B | `C = 0x0584f90b…` (64-slot commitment) |
 | five cosign3 (kind 12), each C recomputed by the member | member-a `E2BD63EF…DFA4`, member-b `1DEC04B2…915C`, member-c `103293BB…3261`, member-d `036C7BEC…2862`, member-e `D7D4A57D…F85E` | 4,908 B each | equal to the operator's |
-| court v9 `lock`, payment 0, before the proof | `0x9c05fbca1a7f634a537c45be629016f6bb71793f67750b2e8fe3a92cd3134345` | 300,000 (minimum charge) | **reverted** (`NettingNotProven`) |
+| court v9 `lock`, payment 0, before the proof | `0x9c05fbca1a7f634a537c45be629016f6bb71793f67750b2e8fe3a92cd3134345` | 300,000 (minimum charge) | **reverted**, no revert data on chain; `eth_call` replay: `NettingNotProven` ([replay](#replaying-a-refused-lock)) |
 | stage the proof: 18 transactions | `0xb1367cce…a96c` … `0x89fcaf58…b9bf` | 192,124,478 | 36 data contracts, 27,045 words |
 | **`proveStaged`: STARK v4 + the operator's statement signature + all five members' cosign3** (block 10973757) | **`0xd07ad708dc4ad222681280555c3cc24d9d3a69733ba6b7c7b57ea9a2b4d25c60`** | **21,987,153** | **statement `0xe4c2795e…5798` netting proven, count 36, 5 members** |
 | court v9 `lock`, payments 0–3 (debtors member-e, member-d, member-b, member-b) | `0xc4f4a283be097f2b539cd5c36c51587ead3395d62011620f4d11aaf3f1326112`, `0x7ab2fb607326a997d00b4a59758c8cb20330f6272dbd7a2900e9decd6217ca03`, `0xb3ef20977b8df81a955c56c4884390f7b605571d2adc54bc5478ea7d16c37a6d`, `0x7a40f11633c9956b5d17f861992dbc7f152e38cccfc752bd8b393c92c492948d` | 589,034 / 589,166 / 554,762 / 551,538 | `MarginLocked` ×4 |
@@ -148,7 +145,7 @@ words from 18 stage transactions, the v4 STARK, the operator's and **five** memb
 pinned keys. The daemon proves its own epochs on V4 since epoch 39 (`0x2772c7439370f869b80fc990eef787eca3febaa8c657033e1d47888a536c4df9`,
 21,310,691 gas, proving 207 s).
 
-**A false statement with fully consistent commitments, refused at the AIR identity (not at a Merkle path).**
+**A false statement with fully consistent commitments, refused with `InvalidProof` (located off chain at the AIR identity, not at a Merkle path).**
 `npm run stark:malicious -- --v4`: 20 obligations between member-a, member-b and member-c, the public nets moved by 1
 uqor (the statement's plan is the plan of the forged nets, so the plan check passes), the operator signs the statement
 and all three members sign cosign3 for court v9 (everyone colluding). The prover builds the honest trace from the real
@@ -162,7 +159,8 @@ work holds. Only the out-of-domain identity H(z)·Z(z) = Σ α^k C_k(z) fails, w
 | stage the forged proof through ProofProbeV4, 18 transactions | | 192,434,362 | stored |
 | **`ProofProbeV4.probe` → `NettingVerifierV4.proveStaged`** (block 10974055) | **`0x4ffb21ec5d028660d6903801db90a11462b7edb6553ebb2c5fb57c61f1f920c9`** | 15,000,000 (minimum charge; 29,673,167 passed to the verifier) | **`ProveRefused(InvalidProof)`** |
 
-The refusal is located by the two independent verifiers on the same calldata: TypeScript (`verify`: "out-of-domain
+The chain records only `ProveRefused(InvalidProof)` (the probe's event, with the selector); where the proof fails is
+the off-chain finding of the two independent verifiers on the same calldata: TypeScript (`verify`: "out-of-domain
 constraint check") and Python (`tools/stark_verify.py` rebuilds the proof from the 18 staging transactions: "out-of-
 domain: H(z) differs from the AIR's composition at z"); the Solidity verifier returns false at the same check
 (`_checkOod`, before `_query`), which is the only path to `InvalidProof` once the plan and every signature have
@@ -172,6 +170,30 @@ counts).
 **Key rotation is not yet enforced.** `npm run judge` now ends with a line read from the chain: MemberKeys
 (`0x7ea028a5…6759`) records re-pins, but the live court v9 and NettingVerifierV4 hold no reference to it in their
 code and refuse a rotated key with `KeyChanged` (LIMITS §16). No court was redeployed for it.
+
+### Replaying a refused lock
+
+A reverted EVM transaction keeps no revert data on chain: its receipt says `status 0` and nothing else. So for every
+court refusal cited here (a `lock` sent before the epoch's proof), `NettingNotProven` is the error an **`eth_call`
+replay** of the same call (same sender, same calldata) at the block before it returns; our relayer also ran that call
+before sending. Anyone can repeat it, and `npm run proof:check` does it for each of them (claims C67, C73, C80, C86,
+C91, C98):
+
+```bash
+RPC=https://evm-testnet.qore.host T=0xa67f7a1717ddd8ded9180bf0d441fda82b84cff493e31dcd149562e88069e292   # court v9, epoch 37
+cast call $(cast tx $T to --rpc-url $RPC) $(cast tx $T input --rpc-url $RPC) --from $(cast tx $T from --rpc-url $RPC) \
+  --block $(( $(cast tx $T blockNumber --rpc-url $RPC) - 1 )) --rpc-url $RPC
+# … execution reverted, data: "0xb832f8a9ddf07781…": NettingNotProven(bytes32) with epoch 37's statement hash
+```
+
+| Refusal | Court | Block | Replay at the block before |
+|---|---|---|---|
+| epoch 18, `NettingGate.lock` | NettingGate (court v5) | 10,937,632 | `NettingNotProven` |
+| epoch 26 `0xf9b764c1…a954` | v6 | 10,961,234 | `NettingNotProven` |
+| epoch 29 `0x7938816d…c6d5` | v7 | 10,965,247 | `NettingNotProven` |
+| epoch 35 `0x0a6b33a6…0980` | v8 | 10,968,611 | `NettingNotProven` |
+| epoch 37 `0xa67f7a17…e292` | v9 | 10,970,767 | `NettingNotProven` |
+| epoch 40 `0x9c05fbca…4345` | v9 | 10,973,736 | `NettingNotProven` |
 
 ## Epochs 35–36: capacity 8 members and 64 obligations (NettingVerifierV3, court v8)
 
@@ -220,7 +242,7 @@ recompute `C`):
 | member-a cosign3 (kind 12), C recomputed by member-a, equal to the operator's | `E4F627E47F9CBDEF483D323F5C2DCD482BF445FC31573A280FF141D0717C8E88` | 4,908 B | |
 | member-b cosign3 | `8E5A7ECD6F059252957D40CF5741D0678716187B9B2B1D6811DD5AEC8AE60FD1` | 4,908 B | |
 | member-c cosign3 | `07DBB378093211FC42D01D7584027DD0FE5A9FDBD96DD21A21D2F880FDE24974` | 4,908 B | |
-| court v8 `lock`, payment 0, before the proof (simulated first: `NettingNotProven`) | `0x0a6b33a6f202aa69dba27d6b6b2d1f920b709e536197a5be0a4f38c2f5b50980` | 300,000 (minimum charge) | **reverted** |
+| court v8 `lock`, payment 0, before the proof | `0x0a6b33a6f202aa69dba27d6b6b2d1f920b709e536197a5be0a4f38c2f5b50980` | 300,000 (minimum charge) | **reverted**, no revert data on chain; `eth_call` replay: `NettingNotProven` ([replay](#replaying-a-refused-lock)) |
 | a tampered copy (word 177: trace value of query 0) staged through ProofProbeV3, 12 transactions | `0x…` (12) | 127,565,410 | stored |
 | **`ProofProbeV3.probe` → `proveStaged` on the tampered copy, statement not yet proven** (block 10968624) | **`0x3a3dfe1267c65bbe428e7df6715fb67cbf6535d3159bfe7f632fcecf86d5fb71`** | 14,500,000 (minimum charge) | **`ProveRefused(InvalidProof)`** |
 | stage the honest proof: 12 transactions of two data contracts | `0x20b68929…1bc3` … `0xe7f4fc85…af5c` | 127,361,440 | 24 data contracts, 17,925 words |
@@ -322,7 +344,7 @@ cycles with the same tools the daemon calls):
 | member-a cosign2 (kind 10), C recomputed by member-a, equal to the operator's | `E760E207F9B62B2FE5FD836502C73AC869C8D1B622FD5FD3C8482CC88527CA17` | 4,828 B | |
 | member-b cosign2 | `8B5B7F3F150CF1CA07E3331DF05C72AF8ACFF45097F22DC8F1A017A3F486BB3A` | 4,828 B | |
 | member-c cosign2 | `1B3A408D46812E0E846F6BA876979FB157033CFBC3902FC00379E4DB5E325BFB` | 4,828 B | |
-| court v7 `lock`, payment 0, before the proof (an `eth_call` returned `NettingNotProven` first) | `0x7938816dc2ddfd3bc024515b1c9304d869925aad963d726f9e89361b84dbc6d5` | 300,000 (minimum charge) | **reverted** |
+| court v7 `lock`, payment 0, before the proof | `0x7938816dc2ddfd3bc024515b1c9304d869925aad963d726f9e89361b84dbc6d5` | 300,000 (minimum charge) | **reverted**, no revert data on chain; `eth_call` replay: `NettingNotProven` ([replay](#replaying-a-refused-lock)) |
 | stage the proof: 9 transactions of two data contracts (767 words each) | `0xdf420209…7147` … `0x46257f46…39b0` | 93,559,802 | 18 data contracts, 13,163 words |
 | **`proveStaged`: STARK v2 + the operator's statement signature + 3 members' cosign2** (block 10965259) | **`0x3d2569bb1c3dac6c4bd12d07b8e79f05428947fd24b6f3d9c29133b9c31c7146`** | 13,000,000 charged (the minimum, half the 26M limit; ≈ 11.7M executed, below) | **statement `0x73c2748c…5157` netting proven** |
 | **court v7 `lock`, payment 0** (debtor's cosign2 from the verifier's record) | **`0x64b30aafd4701221e2e891f38d7d2752488ff1dfc23b29c128124d62c3d62ead`** | 572,122 | `MarginLocked` |
@@ -423,7 +445,7 @@ inversions) and `pqcVerify` (0x0a01, ML-DSA-87).
 | stage the tampered copy (word 135 XOR 1), chunk 5/5 | `0xeb032f6e79c90322bd938ddb24c453f6dc48e7608e503bd5cd13ca83119cb09c` | 27,517,518 | stored |
 | `proveStaged` on the tampered copy | `0x140d30511c7c2c803e356ce4839488488a6f15c0a8c9f6a6076bbada32e73de1` | 15,000,000 | reverted, **but not evidence of the STARK refusing it**: sent after the honest proof, it stopped at `AlreadyProven` |
 | `NettingGate.lock`, epoch 19 payment 0 (proven) | `0x1275d57fc4632ebe2e4e8f1db8f91633adb32b893f4c8e86392bbf84b1eada2e` | 459,119 | court v5 `lock` ran (`MarginLocked`; idempotent if the lock already existed) |
-| `NettingGate.lock`, epoch 18 payment 0 (not proven) | `0x5e049813b2b6cc86266be50e759681f380c10894b4961307c38298928484cac3` | 1,000,000 | **reverted** `NettingNotProven(0xefb70c3ca6d5…)` |
+| `NettingGate.lock`, epoch 18 payment 0 (not proven) | `0x5e049813b2b6cc86266be50e759681f380c10894b4961307c38298928484cac3` | 1,000,000 | **reverted**, no revert data on chain; `eth_call` replay: `NettingNotProven(0xefb70c3ca6d5…)` ([replay](#replaying-a-refused-lock)) |
 
 | | |
 |---|---|
@@ -492,7 +514,7 @@ locks of every epoch; a failed proof is logged, the cycle goes on, and that epoc
 
 | Step | Transaction | Gas | Result |
 |---|---|---|---|
-| court v6 `lock`, payment 0, before the proof (an `eth_call` returned `NettingNotProven` just before) | `0xf9b764c131f3158594b2a6df51764306c7cdd0bb593a938fb90277378fe8a954` | 300,000 (minimum charge) | **reverted** |
+| court v6 `lock`, payment 0, before the proof | `0xf9b764c131f3158594b2a6df51764306c7cdd0bb593a938fb90277378fe8a954` | 300,000 (minimum charge) | **reverted**, no revert data on chain; `eth_call` replay: `NettingNotProven` ([replay](#replaying-a-refused-lock)) |
 | `proveStaged` (statement `0x2fd1a30d…fe6f`) | `0xccdd73032291f1561c058985b0d20f65fd13a187e3e5a63023a07e52155c1251` | 17,995,684 (156,430,642 with staging) | netting proven |
 | court v6 `lock`, payment 0, after the proof | `0x87a7a58c62f9790c01e99e1ad4abe5f290de841a3fec9c12c06f6a253549bf63` | — | `MarginLocked` |
 
