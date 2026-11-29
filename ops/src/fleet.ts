@@ -277,7 +277,20 @@ async function watch() {
     if (Number(m.inboxEnd) > MAX_INBOX) return { wrong: false, why: "inbox too long, not judged" };
     const warm = cache.entries.length >= Number(m.inboxEnd);
     await cache.extendTo(Number(m.inboxEnd));
-    const { fraud, proof } = cache.judge({ inboxStart, inboxEnd: Number(m.inboxEnd), dataHash: m.dataHash, prevStateRoot: m.prevStateRoot, stateRoot: m.stateRoot, withdrawalsRoot: m.withdrawalsRoot });
+    const claimFrom = (start: number) => ({ inboxStart: start, inboxEnd: Number(m.inboxEnd), dataHash: m.dataHash, prevStateRoot: m.prevStateRoot, stateRoot: m.stateRoot, withdrawalsRoot: m.withdrawalsRoot });
+    let verdict;
+    try {
+      verdict = cache.judge(claimFrom(inboxStart));
+    } catch (e) {
+      // A stale start (events of one block arrive on separate subscriptions, in any order, so after a rollback the
+      // cached position can be the rolled-back batch's end): re-read where the chain's inbox was consumed, once.
+      if (committed) throw e;
+      const fresh = Number((await rdk.rest.getInbox(m.rollupId)).consumedSequence);
+      cache.consumed = fresh;
+      if (fresh === inboxStart) throw e;
+      verdict = cache.judge(claimFrom(fresh));
+    }
+    const { fraud, proof } = verdict;
     return { wrong: fraud, proof: fraud ? proof : undefined, why: warm ? "cache already current" : "inbox read" };
   };
 
@@ -351,7 +364,7 @@ async function watch() {
             const c = caches.get(a.rollup_id);
             if (c && e.type === "rdk_inbox_consumed" && a.inbox_end) c.consumed = Number(a.inbox_end);
             if (e.type === "rdk_inbox_rolled_back") {
-              if (c) c.consumed = undefined; // re-read from the chain next time
+              if (c) c.consumed = a.consumed_sequence ? Number(a.consumed_sequence) : undefined;
               anchors.rolledBack(a.rollup_id, Number(ev.height));
             }
             if (e.type !== "rdk_data_posted" && e.type !== "rdk_rollup_deposit") continue;
