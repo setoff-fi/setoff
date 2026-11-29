@@ -965,6 +965,99 @@
      }
     }
    }
+  },
+  {
+   "id": "C65",
+   "requirement": "receipt",
+   "claim": "A tampered STARK (one trace value flipped) is refused by the STARK itself: on epoch 24's statement, not yet proven, NettingVerifier reverted InvalidProof, recorded by ProofProbe",
+   "lane": "evm",
+   "tx": "0x66e9ddf6670280266b9e9f499c20e769943e7ad6b47cf8fe51faa83861881b4a",
+   "evidence": "stark-onchain.md",
+   "check": {
+    "to": "0x3582b8de9ce389acc473266abbe631aba590f99f",
+    "function": "probe(bytes,address[4],int256[4],uint256,bytes,bytes32)",
+    "from": "0xf0bb13b306db54a66c6289a5b6c3189848875080",
+    "event": {
+     "name": "ProveRefused",
+     "args": {
+      "selector": "0x09bde339"
+     }
+    }
+   }
+  },
+  {
+   "id": "C66",
+   "requirement": "receipt",
+   "claim": "Then the honest proof of the same epoch 24 statement is accepted: netting proven",
+   "lane": "evm",
+   "tx": "0xf10328fb0ee48eb86d371e007278da926c7233d41d06b88d7a0333346993181b",
+   "evidence": "stark-onchain.md",
+   "check": {
+    "to": "0x49e3f5bddb228d510a94b7311426dc5302b9d4b1",
+    "function": "proveStaged(bytes,address[4],int256[4],uint256,bytes,bytes32)",
+    "from": "0xf0bb13b306db54a66c6289a5b6c3189848875080",
+    "event": {
+     "name": "NettingProven",
+     "args": {
+      "epoch": "24",
+      "count": "6"
+     }
+    }
+   }
+  },
+  {
+   "id": "C67",
+   "requirement": "court",
+   "claim": "Court v6 refuses epoch 26's lock before its netting is proven (sent right after an eth_call returned NettingNotProven)",
+   "lane": "evm",
+   "tx": "0xf9b764c131f3158594b2a6df51764306c7cdd0bb593a938fb90277378fe8a954",
+   "evidence": "court.md",
+   "check": {
+    "to": "0x0c5cd829c6d65dbcf01bce0a826f085a10928e26",
+    "function": "lock(bytes,bytes,bytes,uint8)",
+    "from": "0xf0bb13b306db54a66c6289a5b6c3189848875080",
+    "status": "reverted"
+   }
+  },
+  {
+   "id": "C68",
+   "requirement": "receipt",
+   "claim": "The daemon proves epoch 26's netting on chain in its cycle (8 obligations)",
+   "lane": "evm",
+   "tx": "0xccdd73032291f1561c058985b0d20f65fd13a187e3e5a63023a07e52155c1251",
+   "evidence": "stark-onchain.md",
+   "check": {
+    "to": "0x49e3f5bddb228d510a94b7311426dc5302b9d4b1",
+    "function": "proveStaged(bytes,address[4],int256[4],uint256,bytes,bytes32)",
+    "from": "0xf0bb13b306db54a66c6289a5b6c3189848875080",
+    "event": {
+     "name": "NettingProven",
+     "args": {
+      "epoch": "26",
+      "count": "8"
+     }
+    }
+   }
+  },
+  {
+   "id": "C69",
+   "requirement": "court",
+   "claim": "Court v6 then locks epoch 26's payment 0, the same statement it refused before the proof",
+   "lane": "evm",
+   "tx": "0x87a7a58c62f9790c01e99e1ad4abe5f290de841a3fec9c12c06f6a253549bf63",
+   "evidence": "court.md",
+   "check": {
+    "to": "0x0c5cd829c6d65dbcf01bce0a826f085a10928e26",
+    "function": "lock(bytes,bytes,bytes,uint8)",
+    "from": "0xf0bb13b306db54a66c6289a5b6c3189848875080",
+    "event": {
+     "name": "MarginLocked",
+     "args": {
+      "index": "0",
+      "statementHash": "0x2fd1a30d34093f5c049c8bdbaa07dd51d1c39d1265c38909d15331ad5792fe6f"
+     }
+    }
+   }
   }
  ]
 }
