@@ -286,7 +286,7 @@ export function Network() {
                 {health ? health.anchorsValid : "·"}
                 <em>/{health?.anchorsChecked ?? "·"}</em>
               </strong>
-              <span>latest anchors valid under pqcVerify, of {health ? health.anchors.toLocaleString() : "·"}+ on chain</span>
+              <span>latest anchors valid under pqcVerify, of {health ? health.anchors.toLocaleString() : "·"}{view?.rollups.some((r) => r.anchors?.count === null) ? "+" : ""} on chain</span>
             </div>
             <div className="nw-stat-seal">
               <strong>{health?.upheld ?? "·"}</strong>
