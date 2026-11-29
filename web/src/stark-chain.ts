@@ -1,0 +1,417 @@
+// The netting STARKs as the chain holds them (docs/PROTOCOL.md §3.13): every NettingProven event of NettingVerifier v1
+// and v2, the proof each statement was proven with rebuilt from the calldata of its `stage` transactions (exactly the
+// words the verifier read back), the refusals (ProofProbe's ProveRefused, the courts' NettingNotProven) and the court
+// locks that followed. Same steps as tools/stark_verify.py, in the browser.
+//
+// Transport: the app's EVM transport (dev/preview proxy, VITE_EVM, or Node direct). The static build answers from
+// recordings made by `npm run snapshot:proofs`: one small file for the listing (stark/chain/index.json) and one per
+// proof (stark/chain/<prove tx>.json, ≈ 0.4–0.9 MB of calldata), fetched only when a visitor verifies that proof.
+import { decodeFunctionData, encodeAbiParameters, keccak256, parseAbi, toEventSelector, type Hex } from "viem";
+import { bytesToHex, decodeStatement, hexToBytes, qorAddress, sha256 } from "@setoff/core";
+import { dataSource, evmKey, evmRpc } from "./net.ts";
+
+export const VERIFIER_V1 = "0x49e3f5bddb228d510a94b7311426dc5302b9d4b1";
+export const VERIFIER_V2 = "0xa1dda7ed9f0a4af7b1c42f59e11c0e082321b733";
+export const PROBE_V1 = "0x3582b8de9ce389acc473266abbe631aba590f99f";
+export const PROBE_V2 = "0x7ebb1a18c9af5a2b34c7a21a55d75041ce8089f6";
+export const COURT_V7 = "0x815ccb6498c58b9ef67ea8bec1a542cd9ded1a37";
+export const COURT_V6 = "0x0c5cd829c6d65dbcf01bce0a826f085a10928e26";
+export const COURT_V5 = "0x9f4ab698bc49af261aec930a070ab687a6d5d535";
+export const NETTING_GATE = "0x546c46b64acec2e8f7b3b4f29ed5e4109f8d0a3b";
+
+export interface VerifierInfo {
+  version: 1 | 2;
+  address: string;
+  /** Deployment block (deploy receipts): logs are read from here. */
+  fromBlock: bigint;
+  /** Words of a proof under this verifier's parameters (NettingStark.PROOF_WORDS). */
+  proofWords: number;
+  queries: number;
+  grindingBits: number;
+}
+export const VERIFIERS: VerifierInfo[] = [
+  { version: 1, address: VERIFIER_V1, fromBlock: 10_937_400n, proofWords: 5991, queries: 36, grindingBits: 22 },
+  { version: 2, address: VERIFIER_V2, fromBlock: 10_965_030n, proofWords: 13163, queries: 80, grindingBits: 26 },
+];
+const PROBES = [
+  { version: 1 as const, address: PROBE_V1, fromBlock: 10_961_400n },
+  { version: 2 as const, address: PROBE_V2, fromBlock: 10_965_032n },
+];
+/** Courts whose MarginLocked events show a proven statement being locked (v5 through NettingGate for epoch 19). */
+const LOCK_COURTS = [
+  { name: "court v5 (via NettingGate)", address: COURT_V5, fromBlock: 10_937_400n, toBlock: 10_959_355n },
+  { name: "court v6", address: COURT_V6, fromBlock: 10_959_355n },
+  { name: "court v7", address: COURT_V7, fromBlock: 10_965_031n },
+];
+
+export const ABI = parseAbi([
+  "function stage(bytes32 id, uint256[] words)",
+  "function proveStaged(bytes statement, address[4] members, int256[4] nets, uint256 commitment, bytes operatorSignature, bytes32 id)",
+  "function probe(bytes statement, address[4] members, int256[4] nets, uint256 commitment, bytes operatorSignature, bytes32 id)",
+  "function proveStaged(bytes statement, address[4] members, int256[4] nets, uint256 commitment, bytes operatorSignature, bytes[4] memberSigs, bytes32 id)",
+  "function probe(bytes statement, address[4] members, int256[4] nets, uint256 commitment, bytes operatorSignature, bytes[4] memberSigs, bytes32 id)",
+]);
+export const TOPIC = {
+  proven: toEventSelector("NettingProven(bytes32,uint64,uint256,uint32,address)"),
+  staged: toEventSelector("ProofStaged(address,bytes32,uint256)"),
+  refusedV1: toEventSelector("ProveRefused(bytes32,bytes4,bytes)"),
+  refusedV2: toEventSelector("ProveRefused(bytes32,bytes4,bytes,uint256)"),
+  locked: toEventSelector("MarginLocked(address,bytes32,uint8,uint64)"),
+};
+/** Revert selectors the page names. */
+export const ERRORS: Record<string, string> = {
+  "0x09bde339": "InvalidProof",
+  [keccak256(new TextEncoder().encode("NettingNotProven(bytes32)")).slice(0, 10)]: "NettingNotProven",
+  [keccak256(new TextEncoder().encode("AlreadyProven(bytes32)")).slice(0, 10)]: "AlreadyProven",
+};
+
+// ---------------------------------------------------------------- transport
+
+const env = ((import.meta as unknown as { env?: Record<string, string | boolean | undefined> }).env ?? {}) as Record<string, string | boolean | undefined>;
+type Bucket = Record<string, unknown>;
+let recorder: Record<string, Bucket> | undefined;
+const files = new Map<string, Promise<Bucket>>();
+
+/** Record every EVM response this module reads, by file (used by scripts/snapshot-proofs.ts). */
+export function startProofRecording(): Record<string, Bucket> {
+  recorder = {};
+  return recorder;
+}
+
+function bucketFile(name: string): Promise<Bucket> {
+  if (!files.has(name)) {
+    const url = `${String(env.BASE_URL ?? "./")}stark/chain/${name}.json`;
+    const p = fetch(url).then(async (r) => {
+      if (!r.ok) throw new Error(`This build has no recording of ${name === "index" ? "the netting proofs" : "this proof"} (stark/chain/${name}.json). Run \`npm run snapshot:proofs\` in web/.`);
+      return ((await r.json()) as { responses: Bucket }).responses;
+    });
+    p.catch(() => files.delete(name));
+    files.set(name, p);
+  }
+  return files.get(name)!;
+}
+
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+let lastCall = 0;
+
+/** One EVM read through the app's transport, recorded into `bucket`; retried with back-off when rate limited. */
+export async function rpc<T = unknown>(method: string, params: unknown[], bucket = "index"): Promise<T> {
+  const key = evmKey(method, params);
+  if (dataSource() === "snapshot") {
+    const f = await bucketFile(bucket);
+    if (!(key in f)) throw new Error(`not in the proof recording: ${method}`);
+    return f[key] as T;
+  }
+  const node = typeof window === "undefined";
+  for (let attempt = 0; ; attempt++) {
+    if (node) {
+      // The public RPC rate-limits: at most about four requests a second from the recorder.
+      const wait = lastCall + 250 - Date.now();
+      if (wait > 0) await sleep(wait);
+      lastCall = Date.now();
+    }
+    try {
+      const r = (await evmRpc(method, params)) as T;
+      if (recorder) (recorder[bucket] ??= {})[key] = r;
+      return r;
+    } catch (e) {
+      const msg = (e as Error).message;
+      const transient = /429|rate|limit|timeout|fetch|ECONN|50\d|network/i.test(msg);
+      if (!transient || attempt >= 5) throw e;
+      await sleep(800 * 2 ** attempt);
+    }
+  }
+}
+
+// ---------------------------------------------------------------- shapes
+
+export interface RawLog { address: string; topics: Hex[]; data: Hex; blockNumber: Hex; transactionHash: Hex; transactionIndex: Hex; logIndex: Hex }
+export interface RawTx { from: string; to: string; input: Hex; blockNumber: Hex; transactionIndex: Hex; hash: Hex }
+export interface RawReceipt { status: Hex; gasUsed: Hex; blockNumber: Hex; transactionIndex: Hex; logs: RawLog[] }
+
+export interface ProveCall {
+  via: "proveStaged" | "probe";
+  version: 1 | 2;
+  statement: Uint8Array;
+  members: Uint8Array[]; // 4 × 20 bytes, zeros for an unused slot
+  nets: bigint[];
+  commitment: bigint;
+  operatorSignature: Uint8Array;
+  memberSigs: Uint8Array[]; // v2: one per slot (empty for an unused one); v1: []
+  id: Hex;
+}
+
+const bytes = (h: string) => hexToBytes(h.replace(/^0x/, ""));
+const hex0x = (b: Uint8Array): Hex => `0x${bytesToHex(b)}`;
+
+/** proveStaged / probe calldata (v1 or v2) → its arguments. */
+export function decodeProveCall(input: Hex): ProveCall {
+  const d = decodeFunctionData({ abi: ABI, data: input });
+  if (d.functionName !== "proveStaged" && d.functionName !== "probe") throw new Error(`not a prove call: ${d.functionName}`);
+  const a = d.args as readonly unknown[];
+  const v2 = a.length === 7;
+  return {
+    via: d.functionName, version: v2 ? 2 : 1,
+    statement: bytes(a[0] as string),
+    members: (a[1] as readonly string[]).map(bytes),
+    nets: [...(a[2] as readonly bigint[])],
+    commitment: a[3] as bigint,
+    operatorSignature: bytes(a[4] as string),
+    memberSigs: v2 ? (a[5] as readonly string[]).map(bytes) : [],
+    id: (v2 ? a[6] : a[5]) as Hex,
+  };
+}
+
+/** stage(id, words) calldata → its arguments. */
+export function decodeStageCall(input: Hex): { id: Hex; words: bigint[] } {
+  const d = decodeFunctionData({ abi: ABI, data: input });
+  if (d.functionName !== "stage") throw new Error(`not a stage call: ${d.functionName}`);
+  const [id, words] = d.args as readonly [Hex, readonly bigint[]];
+  return { id, words: [...words] };
+}
+
+/** ProofProbe stages under keccak256(abi.encode(caller, id)) in the verifier. */
+export function probeStagingKey(caller: string, id: Hex): Hex {
+  return keccak256(encodeAbiParameters([{ type: "address" }, { type: "bytes32" }], [caller as Hex, id]));
+}
+
+const n = (h: Hex | string) => BigInt(h);
+const lc = (s: string) => s.toLowerCase();
+const topicAddr = (t: Hex) => `0x${t.slice(26)}`.toLowerCase();
+
+export interface StageInput {
+  log: RawLog; // its ProofStaged event
+  tx: RawTx;
+}
+
+export interface Rebuilt {
+  words: bigint[];
+  stageTxs: { hash: string; block: number; words: number }[];
+  /** "<uploader> / <id>" the verifier read the proof under. */
+  slot: { uploader: string; key: Hex };
+}
+
+/**
+ * The proof the verifier read in `prove`, from its staging: each ProofStaged event of (uploader, key) before the prove
+ * transaction, in chain order, must extend the staged length by exactly its transaction's chunk (an event whose length
+ * equals its chunk starts over, after an `unstage`), the transactions must be `stage(id, …)` calls from the prover's
+ * sender to the contract it called, and the result must be the verifier's proof length. Pure: tested on the vectors.
+ */
+export function assembleStaged(
+  prove: { tx: RawTx; call: ProveCall; verifier: string; proofWords: number },
+  stages: StageInput[],
+): Rebuilt {
+  const sender = lc(prove.tx.from);
+  const probe = prove.call.via === "probe";
+  const uploader = probe ? lc(prove.tx.to) : sender;
+  const key = probe ? probeStagingKey(sender, prove.call.id) : prove.call.id;
+  const at = (b: Hex, i: Hex) => n(b) * 100_000n + n(i);
+  const proveAt = at(prove.tx.blockNumber, prove.tx.transactionIndex);
+  const ordered = [...stages].sort((x, y) => Number(at(x.log.blockNumber, x.log.logIndex) - at(y.log.blockNumber, y.log.logIndex)));
+  let words: bigint[] = [];
+  let used: Rebuilt["stageTxs"] = [];
+  for (const { log, tx } of ordered) {
+    if (lc(log.address) !== lc(prove.verifier) || log.topics[0] !== TOPIC.staged) throw new Error(`stage ${tx.hash}: not a ProofStaged event of the verifier`);
+    if (topicAddr(log.topics[1]) !== uploader || lc(log.topics[2]) !== lc(key)) throw new Error(`stage ${tx.hash}: staged under another (uploader, id) than the prove call reads`);
+    if (at(tx.blockNumber, tx.transactionIndex) >= proveAt) continue; // after the proof: not what it read
+    if (lc(tx.from) !== sender || lc(tx.to) !== lc(prove.tx.to)) throw new Error(`stage ${tx.hash}: not sent by the prover's sender to the contract it called`);
+    const s = decodeStageCall(tx.input);
+    if (lc(s.id) !== lc(prove.call.id)) throw new Error(`stage ${tx.hash}: stages another id`);
+    const length = Number(n(log.data));
+    if (length === s.words.length) {
+      words = [];
+      used = [];
+    }
+    if (length !== words.length + s.words.length) throw new Error(`stage ${tx.hash}: staged length ${length}, expected ${words.length + s.words.length} (chunks missing or extra)`);
+    words = words.concat(s.words);
+    used.push({ hash: tx.hash, block: Number(n(tx.blockNumber)), words: s.words.length });
+  }
+  if (words.length !== prove.proofWords) throw new Error(`rebuilt ${words.length} words, the verifier's proofs have ${prove.proofWords}`);
+  return { words, stageTxs: used, slot: { uploader, key } };
+}
+
+// ---------------------------------------------------------------- reads
+
+let head: Promise<bigint> | undefined;
+export function latest(): Promise<bigint> {
+  head ??= rpc<Hex>("eth_blockNumber", []).then(n);
+  head.catch(() => (head = undefined));
+  return head;
+}
+
+/** eth_getLogs over [from, to] in windows of at most 10,000 blocks (the node's limit). */
+export async function logsIn(address: string, topics: (Hex | null)[], from: bigint, to: bigint, bucket = "index"): Promise<RawLog[]> {
+  const out: RawLog[] = [];
+  for (let a = from; a <= to; a += 10_000n) {
+    const b = a + 9_999n < to ? a + 9_999n : to;
+    out.push(...(await rpc<RawLog[]>("eth_getLogs", [{ address, topics, fromBlock: `0x${a.toString(16)}`, toBlock: `0x${b.toString(16)}` }], bucket)));
+  }
+  return out;
+}
+
+export interface ProvenEpoch {
+  verifier: VerifierInfo;
+  epoch: number;
+  statementHash: Hex;
+  commitment: bigint;
+  count: number;
+  submitter: string;
+  tx: Hex;
+  block: number;
+  gasUsed: bigint;
+  call: ProveCall;
+  members: string[]; // qor1 per listed slot (unused slots dropped)
+  nets: bigint[]; // per listed slot
+  payments: { debtor: string; creditor: string; amount: bigint }[];
+  /** Locks of this statement's payments afterwards (MarginLocked, read from the courts). */
+  locks: { court: string; tx: Hex; block: number; index: number; debtor: string }[];
+}
+
+async function txOf(hash: string, bucket = "index"): Promise<RawTx> {
+  return rpc<RawTx>("eth_getTransactionByHash", [hash], bucket);
+}
+async function receiptOf(hash: string, bucket = "index"): Promise<RawReceipt> {
+  return rpc<RawReceipt>("eth_getTransactionReceipt", [hash], bucket);
+}
+
+const ZERO20 = (m: Uint8Array) => m.every((b) => b === 0);
+
+/** Every statement NettingVerifier v1 and v2 marked netting proven, oldest first, with the court locks after it. */
+export async function readProvenEpochs(): Promise<ProvenEpoch[]> {
+  const to = await latest();
+  const out: ProvenEpoch[] = [];
+  for (const v of VERIFIERS) {
+    for (const l of await logsIn(v.address, [TOPIC.proven], v.fromBlock, to)) {
+      const [tx, rc] = [await txOf(l.transactionHash), await receiptOf(l.transactionHash)];
+      const call = decodeProveCall(tx.input);
+      const st = decodeStatement(call.statement);
+      const listed = call.members.map((m, i) => ({ m, net: call.nets[i] })).filter((x) => !ZERO20(x.m));
+      const data = l.data.slice(2);
+      out.push({
+        verifier: v, epoch: Number(n(l.topics[2])), statementHash: lc(l.topics[1]) as Hex,
+        commitment: n(`0x${data.slice(0, 64)}`), count: Number(n(`0x${data.slice(64, 128)}`)), submitter: `0x${data.slice(128 + 24, 192)}`,
+        tx: l.transactionHash, block: Number(n(l.blockNumber)), gasUsed: n(rc.gasUsed), call,
+        members: listed.map((x) => qorAddress(x.m)), nets: listed.map((x) => x.net),
+        payments: st.payments, locks: [],
+      });
+    }
+  }
+  const byStatement = new Map(out.map((e) => [e.statementHash, e]));
+  for (const c of LOCK_COURTS) {
+    for (const l of await logsIn(c.address, [TOPIC.locked], c.fromBlock, c.toBlock && c.toBlock < to ? c.toBlock : to)) {
+      const e = byStatement.get(lc(l.topics[2]) as Hex);
+      if (!e) continue;
+      e.locks.push({ court: c.name, tx: l.transactionHash, block: Number(n(l.blockNumber)), index: Number(n(`0x${l.data.slice(2, 66)}`)), debtor: qorAddress(bytes(topicAddr(l.topics[1]))) });
+    }
+  }
+  return out.sort((a, b) => a.block - b.block);
+}
+
+/** What the verifier pinned and names: read once per verifier (eth_call). */
+export interface VerifierPins {
+  chainId: string;
+  rollupId: string;
+  operator: string; // 0x
+  operatorKeyHash: Hex;
+  imageId: Hex;
+  court?: string; // v2
+  keyHashOf: Record<string, Hex>; // v2: lower-case 0x member → pinned hash
+}
+
+const sel = (sig: string) => keccak256(new TextEncoder().encode(sig)).slice(0, 10);
+async function call(to: string, data: string): Promise<Hex> {
+  return rpc<Hex>("eth_call", [{ to, data }, "latest"]);
+}
+function abiString(h: Hex): string {
+  const b = bytes(h);
+  const off = Number(BigInt(hex0x(b.subarray(0, 32))));
+  const len = Number(BigInt(hex0x(b.subarray(off, off + 32))));
+  return new TextDecoder().decode(b.subarray(off + 32, off + 32 + len));
+}
+
+const pins = new Map<string, Promise<VerifierPins>>();
+export function verifierPins(v: VerifierInfo, members: string[] = []): Promise<VerifierPins> {
+  const k = `${v.address}:${members.join(",")}`;
+  if (!pins.has(k)) {
+    pins.set(k, (async () => {
+      const word = (h: Hex) => `0x${h.slice(2, 66)}` as Hex;
+      const p: VerifierPins = {
+        chainId: abiString(await call(v.address, sel("chainId()"))),
+        rollupId: abiString(await call(v.address, sel("rollupId()"))),
+        operator: `0x${(await call(v.address, sel("operator()"))).slice(26, 66)}`,
+        operatorKeyHash: word(await call(v.address, sel("operatorKeyHash()"))),
+        imageId: word(await call(v.address, sel("imageId()"))),
+        keyHashOf: {},
+      };
+      if (v.version === 2) {
+        p.court = `0x${(await call(v.address, sel("court()"))).slice(26, 66)}`;
+        for (const m of members) p.keyHashOf[lc(m)] = word(await call(v.address, `${sel("keyHashOf(address)")}${"0".repeat(24)}${m.slice(2).toLowerCase()}`));
+      }
+      return p;
+    })());
+    pins.get(k)!.catch(() => pins.delete(k));
+  }
+  return pins.get(k)!;
+}
+
+/** The proof a prove (or probe) transaction was checked with, rebuilt from its staging calldata. */
+export async function rebuildProof(proveTx: Hex, v: VerifierInfo): Promise<Rebuilt & { call: ProveCall; tx: RawTx }> {
+  const bucket = proveTx.toLowerCase();
+  const tx = await txOf(proveTx, bucket);
+  const call = decodeProveCall(tx.input);
+  const probe = call.via === "probe";
+  const uploader = probe ? lc(tx.to) : lc(tx.from);
+  const key = probe ? probeStagingKey(tx.from, call.id) : call.id;
+  const block = n(tx.blockNumber);
+  const uploaderTopic = `0x${"0".repeat(24)}${uploader.slice(2)}` as Hex;
+  const logs = await logsIn(v.address, [TOPIC.staged, uploaderTopic, key], block > 9_999n ? block - 9_999n : 0n, block, bucket);
+  const stages: StageInput[] = [];
+  for (const log of logs) stages.push({ log, tx: await txOf(log.transactionHash, bucket) });
+  return { ...assembleStaged({ tx, call, verifier: v.address, proofWords: v.proofWords }, stages), call, tx };
+}
+
+export interface ProbeRefusal {
+  probe: string;
+  version: 1 | 2;
+  tx: Hex;
+  block: number;
+  gasUsed: bigint;
+  selector: Hex;
+  error: string;
+  epoch: number;
+  statementHash: Hex;
+  /** v2: the gas the probe passed on to the verifier (it refuses to run under 20M, audit L-3). */
+  gasBefore?: bigint;
+}
+
+/** Every proof ProofProbe v1 and v2 saw the verifier refuse (ProveRefused), read from the chain. */
+export async function readProbeRefusals(): Promise<ProbeRefusal[]> {
+  const to = await latest();
+  const out: ProbeRefusal[] = [];
+  for (const p of PROBES) {
+    for (const l of await logsIn(p.address, [p.version === 2 ? TOPIC.refusedV2 : TOPIC.refusedV1], p.fromBlock, to)) {
+      const [tx, rc] = [await txOf(l.transactionHash), await receiptOf(l.transactionHash)];
+      const c = decodeProveCall(tx.input);
+      const selector = l.topics[2].slice(0, 10) as Hex;
+      // data: offset, uint256 gasBefore (v2), then the revert bytes
+      const gasBefore = p.version === 2 ? n(`0x${l.data.slice(66, 130)}`) : undefined;
+      out.push({
+        probe: p.address, version: p.version, tx: l.transactionHash, block: Number(n(l.blockNumber)), gasUsed: n(rc.gasUsed),
+        selector, error: ERRORS[selector] ?? selector, epoch: Number(decodeStatement(c.statement).epoch), statementHash: hex0x(sha256(c.statement)), gasBefore,
+      });
+    }
+  }
+  return out.sort((a, b) => a.block - b.block);
+}
+
+/** A recorded transaction's receipt as the chain returns it now: status and gas (reverted ones keep no logs). */
+export async function receiptSummary(hash: string): Promise<{ ok: boolean; gasUsed: bigint; block: number } | undefined> {
+  try {
+    const rc = await receiptOf(hash);
+    return rc ? { ok: n(rc.status) === 1n, gasUsed: n(rc.gasUsed), block: Number(n(rc.blockNumber)) } : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+export const evmMemberHex = (m: Uint8Array) => hex0x(m);
