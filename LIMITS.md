@@ -65,7 +65,8 @@ bug.
    deployment, is run by us on one machine**, so separate seeds demonstrate the mechanism, not independence. Real
    independence means separate operators; a role takes its own seed from `~/.config/setoff/<role>.mnemonic` with no
    other change. Anyone can still check every watchtower verdict without a key (`npm run verify`). One watchtower runs
-   off our machine: `watchtower-ci`, on GitHub's runners every 30 minutes with its own seed (an Actions secret),
+   off our machine: `watchtower-ci`, on GitHub's runners every 30 minutes with its own seed (a GitHub Actions secret;
+   a local copy also stays on our machine, where it was generated, so its key is not independent of us),
    challenges a wrong batch and alerts on an equivocation with its own key; it has no epoch key and **no seat in any
    court** (v2 to v9), so the attestation quorum above is unchanged ([evidence](evidence/watchtower-ci.md)).
 5. **Censorship of obligations.** The operator could refuse to relay an obligation. The debtor and creditor both know

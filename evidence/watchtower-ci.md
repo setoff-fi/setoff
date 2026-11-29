@@ -4,9 +4,11 @@ Every other Setoff watchtower runs on our machine. `watchtower-ci` (`qor1604alu0
 runs on **GitHub's runners**, from [`.github/workflows/watchtower.yml`](../.github/workflows/watchtower.yml), every
 30 minutes and on demand. It has:
 
-- **its own seed**, generated for it alone and stored only as the repository Actions secret `WATCHTOWER_CI_MNEMONIC`
-  (`SETOFF_MNEMONIC_WATCHTOWER_CI` in the job); nothing is derived from the shared testnet seed, and the job holds no
-  operator, member or relayer key;
+- **its own seed**, generated for it alone, stored as the repository Actions secret `WATCHTOWER_CI_MNEMONIC`
+  (`SETOFF_MNEMONIC_WATCHTOWER_CI` in the job) **and as a local copy on our team machine** (where it was generated;
+  `~/.config/setoff/watchtower-ci.mnemonic`, mode 600, outside the repository); nothing is derived from the shared
+  testnet seed, and the job holds no operator, member or relayer key. So the job's infrastructure is independent of our
+  machine, but its key is not: whoever controls our machine could also sign as `watchtower-ci`;
 - **no epoch key**: it is not a member of any epoch, so it sees exactly what any outsider sees;
 - **no seat in the court**: the court's watchtower set is fixed at deployment and we did not redeploy a court for it.
   It does not need one: a fraud proof on the money layer and an equivocation alert are open to **anyone**.
@@ -106,7 +108,7 @@ and forged batch 65 (74.89 QOR of member-c's to itself).
 found the forged batch on its own from public data and put its own fraud proof on chain within three seconds of the
 forgery. It did not win the race: a runner polling the public RPC over the internet saw the batch about when its
 block committed, and the network watchers that react to committed blocks were one block (1.4 s) ahead. Had they not
-been there, its proof was the one in block 10,972,251, and the challenge window is 3,600 s, so a 15-minute schedule is
+been there, its proof was the one in block 10,972,251, and the challenge window is 3,600 s, so a 30-minute schedule is
 enough when nobody else is watching. Its value is that it does not depend on our machine; speed is the job of the
 mempool sentinel next to the sequencer.
 
