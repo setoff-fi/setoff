@@ -394,3 +394,32 @@ main > *:nth-child(3) { animation-delay: 120ms; }
 .stark-stamp-k { font-family: var(--mono); font-size: 0.72rem; letter-spacing: 0.12em; text-transform: uppercase; color: var(--seal); }
 .stark-stamp-big { font-weight: 700; font-size: 1.35rem; letter-spacing: -0.01em; color: var(--seal); }
 .stark-stamp-tx { font-family: var(--mono); font-size: 0.78rem; color: var(--mute); }
+
+/* footer: every page that is not in the masthead */
+.footer-more { max-width: 1160px; margin: 0 auto 18px; padding: 0 24px; display: flex; gap: 8px 18px; align-items: baseline; flex-wrap: wrap; }
+.footer-more-h { font-weight: 600; color: var(--ink); text-transform: uppercase; letter-spacing: 0.08em; font-size: 0.75rem; }
+.footer-more ul { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 6px 18px; }
+.footer-more a[aria-current="page"] { color: var(--seal); }
+
+/* the judge's path: one row per requirement */
+.req-cmd { display: flex; gap: 12px; align-items: center; background: var(--sheet); border: 1px solid var(--rule); padding: 10px 14px; margin: 18px 0 8px; }
+.req-cmd pre { margin: 0; flex: 1; min-width: 0; overflow-x: auto; font-family: var(--mono); font-size: 0.85rem; }
+.req-table { width: 100%; border-collapse: collapse; font-size: 0.92rem; }
+.req-table th, .req-table td { text-align: left; vertical-align: top; padding: 10px 14px 10px 0; border-bottom: 1px solid var(--rule); }
+.req-table thead th { font-size: 0.85rem; border-bottom: 1px solid var(--ink); }
+.req-table tbody th { font-weight: 600; }
+.req-tx-label { display: block; color: var(--mute); font-size: 0.82rem; }
+.req-tx { display: inline-flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.req-tx .copy { padding: 2px 8px; font-size: 0.78rem; }
+.req-judge { font-size: 0.8rem; white-space: nowrap; }
+.req-foot { margin-top: 14px; font-size: 0.85rem; }
+.req-doc { display: block; margin-top: 4px; }
+@media (max-width: 760px) {
+  .req-table thead { display: none; }
+  .req-table, .req-table tbody, .req-table tr, .req-table th, .req-table td { display: block; width: 100%; }
+  .req-table tr { border-bottom: 1px solid var(--ink); padding: 10px 0; }
+  .req-table th, .req-table td { border: 0; padding: 4px 0; }
+  .req-table td::before { content: attr(data-label); display: block; font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.06em; color: var(--mute); }
+  .req-judge { white-space: normal; }
+  .req-cmd { flex-direction: column; align-items: stretch; }
+}

@@ -1,0 +1,203 @@
+// The judge's path: the fest's six requirements and the netting STARK, each with what Setoff does, one transaction and
+// how to check it, the line of `npm run judge` that re-checks it from the chain, and the page that shows it live.
+// The same table as JUDGES.md.
+import { useState } from "react";
+import { REPO, TESTNET_EVM_RPC, evidenceUrl, explorerTx, isEvmHash } from "../config.ts";
+import { LIVE_COURT, LIVE_VERIFIER } from "../deployment.ts";
+import { shortHash } from "../format.ts";
+import { Section } from "../ui.tsx";
+
+interface Row {
+  req: string;
+  what: string;
+  tx?: { hash: string; label: string };
+  /** A file instead of a transaction (the threat model). */
+  doc?: { href: string; label: string };
+  /** The line `npm run judge` prints for it. */
+  judge: string;
+  live: { href: string; label: string };
+}
+
+const verifier = LIVE_VERIFIER?.name ?? "the live NettingVerifier";
+
+export const ROWS: Row[] = [
+  {
+    req: "ML-KEM data protection",
+    what: "Every obligation travels under an epoch key sealed to each member's ML-KEM-1024 key (hybrid with X25519); the chain holds ciphertext only.",
+    tx: { hash: "F4D1CEAF15C4CDBB62B4D54BBF4272947CF0ABD9B1672ACD17D9E1188AB514B9", label: "an epoch key envelope, sealed to every member" },
+    judge: "5. ML-KEM data protection",
+    live: { href: "#/inbox", label: "Two views of the inbox" },
+  },
+  {
+    req: "ML-DSA-signed batches",
+    what: "Each setoff-1 batch carries the operator's ML-DSA-87 anchor; the AnchorVerifier contract re-checks every anchor with pqcVerify.",
+    tx: { hash: "561B7C12B59A944966231F5F7ADA6E7BD0A8F50A7913430F49290345AFEF51C6", label: "batch 0, anchored with ML-DSA-87" },
+    judge: "1. ML-DSA-signed batches",
+    live: { href: "#/batches", label: "Batches and receipts" },
+  },
+  {
+    req: "Verified settlement receipt",
+    what: "A batch's settlement receipt passes the RDK's six checks, and its root is the one the AnchorRegistry recorded on chain; a tampered copy fails.",
+    tx: { hash: "0x6c8fc7cc5e8597b85761564de34672ec6e8450bb9753247b74ab9b89b019e6b1", label: "batch 0's root recorded in the AnchorRegistry" },
+    judge: "3. Verified settlement receipt",
+    live: { href: "#/demo?at=end", label: "Verify a receipt in the demo" },
+  },
+  {
+    req: "Watchtower",
+    what: "A drill against our own rogue submitter: it forged batch 8, our watchtower's fraud proof was upheld in the next block, and the rogue lost its 1,000 QOR bond.",
+    tx: { hash: "770E3EC1695F8AEEFC41D0009EDA193CFC3DFC491F80E561EDF926A1FFE79D95", label: "the upheld challenge of the forged batch" },
+    judge: "4. Watchtower",
+    live: { href: "#/network", label: "Every fraud challenge" },
+  },
+  {
+    req: "Withdrawal",
+    what: "Batch 74's withdrawals, each executed by its member with a Merkle path after finality; court margin leaves only with the member's ML-DSA-87 signature.",
+    tx: { hash: "8401C1B83EC15A235DEC6983696E7B01B16F05973CFE5CF4900FA1A6E0E3FD34", label: "a withdrawal of batch 74, paid on L1" },
+    judge: "2. Withdrawal",
+    live: { href: "#/court", label: "Margins in the live court" },
+  },
+  {
+    req: "Threat model",
+    what: "THREAT_MODEL.md: each threat with its defence and evidence; the attacks were run on testnet (forged batches, a false plan, an equivocation, a forged signature, a rotated key).",
+    tx: { hash: "0x90b6ca90c713c0ba298966e4ce86ca12fc58bc8b1eb1c5685f11e21a1114b8d0", label: "a forged debtor signature refused (BadDebtorSignature)" },
+    doc: { href: `${REPO}/blob/main/THREAT_MODEL.md`, label: "THREAT_MODEL.md" },
+    judge: "6. Threat model",
+    live: { href: "#/trust", label: "Every drill, with its transaction" },
+  },
+  {
+    req: "Netting STARK",
+    what: `${verifier} checks the STARK that the payments are the netting of the obligations, and every operator, member and debtor ML-DSA-87 signature; court ${LIVE_COURT.name} locks nothing before.`,
+    tx: { hash: "0x0454c197ffa4d1dd0205c9dcffc674af1b2546f46dcba81ac19af5f0e0028f2d", label: "epoch 44, six members, 24 obligations" },
+    judge: "Netting proven on chain, per verifier",
+    live: { href: "#/proofs", label: "Re-verify it in your browser" },
+  },
+];
+
+/** In the order `npm run judge` checks them (and JUDGES.md lists them), the STARK last. */
+const ORDERED = [...ROWS].sort((a, b) => (Number.parseInt(a.judge) || 99) - (Number.parseInt(b.judge) || 99));
+
+const JUDGE = "git clone https://github.com/setoff-fi/setoff && cd setoff && npm ci && cd ops && npm run judge";
+
+/** How to read one transaction without a key: the testnet REST for a native one, `cast receipt` for an EVM one. */
+function howToCheck(hash: string): string {
+  return isEvmHash(hash) ? `cast receipt ${hash} --rpc-url ${TESTNET_EVM_RPC}` : explorerTx(hash)!;
+}
+
+function CopyButton({ text, label }: { text: string; label: string }) {
+  const [done, setDone] = useState(false);
+  return (
+    <button
+      type="button"
+      className="copy"
+      aria-label={`${label}: ${text}`}
+      onClick={() =>
+        void navigator.clipboard?.writeText(text).then(() => {
+          setDone(true);
+          setTimeout(() => setDone(false), 1200);
+        }).catch(() => setDone(false))
+      }
+    >
+      {done ? "Copied" : label}
+    </button>
+  );
+}
+
+function TxCell({ hash, label }: { hash: string; label: string }) {
+  const evm = isEvmHash(hash);
+  return (
+    <>
+      <span className="req-tx-label">{label}</span>
+      <span className="req-tx">
+        {evm ? (
+          <code title={hash}>{shortHash(hash, 8)}</code>
+        ) : (
+          <a href={explorerTx(hash)} target="_blank" rel="noreferrer" title={hash}>
+            <code>{shortHash(hash, 8)}</code>
+          </a>
+        )}
+        <CopyButton text={howToCheck(hash)} label={evm ? "cast receipt" : "REST URL"} />
+      </span>
+    </>
+  );
+}
+
+export function Verify() {
+  return (
+    <>
+      <header className="page-head">
+        <p className="kicker seal">No key, no wallet, no trust in us</p>
+        <h1>Verify it yourself</h1>
+        <p className="lede">
+          One row per requirement of the brief, and the netting STARK: what Setoff does, one transaction and how to read it,
+          and the line of <code>npm run judge</code> that re-checks it from the public chain. The command takes about a
+          minute and exits 0 when all six pass.
+        </p>
+      </header>
+
+      <div className="req-cmd">
+        <pre>
+          <code>{JUDGE}</code>
+        </pre>
+        <CopyButton text={JUDGE} label="Copy" />
+      </div>
+
+      <Section title="The six requirements, and the STARK" id="requirements" aside={<a href={`${REPO}/blob/main/JUDGES.md`} target="_blank" rel="noreferrer">The same table in JUDGES.md</a>}>
+        <table className="req-table">
+          <thead>
+            <tr>
+              <th scope="col">Requirement</th>
+              <th scope="col">What we do</th>
+              <th scope="col">One transaction</th>
+              <th scope="col">
+                <code>npm run judge</code>
+              </th>
+              <th scope="col">See it live</th>
+            </tr>
+          </thead>
+          <tbody>
+            {ORDERED.map((r) => (
+              <tr key={r.req}>
+                <th scope="row" data-label="Requirement">{r.req}</th>
+                <td data-label="What we do">{r.what}</td>
+                <td data-label="One transaction">
+                  {r.tx && <TxCell hash={r.tx.hash} label={r.tx.label} />}
+                  {r.doc && (
+                    <a className="req-doc" href={r.doc.href} target="_blank" rel="noreferrer">
+                      {r.doc.label}
+                    </a>
+                  )}
+                </td>
+                <td data-label="npm run judge">
+                  <code className="req-judge">{r.judge.startsWith("Netting") ? r.judge : `PASS  ${r.judge}`}</code>
+                </td>
+                <td data-label="See it live">
+                  <a href={r.live.href}>{r.live.label} →</a>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+        <p className="muted req-foot">
+          EVM transactions open in no public explorer: paste the <code>cast receipt</code> line (Foundry). Native ones open on
+          the testnet REST. A second, separate STARK verifier in Python: <code>python3 tools/stark_verify.py --all</code> (
+          <a href={`${REPO}/blob/main/tools/stark_verify.py`} target="_blank" rel="noreferrer">
+            tools/stark_verify.py
+          </a>
+          ). Every claim with its transaction:{" "}
+          <a href={`${REPO}/blob/main/PROOF.md`} target="_blank" rel="noreferrer">
+            PROOF.md
+          </a>
+          ; the limits:{" "}
+          <a href={`${REPO}/blob/main/LIMITS.md`} target="_blank" rel="noreferrer">
+            LIMITS.md
+          </a>
+          ; the watchtower drill:{" "}
+          <a href={evidenceUrl("fraud-drill-3.md")} target="_blank" rel="noreferrer">
+            evidence/fraud-drill-3.md
+          </a>
+          .
+        </p>
+      </Section>
+    </>
+  );
+}

@@ -1,15 +1,23 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { TOUR, routeParam, routePath } from "../src/tour.ts";
+import { REQUIREMENTS, TOUR, routeParam, routePath } from "../src/tour.ts";
 
 const app = readFileSync(new URL("../src/App.tsx", import.meta.url), "utf8");
 const routes = [...app.matchAll(/path: "([^"]+)"/g)].map((m) => m[1]);
+/** The masthead's pages: the NAV list of App.tsx. */
+const nav = [...(app.match(/const NAV = \[([\s\S]*?)\] as const;/)?.[1] ?? "").matchAll(/path: "([^"]+)"/g)].map((m) => m[1]);
 
 describe("the judge tour", () => {
-  it("covers the six requirements once each, in the fest's terms", () => {
-    expect(TOUR.map((s) => s.requirement)).toEqual([
-      "ML-KEM data protection", "ML-DSA-signed batches", "Verified settlement receipt", "Watchtower", "Withdrawal", "Threat model",
-    ]);
+  it("covers the six requirements and the STARK once each, in the fest's terms, in at most four steps", () => {
+    expect(TOUR.length).toBeLessThanOrEqual(4);
+    const covered = TOUR.flatMap((s) => s.covers);
+    expect([...covered].sort()).toEqual([...REQUIREMENTS].sort());
+  });
+
+  it("has at most five pages in the masthead, and every tour step is on one of them", () => {
+    expect(nav.length).toBeGreaterThan(0);
+    expect(nav.length).toBeLessThanOrEqual(5);
+    for (const s of TOUR) expect(nav).toContain(routePath(s.route));
   });
 
   it("sends every step to a page the app has, with a proof link", () => {

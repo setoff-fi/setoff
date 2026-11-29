@@ -1,4 +1,4 @@
-// The judge tour panel: six steps, one per requirement. It moves the app to the page that proves the requirement and
+// The judge tour panel: four steps over the six requirements and the netting STARK. It moves the app to the page that proves the requirement and
 // brings the proof into view. The step survives reloads within the tab (sessionStorage).
 import { useCallback, useEffect, useRef, useState } from "react";
 import { TOUR, routePath } from "./tour.ts";
@@ -133,7 +133,7 @@ export function Tour() {
           </button>
         ) : (
           <span className="tour-count">
-            Requirement {step + 1} of {TOUR.length} · {s.requirement}
+            Step {step + 1} of {TOUR.length} · {s.requirement}
           </span>
         )}
         {mini && nav}
