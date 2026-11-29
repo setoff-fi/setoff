@@ -3,8 +3,8 @@
   "evmChainId": 9800,
   "rollupId": "setoff-1",
   "rollupCreatedHeight": 10915679,
-  "clearingCourt": "0x9f4ab698bc49af261aec930a070ab687a6d5d535",
-  "clearingCourtDeployTx": "0x8e0d5e569973882563e75234fb2c3a47c0889d9852a261be9f608259421f49f1",
+  "clearingCourt": "0x0c5cd829c6d65dbcf01bce0a826f085a10928e26",
+  "clearingCourtDeployTx": "0x423d4859b2d48a8c53f2a81bb9cb77bcfa5cc295511552a43584627e7a0f4cc7",
   "clearingCourtParams": {
     "disputeWindow": 4200,
     "withdrawalDelay": 4200,
@@ -12,7 +12,7 @@
     "watchtowers": 3,
     "quorum": 2,
     "firstEpoch": 13,
-    "version": "v5 (v4's red-team fixes plus firstEpoch, one slash per epoch, per-payment locks, three watchtowers)"
+    "version": "v6 (lock and claim require NettingVerifier.proven; v5's firstEpoch, one slash per epoch, per-payment locks, pinned keys)"
   },
   "retiredClearingCourt": {
     "address": "0x00aeb54b291ff49d92b920b798f7513521a8d847",
@@ -102,7 +102,8 @@
       "member-a": "0xc1a924ebcfdbdf1a4543c62332e6a707bb64776dc61a20914a64beeac56a15fa",
       "member-b": "0x7982a9d76ca82d95f551e017c836d0c44213a73b35564c6fab8f468acaad6ce0",
       "member-c": "0xdc16b7991ec4b88ed43178b009bc727e32ce7cfe65836a7a1c7ef1a9faae0df4"
-    }
+    },
+    "note": "court v5 (epochs 13 until v6's first epoch); lock/claim without the netting proof, NettingGate in front of it"
   },
   "anchorVerifierV2": {
     "address": "0x0fcb82042b2faa232cfe66c269dd62844cb44ded",
@@ -123,6 +124,33 @@
     "address": "0x546c46b64acec2e8f7b3b4f29ed5e4109f8d0a3b",
     "deployTx": "0x7caf7e7b834a5692b55467317a8ad28cedd100791c768248ac32c6548ce42604",
     "court": "0x9f4ab698bc49af261aec930a070ab687a6d5d535",
-    "note": "forwards ClearingCourt lock/claim only for netting-proven statements"
+    "note": "forwards ClearingCourt lock/claim only for netting-proven statements",
+    "retired": "court v6 requires the proof itself; the gate stays in front of court v5 only"
+  },
+  "clearingCourtV6": {
+    "address": "0x0c5cd829c6d65dbcf01bce0a826f085a10928e26",
+    "deployTx": "0x423d4859b2d48a8c53f2a81bb9cb77bcfa5cc295511552a43584627e7a0f4cc7",
+    "block": 10959355,
+    "gasUsed": "3769203",
+    "firstEpoch": 25,
+    "watchtowers": [
+      "0xb90e430b5984d97b6f9695d365ae44a83982ab50",
+      "0xf9769fd36058bdde2694ff2abae5fde964519c90",
+      "0xdd9b4b26bc7fc3eccfe2dc5db8c3dee3a7488d16"
+    ],
+    "watchtowerRoles": [
+      "watchtower-3",
+      "watchtower-4",
+      "watchtower"
+    ],
+    "quorum": 2,
+    "nettingVerifier": "0x49e3f5bddb228d510a94b7311426dc5302b9d4b1",
+    "bondTx": "0x2fde55106171568606650ea53e14082c057320f69609bb7022a6d58ca7684ae8",
+    "margins": {
+      "member-a": "0xda08bc8417769493b2fb3fb76f22e6d7f19224282462527e40b3448973b0cefd",
+      "member-b": "0x88aa884fb92c1657a1355bab27a8fcacbe2374874115e6a5eb86c9592628dd28",
+      "member-c": "0x274613d0d0831a3d0b9b914b9b37f0b27cfeeda0999a3dfda71b585c96bb9930"
+    },
+    "note": "court v6: lock and claim revert (NettingNotProven) unless NettingVerifier.proven(sha256(statement)); v5 rules kept"
   }
 }
