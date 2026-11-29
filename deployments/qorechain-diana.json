@@ -522,6 +522,38 @@
         "creator": "0x833fd3c33f2be2eddd747c75e9577a71cc6e1345"
       }
     ],
-    "note": "WatchtowerBond: open, slashable bonds for rollup watchers; ML-DSA-87 attestations SETOFF/v1/attest | chain | rollup | batch | stateRoot | verdict (pqcVerify against the key pqcKeyStatus returned at the first bond, possession proven); slashed by anyone for equivocation or for contradicting the creator's anchor (AnchorVerifier / AnchorRegistry); 10% to the reporter, 90% to 0x…dEaD; signed unbonding after 3 days, slashable until paid"
+    "note": "WatchtowerBond: open, slashable bonds for rollup watchers; ML-DSA-87 attestations SETOFF/v1/attest | chain | rollup | batch | stateRoot | verdict (pqcVerify against the key pqcKeyStatus returned at the first bond, possession proven); slashed by anyone for equivocation or for contradicting the creator's anchor (AnchorVerifier / AnchorRegistry); 10% to the reporter, 90% to 0x…dEaD; signed unbonding after 3 days, slashable until paid",
+    "bonds": {
+      "watchtower-3": {
+        "address": "qor1hy8yxz6esnvhkmukjhfkttjy4quc926sqyeldr",
+        "evm": "0xb90e430b5984d97b6f9695d365ae44a83982ab50",
+        "qor": 50,
+        "fundTx": "740062C46CCC098A284F2B090B91B4C0D00B8DC776E68974DE64DEB3C70CB513",
+        "bondTx": "0x7c0165c116ae23e4725a2bd0b8ecc564a8f349ecd8c5f88164a844f0f1784821",
+        "block": 10979894,
+        "gasUsed": "300000",
+        "keyHash": "0xddb30cbcdeaac6be9204e93212959e9033b597580d100d1e8c5c7b01c79fb7ac"
+      },
+      "watchtower-4": {
+        "address": "qor1l9mfl5mqtz7auf55lu4t4e0aa9j9r8yszyw86h",
+        "evm": "0xf9769fd36058bdde2694ff2abae5fde964519c90",
+        "qor": 50,
+        "fundTx": "F07C89D8E8A9B656638D002D2D79C42FC16BA47441CCA7D4F9D21E0DEB6905DF",
+        "bondTx": "0x8e7d8dd2b87a76157149d9d53dde721986601ff750be536e5b490415e65394cf",
+        "block": 10979907,
+        "gasUsed": "300000",
+        "keyHash": "0x354490a64809576e870376f5fdc88f916927b5eff26945811668f6a7ef7c8cbb"
+      },
+      "watchtower-ci": {
+        "address": "qor1604alu0kh9xe37yvay4cvmcx8q6xc0q4lhh6z5",
+        "evm": "0xd3ebdff1f6b94d98f88ce92b866f0638346c3c15",
+        "qor": 40,
+        "fundTx": "06DEE94EDF1DDF2912869CED792B64175200548963FBBD1E491C54AE00DB5DB4",
+        "bondTx": "0x0f6ce34806ccd7bfdde2bfb14aff2e7cde6652d23f9b7a264f14881a55f4fac1",
+        "block": 10979919,
+        "gasUsed": "300000",
+        "keyHash": "0xc0fe248998e8a2675fed70bb9f2e4f90c6e740e48ce0c6bf7ea67c45b056cfe3"
+      }
+    }
   }
 }
