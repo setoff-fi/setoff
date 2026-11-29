@@ -40,7 +40,7 @@ jobs:
       - run: pip install dilithium-py==1.5.1
       - run: python -m unittest discover -s tools -p 'test_*.py'
       - run: python tools/independent_check.py
-      - run: python tools/stark_verify.py --all
+      - run: python tools/stark_verify.py --all --latest=6
   bytecode:
     # The deployed contracts run exactly the code in this repository.
     runs-on: ubuntu-latest

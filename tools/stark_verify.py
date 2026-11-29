@@ -1139,6 +1139,14 @@ def main(argv):
             targets.append(("epoch", int(a), recs[int(a)]))
         else:
             targets.append(("file", Path(a), None))
+    # --latest=N (CI): keep the N most recent proven epochs and the first one, so the run stays short as the daemon
+    # proves an epoch every 30 minutes; the tampered and malicious checks are always kept.
+    latest = next((int(f.split("=", 1)[1]) for f in flags if f.startswith("--latest=")), None)
+    if latest:
+        epochs = sorted({x for k, x, _ in targets if k == "epoch"})
+        keep = set(epochs[-latest:]) | set(epochs[:1])
+        targets = [t for t in targets if t[0] != "epoch" or t[1] in keep]
+        print(f"--latest={latest}: verifying epochs {sorted(keep)} of {len(epochs)} proven")
     for name in ("onchain-malicious-v2.json", "onchain-malicious-v3.json", "onchain-malicious-v4.json"):
         mal = ROOT / "evidence/stark" / name
         if "--all" in flags and mal.exists():
