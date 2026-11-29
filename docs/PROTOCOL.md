@@ -52,7 +52,7 @@ Every Setoff post is `"STF1" | kind u8 | body`. Anything else in the inbox is ei
 | 9 | `PROOF` | operator | `proof | sig` (§3.12) |
 | 10 | `COSIGN2` | member | `addr member | H(statement) | C[32] | members[80] | imageId[32] | sig` (§3.5, court v7) |
 | 11 | `NETPROOF` | operator | `netproof | sig` (§3.13): the commitment C the operator announces, before co-signatures |
-| 12 | `COSIGN3` | member | `addr member | H(statement) | C[32] | members[160] | imageId[32] | sig` (§3.5, court v8) |
+| 12 | `COSIGN3` | member | `addr member | H(statement) | C[32] | members[160] | imageId[32] | sig` (§3.5, courts v8 and v9) |
 
 One post per member is used for epoch keys because a `qledger-v1` post is at most 6 KiB and an ML-KEM-1024 entry
 costs 1,632 bytes per recipient.
@@ -139,16 +139,16 @@ plan (court v7 checks the debtor's) and its attestation of C (NettingVerifierV2 
 tag `SETOFF/v1/cosign2` and the length (213 bytes against 68) keep it distinct from the v4 form, which court v7
 refuses. Readers keep reading kinds 5 and 10.
 
-**Court v8 (from epoch 35): cosign3.**
+**Courts v8 and v9 (from epoch 35; v9 from epoch 37): cosign3.**
 
 ```
 cosign3 = "SETOFF/v1/cosign3" | addr court | H(statement) | C[32] | members[8] (8 × 20 bytes) | imageId[32]
 ```
 
-cosign2 for NettingVerifierV3's eight member slots: the same fields and the same rules, with `members` the opening's
+cosign2 for the eight member slots of NettingVerifierV3 and V4: the same fields and the same rules, with `members` the opening's
 trading members in opening order zero-padded to 8, and capacity 64 obligations and 8 trading members (§3.13). A member
 co-signs only an epoch within that capacity. The tag and the length (293 bytes) keep it distinct from cosign2 and from
-the v4 form; court v8 refuses both. Posted as kind 12; readers read kinds 5, 10 and 12.
+the v4 form; courts v8 and v9 refuse both (`court` is the court the epoch is enforced in). Posted as kind 12; readers read kinds 5, 10 and 12.
 
 ### 3.6 Payment attestation
 
@@ -364,7 +364,20 @@ does not verify STARKs natively, and no Solidity verifier for these receipts exi
 `evidence/stark-netting.md` for the estimate). Readers that predate kind 9 ignore it.
 ### 3.13 Netting proof (honest-verifier zero-knowledge STARK, verified on chain)
 
-**Since court v8 (epoch 35): NettingVerifierV3, up to 8 trading members and 64 obligations.**
+**Since court v9 (epoch 37): NettingVerifierV4.** [`NettingVerifierV4`](../contracts/src/NettingVerifierV4.sol) is
+NettingVerifierV3 (below: 8 members, 64 obligations, cosign3, every rule) on
+[`NettingStarkV4`](../contracts/src/NettingStarkV4.sol): (a) every trace leaf is `keccak256(salt ‖ row)` and every
+(H, R) leaf `keccak256(salt ‖ H ‖ R)`, the 256-bit salt opened with the values at queried positions only; (b) 120 query
+positions, distinct (a repeat is redrawn from the next transcript word); (c) seed =
+`"SETOFF/v4/stark-netting" ‖ paramDigest ‖ chainid ‖ address(verifier) ‖ H(statement) ‖ C ‖ count ‖ nets[8] ‖
+members[8]`, so a proof verifies at one deployment only. Proof: 27,045 words (165 + 120 × 224; per query the trace
+salt, the row, its path, the (H, R) salt, H, R, its path, the FRI layers). Security: 386 / ≈ 205 classically, 193 /
+≈ 102.5 in the QROM before the cap, **128 / 128 classical and 85 / 85 in the QROM** capped by Keccak-256 (BHT). Zero
+knowledge: honest-verifier, statistical in the random-oracle model, with salted commitments (the argument is in
+`evidence/stark-onchain.md`); 242 evaluations per column ≤ 4096 random rows. Court v9 is the same `ClearingCourt`
+source; cosign3 names it.
+
+**Court v8 (epochs 35–36): NettingVerifierV3, up to 8 trading members and 64 obligations.**
 [`NettingVerifierV3`](../contracts/src/NettingVerifierV3.sol) is NettingVerifierV2 (below) on a larger AIR, with every
 v2 rule kept: every listed member's co-signature (cosign3, §3.5, over C and the eight ordered member slots) checked with
 `pqcVerify` against pinned keys, the operator's signature over the statement bytes, scope, count and plan, then the
