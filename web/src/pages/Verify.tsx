@@ -7,6 +7,19 @@ import { LIVE_COURT, LIVE_VERIFIER } from "../deployment.ts";
 import { shortHash } from "../format.ts";
 import { Section } from "../ui.tsx";
 import { LatestProofCheck } from "./Proofs.tsx";
+import numbers from "../../../docs/numbers.json";
+
+/**
+ * The honest limits the judge checks, in the words `npm run docs:numbers` generated from the chain (JUDGES.md, Honest
+ * limits 1 and 4): who posts the obligations, and how every net payment settled.
+ */
+const chain = numbers.chain as { settlement?: { text?: string }; posting?: { text?: string; since?: number } };
+export const LIMIT_LINES: string[] = [
+  chain.posting?.since !== undefined
+    ? `The operator reads every obligation (it computes the proof); ${chain.posting.text}, and members co-sign only a statement that includes every obligation they sent or received.`
+    : "The operator reads every obligation, and nothing on chain shows that it relayed all of them.",
+  `A claim pays only what the margin holds, and a posted transfer is not always applied by qledger: ${chain.settlement?.text ?? "see npm run judge"}.`,
+];
 
 interface Row {
   req: string;
@@ -202,6 +215,14 @@ export function Verify() {
           </a>
           .
         </p>
+        <p className="muted req-foot">
+          Limits, as <code>npm run judge</code> reads them from the chain:
+        </p>
+        <ul className="muted req-foot req-limits">
+          {LIMIT_LINES.map((l) => (
+            <li key={l.slice(0, 24)}>{l}</li>
+          ))}
+        </ul>
       </Section>
     </>
   );
