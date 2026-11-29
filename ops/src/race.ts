@@ -21,6 +21,7 @@ import { createHash } from "node:crypto";
 import { CHAIN_ID, REST, client, connect } from "./chain.ts";
 import { roleSeed, type Role } from "./keys.ts";
 import { log } from "./util.ts";
+import { rawFetch } from "./fetch-retry.ts";
 
 /** Every consensus RPC we can broadcast to (comma-separated FLEET_RPCS); the public one by default. */
 export const RPCS = (process.env.FLEET_RPCS ?? client.network.endpoints.rpc).split(",").map((s) => s.trim()).filter(Boolean);
@@ -135,7 +136,7 @@ export async function broadcastAll(bytes: Uint8Array): Promise<BroadcastResult> 
   const tx = Buffer.from(bytes).toString("base64");
   const t0 = Date.now();
   const one = async (rpc: string): Promise<BroadcastResult> => {
-    const r = await fetch(rpc, {
+    const r = await rawFetch(rpc, {
       method: "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "broadcast_tx_sync", params: { tx } }),

@@ -40,4 +40,5 @@ globalThis.fetch = async (input: RequestInfo | URL, init?: RequestInit): Promise
     delay = Math.min(delay * 2, 15_000);
   }
 };
-export {};
+/** The unspaced fetch, for the rare broadcast that must not queue behind polling (a challenge in a race). */
+export const rawFetch = original;
