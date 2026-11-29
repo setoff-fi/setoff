@@ -11,12 +11,12 @@ const dep = JSON.parse(readFileSync(`${root}deployments/qorechain-diana.json`, "
 const rpc = createPublicClient({ transport: http("https://evm-testnet.qore.host") });
 
 const targets: [string, string][] = [
-  ["ClearingCourt (v5)", dep.clearingCourt],
+  ["ClearingCourt (v6)", dep.clearingCourt],
   ["AnchorVerifier", dep.anchorVerifier?.address],
   ["AnchorRegistry", dep.anchorRegistry?.address],
   ["NettingVerifier", dep.nettingVerifier?.address],
 ];
-const artifactOf: Record<string, string> = { "ClearingCourt (v5)": "ClearingCourt", AnchorVerifier: "AnchorVerifier", AnchorRegistry: "AnchorRegistry", NettingVerifier: "NettingVerifier" };
+const artifactOf: Record<string, string> = { "ClearingCourt (v6)": "ClearingCourt", AnchorVerifier: "AnchorVerifier", AnchorRegistry: "AnchorRegistry", NettingVerifier: "NettingVerifier" };
 
 function strip(code: string, refs: Record<string, { start: number; length: number }[]>) {
   const b = Buffer.from(code.replace(/^0x/, ""), "hex");
