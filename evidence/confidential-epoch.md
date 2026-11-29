@@ -20,8 +20,9 @@ published observer key, `npm run verify` reports them as not readable.
 
 ## Padding: one size for every sealed obligation (from epoch 14)
 
-Before epoch 14 a sealed obligation's size followed its memo length; from epoch 14 the plaintext is padded to 5,120
-bytes, so every sealed post has the same size. Read back from the inbox:
+Before epoch 14 a sealed obligation's size followed its memo length (epochs 1 to 13 were sealed unpadded, and those
+sizes stay on chain: epoch 1's sealed obligation `3EEB1806…B5C3` is 4,850 bytes); from epoch 14 the plaintext is padded
+to 5,120 bytes, so every sealed post has the same size (5,223 bytes). Read back from the inbox:
 
 ```
 epoch 12: sealed post sizes 4850, 4848, 4849, 4841, 4847

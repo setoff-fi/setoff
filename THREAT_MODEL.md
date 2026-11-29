@@ -112,4 +112,5 @@ segments) grow with the number of obligations, so they show roughly what `count`
 What stays private in a confidential epoch: every obligation's counterparties, amount and memo, so the gross flows and
 who traded with whom beyond the net. When an epoch has very few obligations, the net plan narrows the possibilities (two
 obligations between three members leave only a handful of graphs), so small epochs leak more than large ones. Sealed
-posts are padded to one size since epoch 14; sealing the opening is the next step.
+posts are padded to one size since epoch 14 (epochs 1 to 13 were not: their post sizes follow the memo lengths, LIMITS
+§18); sealing the opening is the next step.

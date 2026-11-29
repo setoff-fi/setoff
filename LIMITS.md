@@ -121,5 +121,10 @@ bug.
     the first version of the operations daemon logged its obligations in `evidence/operations.jsonl` and drew amounts
     from a public seeded generator, so they could be rebuilt from the code. The log now keeps only counts and the net
     plan for confidential epochs (the line was redacted, but it remains in the git history), and amounts come from
-    `crypto.randomBytes`. The current number of demo and confidential epochs, read from the chain, is in
-    [`EVIDENCE.md`](EVIDENCE.md#counts).
+    `crypto.randomBytes`.
+18. **Sealed posts were not padded before epoch 14.** From epoch 14 every sealed obligation's plaintext is padded with
+    zeros to 5,120 bytes, so every sealed post has one size (5,223 bytes on chain) and its size says nothing about the
+    memo. Epochs 1 to 13 were sealed unpadded, so their post sizes follow each memo's length: the sealed obligation
+    cited as JUDGES tx 5 (`3EEB1806…B5C3`, epoch 1) is a 4,850-byte post, and epochs 12 and 13 range from 4,841 to
+    4,898 bytes ([`evidence/confidential-epoch.md`](evidence/confidential-epoch.md#padding-one-size-for-every-sealed-obligation-from-epoch-14)).
+    Those sizes stay on chain.
