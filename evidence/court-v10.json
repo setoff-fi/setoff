@@ -114,6 +114,39 @@
     "1795979510"
    ],
    "revertData": "0x14a30b86000000000000000000000000000000000000000000000000000000006b0c78f6"
+  },
+  "disprove-47-0": {
+   "epoch": 47,
+   "index": 0,
+   "claimId": "0xecc5e3e71bffa394ea718df216e064825480df57848f32da5371da4957af3f06",
+   "batchIndex": "80",
+   "paidMessage": "0x5345544f46462f76312f7061696481b4821feb2a02325e1eb8947ba9985207504b4474047ccbce2cadadf2c54ac8000000000000000050",
+   "attestations": [
+    {
+     "watchtower": "watchtower-3",
+     "address": "qor1hy8yxz6esnvhkmukjhfkttjy4quc926sqyeldr",
+     "inboxSeq": "1465"
+    },
+    {
+     "watchtower": "watchtower-4",
+     "address": "qor1l9mfl5mqtz7auf55lu4t4e0aa9j9r8yszyw86h",
+     "inboxSeq": "1468"
+    }
+   ],
+   "tx": "0x17b18cbc724aedb9e84abe00a97e5436b2059b4a7dd3fc49c78287784f686444",
+   "block": "10985088",
+   "time": 1795978813,
+   "gasUsed": "1500000",
+   "events": [
+    {
+     "name": "ClaimDisproved",
+     "args": {
+      "claimId": "0xecc5e3e71bffa394ea718df216e064825480df57848f32da5371da4957af3f06",
+      "batchIndex": "80",
+      "by": "0xf0bB13b306Db54a66c6289a5B6C3189848875080"
+     }
+    }
+   ]
   }
  }
 }
