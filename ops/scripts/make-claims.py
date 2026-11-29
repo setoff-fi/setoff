@@ -219,7 +219,7 @@ V7 = "0x815ccb6498c58b9ef67ea8bec1a542cd9ded1a37"
 NV2 = "0xa1dda7ed9f0a4af7b1c42f59e11c0e082321b733"
 PROBE2 = "0x7ebb1a18c9af5a2b34c7a21a55d75041ce8089f6"
 PROVE2 = "proveStaged(bytes,address[4],int256[4],uint256,bytes,bytes[4],bytes32)"
-e("receipt", "NettingVerifierV2 deployed: STARK with 80 queries and 26 bits (133 bits conjectured, ≈ 73 proven in the QROM), every listed member's ML-DSA-87 cosign2 over C and the member order required, bound to court v7",
+e("receipt", "NettingVerifierV2 deployed: STARK with 80 queries and 26 bits (128 bits classically; ≈ 73 against a quantum adversary as a heuristic, the classical proven term halved), every listed member's ML-DSA-87 cosign2 over C and the member order required, bound to court v7",
   "0x2a36bd10afdaeb3927931ba8811c75b2f012ebbeca63b24a9c86f2cefa94dc31", "stark-onchain.md", None, None)
 e("court", "Court v7 deployed: v6 with NettingVerifierV2 (which must name it, same operator, chain and rollup); the debtor's co-signature is the verifier's cosign2, firstEpoch 29",
   "0x982a6d0e9957eb397b3ea6cfa68bab12ae69f5efe3060f3a502dc0237fce8026", "stark-onchain.md", None, None)
@@ -231,7 +231,7 @@ e("receipt", "Confidential epoch 29 netting proven by NettingVerifierV2: the v2 
   "0x3d2569bb1c3dac6c4bd12d07b8e79f05428947fd24b6f3d9c29133b9c31c7146", "stark-onchain.md", NV2, PROVE2, ("NettingProven", {"epoch": "29", "count": "6"}))
 e("court", "Court v7 then locks epoch 29's payment 0 with the debtor's cosign2 read from the verifier's record",
   "0x64b30aafd4701221e2e891f38d7d2752488ff1dfc23b29c128124d62c3d62ead", "stark-onchain.md", V7, LOCK, ("MarginLocked", {"index": "0", "statementHash": "0x73c2748c003f404dc6bff088b58decef837263554aeb43aa1873e9a623985157"}))
-e("receipt", "A malicious prover's v2 proof (consistently committed, one constraint violated), signed by the operator and all three members, refused by the STARK on chain: InvalidProof recorded by ProofProbeV2",
+e("receipt", "A consistently committed false statement (nets forged by 1 uqor, one constraint violated), signed by the operator and all three members, refused by NettingVerifierV2 at the constraint check: InvalidProof recorded by ProofProbeV2",
   "0xa3681998aec8df024ab5658984b872de81dac4efbccdd4716625b02da11fc332", "stark-onchain.md", PROBE2,
   "probe(bytes,address[4],int256[4],uint256,bytes,bytes[4],bytes32)", ("ProveRefused", {"selector": INVALID_PROOF}))
 
@@ -243,7 +243,7 @@ NV4 = "0x5cc1176773e7af06d8573ec62d66181fc9182b2b"
 PROBE4 = "0x23dc5b4519b50771493b7133b8fb823dc215d9af"
 PROVE3 = "proveStaged(bytes,address[8],int256[8],uint256,bytes,bytes[8],bytes32)"
 PROBE3_FN = "probe(bytes,address[8],int256[8],uint256,bytes,bytes[8],bytes32)"
-e("receipt", "NettingVerifierV3 deployed: the netting STARK for up to 8 trading members and 64 obligations per epoch (audit M-1), v2's 80 queries and 26 bits, every listed member's cosign3 over C and the eight ordered slots required, bound to court v8",
+e("receipt", "NettingVerifierV3 deployed: the netting STARK with a capacity of 8 trading members and 64 obligations per epoch (audit M-1; Foundry-tested, used on chain with 3 members), v2's 80 queries and 26 bits, every listed member's cosign3 over C and the eight ordered slots required, bound to court v8",
   "0x5f071d9e122e19ca40d0af00eea157cea2b031f237de0a524427770e95a63ae8", "stark-onchain.md", None, None)
 e("court", "Court v8 deployed: the ClearingCourt source with NettingVerifierV3 (which must name it), the debtor's cosign3 from the verifier's record, firstEpoch 35",
   "0x302a80faa4958182be8e8e92114618de035b8127bd7706b440683f3b5b4eb67f", "stark-onchain.md", None, None)
@@ -257,13 +257,13 @@ e("receipt", "Epoch 35, 20 obligations, netting proven by NettingVerifierV3: the
   "0xbe0143f8951040bc3e717b2be293461211fa9e6afed3ff7046edb192dfc8aa8b", "stark-onchain.md", NV3, PROVE3, ("NettingProven", {"epoch": "35", "count": "20"}))
 e("court", "Court v8 then locks epoch 35's payment 0 with the debtor's cosign3 read from the verifier's record",
   "0x2d6fca1f14a294589ab5ed45e5f405d5a771a52885f734dad41b661b1f819708", "stark-onchain.md", V8, LOCK, ("MarginLocked", {"index": "0", "statementHash": "0x73cacbfe4b2d6b92e219d0692f64ecf910d38b9d592f7826eebad9a7c55ed9e6"}))
-e("receipt", "NettingVerifierV4 deployed: v3's AIR with salted Merkle leaves, 120 distinct queries (≈ 102.5 proven QROM FRI bits, capped at 85 by Keccak-256) and its chain id and address in the seed, bound to court v9",
+e("receipt", "NettingVerifierV4 deployed: v3's AIR with salted Merkle leaves, 120 distinct queries (128 bits classically; quantum heuristic: the classical proven FRI term halved, ≈ 102.5, capped at ≈ 85 by Keccak-256) and its chain id and address in the seed, bound to court v9",
   "0xca00649deb2eea81cf34aadbe87e4f1dd8c57eb4cc0d9ab2673afcf3e4a40c71", "stark-onchain.md", None, None)
 e("court", "Court v9 deployed with NettingVerifierV4, firstEpoch 37",
   "0xdca1b1f465962b5fafd117c31146dc04c788a1133f90ec5de2e3692c3307d9d6", "stark-onchain.md", None, None)
 e("court", "Court v9 refuses confidential epoch 37's lock before its netting is proven",
   "0xa67f7a1717ddd8ded9180bf0d441fda82b84cff493e31dcd149562e88069e292", "stark-onchain.md", V9, LOCK, reverted=True)
-e("receipt", "A tampered v4 proof of epoch 37, statement not yet proven, refused by the STARK: InvalidProof recorded by ProofProbeV4",
+e("receipt", "A one-word tamper of epoch 37's v4 proof, statement not yet proven, refused at the first Merkle path: InvalidProof recorded by ProofProbeV4",
   "0xfb7b003e1a9fcde04d6edbe5e03ed0d06f39fd35da74e046bf40845915cea40f", "stark-onchain.md", PROBE4, PROBE3_FN, ("ProveRefused", {"selector": INVALID_PROOF}))
 e("receipt", "Confidential epoch 37, 18 obligations, netting proven by NettingVerifierV4 (salted leaves, 120 distinct queries, bound to its address) with all three members' cosign3, 21.4M gas",
   "0x5b425ebe8575c4d9cffbb06923c0bdf6bb55978c021954f9481ab4628e202af2", "stark-onchain.md", NV4, PROVE3, ("NettingProven", {"epoch": "37", "count": "18"}))

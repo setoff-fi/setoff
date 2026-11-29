@@ -19,7 +19,7 @@ Measured at native height 10,972,711 (EVM block 10,972,711), 2026-11-29 13:57 UT
 | Withdrawals executed on L1 | 32 `MsgExecuteWithdrawal` for `setoff-1` |
 | ClearingCourt v9 (live) | `lock`/`claim` only for netting-proven statements; bond 300 QOR; margins member-a 40, member-b 40, member-c 40 QOR; 2-of-3 watchtowers; `firstEpoch` 37 |
 | Fleet audit | 2,263/2,263 batches of 16 qledger-v1 rollups reproduced (2,235 of 15 other rollups), 2026-11-28T20:01 UTC ([audit](../evidence/fleet-audit.md)) |
-| Claims | 89/89 hold at height 10,971,406, 2026-11-29 13:25 UTC ([PROOF.md](../PROOF.md)) |
+| Claims | 89/89 hold at height 10,973,190, 2026-11-29 14:09 UTC ([PROOF.md](../PROOF.md)) |
 | Tests (declared in the test files) | core 57, ops 6, web 71, contracts 284 (Foundry), tools 38 (Python); 456 in all |
 
 <!-- numbers:end -->
