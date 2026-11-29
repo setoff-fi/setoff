@@ -119,7 +119,7 @@ n("court", "The relayer's EVM window is scoped to the court (MsgOpenEVMWindow wi
   "EA499DE6BFC72A4ACB6E579F450A20C67494A7F585977E6C45744FFD67626D57", "court.md", PQC + "MsgOpenEVMWindow", RELAYER)
 e("court", "ClearingCourt v2 deployed (dispute window 4,200 s, longer than the 3,600 s challenge window)",
   "0xe4439fc42a5633660c62527d2f78bcac095bdda932177f7b4ac36c01d67183d7", "court.md", None, None)
-e("court", "member-c claims member-b's unpaid 5 QOR (operator's statement + member-b's co-signature, ML-DSA-87)",
+e("court", "The relayer submits member-c's claim on member-b's unpaid 5 QOR (anyone may submit; the contract pays member-c): operator's statement + member-b's co-signature, ML-DSA-87",
   "0xffc5a5b01ec59760273f6ef2827b623d5d58cc8961a7180f9944b370ff05074f", "court.md", V2, "claim(bytes,bytes,bytes,uint8)")
 n("court", "The watchtower attests (signed PAID) member-a's epoch 2 payment in finalized batch 3",
   "415BA61203A96FF8CD182F9305B1E94E263490815D57B4653CEACE49985D25AD", "court.md", "MsgPostRollupData", WT, kind=6)
@@ -356,7 +356,7 @@ e("receipt", "Demo epoch 47 (member-d, member-e, member-f, 3 obligations) nettin
   "0xfc61178f7bbce5d43cf3e739d5693e139098af29e4f81ef35fef7f77d25f51ea", "court-v10.md", NV5, PROVE5, ("NettingProven", {"epoch": "47", "count": "3"}))
 e("court", "A false claim opened on court v10: epoch 47's payment 0, which member-f paid before settleBy",
   "0xe0a4c095de65468d996b883fc098530fe03da132ed31f793446aad10296b0492", "court-v10.md", V10, CLAIM, ("ClaimOpened", {"statementHash": D47, "index": "0", "debtor": MEMBER_F_EVM, "amountWei": "1250000000000000000"}))
-e("court", "member-e claims member-d's unpaid 2.5 QOR on court v10 (epoch 47's payment 1, past settleBy)",
+e("court", "The relayer submits member-e's claim on member-d's unpaid 2.5 QOR on court v10 (anyone may submit; the contract pays member-e): epoch 47's payment 1, past settleBy",
   "0x210c55df9e1e5a72758ba4443643f5b269d553ff790d5520dcc82aae80243e8e", "court-v10.md", V10, CLAIM, ("ClaimOpened", {"statementHash": D47, "index": "1", "debtor": MEMBER_D_EVM, "creditor": MEMBER_E_EVM, "amountWei": "2500000000000000000"}))
 e("court", "Court v10 refuses to execute member-e's claim inside its dispute window; RevertProbe records DisputeWindowOpen",
   "0x1dce78e9823479f36dd48941c25074b690b2b14276d24e618a042bb0581fb56e", "court-v10.md", RPROBE, RPROBE_FN, ("CallRefused", {"target": V10, "reason": "0x14a30b86"}))

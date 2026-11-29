@@ -427,7 +427,7 @@
   {
    "id": "C31",
    "requirement": "court",
-   "claim": "member-c claims member-b's unpaid 5 QOR (operator's statement + member-b's co-signature, ML-DSA-87)",
+   "claim": "The relayer submits member-c's claim on member-b's unpaid 5 QOR (anyone may submit; the contract pays member-c): operator's statement + member-b's co-signature, ML-DSA-87",
    "lane": "evm",
    "tx": "0xffc5a5b01ec59760273f6ef2827b623d5d58cc8961a7180f9944b370ff05074f",
    "evidence": "court.md",
@@ -2057,7 +2057,7 @@
   {
    "id": "C124",
    "requirement": "court",
-   "claim": "member-e claims member-d's unpaid 2.5 QOR on court v10 (epoch 47's payment 1, past settleBy)",
+   "claim": "The relayer submits member-e's claim on member-d's unpaid 2.5 QOR on court v10 (anyone may submit; the contract pays member-e): epoch 47's payment 1, past settleBy",
    "lane": "evm",
    "tx": "0x210c55df9e1e5a72758ba4443643f5b269d553ff790d5520dcc82aae80243e8e",
    "evidence": "court-v10.md",

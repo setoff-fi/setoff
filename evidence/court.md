@@ -21,7 +21,7 @@ operator's statement and the debtor's ML-DSA-87 co-signature.
 | Margin 40 QOR for member-b | `0xf3cefbcea7e8a24de242e39944c729204fc1498dbf3b4dc2d39dcb04076176ae` |
 | Margin 40 QOR for member-c | `0xbc49e2c3b3ef5651d48ed7092911f76f04078a1f470609d60bd7c0f52ddd1478` |
 | Equivocation slash (epoch 2) | `0x276fc5cd3d9ee62858d519d14043f3c94bdc6b5e62c46363b59b5d82051ad1e3` |
-| member-c claims member-b's unpaid 5 QOR (epoch 2, payment #0): operator's statement + member-b's co-signature, both ML-DSA-87, checked with `pqcVerify` | `0xffc5a5b01ec59760273f6ef2827b623d5d58cc8961a7180f9944b370ff05074f` |
+| the relayer submits member-c's claim on member-b's unpaid 5 QOR (epoch 2, payment #0; anyone may submit, the contract pays member-c): operator's statement + member-b's co-signature, both ML-DSA-87, checked with `pqcVerify` | `0xffc5a5b01ec59760273f6ef2827b623d5d58cc8961a7180f9944b370ff05074f` |
 | member-a requests a 15 QOR margin withdrawal, signed with its ML-DSA-87 key and carried by the relayer | `0x115929b7c2c01b344ee26f033159fa08b3d69076a137d03e1d2f01f62546e2f8` |
 
 Rejected by the court (simulated with `eth_call`, no transaction): a withdrawal of member-a's margin signed with

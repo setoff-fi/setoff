@@ -36,7 +36,7 @@ requirements and `npm run proof:check` re-reads every transaction cited in [`PRO
 - [`evidence/inbox/setoff-1.jsonl`](evidence/inbox/setoff-1.jsonl): the inbox archive, checked against every batch's data hash
 
 **Watchtower**
-- [`evidence/court-v10.md`](evidence/court-v10.md): court v10's first claims (demo epoch 47): member-d's unpaid 2.5 QOR claimed by member-e (`0x210c55df…3e8e`), executed from member-d's margin after the 4,200 s dispute window (`0x92e2f287…00b3`) and withdrawn to member-e (`0xe13b874b…2c58`); a false claim on member-f's paid payment cancelled by `watchtower-3` and `watchtower-4`'s PAID attestations, 2 of 4 seats (`0x17b18cbc…6444`); refused through `RevertProbe`: the claim before the proof (`NettingNotProven`, `0x54898365…e0c4`) and `execute` inside the dispute window (`DisputeWindowOpen`, `0x1dce78e9…b56e`)
+- [`evidence/court-v10.md`](evidence/court-v10.md): court v10's first claims (demo epoch 47): the relayer submitted member-e's claim on member-d's unpaid 2.5 QOR (`0x210c55df…3e8e`; anyone may submit, the contract pays member-e), executed from member-d's margin after the 4,200 s dispute window (`0x92e2f287…00b3`) and withdrawn to member-e (`0xe13b874b…2c58`); a false claim on member-f's paid payment cancelled by `watchtower-3` and `watchtower-4`'s PAID attestations, 2 of 4 seats (`0x17b18cbc…6444`); refused through `RevertProbe`: the claim before the proof (`NettingNotProven`, `0x54898365…e0c4`) and `execute` inside the dispute window (`DisputeWindowOpen`, `0x1dce78e9…b56e`)
 - [`evidence/fleet-audit.md`](evidence/fleet-audit.md): <!-- n:fleet.reproduced -->2,731/2,731<!-- /n --> batches of every qledger-v1 rollup reproduced (<!-- n:fleet.other -->2,660 of 2,660<!-- /n --> of the other rollups)
 - [`evidence/court.md`](evidence/court.md): payment attestations for a watchtower quorum (2 of 3 on court v5; court v10: 2 of 4); a lying watchtower refused (`QuorumNotMet`); epoch 17's equivocation slashed, 90% burned
 - [`evidence/watchtower-3.md`](evidence/watchtower-3.md): a watchtower with its own seed
@@ -76,10 +76,11 @@ Measured at native height 10,986,220 (EVM block 10,986,220), 2026-11-29 19:27 UT
 | Epochs opened | 49 (latest 49): 29 demo (readable with the published observer key), 20 confidential |
 | Daemon cycles logged | 28 in [`evidence/operations.jsonl`](evidence/operations.jsonl) (epochs 8–46) |
 | Net payments applied by qledger | 95 of 99 (268.56 of 283.56 QOR), inbox re-executed entry by entry; not applied: 5#0, 5#1, 6#0, 47#1; 19 paid late ([late payments](evidence/late-payments.md)) |
+| Fraud races on `setoff-1` | 13 batches rejected after a fraud proof: every forged batch is one of our drills; our watchers won 8 of 13, other watchers 5; since the gas-price ordering fix ours won 7 of 8 ([every race](evidence/fleet-races.md)) |
 | Withdrawals executed on L1 | 55 `MsgExecuteWithdrawal` for `setoff-1` |
 | ClearingCourt v10 (live) | `lock`/`claim` only for netting-proven statements; bond 300 QOR; margins member-a 40, member-b 40, member-c 40, member-d 17.5, member-e 20, member-f 20 QOR (total 297.5 QOR); 2-of-4 watchtowers; `firstEpoch` 43 |
 | Fleet audit | 2,731/2,731 batches of 16 qledger-v1 rollups reproduced (2,660 of 15 other rollups), 2026-11-29T15:56 UTC ([audit](evidence/fleet-audit.md)) |
 | Claims | 130/130 hold at height 10,986,219, 2026-11-29 19:27 UTC ([PROOF.md](PROOF.md)) |
-| Tests (declared in the test files) | core 68, ops 8, web 118, contracts 328 (Foundry), tools 41 (Python); 563 in all |
+| Tests (declared in the test files) | core 68, ops 10, web 121, contracts 328 (Foundry), tools 41 (Python); 568 in all |
 
 <!-- numbers:end -->
