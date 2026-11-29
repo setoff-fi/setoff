@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { LIVE_MEMBERS, readCourts, type CourtInfo, type CourtState } from "../court.ts";
-import { countdown, hashKey, weiToUqor, type ClaimRow } from "../courtModel.ts";
+import { claimCounts, countdown, hashKey, weiToUqor, type ClaimRow } from "../courtModel.ts";
 import { explorerAddress, POLL_MS } from "../config.ts";
 import { recordedThenLive, useChain, type Freshness } from "../data.tsx";
 import type { Source } from "../net.ts";
@@ -58,7 +58,8 @@ function ClaimStatusCell({ row, now, quorum }: { row: ClaimRow; now: number; quo
       <span>
         <span className="status finalized">Disproved</span>
         <span className="row-meta">
-          {" "}with {quorum > 1 ? `${quorum} watchtowers' attestations` : "the watchtower's attestation"} that the debtor paid (batch {String(s.batchIndex)}), <TxLink hash={s.tx} />
+          {" "}with {quorum > 1 ? `${quorum} watchtowers' attestations` : "the watchtower's attestation"} that the debtor paid (batch {String(s.batchIndex)})
+          {s.at !== undefined && <> at {timeLabel(iso(s.at))}</>}, <TxLink hash={s.tx} />
         </span>
       </span>
     );
@@ -66,9 +67,17 @@ function ClaimStatusCell({ row, now, quorum }: { row: ClaimRow; now: number; quo
     return (
       <span>
         <span className="status rejected">Executed</span>
+        {s.payout && <span className="status finalized">Paid out</span>}
         <span className="row-meta">
-          {" "}<Amount uqor={weiToUqor(s.paidWei)} /> taken from the debtor's margin
+          {" "}<Amount uqor={weiToUqor(s.paidWei)} /> taken from the debtor's margin{s.at !== undefined && <> at {timeLabel(iso(s.at))}</>}
           {s.shortfallWei > 0n && <>, <Amount uqor={weiToUqor(s.shortfallWei)} /> short</>}, <TxLink hash={s.tx} />
+          {s.payout ? (
+            <>
+              ; the creditor withdrew <Amount uqor={weiToUqor(s.payout.amountWei)} /> (withdrawOwed){s.payout.at !== undefined && <> at {timeLabel(iso(s.payout.at))}</>}, <TxLink hash={s.payout.tx} />
+            </>
+          ) : (
+            s.paidWei > 0n && <>; owed to the creditor until it is withdrawn</>
+          )}
         </span>
       </span>
     );
@@ -129,7 +138,7 @@ function Facts({ c }: { c: CourtState }) {
         <dt>Claims</dt>
         <dd>
           {c.claims.length}
-          <small>{c.claims.filter((x) => x.status.kind === "open").length} open</small>
+          <small>{claimCounts(c.claims)}</small>
         </dd>
       </div>
       <div>
@@ -308,6 +317,7 @@ function Claims({ c, now }: { c: CourtState; now: number }) {
               <div className="row-meta">
                 <TxLink hash={x.openTx} />
               </div>
+              <div className="row-meta">executable from {timeLabel(iso(x.unlockAt))}</div>
             </td>
             <td>
               <ClaimStatusCell row={x} now={now} quorum={c.quorum} />

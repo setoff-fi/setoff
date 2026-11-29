@@ -157,6 +157,16 @@ export interface CourtState {
 
 const ZERO_HASH = `0x${"0".repeat(64)}`;
 
+/** A court's decoded logs (viem's getContractEvents or parseEventLogs) as the court model reads them. */
+export function courtLogs(
+  raw: readonly { eventName?: unknown; args?: unknown; transactionHash?: string | null; blockNumber?: bigint | null; logIndex?: number | null; blockTimestamp?: bigint | null }[],
+): CourtLog[] {
+  return raw.map((l) => ({
+    eventName: String(l.eventName), args: (l.args ?? {}) as Record<string, unknown>, transactionHash: l.transactionHash ?? "", blockNumber: l.blockNumber ?? 0n,
+    logIndex: l.logIndex ?? undefined, blockTimestamp: l.blockTimestamp != null ? Number(l.blockTimestamp) : undefined,
+  }));
+}
+
 export async function readCourt(info: CourtInfo = COURTS[0], nowSec = Math.floor(Date.now() / 1000), source: Source = "auto"): Promise<CourtState> {
   const evmClient = evmClientFor(source);
   const read = <T,>(functionName: string, args: readonly unknown[] = []) =>
@@ -201,9 +211,7 @@ export async function readCourt(info: CourtInfo = COURTS[0], nowSec = Math.floor
     members = await Promise.all(MEMBERS.map(readMember));
   }
   const raw = await eventsSince(info.fromBlock, (fromBlock, toBlock) => evmClient.getContractEvents({ address: info.address, abi: clearingCourtAbi, fromBlock, toBlock }), source);
-  const logs: CourtLog[] = raw.map((l) => ({
-    eventName: l.eventName as string, args: (l.args ?? {}) as Record<string, unknown>, transactionHash: l.transactionHash ?? "", blockNumber: l.blockNumber ?? 0n,
-  }));
+  const logs = courtLogs(raw);
   return {
     info, operator: qorOf(operator), watchtowers: watchtowers.map(qorOf), quorum, disputeWindow: Number(disputeWindow), withdrawalDelay: Number(withdrawalDelay),
     claimWindow: extra ? Number(extra[0]) : undefined, reporterSharePercent: extra ? Number(extra[1]) : undefined,
