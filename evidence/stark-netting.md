@@ -1,4 +1,4 @@
-# Netting STARK (zkVM): anyone checks a confidential epoch's netting (the published receipt: epoch 19, without the debtors' signatures)
+# Netting STARK (zkVM): anyone checks a confidential epoch's netting (published receipts: epoch 29 with the debtors' signatures checked inside, epoch 19 without)
 
 Protocol: [`docs/PROTOCOL.md`](../docs/PROTOCOL.md) §3.12 (this proof) and §3.13 (the on-chain netting STARK it
 composes with, [`stark-onchain.md`](stark-onchain.md)). Code: `prover/` (Rust: relation, RISC Zero guest, CLI, WASM
