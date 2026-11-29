@@ -260,7 +260,8 @@ async function runCycle() {
   const obls = obligations(next);
   // A confidential epoch's obligations are logged as a count only: the log is public, the obligations are not.
   record.obligations = confidential ? { count: obls.length } : obls.map((o) => ({ from: PERSONAS[o.debtor], to: PERSONAS[o.creditor], qor: Number(o.amount), memo: o.memo }));
-  // Each debtor signs its obligations, the operator relays them sealed: one process and one inbox replay for all.
+  // Each debtor signs its obligations and posts them sealed from its own account (src/epoch.ts obligeList): one
+  // process and one inbox read for all; the operator relays none of them.
   const dir = mkdtempSync(join(tmpdir(), "setoff-obligations-"));
   try {
     writeFileSync(join(dir, "obligations.json"), JSON.stringify(obls.map((o) => ({ debtor: o.debtor, creditor: o.creditor, qor: o.amount, memo: o.memo }))), { mode: 0o600 });
