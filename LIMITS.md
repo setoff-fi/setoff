@@ -8,91 +8,65 @@ bug.
 2. **Nets are public.** The payment plan and the settlement transfers are on chain (post-trade transparency). Gross
    flows, counterparties and memos are not.
 3. **The netting of the obligations every member attested to is verified on chain; inclusion and the debtors'
-   signatures are not.** Which verifier proved which epoch (their `NettingProven` events; `npm run judge` lists them):
-   `NettingVerifierV2` epochs 29, 31, 33, 34 (court v7); `NettingVerifierV3` epochs 35, 36 (court v8: 80 queries,
-   unsalted leaves); `NettingVerifierV4` from epoch 37 (court v9, `0x5cc11767…2b2b`: 120 distinct queries, salted
-   Merkle leaves, the verifier's chain id and address in the seed). Confidential epoch 37, 3 trading members, 18
-   obligations: `0x5b425ebe8575c4d9cffbb06923c0bdf6bb55978c021954f9481ab4628e202af2`; epoch 35 (V3), 20 obligations,
-   `0xbe0143f8…aa8b`. **Epoch 38 is not proven** by any verifier: its members' cosign3 name court v8, which V4 refuses,
-   so no proof was sent and its payments cannot be locked in court v9. **Capacity is not usage:** the v3/v4 AIR has 8
-   member and 64 obligation slots (Foundry-tested at full capacity; the operator opens no larger epoch and members
-   refuse to co-sign past it), but the largest epoch proven on chain so far has 5 trading members and 36 obligations
-   (epoch 40, `0xd07ad708…5c60`). **Security figures:** 128 bits classically for v2, v3 and v4 (capped by Keccak-256's collision
-   resistance). Against a quantum adversary we give a heuristic, not a derived QROM bound: the classical FRI terms
-   halved, then capped by BHT on Keccak-256: ≈ 85 for v4 (≈ 102.5 before the cap), ≈ 73 for v2 and v3 (≈ 85 from the
-   conjectured term). The binding of `C` is a separate cap: Poseidon (Starknet parameters) at its ≈ 128-bit design
-   level. For at most 16 obligations the commitment is v2's, so the RISC Zero guest's `C` still composes; the member
-   list is bound by every member's cosign3, not inside `C` (that would change the pinned guest's `C`). The rest of this
-   item holds for v3 and v4 with cosign3 in place of cosign2. Epochs 29–34 (court v7, `NettingVerifierV2`
-   `0xa1dda7ed…b733`): a statement is netting proven only with an honest-verifier zero-knowledge STARK (80 queries, 26
-   bits) that the plan is the netting of the obligations committed by `C`, **every** listed member's ML-DSA-87 cosign2
-   over `C` (recomputed by that member from the obligations it opened) and the member order, checked with `pqcVerify`,
-   and the operator's statement signature (confidential epoch 29:
-   `0x3d2569bb1c3dac6c4bd12d07b8e79f05428947fd24b6f3d9c29133b9c31c7146`). Two kinds of refusal are on chain: a
-   consistently committed false statement (nets forged by 1 uqor) signed by everyone, refused by V2 at the constraint
-   check (`InvalidProof`, `0xa3681998…c332`), and a one-word tamper of epoch 37's v4 proof, refused by V4 at the first
-   Merkle path (`0xfb7b003e…a40f`); no consistent false statement has been sent to V4. So what the chain shows is that
-   the netting of the obligations every member attested to is correct. It does **not** show that the operator relayed
-   every obligation it received or listed every trading member (§5; an omitted member co-signs nothing and sees the
-   mismatch from its own replay), nor the debtors' signatures on the obligations (members check them; the RISC Zero
-   receipt below binds `C` to `obligationsHash` off chain, for epoch 19 only and without the debtors' signatures).
-   Liveness: one member withholding its co-signature blocks that epoch's enforcement in its court. Capacity under v2:
-   at most 16 obligations and 4 trading members per epoch. Rotating a member's or the operator's ML-DSA-87 key is
-   refused by every deployed court and verifier (`KeyChanged`); the re-pin is recorded in MemberKeys (§16), which none
-   of them reads. Earlier, under v1 (epochs 19–28):
-   **The netting is verified on chain by a STARK; the link to the signed obligations is shown off chain.**
-   `qledger-v1` fraud proofs cover the ledger only. Netting is checked by every member before it co-signs and by the
-   watchtowers; a statement nobody co-signed has no effect in the court. Two STARKs add to that, both hash-based (no
-   Groth16, no pairing, no elliptic curve). On chain so far: confidential epoch 19
-   (`0x79af99f63c2542a2cc9ec86ad1b98b4a1fdeb88926025250669d07cd86471016`), demo epoch 20, demo epoch 24 and every epoch the
-   daemon ran from 25 to 28; a tampered proof was refused by the STARK itself (`InvalidProof`, recorded by `ProofProbe`, `0x66e9ddf6…1b4a`), and court v6
-   refuses `lock` and `claim` on an unproven statement.
-   - **On chain** (`docs/PROTOCOL.md` §3.13, [`evidence/stark-onchain.md`](evidence/stark-onchain.md)): `NettingVerifier`
-     on the EVM lane verifies an honest-verifier zero-knowledge STARK that the statement's plan is the netting of `count` obligations
-     between distinct listed members with amounts in range, committed by a salted Poseidon commitment `C`, and checks
-     the operator's ML-DSA-87 signature over (statement, `C`, RISC Zero image). Court v6 (`0x0c5cd829…8e26`, from
-     epoch 25) reads `NettingVerifier.proven` in `lock` and `claim` and reverts `NettingNotProven` otherwise; courts
-     v2–v5 (epochs 1–24) predate the rule. The AIR covers at most 4
-     trading members and 16 obligations; its soundness is conjectured (130 bits, ethSTARK conjecture; about 76 bits proven; against a quantum adversary
-     ≈ 65 / ≈ 38 as a heuristic, the classical figures halved), and the verifier is our own code, not audited.
+   signatures are not.** Live (court v9, `NettingVerifierV4` `0x5cc11767…2b2b`): a statement is netting proven only
+   with an honest-verifier zero-knowledge STARK (120 distinct queries, 26 bits, salted Merkle leaves, the verifier's
+   chain id and address in the seed) that the plan is the netting of the obligations committed by `C`, **every**
+   listed member's ML-DSA-87 cosign3 over `C` (recomputed by that member from the obligations it opened) and the member
+   order, and the operator's statement signature, all checked with `pqcVerify`; court v9 refuses `lock` and `claim`
+   otherwise. So what the chain shows is that the netting of the obligations every member attested to is correct.
+   - **Which epochs** (`NettingProven` events; `npm run judge` lists them): from epoch 29, every epoch except **30**
+     (two of its three co-signatures are the pre-v2 form, which V2 refuses), **32** (no statement) and **38** (its
+     cosign3 name court v8, which V4 refuses); no proof was sent for those, and their payments cannot be locked or
+     claimed. Before: epochs 19, 20 and 24–28 under v1, where the link from `C` to the obligations rested on the
+     operator's signature, not the members'; 21–23 not proven; 1–18 predate the proof
+     ([History](docs/HISTORY.md#netting-verifiers-v1-to-v3-and-courts-v6-to-v8)).
+   - **Refusals on chain.** A forged proof with every commitment consistent (all 1,320 Merkle paths open; nets moved by
+     1 uqor), signed by the operator and the members: `0x4ffb21ec5d028660d6903801db90a11462b7edb6553ebb2c5fb57c61f1f920c9`.
+     The chain records `InvalidProof` (ProofProbeV4's event); that it fails at the out-of-domain check is what the
+     TypeScript and Python verifiers find on the same calldata. A one-word tamper of epoch 37's proof, refused at the
+     first Merkle path (`0xfb7b003e…a40f`). The same consistent attack on V2: `0xa3681998…c332`. Court refusals of a
+     `lock` before the proof (`0xa67f7a17…e292`, `0x9c05fbca…4345` and the earlier ones) are reverted transactions with
+     **no revert data on chain**; `NettingNotProven` is what an `eth_call` replay at the block before returns
+     ([command](evidence/stark-onchain.md#replaying-a-refused-lock); `npm run proof:check` replays each).
+   - **Capacity is not usage.** The AIR has 8 member and 64 obligation slots (Foundry-tested at full capacity; the
+     operator opens no larger epoch and members refuse to co-sign past it); on chain so far, at most 5 trading members
+     and 36 obligations (demo epoch 40, `0xd07ad708…5c60`). For at most 16 obligations the commitment is v2's, so the
+     RISC Zero guest's `C` still composes; the member list is bound by every member's cosign3, not inside `C`.
+   - **Security:** 128 bits classically (Keccak-256); ≈ 84 bits against a quantum adversary as a heuristic, not a
+     derived QROM bound: min(FRI halved ≈ 102.5, Keccak-256 under BHT ≈ 85, the Poseidon binding of `C` under BHT ≈ 84).
+     The derivation, for every version, is in [`docs/SECURITY.md`](docs/SECURITY.md). The verifier is our code,
+     reviewed internally ([audit](evidence/stark-audit.md)), not externally audited.
+   - **Not shown on chain:** that the operator relayed every obligation it received or listed every trading member (§5;
+     an omitted member co-signs nothing and sees the mismatch from its own replay); the debtors' signatures on the
+     obligations and the validity rules outside arithmetic (`(debtor, seq)` freshness, the epoch's gross cap): members
+     check them; nor that the proven obligations are the bytes inside the sealed posts (the epoch key is not on chain).
    - **Off chain, for epoch 19 only** (§3.12, [`evidence/stark-netting.md`](evidence/stark-netting.md)): a RISC Zero
      succinct receipt ([`evidence/stark/epoch-19-nosig.json`](evidence/stark/epoch-19-nosig.json), 223 KB) that the
-     same plan nets well-formed obligations folding to `obligationsHash` and that `C`, the commitment `NettingVerifier`
-     proved, commits to them. That receipt was made **without** the debtors' keys, so it does not re-check their
-     ML-DSA-87 signatures (the guest can, at ≈ 19× the proving time; not yet done). Other epochs have no receipt. It is
-     checked by the CLI and the browser, not by the chain (verifying it raw in Solidity is estimated at
-     4·10^8–8·10^8 gas, about a whole block). The receipt names guest image `f11b9e32…`, our local build, which every
-     deployed verifier pins (`prover/ONCHAIN_IMAGE_ID`); `prover/IMAGE_ID` (`2c29daa6…`) is the later reproducible Docker
-     build of the same guest (`prover/reproduce-image-id.sh`), which no deployed verifier pins.
-
-   **Proven on chain:** that *some* at most 16 well-formed obligations (between distinct listed members, amounts in
-   range), committed to by `C`, net to the public plan, bound to this statement, plus the operator's signature over
-   `C`. **Not proven on chain:** that those are the real, debtor-signed obligations behind `obligationsHash` (the AIR
-   does not compute SHA-256 or ML-DSA-87). That link is the operator's ML-DSA-87 signature over `C` (a wrong `C` is a
-   signed, attributable lie) and every member's recomputation of `C`, plus, for epoch 19, the RISC Zero receipt; and
-   validity rules outside
-   arithmetic (signatures, `(debtor, seq)` freshness, the epoch's gross cap). Neither proof shows that the operator
-   included every obligation it was given (§5), nor that the proven obligations are the bytes inside the inbox's sealed
-   posts (the epoch key is not on chain): members still check both, and only
-   members (who hold the epoch key, hence the salt) can recompute `C`. The daemon proved every epoch 25–28 right after the
-   co-signatures (about 2 minutes and 55 QOR of relayer gas each); if a proof fails, that epoch's payments cannot be
-   locked or claimed in the court, and the cycle goes on (from epoch 29 on, epochs 30, 32 and 38 have no proof: 32 has
-   no statement, 30 and 38 lack co-signatures the verifier accepts). Equivocation slashing does not depend on the proof.
+     same plan nets well-formed obligations folding to `obligationsHash` and that `C` commits to them. It was made
+     **without** the debtors' keys, so it does not re-check their ML-DSA-87 signatures; other epochs have no receipt;
+     it is checked by the CLI and the browser, not by the chain (verifying it raw in Solidity is estimated at
+     4·10^8–8·10^8 gas). It names guest image `f11b9e32…`, which every deployed verifier pins
+     (`prover/ONCHAIN_IMAGE_ID`); `prover/IMAGE_ID` (`2c29daa6…`) is the later reproducible Docker build of the same
+     guest, which no deployed verifier pins.
+   - **Liveness and keys.** One member withholding its co-signature blocks that epoch's enforcement in its court.
+     Rotating a member's or the operator's ML-DSA-87 key is refused by every deployed court and verifier (`KeyChanged`);
+     the re-pin is recorded in MemberKeys (§16), which none of them reads. Equivocation slashing does not depend on the
+     proof.
 4. **The court trusts a quorum of watchtowers for payment attestations.** An EVM contract cannot read the rollup's
    ledger, so a claim is cancelled with ML-DSA-87 attestations from `quorum` distinct watchtowers that the payment is in
-   a finalized batch. Courts v5 and v6 have three watchtower keys and a quorum of two (v3–v4: two of two): a single dishonest key cannot
-   cancel a valid claim (shown on chain: `QuorumNotMet`), but two colluding ones could. (The first court, v2, trusted
-   one.) **Every watchtower, like every other role in this testnet deployment, is run by us on one machine.** Court
-   v6's set is `watchtower-3` (`qor1hy8yxz6e…eldr`) and `watchtower-4` (`qor1l9mfl5mq…w86h`), which have their **own
-   seeds**, not derived from the shared one, and `watchtower` (shared testnet seed, `ops/src/keys.ts`): every 2-of-3
-   quorum includes at least one independently seeded key. (Court v5's set was `watchtower`, `watchtower-2`, both from
-   the shared seed, and `watchtower-3`; [evidence](evidence/watchtower-3.md).) Separate seeds on one machine still
-   demonstrate the mechanism, not independence. Real independence means separate operators with their own seeds; a
-   role takes its own seed from `~/.config/setoff/<role>.mnemonic` with no other change. Anyone can still check every
-   watchtower verdict without a key (`npm run verify`). One watchtower runs off our machine: `watchtower-ci`, on
-   GitHub's runners every 30 minutes with its own seed (an Actions secret), challenges a wrong batch and alerts on an
-   equivocation with its own key; it has no epoch key and no seat in any court's quorum, so the attestation quorum above
-   is unchanged ([evidence](evidence/watchtower-ci.md)).
+   a finalized batch. Courts v6, v7, v8 and v9 each hold the same three watchtower keys with a quorum of two (read from
+   each court's `watchtowers()` and `quorum()` on chain): `watchtower-3` (`qor1hy8yxz6e…eldr`) and `watchtower-4`
+   (`qor1l9mfl5mq…w86h`), which have their **own seeds**, not derived from the shared one, and `watchtower` (shared
+   testnet seed, `ops/src/keys.ts`). A single dishonest key cannot cancel a valid claim (shown on chain:
+   `QuorumNotMet`), but two colluding ones could; every 2-of-3 quorum includes at least one independently seeded key.
+   Earlier sets (v2: one; v3–v4: two of two; v5: `watchtower`, `watchtower-2`, `watchtower-3`):
+   [History](docs/HISTORY.md#watchtower-sets-court-by-court). **Every watchtower, like every other role in this testnet
+   deployment, is run by us on one machine**, so separate seeds demonstrate the mechanism, not independence. Real
+   independence means separate operators; a role takes its own seed from `~/.config/setoff/<role>.mnemonic` with no
+   other change. Anyone can still check every watchtower verdict without a key (`npm run verify`). One watchtower runs
+   off our machine: `watchtower-ci`, on GitHub's runners every 30 minutes with its own seed (an Actions secret),
+   challenges a wrong batch and alerts on an equivocation with its own key; it has no epoch key and **no seat in any
+   court** (v2 to v9), so the attestation quorum above is unchanged ([evidence](evidence/watchtower-ci.md)).
 5. **Censorship of obligations.** The operator could refuse to relay an obligation. The debtor and creditor both know
    it is missing and can refuse to co-sign, but the protocol cannot force its inclusion. (Direct posting by members is
    possible on a based rollup but would reveal the poster.)
@@ -102,10 +76,12 @@ bug.
    member's ML-DSA-87 signature.
 8. **Who caught the forged batch.** In fraud drill 1 an outside watcher challenged in the next block, before ours; we
    record it as it happened.
-9. **One operator, a standby submitter, four watchtowers (two in courts v3–v4, three in v5 and v6), testnet parameters.** A bonded standby keeps batches moving when
-   the operator is down ([`evidence/failover.md`](evidence/failover.md)), but its batches are not anchored: the RDK takes
-   anchors only from the rollup creator. Challenge window 3,600 s (the mainnet default is 7
-   days); dispute window 4,200 s; no operator failover.
+9. **One operator, a standby submitter, five watchtowers, testnet parameters.** On our machine: `watchtower`,
+   `watchtower-2`, `watchtower-3` and `watchtower-4`, of which courts v6 to v9 seat `watchtower-3`, `watchtower-4` and
+   `watchtower` (§4); on GitHub's runners: `watchtower-ci`, in no court. A bonded standby keeps batches moving when the
+   operator is down ([`evidence/failover.md`](evidence/failover.md)), but its batches are not anchored: the RDK takes
+   anchors only from the rollup creator. Challenge window 3,600 s (the mainnet default is 7 days); dispute window
+   4,200 s; no operator failover.
 10. **Epoch keys are kept by the operator** in a local file (`~/.config/setoff/<rollup>.epoch-keys.json`), not in an
     HSM. Since 28 Nov each key at rest is sealed to the operator's own ML-KEM-1024 key (one QoreSeal envelope per
     epoch), so the file alone opens nothing; whoever holds the operator's seed still does.
