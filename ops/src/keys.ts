@@ -32,6 +32,9 @@ export const ROLES = [
                   // shared one: member of every new epoch, checks statements and payments, signs alerts. Not in the
                   // court's quorum set, which is fixed at deployment.
   "watchtower-4", // a fourth watchtower with its own seed (~/.config/setoff/watchtower-4.mnemonic), for the next court
+  "watchtower-ci", // an outside challenger with its own seed, run by GitHub Actions on GitHub's machines, not ours
+                   // (secret WATCHTOWER_CI_MNEMONIC -> SETOFF_MNEMONIC_WATCHTOWER_CI): no epoch key, no court seat;
+                   // re-checks everything public and challenges with its own key (ops/src/watchtower-ci.ts)
 ] as const;
 export type Role = (typeof ROLES)[number];
 

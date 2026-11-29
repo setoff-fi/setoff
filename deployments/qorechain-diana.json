@@ -114,6 +114,10 @@
     "address": "qor1l9mfl5mqtz7auf55lu4t4e0aa9j9r8yszyw86h",
     "note": "fourth watchtower with its own seed; member of every epoch from cycle 23; for the next court's quorum"
   },
+  "watchtowerCi": {
+    "address": "qor1604alu0kh9xe37yvay4cvmcx8q6xc0q4lhh6z5",
+    "note": "independent challenger run by GitHub Actions (.github/workflows/watchtower.yml) with its own seed, stored only as a repository secret; no epoch key, not in any court's watchtower set; evidence/watchtower-ci.md"
+  },
   "nettingVerifier": {
     "address": "0x49e3f5bddb228d510a94b7311426dc5302b9d4b1",
     "deployTx": "0x0e54a86a4c263f53cc1f11da2a9b6e19387e44113fd84d29858194ac584c814b",
