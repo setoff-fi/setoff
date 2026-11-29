@@ -20,8 +20,9 @@ STARK (Keccak-256 FRI over Stark252, no elliptic curve, no trusted setup) that t
 (statement, `C`, RISC Zero image); court v6 refuses `lock`/`claim` for any statement not proven. Security: 130 bits
 conjectured, about 76 proven classically; ≈ 65 conjectured, ≈ 38 proven against a quantum adversary (QROM).
 **Checked off chain:** that `C` holds the real debtor-signed obligations (the operator's signature over `C`, every
-member's recomputation; a [RISC Zero receipt](evidence/stark-netting.md) proving it is being produced, none is published
-yet), and that no obligation was left out
+member's recomputation, and a [RISC Zero STARK receipt](evidence/stark-netting.md) for confidential epoch 19 whose
+journal binds the same `C` to the statement's `obligationsHash` and plan; the debtors' ML-DSA-87 signatures are checked
+by the members, not inside that receipt), and that no obligation was left out
 ([LIMITS §3, §5](LIMITS.md)).
 
 ## Verify it yourself, without a key
@@ -78,8 +79,8 @@ SHA-256, modexp and `pqcVerify`): no elliptic curve, no pairing, no trusted setu
 
 Security: 36 FRI queries at blowup 8 and 22 bits of grinding, 130 bits conjectured (ethSTARK), about 76 bits proven; against a quantum adversary (QROM, Grover on Fiat–Shamir) ≈ 65 conjectured, ≈ 38 proven;
 the verifier is our code, tested, not audited. What it does not prove on chain (the link from `C` to the signed
-obligations, which the operator's signature over `C` and the members' recomputation cover, no RISC Zero receipt being
-published yet; inclusion) is in [LIMITS §3](LIMITS.md). The chain proves that *some* at most 16 well-formed committed
+obligations, which the operator's signature over `C`, the members' recomputation and, for epoch 19, a published RISC
+Zero receipt cover; inclusion) is in [LIMITS §3](LIMITS.md). The chain proves that *some* at most 16 well-formed committed
 obligations net to the public plan.
 Full record, gas and the zero-knowledge argument: [`evidence/stark-onchain.md`](evidence/stark-onchain.md);
 format: [`docs/PROTOCOL.md`](docs/PROTOCOL.md) §3.12–3.13. No key needed: `npm run proof:check` re-reads these
@@ -171,7 +172,7 @@ Stated plainly in [`LIMITS.md`](LIMITS.md). The main ones:
 
 - the netting STARK proves on chain the arithmetic of the plan over the committed obligations; that the commitment
   holds the real, debtor-signed obligations rests on the operator's signature over it and the members' recomputation
-  (no RISC Zero receipt is published yet). Proofs exist
+  (a RISC Zero receipt is published for epoch 19, [evidence](evidence/stark-netting.md)). Proofs exist
   for every epoch from 25 (the daemon proves each one in its cycle) and for epochs 19 and 20; court v6 refuses
   `lock` and `claim` without the proof; earlier courts predate it ([History](docs/HISTORY.md), LIMITS §3);
 - the court trusts a quorum of watchtowers for payment attestations, and **every role in this testnet deployment is run

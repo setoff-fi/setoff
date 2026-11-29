@@ -22,10 +22,10 @@ bug.
      v2–v5 (epochs 1–24) predate the rule. The AIR covers at most 4
      trading members and 16 obligations; its soundness is conjectured (130 bits, ethSTARK conjecture; ≈ 65 bits against a quantum adversary in the QROM; about 76 bits
      proven), and the verifier is our own code, not audited.
-   - **Off chain, not published yet** (§3.12, [`evidence/stark-netting.md`](evidence/stark-netting.md)): a RISC Zero
-     succinct receipt that the same plan nets obligations that fold to `obligationsHash`, each well formed and signed
-     ML-DSA-87 by its debtor, and that `C` commits to them. **No such receipt is published yet** for any epoch (one is
-     being produced). It is to be checked by the CLI and the browser, not by the chain (verifying it
+   - **Off chain, published for epoch 19** (§3.12, [`evidence/stark-netting.md`](evidence/stark-netting.md)): a RISC
+     Zero succinct receipt that the same plan nets well-formed obligations that fold to `obligationsHash` and that `C`
+     commits to them; its `C` equals the one proven on chain. That receipt does **not** include the debtors' ML-DSA-87
+     signatures (a receipt with them is ~19× larger to prove); the members check those signatures. It is to be checked by the CLI and the browser, not by the chain (verifying it
      raw in Solidity is estimated at 4·10^8–8·10^8 gas, about a whole block). The guest image ID is pinned from our build
      (`prover/IMAGE_ID`), not from a reproducible Docker build.
 
