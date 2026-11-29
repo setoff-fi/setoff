@@ -18,7 +18,7 @@
 import {
   P, add, batchInv, bytesToBig, evalPoly, evaluateOnCoset, fe, feBytes, interpolateOnCoset, inv, mul, pow, rootOfUnity, sub,
 } from "./field.ts";
-import { AIR_V2, AIR_V3, AMOUNT_BITS, MAX_AMOUNT, SMALL_SLOTS, type Air, type AirPublic, type SlotObligation } from "./air.ts";
+import { AIR_V2, AIR_V3, AMOUNT_BITS, MAX_AMOUNT, SMALL_SLOTS, airOf, type Air, type AirPublic, type SlotObligation } from "./air.ts";
 import { MerkleTree, Transcript, equal, keccak, leafHash, verifyPath } from "./merkle.ts";
 import { ROUNDS } from "./poseidon.ts";
 
@@ -37,6 +37,11 @@ export interface StarkParams {
   grindingBits: number;
   /** 1: seed = SEED_TAG ‖ …; 2: seed = SEED_TAG_V2 ‖ paramDigest ‖ …; 3: SEED_TAG_V3 ‖ paramDigest ‖ … (v3 AIR) */
   version: 1 | 2 | 3;
+  /**
+   * BENCHMARKS ONLY: another AIR shape on the v3 transcript (e.g. 8 members and 128 obligations), to measure what a
+   * larger verifier would cost. No deployed verifier takes such a proof (the shape is in the parameter digest).
+   */
+  benchShape?: { members: number; slots: number };
 }
 /** NettingVerifier v1 (0x49e3…d4b1, court v6, epochs 19–): 36 queries, 22 bits of proof of work. */
 export const PARAMS_V1: StarkParams = Object.freeze({ queries: 36, grindingBits: 22, version: 1 });
@@ -65,7 +70,8 @@ export interface Domain {
   ALPHA_COUNT: number;
 }
 const domains = new Map<Air, Domain>();
-export const airOfParams = (p: StarkParams): Air => (p.version === 3 ? AIR_V3 : AIR_V2);
+export const airOfParams = (p: StarkParams): Air =>
+  p.version === 3 ? (p.benchShape ? airOf(p.benchShape.members, p.benchShape.slots) : AIR_V3) : AIR_V2;
 export function domainOf(p: StarkParams): Domain {
   const air = airOfParams(p);
   const hit = domains.get(air);
