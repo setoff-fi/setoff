@@ -1,0 +1,33 @@
+{
+ "court": "0x0e057831c8bf899a1006f30e8ecd73b51d6e2a6f",
+ "steps": {
+  "probeClaim-47-0": {
+   "what": "claim before the netting proof",
+   "epoch": 47,
+   "index": 0,
+   "statementHash": "0x81b4821feb2a02325e1eb8947ba9985207504b4474047ccbce2cadadf2c54ac8",
+   "tx": "0x548983654872e94e137fb53bc599fd5c4d369628394d9d85b47e9a99741ce0c4",
+   "block": "10981793",
+   "time": 1795973984,
+   "gasUsed": "2250000",
+   "events": [
+    {
+     "name": "CallRefused",
+     "args": {
+      "target": "0x0e057831c8Bf899a1006f30E8EcD73b51D6e2A6f",
+      "selector": "0x0f5231cb",
+      "reason": "0xb832f8a9",
+      "revertData": "0xb832f8a981b4821feb2a02325e1eb8947ba9985207504b4474047ccbce2cadadf2c54ac8",
+      "gasBefore": "4326384"
+     }
+    }
+   ],
+   "via": "0x9fae786877834f2bdb31f763e8ff584a162e2478",
+   "error": "NettingNotProven",
+   "errorArgs": [
+    "0x81b4821feb2a02325e1eb8947ba9985207504b4474047ccbce2cadadf2c54ac8"
+   ],
+   "revertData": "0xb832f8a981b4821feb2a02325e1eb8947ba9985207504b4474047ccbce2cadadf2c54ac8"
+  }
+ }
+}
