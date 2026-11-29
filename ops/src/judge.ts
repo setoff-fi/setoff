@@ -5,7 +5,7 @@
 // Each line names what was checked and the claim IDs of PROOF.md behind it. `npm run verify` and `npm run proof:check`
 // are the long forms.
 import { readFileSync, existsSync } from "node:fs";
-import { createPublicClient, http, type Hex } from "viem";
+import { createPublicClient, http, parseAbiItem, type Hex } from "viem";
 import { sealKeysFromSeed } from "@qorechain/qoreseal";
 import { bytesToHex, equalBytes, hexToBytes, replay } from "@setoff/core";
 import { QledgerLedger, executeQledger } from "@qorechain/rdk";
@@ -59,17 +59,35 @@ await check("1. ML-DSA-signed batches", "C10", async () => {
   // Counted as verified by the chain only where the REST answer says so explicitly (pqc_verified === true).
   const flagged = a.filter((x) => x.pqc_verified === true).length;
   const absent = a.filter((x) => x.pqc_verified === undefined).length;
-  // And the latest one's ML-DSA-87 signature verified now, on chain: AnchorVerifier.verifyAnchor runs pqcVerify against
-  // the creator's pinned key (an eth_call; no transaction, no key).
-  const last = anchored[anchored.length - 1];
-  const x = byHeight.get(last.batchIndex)!;
-  const ok = (await evm.readContract({
-    address: dep.anchorVerifier.address as Hex, abi: anchorVerifierAbi, functionName: "verifyAnchor",
-    args: [BigInt(x.layer_height), b64hex(x.state_root), b64hex(x.validator_set_hash), BigInt(x.transaction_count), b64hex(x.compressed_state_proof), b64hex(x.pqc_aggregate_signature)],
-  })) as boolean;
-  must(ok, `AnchorVerifier.verifyAnchor refused the anchor of batch ${last.batchIndex}`);
-  const missing = finalized.filter((b) => !anchored.includes(b)).map((b) => `#${b.batchIndex}`);
-  return `${anchored.length}/${finalized.length} finalized batches have an ML-DSA-87 anchor with their state root${missing.length ? ` (no matching anchor: ${missing.join(", ")}${missing.includes("#15") ? "; #15 is the standby submitter's, evidence/failover.md" : ""})` : ""}; latest #${last.batchIndex}'s signature verified now by AnchorVerifier.verifyAnchor (pqcVerify, eth_call); REST pqc_verified=true on ${flagged}/${a.length} anchors${absent ? ` (field absent on ${absent}, not counted)` : ""}`;
+  // Every anchor's ML-DSA-87 signature verified now, on chain: AnchorVerifier.verifyAnchor runs pqcVerify against the
+  // creator's pinned key (one eth_call each; no transaction, no key), paced so the public RPC does not rate-limit us.
+  const refused: number[] = [];
+  for (const x of a) {
+    const ok = (await evm.readContract({
+      address: dep.anchorVerifier.address as Hex, abi: anchorVerifierAbi, functionName: "verifyAnchor",
+      args: [BigInt(x.layer_height), b64hex(x.state_root), b64hex(x.validator_set_hash), BigInt(x.transaction_count), b64hex(x.compressed_state_proof), b64hex(x.pqc_aggregate_signature)],
+    })) as boolean;
+    if (!ok) refused.push(Number(x.layer_height));
+    await new Promise((r) => setTimeout(r, 150));
+  }
+  must(refused.length === 0, `AnchorVerifier.verifyAnchor refused the anchors of batches ${refused.map((h) => `#${h}`).join(", ")}`);
+  // A finalized batch without a matching anchor passes only if the chain shows it was not the creator's to anchor (the
+  // RDK takes anchors from the rollup creator only): its MsgSubmitBatch, found by its rdk_inbox_consumed event and
+  // matched by state root, was signed by another bonded submitter. Creator and submitter are both read from the chain.
+  const creator = (await getJson<{ rollup?: { creator?: string } }>(`/qorechain/rdk/v1/rollup/${ROLLUP}`))?.rollup?.creator;
+  must(creator, `the creator of ${ROLLUP} could not be read from the chain`);
+  type Sub = { "@type": string; sequencer?: string; rollup_id?: string; batch_index?: string; state_root?: string };
+  const unanchored: string[] = [];
+  for (const b of finalized.filter((f) => !anchored.includes(f))) {
+    const q = encodeURIComponent(`rdk_inbox_consumed.rollup_id='${ROLLUP}' AND rdk_inbox_consumed.batch_index='${b.batchIndex}'`);
+    const r = await getJson<{ tx_responses?: { txhash: string; code: number; tx: { body: { messages: Sub[] } } }[] }>(`/cosmos/tx/v1beta1/txs?query=${q}`);
+    const subs = (r?.tx_responses ?? []).filter((t) => t.code === 0).flatMap((t) => t.tx.body.messages.map((m) => ({ ...m, txhash: t.txhash })))
+      .filter((m) => /MsgSubmitBatch$/.test(m["@type"]) && m.rollup_id === ROLLUP && Number(m.batch_index) === b.batchIndex && b64hex(m.state_root ?? null).slice(2) === b.stateRoot.replace(/^0x/, ""));
+    must(subs.length === 1, `batch #${b.batchIndex} has no anchor with its state root and ${subs.length} matching submissions on chain`);
+    must(subs[0].sequencer && subs[0].sequencer !== creator, `batch #${b.batchIndex} was submitted by the creator ${creator} and has no anchor with its state root`);
+    unanchored.push(`#${b.batchIndex} submitted by ${subs[0].sequencer} (not the creator; ${subs[0].txhash.slice(0, 8)}…)`);
+  }
+  return `${anchored.length}/${finalized.length} finalized batches have an ML-DSA-87 anchor with their state root${unanchored.length ? `; the others are another submitter's, read from the chain: ${unanchored.join(", ")}` : ""}; all ${a.length} anchors' signatures verified now by AnchorVerifier.verifyAnchor (pqcVerify, eth_call); REST pqc_verified=true on ${flagged}/${a.length} anchors${absent ? ` (field absent on ${absent}, not counted)` : ""}`;
 });
 
 await check("2. Withdrawal", "C27", async () => {
@@ -166,6 +184,24 @@ if (dep.memberKeys?.address) {
     if (code.includes(mk)) reads.push(a);
   }
   console.log(`\nKey rotation: MemberKeys ${dep.memberKeys.address} records re-pins; ${reads.length ? `read by ${reads.join(", ")}` : `NOT ENFORCED yet: the live court ${court} and its verifier ${pair?.address ?? "?"} do not reference it (their code holds no MemberKeys address) and refuse a rotated key with KeyChanged`} (LIMITS §16)`);
+}
+
+// Not a requirement either: which epochs each netting verifier proved, from its NettingProven events (no key), so the
+// docs' "epoch N on verifier V" statements are checkable here.
+{
+  const ev = parseAbiItem("event NettingProven(bytes32 indexed statementHash, uint64 indexed epoch, uint256 commitment, uint32 count, address submitter)");
+  const tip = await evm.getBlockNumber();
+  const lines: string[] = [];
+  for (const [k, v] of Object.entries(dep).filter(([k]) => /^nettingVerifier(V\d+)?$/.test(k)) as [string, { address: Hex; deployTx: Hex; block?: number }][]) {
+    const from = v.block ? BigInt(v.block) : (await evm.getTransactionReceipt({ hash: v.deployTx })).blockNumber;
+    const got: string[] = [];
+    for (let a = from; a <= tip; a += 10_000n) {
+      const b = a + 9_999n > tip ? tip : a + 9_999n;
+      for (const l of await evm.getLogs({ address: v.address, event: ev, fromBlock: a, toBlock: b })) got.push(`${l.args.epoch} (${l.args.count} obligations)`);
+    }
+    lines.push(`  ${k.padEnd(18)} ${v.address}: ${got.length ? got.join(", ") : "none"}`);
+  }
+  console.log(`\nNetting proven on chain, per verifier (NettingProven events):\n${lines.join("\n")}`);
 }
 
 const failed = results.filter((r) => !r.pass).length;
