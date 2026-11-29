@@ -15,7 +15,10 @@ import { log } from "./util.ts";
 const MAX_TARGETS = 16;
 const RETIRE_IF_FULL = "clearingCourtV5";
 
-if (existsSync(`${homedir()}/.config/setoff/cycle.lock`)) throw new Error("a clearing cycle is running (cycle.lock): deploy after it");
+// Between clearing cycles: refuses while another run holds ~/.config/setoff/cycle.lock (SETOFF_LOCK_OWNER = the pid
+// written in it lets a wrapper that took the lock for this run go ahead).
+const LOCK = `${homedir()}/.config/setoff/cycle.lock`;
+if (existsSync(LOCK) && readFileSync(LOCK, "utf8").trim() !== process.env.SETOFF_LOCK_OWNER) throw new Error("a clearing cycle is running (cycle.lock): deploy after it");
 const root = new URL("../../", import.meta.url).pathname;
 const depFile = `${root}deployments/qorechain-diana.json`;
 const dep = JSON.parse(readFileSync(depFile, "utf8"));

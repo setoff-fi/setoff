@@ -272,8 +272,10 @@ if (cmd === "message") {
   if (reason) throw new Error(`MemberKeys would refuse this rotation: ${reason}`);
   console.log(JSON.stringify(await rel.send("rotate", a, 3_000_000n)));
 } else if (cmd === "demo") {
-  // The relayer's EVM nonce is shared with the daemon: run between clearing cycles.
-  if (existsSync(`${homedir()}/.config/setoff/cycle.lock`)) throw new Error("a clearing cycle is running (cycle.lock): run the demo after it");
+  // The relayer's EVM nonce is shared with the daemon: run between clearing cycles (SETOFF_LOCK_OWNER = the pid a
+  // wrapper wrote in cycle.lock for this run).
+  const lock = `${homedir()}/.config/setoff/cycle.lock`;
+  if (existsSync(lock) && readFileSync(lock, "utf8").trim() !== process.env.SETOFF_LOCK_OWNER) throw new Error("a clearing cycle is running (cycle.lock): run the demo after it");
   await demo();
 } else {
   console.error("usage: rotate message|status|submit|demo (see the header of src/rotate.ts)");
