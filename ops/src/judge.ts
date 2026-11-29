@@ -309,25 +309,17 @@ if (dep.memberKeys?.address) {
 }
 
 // Not a requirement: NettingVerifierV5's debtor signatures (each obligation's ML-DSA-87 signature, checked on chain by
-// DebtorSignatures.attestLeaves before the proof), counted per proven epoch from the LeafAttested events.
+// DebtorSignatures.attestLeaves before the proof), counted per proven epoch from the LeafAttested events; and who
+// posted those obligations: each proven slot's debtor against the sealed posts of that epoch, by poster (src/posted.ts).
 if (dep.nettingVerifierV5?.address && dep.debtorSignatures?.address) {
-  const np = parseAbiItem("event NettingProven(bytes32 indexed statementHash, uint64 indexed epoch, uint256 commitment, uint32 count, address submitter)");
-  const la = parseAbiItem("event LeafAttested(uint64 indexed epoch, address indexed debtor, uint256 leaf, bytes32 keyHash)");
-  const from = BigInt(dep.nettingVerifierV5.block ?? 0);
-  const tip = await evm.getBlockNumber();
-  const proven: { epoch: bigint; count: number }[] = [];
-  const attested = new Map<string, Set<string>>();
-  for (let a = from; a <= tip; a += 10_000n) {
-    const b = a + 9_999n > tip ? tip : a + 9_999n;
-    for (const l of await evm.getLogs({ address: dep.nettingVerifierV5.address as Hex, event: np, fromBlock: a, toBlock: b })) proven.push({ epoch: l.args.epoch!, count: Number(l.args.count) });
-    for (const l of await evm.getLogs({ address: dep.debtorSignatures.address as Hex, event: la, fromBlock: a, toBlock: b })) {
-      const k = String(l.args.epoch);
-      if (!attested.has(k)) attested.set(k, new Set());
-      attested.get(k)!.add(`${l.args.debtor}/${l.args.leaf}`);
-    }
-  }
-  const lines = proven.map((p) => `epoch ${p.epoch}: ${p.count} obligations, ${attested.get(String(p.epoch))?.size ?? 0} debtor signatures checked on chain`);
+  const { provenSlots, posting, postingLine } = await import("./posted.ts");
+  const proven = await provenSlots(evm, dep);
+  const lines = [...proven].sort((a, b) => a[0] - b[0]).map(([e, p]) => `epoch ${e}: ${p.count} obligations, ${[...p.debtors.values()].reduce((n, s) => n + s.size, 0)} debtor signatures checked on chain`);
   console.log(`\nDebtor signatures (NettingVerifierV5 proves an epoch only with every obligation's debtor signature attested): ${lines.length ? lines.join("; ") : "no V5 epoch proven yet"}`);
+  if (proven.size) {
+    const outside = await replay({ chainId: CHAIN_ID, rollupId: ROLLUP, operator: dep.operator, watchtower: dep.watchtower, pqcKey }, entries);
+    console.log(`\nWho posted the proven obligations (each sealed post's poster and epoch are public; no key): ${postingLine(posting(entries, outside, dep.operator, proven))}`);
+  }
 }
 
 // Not a requirement: the live court's refusal before a proof, with its revert reason, as recorded by RevertProbe (a
@@ -377,6 +369,12 @@ if (dep.revertProbe?.address) {
   const s = summarize(list);
   const late = existsSync(`${root}evidence/late-payments.jsonl`) ? readFileSync(`${root}evidence/late-payments.jsonl`, "utf8").split("\n").filter(Boolean).length : 0;
   console.log(`\nNet payments applied by qledger (inbox re-executed here): ${s.applied} of ${s.payments} payments of the epochs' statements, ${s.appliedQor} of ${s.plannedQor} QOR${s.unapplied.length ? `; not applied: ${s.unapplied.join(", ")}` : ""}${late ? ` (${late} paid late, evidence/late-payments.jsonl)` : ""}`);
+  // Each payment not applied on the ledger, followed into every court's claims on its statement hash and index
+  // (ClaimOpened, then ClaimExecuted or ClaimDisproved; src/settlement.ts).
+  const { courtClaims, settlement, settlementLine } = await import("./settlement.ts");
+  const from = (await evm.getTransactionReceipt({ hash: dep.clearingCourtV2.deployTx as Hex })).blockNumber;
+  const claims = await courtClaims(evm, dep, from);
+  console.log(`\nSettlement of every net payment (the ledger, then every court's claims, read from the chain): ${settlementLine(settlement(list, outside.epochs.values(), publicStatement, claims, dep.clearingCourt, late))}`);
 }
 
 const failed = results.filter((r) => !r.pass).length;
