@@ -196,3 +196,35 @@ class Rejections(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class V2(unittest.TestCase):
+    """NettingVerifierV2's parameters (80 queries, 26 bits, v2 seed with the parameter digest)."""
+
+    def test_layout_and_digest(self):
+        self.assertEqual(sv.V2.words, 123 + 80 * 163)
+        self.assertNotEqual(sv.param_digest(sv.V2), sv.param_digest(sv.V1))
+        _, pub, _ = load("stark-v2.json")
+        seed = sv.seed_bytes(sv.V2, pub)
+        self.assertEqual(seed[:23], b"SETOFF/v2/stark-netting")
+        self.assertEqual(seed[23:55], sv.param_digest(sv.V2))
+
+    def test_honest_and_malicious(self):
+        statement, pub, words = load("stark-v2.json")
+        sv.check_binding(statement, pub, SCOPE)
+        sv.verify_stark(pub, words, sv.V2)
+        _, bad, bad_words = load("stark-malicious-v2.json")
+        with self.assertRaises(sv.Reject):
+            sv.verify_stark(bad, bad_words, sv.V2)
+        with self.assertRaises(sv.Reject):  # a v2 proof is no v1 proof
+            sv.verify_stark(pub, words[:sv.V1.words], sv.V1)
+
+    def test_relabelled_members_keep_a_valid_stark(self):
+        # audit H-1: the STARK alone accepts the relabelling; the members' cosign2 (over the order) is what refuses it
+        statement, pub, words = load("stark-relabel-v2.json")
+        sv.verify_stark(pub, words, sv.V2)
+        _, honest, _ = load("stark-v2.json")
+        self.assertEqual(pub["commitment"], honest["commitment"])
+        court, img = bytes(20), bytes(32)
+        self.assertNotEqual(sv.cosign2_message(court, honest["statementHash"], honest["commitment"], honest["members"], img),
+                            sv.cosign2_message(court, honest["statementHash"], honest["commitment"], pub["members"], img))

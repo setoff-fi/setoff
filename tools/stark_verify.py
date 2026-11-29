@@ -135,10 +135,12 @@ class Params:
     """A STARK parameter set. The AIR (40 columns, 1024 constrained rows interleaved with 1024 random rows) is fixed;
     the proof system around it is not."""
 
-    def __init__(self, name, log_trace, log_blowup, fri_layers, queries, grinding_bits, seed_tag, shift=3):
+    def __init__(self, name, log_trace, log_blowup, fri_layers, queries, grinding_bits, seed_tag, shift=3, param_digest=False, version=1):
         self.name, self.log_trace, self.log_blowup = name, log_trace, log_blowup
         self.fri_layers, self.queries, self.grinding_bits = fri_layers, queries, grinding_bits
         self.seed_tag, self.shift = seed_tag, shift
+        # v2: the seed carries keccak256 of the fixed parameters after the tag (core paramDigest, NettingStarkV2)
+        self.param_digest, self.version = param_digest, version
         self.log_fri = log_trace + 1  # the DEEP polynomial f has degree < 2 · trace length
         self.log_lde = self.log_fri + log_blowup
         self.log_rem = self.log_fri - fri_layers
@@ -176,16 +178,25 @@ COMMIT_ROW = (ROWS // BLOCK - 1) * BLOCK + ROUNDS
 N_TRANSITION, N_BOUNDARY = 2 * 29 + 20, 13
 
 V1 = Params("v1", log_trace=11, log_blowup=3, fri_layers=7, queries=36, grinding_bits=22, seed_tag=b"SETOFF/v1/stark-netting")
-# Parameter sets by the verifier contract that checks them (lower-case address). New verifiers are added here.
+# NettingVerifierV2 (court v7): 80 queries, 26 bits, its own seed tag and the parameter digest; the operator signs the
+# statement and every listed member signs cosign2 (checked by check_signatures).
+V2 = Params("v2", log_trace=11, log_blowup=3, fri_layers=7, queries=80, grinding_bits=26, seed_tag=b"SETOFF/v2/stark-netting",
+            param_digest=True, version=2)
+# Parameter sets by the verifier contract that checks them (lower-case address). New verifiers are added here or as a
+# `starkParams` entry of deployments/qorechain-diana.json.
 VERIFIER_PARAMS = {"0x49e3f5bddb228d510a94b7311426dc5302b9d4b1": V1}
-KNOWN_PARAMS = [V1]
+KNOWN_PARAMS = [V1, V2]
+SLOTS, MEMBERS = 16, 4
 
 
 def params_from(d, name):
-    """A parameter set from a dict: blowup (or logBlowup), friLayers, queries, grindingBits, optional seedTag."""
+    """A parameter set from a dict: blowup (or logBlowup), friLayers, queries, grindingBits, optional seedTag,
+    paramDigest (true: the v2 seed) and version (2: statement + member co-signatures)."""
     log_blowup = d["logBlowup"] if "logBlowup" in d else int(d["blowup"]).bit_length() - 1
+    flag = d.get("paramDigest", False)
     return Params(name, int(d.get("logTrace", 11)), int(log_blowup), int(d["friLayers"]), int(d["queries"]),
-                  int(d["grindingBits"]), d.get("seedTag", "SETOFF/v1/stark-netting").encode())
+                  int(d["grindingBits"]), d.get("seedTag", "SETOFF/v1/stark-netting").encode(),
+                  param_digest=flag is True or str(flag).lower() == "true", version=int(d.get("version", 1)))
 
 
 def _deployed_params(verifier):
@@ -247,9 +258,18 @@ class Transcript:
         return True
 
 
+def param_digest(params):
+    """keccak256 of 13 uint256 words: WIDTH, LOG_TRACE, LOG_BLOWUP, LOG_LDE, FRI_LAYERS, remainder size, queries,
+    grinding bits, Poseidon rounds, AMOUNT_BITS, MAX_AMOUNT, SLOTS, MEMBERS (core paramDigest, NettingStarkV2)."""
+    ws = [WIDTH, params.log_trace, params.log_blowup, params.log_lde, params.fri_layers, 1 << params.log_rem,
+          params.queries, params.grinding_bits, ROUNDS, AMOUNT_BITS, MAX_AMOUNT, SLOTS, MEMBERS]
+    return keccak256(b"".join(be32(w) for w in ws))
+
+
 def seed_bytes(params, pub):
-    """tag ‖ H(statement) ‖ C ‖ count ‖ int256 nets[4] ‖ uint256(address) members[4], all 32-byte big-endian."""
-    out = params.seed_tag + pub["statementHash"] + be32(pub["commitment"]) + be32(pub["count"])
+    """tag [‖ paramDigest] ‖ H(statement) ‖ C ‖ count ‖ int256 nets[4] ‖ uint256(address) members[4], 32-byte words."""
+    out = params.seed_tag + (param_digest(params) if params.param_digest else b"")
+    out += pub["statementHash"] + be32(pub["commitment"]) + be32(pub["count"])
     out += b"".join(be32(n % (1 << 256)) for n in pub["nets"])
     out += b"".join(bytes(12) + m for m in pub["members"])
     return out
@@ -651,23 +671,35 @@ def _dyn_bytes(args, offset):
 
 SEL_STAGE = selector("stage(bytes32,uint256[])")
 PROVE_SIG = "(bytes,address[4],int256[4],uint256,bytes,bytes32)"
+PROVE_SIG_V2 = "(bytes,address[4],int256[4],uint256,bytes,bytes[4],bytes32)"  # + every member's cosign2
 SEL_PROVE_STAGED = selector("proveStaged" + PROVE_SIG)
 SEL_PROBE = selector("probe" + PROVE_SIG)
+SEL_PROVE_STAGED_V2 = selector("proveStaged" + PROVE_SIG_V2)
+SEL_PROBE_V2 = selector("probe" + PROVE_SIG_V2)
 TOPIC_STAGED = keccak256(b"ProofStaged(address,bytes32,uint256)")
 TOPIC_PROVEN = keccak256(b"NettingProven(bytes32,uint64,uint256,uint32,address)")
 TOPIC_REFUSED = keccak256(b"ProveRefused(bytes32,bytes4,bytes)")
+TOPIC_REFUSED_V2 = keccak256(b"ProveRefused(bytes32,bytes4,bytes,uint256)")
 SEL_INVALID_PROOF = selector("InvalidProof()")
 
 
 def decode_prove(inp: bytes):
     sel, a = inp[:4], inp[4:]
-    if sel not in (SEL_PROVE_STAGED, SEL_PROBE):
+    if sel not in (SEL_PROVE_STAGED, SEL_PROBE, SEL_PROVE_STAGED_V2, SEL_PROBE_V2):
         raise Reject(f"unknown prove selector 0x{sel.hex()}")
+    v2 = sel in (SEL_PROVE_STAGED_V2, SEL_PROBE_V2)
     members = [a[32 * i + 12:32 * i + 32] for i in range(1, 5)]
     nets = [_word(a, i) - (1 << 256) if _word(a, i) >> 255 else _word(a, i) for i in range(5, 9)]
-    return {"via": "probe" if sel == SEL_PROBE else "proveStaged", "statement": _dyn_bytes(a, _word(a, 0)),
-            "members": members, "nets": nets, "commitment": _word(a, 9), "signature": _dyn_bytes(a, _word(a, 10)),
-            "id": a[32 * 11:32 * 12]}
+    out = {"via": "probe" if sel in (SEL_PROBE, SEL_PROBE_V2) else "proveStaged", "statement": _dyn_bytes(a, _word(a, 0)),
+           "members": members, "nets": nets, "commitment": _word(a, 9), "signature": _dyn_bytes(a, _word(a, 10)),
+           "version": 2 if v2 else 1}
+    if v2:
+        base = _word(a, 11)  # bytes[4]: four offsets relative to `base`, then the bytes
+        out["memberSigs"] = [_dyn_bytes(a, base + _word(a[base:], i)) for i in range(4)]
+        out["id"] = a[32 * 12:32 * 13]
+    else:
+        out["id"] = a[32 * 11:32 * 12]
+    return out
 
 
 def eth_call(to, sig, ret="bytes32"):
@@ -727,7 +759,7 @@ def proof_from_chain(stage_txs, prove_tx):
         for lg in prc["logs"]:
             if lg["topics"][0] == "0x" + TOPIC_PROVEN.hex() and lg["address"].lower() == verifier:
                 verdict = "NettingProven"
-            if lg["topics"][0] == "0x" + TOPIC_REFUSED.hex():
+            if lg["topics"][0] in ("0x" + TOPIC_REFUSED.hex(), "0x" + TOPIC_REFUSED_V2.hex()):
                 verdict = "ProveRefused(" + ("InvalidProof" if hexb(lg["topics"][2])[:4] == SEL_INVALID_PROOF else lg["topics"][2][:10]) + ")"
     return call, words, verifier, verdict, int(prc["blockNumber"], 16)
 
@@ -758,8 +790,22 @@ def bech32(hrp, data: bytes):
     return hrp + "1" + "".join(_bech[v] for v in five + [(pm >> 5 * (5 - i)) & 31 for i in range(6)])
 
 
+def eth_call_args(to, sig, args: bytes):
+    return hexb(rpc("eth_call", [{"to": to, "data": "0x" + (selector(sig) + args).hex()}, "latest"]))
+
+
+def _registered_key(addr20):
+    acct = rest(f"/qorechain/pqc/v1/account/{bech32('qor', addr20)}").get("account") or {}
+    return base64.b64decode(acct.get("public_key") or "")
+
+
+def cosign2_message(court, statement_hash, commitment, members, image_id):
+    return b"SETOFF/v1/cosign2" + court + statement_hash + be32(commitment) + b"".join(members) + image_id
+
+
 def check_operator_signature(verifier, call):
-    """ML-DSA-87 over the netproof message, under the operator key the verifier pinned (keccak256 of it)."""
+    """v1: ML-DSA-87 over the netproof message, under the operator key the verifier pinned (keccak256 of it).
+    v2: the operator's ML-DSA-87 over the statement bytes, and every listed member's cosign2 under its pinned key."""
     try:
         from dilithium_py.ml_dsa import ML_DSA_87
     except ImportError:
@@ -767,11 +813,29 @@ def check_operator_signature(verifier, call):
     image_id = eth_call(verifier, "imageId()")
     op = eth_call(verifier, "operator()", "address")
     pinned = eth_call(verifier, "operatorKeyHash()")
-    acct = rest(f"/qorechain/pqc/v1/account/{bech32('qor', op)}").get("account") or {}
-    pk = base64.b64decode(acct.get("public_key") or "")
+    pk = _registered_key(op)
     if keccak256(pk) != pinned:
         raise Reject("the operator's registered key is not the one the verifier pinned")
-    msg = netproof_message(hashlib.sha256(call["statement"]).digest(), call["commitment"], image_id)
+    h = hashlib.sha256(call["statement"]).digest()
+    if call.get("version") == 2:
+        if not ML_DSA_87.verify(pk, call["statement"], call["signature"]):
+            raise Reject("the operator's ML-DSA-87 statement signature does not verify")
+        court = eth_call(verifier, "court()", "address")
+        msg = cosign2_message(court, h, call["commitment"], call["members"], image_id)
+        n = 0
+        for m, sig in zip(call["members"], call["memberSigs"]):
+            if m == bytes(20):
+                if sig:
+                    raise Reject("a signature for an unused member slot")
+                continue
+            mk = _registered_key(m)
+            if keccak256(mk) != eth_call_args(verifier, "keyHashOf(address)", bytes(12) + m)[:32]:
+                raise Reject(f"member {bech32('qor', m)}: registered key is not the one the verifier pinned")
+            if not ML_DSA_87.verify(mk, msg, sig):
+                raise Reject(f"member {bech32('qor', m)}: cosign2 does not verify")
+            n += 1
+        return f"ML-DSA-87 ok (operator over the statement, {n} member cosign2 over C and the member order, court 0x{court.hex()[:10]}…)"
+    msg = netproof_message(h, call["commitment"], image_id)
     if not ML_DSA_87.verify(pk, msg, call["signature"]):
         raise Reject("the operator's ML-DSA-87 netproof signature does not verify")
     return f"ML-DSA-87 ok (operator {bech32('qor', op)}, image 0x{image_id.hex()[:12]}…)"
@@ -875,7 +939,8 @@ def main(argv):
     targets = []
     if "--all" in flags:
         targets += [("epoch", n, r) for n, r in evidence_records()]
-        targets += [("file", ROOT / "contracts/test/vectors" / f, None) for f in ("stark.json", "stark-malicious.json")]
+        targets += [("file", ROOT / "contracts/test/vectors" / f, None)
+                    for f in ("stark.json", "stark-malicious.json", "stark-v2.json", "stark-malicious-v2.json")]
     for a in args:
         if a.isdigit():
             recs = dict(evidence_records())
