@@ -149,7 +149,7 @@ export function runChecks(c: ProofCase, emit: (e: CheckEvent) => void = () => {}
     const expectWords = c.version === 2 ? 13163 : 5991;
     if (c.words.length !== expectWords) throw new Refused("format", `the proof has ${c.words.length} words, this verifier's have ${expectWords}`);
     if (c.words.some((w) => w < 0n || w >= 1n << 256n)) throw new Refused("format", "a word is not a uint256");
-    const proof = proofFromWords(c.words);
+    const proof = proofFromWords(c.words, params);
     let formatDone = false, queries = 0, paths = 0, folds = 0;
     const onStep = (s: VerifyStep) => {
       if (!formatDone) {
