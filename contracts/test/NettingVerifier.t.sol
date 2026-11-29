@@ -4,6 +4,7 @@ pragma solidity ^0.8.24;
 import {Base} from "./Base.sol";
 import {NettingVerifier} from "../src/NettingVerifier.sol";
 import {NettingStark} from "../src/NettingStark.sol";
+import {ProofProbe, IStagedNettingVerifier} from "../src/ProofProbe.sol";
 import {NettingGate, IClearingCourt, INettingVerifier} from "../src/NettingGate.sol";
 import {ClearingCourt} from "../src/ClearingCourt.sol";
 import {SetoffCodec} from "../src/SetoffCodec.sol";
@@ -112,6 +113,50 @@ contract NettingVerifierTest is Base {
         bytes memory sig = opSig();
         vm.expectRevert(NettingVerifier.InvalidProof.selector); // the caller's own slot is empty
         nv.proveStaged(statement, members, nets, commitment, sig, statementHash);
+    }
+
+    // ------------------------------------------------------------ the probe records why a proof was refused
+
+    function probeStage(ProofProbe pp, bytes32 id, uint256[] memory pr) internal {
+        for (uint256 i = 0; i < pr.length; i += 1500) {
+            uint256 end = i + 1500 > pr.length ? pr.length : i + 1500;
+            uint256[] memory chunk = new uint256[](end - i);
+            for (uint256 j = i; j < end; j++) chunk[j - i] = pr[j];
+            pp.stage(id, chunk);
+        }
+    }
+
+    /// The on-chain tamper evidence: on a statement not yet proven, a proof with trace value 12 of the first query
+    /// flipped is refused with InvalidProof (the STARK itself), recorded in a successful transaction; the honest proof
+    /// is then accepted, and the same tampered proof afterwards fails earlier, with AlreadyProven.
+    function test_probeRecordsInvalidProofBeforeTheHonestProof() public {
+        ProofProbe pp = new ProofProbe(IStagedNettingVerifier(address(nv)));
+        uint256[] memory bad = tampered(NettingStark.Q0 + 12, 1);
+        probeStage(pp, bytes32("bad"), bad);
+        assertEq(pp.stagedLength(address(this), bytes32("bad")), proof.length);
+        bytes memory sig = opSig();
+        vm.expectEmit(true, true, false, false, address(pp));
+        emit ProofProbe.ProveRefused(bytes32("bad"), NettingVerifier.InvalidProof.selector, "");
+        (bool ok, bytes4 sel) = pp.probe(statement, members, nets, commitment, sig, bytes32("bad"));
+        assertFalse(ok);
+        assertEq(sel, NettingVerifier.InvalidProof.selector);
+        (bool proven,,,,) = nv.proven(statementHash);
+        assertFalse(proven);
+        nv.prove(statement, members, nets, commitment, sig, proof);
+        (, sel) = pp.probe(statement, members, nets, commitment, sig, bytes32("bad"));
+        assertEq(sel, NettingVerifier.AlreadyProven.selector);
+    }
+
+    function test_probeStagingIsPerCaller() public {
+        ProofProbe pp = new ProofProbe(IStagedNettingVerifier(address(nv)));
+        probeStage(pp, bytes32("x"), proof);
+        assertEq(pp.stagedLength(mallory, bytes32("x")), 0);
+        bytes memory sig = opSig();
+        vm.prank(mallory);
+        (bool ok,) = pp.probe(statement, members, nets, commitment, sig, bytes32("x"));
+        assertFalse(ok); // mallory's (empty) staged proof, not ours
+        (bool accepted,) = pp.probe(statement, members, nets, commitment, sig, bytes32("x"));
+        assertTrue(accepted);
     }
 
     // ------------------------------------------------------------ tampered proofs
