@@ -8,7 +8,7 @@ import {
   transitionConstraints, type AirPublic,
 } from "../src/stark/air.ts";
 import { saltedSponge } from "../src/stark/poseidon.ts";
-import { PARAMS_V1, PARAMS_V2, paramDigest, prove, securityOf, seedBytes, verify, type Proof } from "../src/stark/stark.ts";
+import { PARAMS_V1, PARAMS_V2, PARAMS_V3, paramDigest, prove, securityOf, seedBytes, verify, type Proof, type StarkParams } from "../src/stark/stark.ts";
 import { rootOfUnity, inv, pow } from "../src/stark/field.ts";
 import { keccak_256 } from "@noble/hashes/sha3";
 import { proofFromWords, proofWords } from "../src/stark/netting-proof.ts";
@@ -69,12 +69,12 @@ test("the prover refuses amounts out of range and self obligations", () => {
 });
 
 let cached: { proof: Proof; pub: ReturnType<typeof prove>["pub"] } | undefined;
-const proven = () => (cached ??= prove({ obligations, salt, statementHash: new Uint8Array(32).fill(7), nets, members }));
+const proven = () => (cached ??= prove({ obligations, salt, statementHash: new Uint8Array(32).fill(7), nets, members }, undefined, PARAMS_V2));
 
 test("a proof verifies, and survives the uint256 word encoding", () => {
   const { proof, pub } = proven();
-  assert.deepEqual(verify(pub, proof), { ok: true });
-  assert.deepEqual(verify(pub, proofFromWords(proofWords(proof))), { ok: true });
+  assert.deepEqual(verify(pub, proof, PARAMS_V2), { ok: true });
+  assert.deepEqual(verify(pub, proofFromWords(proofWords(proof), PARAMS_V2), PARAMS_V2), { ok: true });
 });
 
 test("tampered proofs and public inputs fail", () => {
@@ -83,16 +83,16 @@ test("tampered proofs and public inputs fail", () => {
   for (const i of [0, 1, 4, 20, 89, 100, 122, 130, 200, words.length - 1]) {
     const w = words.slice();
     w[i] = w[i] ^ 1n;
-    assert.equal(verify(pub, proofFromWords(w)).ok, false, `word ${i}`);
+    assert.equal(verify(pub, proofFromWords(w, PARAMS_V2), PARAMS_V2).ok, false, `word ${i}`);
   }
-  assert.equal(verify({ ...pub, nets: [nets[0] + 1n, nets[1] - 1n, nets[2], nets[3]] }, proof).ok, false);
-  assert.equal(verify({ ...pub, count: pub.count + 1 }, proof).ok, false);
-  assert.equal(verify({ ...pub, commitment: pub.commitment + 1n }, proof).ok, false);
-  assert.equal(verify({ ...pub, statementHash: new Uint8Array(32).fill(8) }, proof).ok, false);
-  assert.equal(verify({ ...pub, members: [members[1], members[0], members[2], members[3]] }, proof).ok, false);
+  assert.equal(verify({ ...pub, nets: [nets[0] + 1n, nets[1] - 1n, nets[2], nets[3]] }, proof, PARAMS_V2).ok, false);
+  assert.equal(verify({ ...pub, count: pub.count + 1 }, proof, PARAMS_V2).ok, false);
+  assert.equal(verify({ ...pub, commitment: pub.commitment + 1n }, proof, PARAMS_V2).ok, false);
+  assert.equal(verify({ ...pub, statementHash: new Uint8Array(32).fill(8) }, proof, PARAMS_V2).ok, false);
+  assert.equal(verify({ ...pub, members: [members[1], members[0], members[2], members[3]] }, proof, PARAMS_V2).ok, false);
 });
 
-const vectorPub = async (file: string) => {
+const vectorPub = async (file: string, params: StarkParams = PARAMS_V2) => {
   const { readFileSync } = await import("node:fs");
   const v = JSON.parse(readFileSync(new URL(`../../contracts/test/vectors/${file}`, import.meta.url), "utf8"));
   const hexBytes = (h: string) => Uint8Array.from(Buffer.from(h.slice(2), "hex"));
@@ -100,13 +100,13 @@ const vectorPub = async (file: string) => {
     statementHash: hexBytes(v.statementHash), commitment: BigInt(v.commitment), count: v.count,
     nets: v.nets.map(BigInt), members: v.members.map(hexBytes),
   };
-  return { v, pub, proof: proofFromWords(v.proof.map(BigInt)) };
+  return { v, pub, proof: proofFromWords(v.proof.map(BigInt), params) };
 };
 
-test("a malicious prover's proof (trace violating the final-sum rule, consistently committed) is rejected, v1 and v2", async () => {
+test("a malicious prover's proof (trace violating the final-sum rule, consistently committed) is rejected, v1, v2 and v3", async () => {
   // contracts/test/vectors/stark-malicious{,-v2}.json, written by scripts/stark-malicious-vector.ts [--v1].
-  for (const [file, params] of [["stark-malicious.json", PARAMS_V1], ["stark-malicious-v2.json", PARAMS_V2]] as const) {
-    const { pub, proof } = await vectorPub(file);
+  for (const [file, params] of [["stark-malicious.json", PARAMS_V1], ["stark-malicious-v2.json", PARAMS_V2], ["stark-malicious-v3.json", PARAMS_V3]] as const) {
+    const { pub, proof } = await vectorPub(file, params);
     const res = verify(pub, proof, params);
     assert.equal(res.ok, false, file);
     assert.match((res as { reason: string }).reason, /out-of-domain/, file);
