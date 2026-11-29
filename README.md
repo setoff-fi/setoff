@@ -14,6 +14,18 @@
   <a href="LICENSE"><img alt="MIT" src="https://img.shields.io/badge/license-MIT-56645D"></a>
 </p>
 
+**What it is.** A rollup on QoreChain where payment companies record what they owe each other as encrypted
+obligations and pay only the net; a STARK checked on chain (court v10, `NettingVerifierV5`) shows the payments are the
+netting; every signature it checks is ML-DSA-87 and every encryption ML-KEM-1024.
+
+```bash
+git clone https://github.com/setoff-fi/setoff && cd setoff && npm ci && cd ops && npm run judge   # no key, about a minute
+```
+
+**[The six requirements, one transaction and one `npm run judge` line each: JUDGES.md](JUDGES.md)**
+
+## How it works
+
 **In plain words.** Payment companies that owe each other money every day record each debt as an encrypted note that
 only the companies in that clearing round can read. Once per round they pay only the difference, on a public ledger,
 and anyone can check on chain that those few payments are exactly what the notes add up to, without seeing a single
