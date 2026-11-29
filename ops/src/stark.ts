@@ -232,7 +232,7 @@ async function verify(arg: string) {
   console.log(`  ${r.committed ? "✓" : "·"} ${r.committed ? "the operator committed this exact receipt on chain (post kind 9)" : "no on-chain commitment to this receipt yet (optional)"}`);
   if (r.onChain) {
     console.log(`  ${mark(r.onChain.proven)} netting STARK verified on chain by NettingVerifier ${r.onChain.verifier} (§3.13)`);
-    console.log(`  ${mark(r.onChain.sameCommitment)} its commitment is the one this receipt binds to the debtor-signed obligations`);
+    console.log(`  ${mark(r.onChain.sameCommitment)} its commitment is the one this receipt binds to the obligations behind obligationsHash`);
   }
   if (r.epoch >= 0n) console.log(`  epoch ${r.epoch}, statement ${r.statementHash.slice(0, 16)}…, co-signed on chain by ${r.coSigned.length} member(s)`);
   console.log(!r.valid ? "INVALID" : r.journal.signatures
