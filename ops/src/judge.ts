@@ -47,6 +47,8 @@ async function searchTxs(query: string): Promise<TxResp[]> {
 const attrs = (e: Event) => Object.fromEntries(e.attributes.map((a) => [a.key, a.value])) as Record<string, string>;
 const eventsOf = (t: TxResp, type: string) => (t.events ?? []).filter((e) => e.type === type).map(attrs);
 let withdrawalList: string[] = [];
+const threatLines: string[] = [];
+let threatSummary = "";
 
 const results: { req: string; pass: boolean; detail: string; claims: string; ms: number }[] = [];
 async function check(req: string, claims: string, fn: () => Promise<string>) {
@@ -247,6 +249,20 @@ await check("6. Threat model", "—", async () => {
     }
   }
   must(/What an outsider learns/.test(tm) && existsSync(`${root}LIMITS.md`), "threat model incomplete");
+  // The real check: every row that cites on-chain evidence (a refusal, a challenge, a slash, a proof) names each
+  // transaction and its outcome in a `<!-- chain: … -->` comment; each is re-read from the chain now and must show that
+  // outcome (the refusal reason from RevertProbe / ProofProbe events or an eth_call replay, the event, the native event
+  // type or failure), and a refusal's reason must be the one the row's text names (src/threat-check.ts).
+  const { checkThreatRows } = await import("./threat-check.ts");
+  const chain = await checkThreatRows(tm);
+  const good = chain.withChain.filter((r) => r.problems.length === 0);
+  const txs = chain.withChain.reduce((n, r) => n + r.checked.length, 0);
+  const refusals = chain.withChain.reduce((n, r) => n + r.checked.filter((c) => c.refused).length, 0);
+  for (const r of chain.withChain) for (const c of r.checked) threatLines.push(`  ${r.id} ${c.ok ? "ok " : "BAD"} ${c.cited} ${c.expect}: ${c.got}`);
+  must(chain.withChain.length >= 5, `only ${chain.withChain.length} threat rows cite on-chain evidence`);
+  const bad = chain.withChain.filter((r) => r.problems.length);
+  must(bad.length === 0, `${good.length} of ${chain.withChain.length} threats re-checked on chain; ${bad.map((r) => `${r.id}: ${r.problems[0]}`).join("; ")}`);
+  threatSummary = `${good.length} of ${chain.withChain.length} threats re-checked on chain (${txs} transactions, ${refusals} of them refusals, each with the reason its row names)`;
   // The live court and its netting verifier: the court must read the very verifier the deployments file pairs with it,
   // and that verifier must name the court back.
   const court = String(dep.clearingCourt).toLowerCase();
@@ -259,8 +275,10 @@ await check("6. Threat model", "—", async () => {
   const back = (await evm.readContract({ address: verifier.address as Hex, abi: addrAbi("court"), functionName: "court" })) as string;
   must(back.toLowerCase() === court, `${verifierKey}.court() = ${back}, not the live court`);
   const first = (await evm.readContract({ address: court as Hex, abi: clearingCourtAbi, functionName: "firstEpoch" })) as bigint;
-  return `checked that each of the ${rows.length} threat rows of THREAT_MODEL.md names a defence and links its evidence, and that every link resolves (${files} repository files exist${anchors ? `, ${anchors} #anchors found in them` : ""}${web ? `; ${web} web links not fetched` : ""}); LIMITS.md present; live court ${court} (firstEpoch ${first}) reads ${verifierKey} ${verifier.address} on chain, which names it back: lock/claim only for proven statements`;
+  return `${threatSummary}; the other ${rows.length - chain.withChain.length} rows cite tests or evidence files: each of the ${rows.length} rows names a defence and links its evidence, and every link resolves (${files} repository files exist${anchors ? `, ${anchors} #anchors found in them` : ""}${web ? `; ${web} web links not fetched` : ""}); LIMITS.md present; live court ${court} (firstEpoch ${first}) reads ${verifierKey} ${verifier.address} on chain, which names it back: lock/claim only for proven statements`;
 });
+
+if (threatLines.length) console.log(threatLines.join("\n"));
 
 // Not a requirement, stated so no one reads more into it: key re-pinning (MemberKeys, PROTOCOL §3.14) is recorded on
 // chain but not yet enforced. The live court and its verifier pin keys themselves (a rotated key is refused with
