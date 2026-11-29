@@ -179,11 +179,11 @@ Every count below is generated, never typed: values in [`docs/numbers.json`](doc
 
 <!-- numbers:start -->
 
-Measured at native height 10,985,822 (EVM block 10,985,822), 2026-11-29 19:18 UTC, by `npm run docs:numbers`; repo numbers re-counted by `npm run docs:check` in CI.
+Measured at native height 10,986,220 (EVM block 10,986,220), 2026-11-29 19:27 UTC, by `npm run docs:numbers`; repo numbers re-counted by `npm run docs:check` in CI.
 
 | What | Value |
 |---|---|
-| `setoff-1` batches | 90 submitted, 84 finalized; 89 ML-DSA-87 anchors on L1 |
+| `setoff-1` batches | 90 submitted, 86 finalized; 89 ML-DSA-87 anchors on L1 |
 | AnchorVerifier (Solidity, `pqcVerify`) | 89 `setoff-1` anchors recorded (`0xfb592327…`) |
 | AnchorRegistry (any rollup) | 56 anchors of 16 rollups recorded; 45 (15 rollups) attested final by a watchtower quorum |
 | Netting proven on chain (every `NettingVerifier`) | 25 of 49 epochs proven, 25 statements (not proven: 1–18, 21–23, 30, 32, 38): V1 epochs 19, 20, 24, 25, 26, 27, 28; V2 epochs 29, 31, 33, 34; V3 epochs 35, 36; V4 epochs 37, 39, 40, 41, 42; V5 epochs 43, 44, 45, 46, 47, 48, 49 ([evidence](evidence/stark-onchain.md)) |
@@ -193,8 +193,8 @@ Measured at native height 10,985,822 (EVM block 10,985,822), 2026-11-29 19:18 UT
 | Withdrawals executed on L1 | 55 `MsgExecuteWithdrawal` for `setoff-1` |
 | ClearingCourt v10 (live) | `lock`/`claim` only for netting-proven statements; bond 300 QOR; margins member-a 40, member-b 40, member-c 40, member-d 17.5, member-e 20, member-f 20 QOR (total 297.5 QOR); 2-of-4 watchtowers; `firstEpoch` 43 |
 | Fleet audit | 2,731/2,731 batches of 16 qledger-v1 rollups reproduced (2,660 of 15 other rollups), 2026-11-29T15:56 UTC ([audit](evidence/fleet-audit.md)) |
-| Claims | 130/130 hold at height 10,985,784, 2026-11-29 19:17 UTC ([PROOF.md](PROOF.md)) |
-| Tests (declared in the test files) | core 68, ops 8, web 113, contracts 328 (Foundry), tools 41 (Python); 558 in all |
+| Claims | 130/130 hold at height 10,986,219, 2026-11-29 19:27 UTC ([PROOF.md](PROOF.md)) |
+| Tests (declared in the test files) | core 68, ops 8, web 118, contracts 328 (Foundry), tools 41 (Python); 563 in all |
 
 <!-- numbers:end -->
 
@@ -351,7 +351,7 @@ bytecode is checked against the source in CI.
 | [`core/`](core) | the protocol: encodings, ML-DSA-87 signing, netting, sealed posts, inbox replay | <!-- n:tests.core -->68<!-- /n -->, shared vectors |
 | [`contracts/`](contracts) | `ClearingCourt`, `AnchorVerifier`, `AnchorRegistry`, `MemberKeys` (ML-DSA-87 key re-pinning, read by court v10 and `NettingVerifierV5`), fail-closed `pqcVerify` / `pqcKeyStatus` | <!-- n:tests.contracts -->328<!-- /n --> Foundry, incl. invariants and fuzzing |
 | [`ops/`](ops) | operator, members, watchtowers, mempool sentinel, fleet watch, court client, drills, `verify`, `proof`, `docs:numbers`, daemon, MCP | <!-- n:tests.ops -->8<!-- /n --> + live checks |
-| [`web/`](web) | the app | <!-- n:tests.web -->113<!-- /n --> |
+| [`web/`](web) | the app | <!-- n:tests.web -->118<!-- /n --> |
 | [`tools/`](tools) | a second implementation in Python by the same team (no shared code): the signature and anchor check with qledger-v1 re-executed, and the netting STARK verifier | <!-- n:tests.tools -->41<!-- /n --> unit (RDK vectors) + live checks |
 | [`docs/`](docs) | [protocol](docs/PROTOCOL.md), [metrics](docs/METRICS.md), [numbers](docs/numbers.json), [CBOM](docs/cbom.cdx.json) | |
 | [`evidence/`](evidence) | every drill and deployment ([index](EVIDENCE.md)), [`claims.json`](evidence/claims.json), the checked inbox archive | <!-- n:claims.total -->130<!-- /n --> claims |

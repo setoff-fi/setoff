@@ -3,17 +3,17 @@
     "tests": {
       "core": 68,
       "ops": 8,
-      "web": 113,
+      "web": 118,
       "contracts": 328,
       "tools": 41,
-      "total": 558
+      "total": 563
     },
     "claims": {
       "total": 130,
       "holding": 130,
       "checked": 130,
-      "height": 10985784,
-      "at": "2026-11-29 19:17 UTC"
+      "height": 10986219,
+      "at": "2026-11-29 19:27 UTC"
     },
     "fleet": {
       "reproduced": 2731,
@@ -26,12 +26,12 @@
     }
   },
   "chain": {
-    "nativeHeight": 10985822,
-    "evmBlock": 10985822,
-    "at": "2026-11-29 19:18 UTC",
+    "nativeHeight": 10986220,
+    "evmBlock": 10986220,
+    "at": "2026-11-29 19:27 UTC",
     "rollup": {
       "batches": 90,
-      "finalized": 84,
+      "finalized": 86,
       "anchors": 89
     },
     "anchorVerifier": {
