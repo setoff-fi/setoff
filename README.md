@@ -135,7 +135,7 @@ Measured at native height 10,987,769 (EVM block 10,987,769), 2026-11-29 20:05 UT
 | ClearingCourt v10 (live) | `lock`/`claim` only for netting-proven statements; bond 300 QOR; margins member-a 40, member-b 40, member-c 40, member-d 17.5, member-e 20, member-f 20 QOR (total 297.5 QOR); 2-of-4 watchtowers; `firstEpoch` 43 |
 | Fleet audit | 2,731/2,731 batches of 16 qledger-v1 rollups reproduced (2,660 of 15 other rollups), 2026-11-29T15:56 UTC ([audit](evidence/fleet-audit.md)) |
 | Claims | 130/130 hold at height 10,987,768, 2026-11-29 20:05 UTC ([PROOF.md](PROOF.md)) |
-| Tests (declared in the test files) | core 68, ops 10, web 121, contracts 328 (Foundry), tools 41 (Python); 568 in all |
+| Tests (declared in the test files) | core 68, ops 10, web 126, contracts 328 (Foundry), tools 41 (Python); 573 in all |
 
 <!-- numbers:end -->
 
@@ -211,7 +211,7 @@ the proofs, the drills and a **Network** page for every rollup on the testnet: `
 Everything else is in [`deployments/qorechain-diana.json`](deployments/qorechain-diana.json); the deployed bytecode is
 checked against the source in CI. Repository: [`core/`](core) (<!-- n:tests.core -->68<!-- /n --> tests),
 [`contracts/`](contracts) (<!-- n:tests.contracts -->328<!-- /n --> Foundry), [`ops/`](ops) (<!-- n:tests.ops -->10<!-- /n --> + live
-checks), [`web/`](web) (<!-- n:tests.web -->121<!-- /n -->), [`tools/`](tools) (<!-- n:tests.tools -->41<!-- /n --> Python),
+checks), [`web/`](web) (<!-- n:tests.web -->126<!-- /n -->), [`tools/`](tools) (<!-- n:tests.tools -->41<!-- /n --> Python),
 [`evidence/`](evidence) (<!-- n:claims.total -->130<!-- /n --> claims). Run your own instance: `npm ci && npm test`, then a
 funded seed in `~/.config/setoff/testnet.mnemonic` and `npm run setup`, `npm run demo` (one epoch in about 90 s) or
 `npm run daemon`.
