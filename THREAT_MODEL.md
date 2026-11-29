@@ -47,7 +47,7 @@ Scope: the `setoff-1` rollup on `qorechain-diana`, the operator, members, watcht
 
 ## Residual risks
 
-See [`LIMITS.md`](LIMITS.md). The main ones: the operator sees all obligations; payment attestations are trusted once a quorum of watchtowers signs them; the operator can censor an obligation (members notice, but cannot force inclusion of a sealed post); one operator and five watchtowers in this deployment, all run by us: four on our machine (`watchtower-3` and `watchtower-4` with their own seeds, `watchtower` and `watchtower-2` from the shared testnet seed), of which courts v6 to v9 seat `watchtower-3`, `watchtower-4` and `watchtower` with a quorum of 2 (read from chain; LIMITS §4); and `watchtower-ci` on GitHub's runners with its own seed (a GitHub Actions secret; a local copy, mode 600, also stays on our machine, where it was generated) and no epoch key: an independent challenger for everything public (T3, T5, T15), which court v10 seats as its fourth watchtower (quorum 2). The trading members a–f each have their own seed (a–c since epoch 44), all on our machine. Earlier courts' sets: [History](docs/HISTORY.md#watchtower-sets-court-by-court).
+See [`LIMITS.md`](LIMITS.md). The main ones: the operator sees all obligations; payment attestations are trusted once a quorum of watchtowers signs them; the operator can censor an obligation (members notice, but cannot force inclusion of a sealed post); one operator and five watchtowers in this deployment, all run by us: four on our machine (`watchtower-3` and `watchtower-4` with their own seeds, `watchtower` and `watchtower-2` from the shared testnet seed), of which courts v6 to v10 seat `watchtower-3`, `watchtower-4` and `watchtower` with a quorum of 2 (read from chain; LIMITS §4); and `watchtower-ci` on GitHub's runners with its own seed (a GitHub Actions secret; a local copy, mode 600, also stays on our machine, where it was generated) and no epoch key: a challenger off our machine for everything public (T3, T5, T15), which court v10 seats as its fourth watchtower (quorum 2). The trading members a–f each have their own seed (a–c since epoch 44), all on our machine. Earlier courts' sets: [History](docs/HISTORY.md#watchtower-sets-court-by-court).
 
 ## Red-team round (28 Nov 2026)
 
@@ -89,8 +89,8 @@ co-signature is a debtor's promise and must not be enforceable in a court the de
 `PAID` attestation is different: it states a fact about the ledger (payment `index` of statement `H` was executed in
 finalized batch `b`), bound to the chain and the statement hash, which binds the epoch, the rollup and the plan. Shown to
 another court, it can only cancel a claim on a payment that really was made; it can never create a claim, move margin or
-touch a bond. A claim exists only in the court that accepted the debtor's court-bound co-signature, and court v5 accepts
-no epoch older than its `firstEpoch`. So binding `PAID` to a court would add bytes without removing an attack.
+touch a bond. A claim exists only in the court that accepted the debtor's court-bound co-signature, and every court since v5
+accepts no epoch older than its `firstEpoch` (court v10: 43). So binding `PAID` to a court would add bytes without removing an attack.
 
 ## What an outsider learns
 
@@ -104,6 +104,7 @@ any key, from the public inbox, ledger and court, an outsider learns:
 | How many obligations an epoch has and when each was posted (and, before padding, roughly how long each memo was) | the number of sealed posts, the statement's `count`; sealed posts have one fixed size since epoch 14 | the operator relays every post, so the poster is always the operator, but counts and sizes show |
 | The net plan: each net payment, debtor, creditor and amount | the statement, and the qledger transfers that settle it | the net is what settles on the public ledger; it is the only money that moves |
 | Who co-signed, who paid, who defaulted, margins and bonds | co-signature posts, PAID posts, the ClearingCourt | enforcement is public by design |
+| Since epoch 43 (V5): each obligation slot's debtor, so how many obligations each member owes in the epoch (not to whom or how much), and its leaf `L` (hiding without the epoch key) | the public inputs of `NettingVerifierV5`'s proof, `DebtorSignatures`' `LeafAttested` events | the chain checks each debtor's ML-DSA-87 signature, so it must know the signer |
 | Everything in a demo epoch | the published observer seal seed | on purpose, so judges can open those epochs (LIMITS §17) |
 
 A netting STARK (`docs/PROTOCOL.md` §3.12) adds nothing to this list: its journal holds only `H(opening)`,

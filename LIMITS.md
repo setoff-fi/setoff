@@ -94,8 +94,8 @@ bug.
 8. **Who caught the forged batch.** In fraud drill 1 an outside watcher challenged in the next block, before ours; we
    record it as it happened.
 9. **One operator, a standby submitter, five watchtowers, testnet parameters.** On our machine: `watchtower`,
-   `watchtower-2`, `watchtower-3` and `watchtower-4`, of which courts v6 to v9 seat `watchtower-3`, `watchtower-4` and
-   `watchtower` (§4); on GitHub's runners: `watchtower-ci`, in no court. A bonded standby keeps batches moving when the
+   `watchtower-2`, `watchtower-3` and `watchtower-4`, of which courts v6 to v10 seat `watchtower-3`, `watchtower-4` and
+   `watchtower` (§4); on GitHub's runners: `watchtower-ci`, court v10's fourth seat. A bonded standby keeps batches moving when the
    operator is down ([`evidence/failover.md`](evidence/failover.md)), but its batches are not anchored: the RDK takes
    anchors only from the rollup creator. Challenge window 3,600 s (the mainnet default is 7 days); dispute window
    4,200 s; no operator failover.
@@ -146,7 +146,7 @@ bug.
 18. **Sealed posts were not padded before epoch 14.** From epoch 14 every sealed obligation's plaintext is padded with
     zeros to 5,120 bytes, so every sealed post has one size (5,223 bytes on chain) and its size says nothing about the
     memo. Epochs 1 to 13 were sealed unpadded, so their post sizes follow each memo's length: the sealed obligation
-    cited as JUDGES tx 5 (`3EEB1806…B5C3`, epoch 1) is a 4,850-byte post, and epochs 12 and 13 range from 4,841 to
+    `3EEB1806…B5C3` (epoch 1) is a 4,850-byte post, and epochs 12 and 13 range from 4,841 to
     4,898 bytes ([`evidence/confidential-epoch.md`](evidence/confidential-epoch.md#padding-one-size-for-every-sealed-obligation-from-epoch-14)).
     Those sizes stay on chain.
 19. **Watcher bonds: slashable, but every bond so far is ours, and rule (b) trusts the creator's anchor.**
