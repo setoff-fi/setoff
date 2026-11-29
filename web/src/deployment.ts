@@ -19,6 +19,7 @@ const HISTORY_BLOCKS: Record<string, number> = {
   "0xced7212d62f89582f2c13c8cc0c0c8c0eb19a5ab": 10_921_212, // court v4
   "0x9f4ab698bc49af261aec930a070ab687a6d5d535": 10_927_535, // court v5
   "0x49e3f5bddb228d510a94b7311426dc5302b9d4b1": 10_937_400, // NettingVerifier (v1)
+  "0x3582b8de9ce389acc473266abbe631aba590f99f": 10_961_400, // ProofProbe (v1)
 };
 
 /** NettingVerifier v1's STARK parameters (its entry predates `starkParams`; core's PARAMS_V1). */
@@ -139,6 +140,20 @@ export const courtLabel = (address: string) => {
 export function courtOfEpoch(epoch: number): DeployedCourt | undefined {
   return DEPLOYED_COURTS.filter((c) => c.firstEpoch !== undefined && c.firstEpoch <= epoch).sort((a, b) => b.firstEpoch! - a.firstEpoch!)[0];
 }
+
+/** ProofProbe deployments (`proofProbe`, `proofProbeV<n>`): a verifier's refusals of submitted proofs, as events. */
+export const DEPLOYED_PROBES: { address: string; verifier: string; block: number }[] = Object.keys(D)
+  .filter((k) => /^proofProbe(V\d+)?$/.test(k))
+  .map((k) => {
+    const p = D[k] as Raw;
+    const address = lc(String(p.address));
+    return { address, verifier: lc(String(p.verifier)), block: num(p.block) ?? HISTORY_BLOCKS[address] ?? 0 };
+  });
+
+/** NettingGate (`nettingGate`): the proof check in front of court v5 before courts required the proof themselves. */
+export const NETTING_GATE: { address: string; court?: string } | undefined = D.nettingGate
+  ? { address: lc(String((D.nettingGate as Raw).address)), court: typeof (D.nettingGate as Raw).court === "string" ? lc((D.nettingGate as Raw).court as string) : undefined }
+  : undefined;
 
 /** The co-signature form a verifier checks, by its version: none for v1, cosign2 for four slots, cosign3 for eight. */
 export const cosignFormOf = (version: number): "cosign2" | "cosign3" | undefined => verifierByVersion(version)?.cosign ?? (version >= 3 ? "cosign3" : version === 2 ? "cosign2" : undefined);

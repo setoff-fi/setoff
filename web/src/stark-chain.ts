@@ -9,23 +9,13 @@
 import { decodeFunctionData, encodeAbiParameters, keccak256, parseAbi, toEventSelector, type Hex } from "viem";
 import { bytesToHex, decodeStatement, hexToBytes, qorAddress, sha256 } from "@setoff/core";
 import { dataSource, evmKey, evmRpc } from "./net.ts";
+import { DEPLOYED_COURTS, DEPLOYED_PROBES, DEPLOYED_VERIFIERS, NETTING_GATE, courtByAddress } from "./deployment.ts";
 
-export const VERIFIER_V1 = "0x49e3f5bddb228d510a94b7311426dc5302b9d4b1";
-export const VERIFIER_V2 = "0xa1dda7ed9f0a4af7b1c42f59e11c0e082321b733";
-export const PROBE_V1 = "0x3582b8de9ce389acc473266abbe631aba590f99f";
-export const PROBE_V2 = "0x7ebb1a18c9af5a2b34c7a21a55d75041ce8089f6";
-export const COURT_V7 = "0x815ccb6498c58b9ef67ea8bec1a542cd9ded1a37";
-export const VERIFIER_V3 = "0xcceee0453a1984243d7469c178c5f810e3f83f8b";
-export const PROBE_V3 = "0xc9dab6adf78f4838224f226b6eb8bec08272c079";
-export const COURT_V8 = "0x5110226596f0365961902737a0cd34f43e4176d5";
-export const VERIFIER_V4 = "0x5cc1176773e7af06d8573ec62d66181fc9182b2b";
-export const PROBE_V4 = "0x23dc5b4519b50771493b7133b8fb823dc215d9af";
-export const COURT_V9 = "0x2090ef4f11dc71d3966c1b0ce52c8da6abf2bc4f";
-export const COURT_V6 = "0x0c5cd829c6d65dbcf01bce0a826f085a10928e26";
-export const COURT_V5 = "0x9f4ab698bc49af261aec930a070ab687a6d5d535";
-export const NETTING_GATE = "0x546c46b64acec2e8f7b3b4f29ed5e4109f8d0a3b";
+/** Words of a proof under each verifier version's parameters (NettingStark*.PROOF_WORDS in contracts/src). */
+const PROOF_WORDS: Record<number, number> = { 1: 5991, 2: 13163, 3: 17925, 4: 27045 };
 
 export interface VerifierInfo {
+  /** The parameter versions core's verifier implements (PARAMS_V1 … PARAMS_V4). */
   version: 1 | 2 | 3 | 4;
   address: string;
   /** Deployment block (deploy receipts): logs are read from here. */
@@ -35,26 +25,28 @@ export interface VerifierInfo {
   queries: number;
   grindingBits: number;
 }
-export const VERIFIERS: VerifierInfo[] = [
-  { version: 1, address: VERIFIER_V1, fromBlock: 10_937_400n, proofWords: 5991, queries: 36, grindingBits: 22 },
-  { version: 2, address: VERIFIER_V2, fromBlock: 10_965_030n, proofWords: 13163, queries: 80, grindingBits: 26 },
-  { version: 3, address: VERIFIER_V3, fromBlock: 10_968_170n, proofWords: 17925, queries: 80, grindingBits: 26 },
-  { version: 4, address: VERIFIER_V4, fromBlock: 10_970_234n, proofWords: 27045, queries: 120, grindingBits: 26 },
-];
-const PROBES = [
-  { version: 1 as const, address: PROBE_V1, fromBlock: 10_961_400n },
-  { version: 2 as const, address: PROBE_V2, fromBlock: 10_965_032n },
-  { version: 3 as const, address: PROBE_V3, fromBlock: 10_968_176n },
-  { version: 4 as const, address: PROBE_V4, fromBlock: 10_970_234n },
-];
-/** Courts whose MarginLocked events show a proven statement being locked (v5 through NettingGate for epoch 19). */
-const LOCK_COURTS = [
-  { name: "court v5 (via NettingGate)", address: COURT_V5, fromBlock: 10_937_400n, toBlock: 10_959_355n },
-  { name: "court v6", address: COURT_V6, fromBlock: 10_959_355n },
-  { name: "court v7", address: COURT_V7, fromBlock: 10_965_031n },
-  { name: "court v8", address: COURT_V8, fromBlock: 10_968_173n },
-  { name: "court v9", address: COURT_V9, fromBlock: 10_970_234n },
-];
+/** Every NettingVerifier of deployments/qorechain-diana.json whose parameters core's verifier implements, oldest first. */
+export const VERIFIERS: VerifierInfo[] = DEPLOYED_VERIFIERS.filter((v) => PROOF_WORDS[v.version]).map((v) => ({
+  version: v.version as VerifierInfo["version"], address: v.address, fromBlock: BigInt(v.block), proofWords: PROOF_WORDS[v.version], queries: v.queries, grindingBits: v.grindingBits,
+}));
+/** ProofProbe deployments (`proofProbe`, `proofProbeV<n>`), each bound to the verifier it calls. */
+const PROBES = DEPLOYED_PROBES.flatMap((p) => {
+  const v = VERIFIERS.find((x) => x.address === p.verifier);
+  return v ? [{ version: v.version, address: p.address, fromBlock: BigInt(p.block) }] : [];
+});
+/**
+ * Courts whose MarginLocked events show a proven statement being locked: every court that reads a NettingVerifier, and
+ * the court NettingGate stood in front of (court v5, epoch 19) until the first proof-gated court was deployed.
+ */
+type LockCourt = { name: string; address: string; fromBlock: bigint; toBlock?: bigint };
+const LOCK_COURTS: LockCourt[] = (() => {
+  const gated = DEPLOYED_COURTS.filter((c) => c.nettingVerifier && c.block !== undefined).sort((a, b) => a.n - b.n);
+  const out: LockCourt[] = gated.map((c) => ({ name: `court ${c.name}`, address: c.address, fromBlock: BigInt(c.block!) }));
+  const gateCourt = NETTING_GATE?.court ? courtByAddress(NETTING_GATE.court) : undefined;
+  const v1 = VERIFIERS[0];
+  if (gateCourt && v1 && gated[0]) out.unshift({ name: `court ${gateCourt.name} (via NettingGate)`, address: gateCourt.address, fromBlock: v1.fromBlock, toBlock: BigInt(gated[0].block!) });
+  return out;
+})();
 
 export const ABI = parseAbi([
   "function stage(bytes32 id, uint256[] words)",
