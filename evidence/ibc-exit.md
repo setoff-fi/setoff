@@ -36,4 +36,4 @@ QoreChain's REST `/ibc/core/channel/v1/channels` lists ten `transfer` channels, 
 `channel-9`); `channel-1` is the one whose counterparty, `channel-11870` on `osmo-test-5`, the script checks open on
 Osmosis's own LCD, with a client that is not frozen. `npm run judge` lists every IBC exit from any address of
 `deployments/qorechain-diana.json` (members, their earlier shared-seed addresses, watchtowers and the other roles; each
-searched by `ibc_transfer.sender`): <!-- n:ibc.exits -->see `npm run judge`<!-- /n -->.
+searched by `ibc_transfer.sender`): <!-- n:ibc.exits -->two so far (`BDEBCF25…` from membersSharedSeed.member-b, `FD7E260C…` from members.member-d)<!-- /n -->.

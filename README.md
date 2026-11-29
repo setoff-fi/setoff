@@ -28,7 +28,7 @@ git clone https://github.com/setoff-fi/setoff && cd setoff && npm ci && cd ops &
 
 **Who it is for.** Payment providers that owe each other money every day; in the demo, the six fictional ones of
 [`deployments/personas.json`](deployments/personas.json) (Halden Pay, Corvid Remit, Tessel Wallet, Marlow Bank, Pellam
-Payroll, Quillon Exchange). A daemon clears one epoch per cycle and pauses 30 minutes between cycles when it runs; it is not always running: <!-- n:daemon.cycles -->28<!-- /n --> cycles logged in [`evidence/operations.jsonl`](evidence/operations.jsonl), the last one <!-- n:daemon.last -->epoch 46<!-- /n -->. 1 QOR stands for 1,000 EUR.
+Payroll, Quillon Exchange). A daemon clears one epoch per cycle and pauses 30 minutes between cycles when it runs; it is not always running: <!-- n:daemon.cycles -->30<!-- /n --> cycles logged in [`evidence/operations.jsonl`](evidence/operations.jsonl), the last one <!-- n:daemon.last -->epoch 50, started 2026-11-29 19:29 UTC<!-- /n -->. 1 QOR stands for 1,000 EUR.
 
 ## How it works
 
@@ -119,22 +119,22 @@ Every count below is generated, never typed: values in [`docs/numbers.json`](doc
 
 <!-- numbers:start -->
 
-Measured at native height 10,987,769 (EVM block 10,987,769), 2026-11-29 20:05 UTC, by `npm run docs:numbers`; repo numbers re-counted by `npm run docs:check` in CI.
+Measured at native height 10,990,697 (EVM block 10,990,697), 2026-11-29 21:16 UTC, by `npm run docs:numbers`; repo numbers re-counted by `npm run docs:check` in CI.
 
 | What | Value |
 |---|---|
-| `setoff-1` batches | 94 submitted, 90 finalized; 93 ML-DSA-87 anchors on L1; every batch the operator submitted is anchored (93 of 94; without an anchor: batch 15, submitted by the standby submitter `qor166qka3q5…`) |
+| `setoff-1` batches | 94 submitted, 94 finalized; 93 ML-DSA-87 anchors on L1; every batch the operator submitted is anchored (93 of 94; without an anchor: batch 15, submitted by the standby submitter `qor166qka3q5…`) |
 | AnchorVerifier (Solidity, `pqcVerify`) | 91 `setoff-1` anchors recorded (`0xfb592327…`) |
 | AnchorRegistry (any rollup) | 58 anchors of 16 rollups recorded; 48 (15 rollups) attested final by a watchtower quorum |
 | Netting proven on chain (every `NettingVerifier`) | 27 of 51 epochs proven, 27 statements (not proven: 1–18, 21–23, 30, 32, 38): V1 epochs 19, 20, 24, 25, 26, 27, 28; V2 epochs 29, 31, 33, 34; V3 epochs 35, 36; V4 epochs 37, 39, 40, 41, 42; V5 epochs 43, 44, 45, 46, 47, 48, 49, 50, 51 ([evidence](evidence/stark-onchain.md)) |
 | Epochs opened | 51 (latest 51): 30 demo (readable with the published observer key), 21 confidential; trading members (from the openings): 6 in epoch 51, at most 6 (epochs 43–44, 51) |
-| Daemon cycles logged | 28 in [`evidence/operations.jsonl`](evidence/operations.jsonl) (epochs 8–46) |
+| Daemon cycles logged | 30 in [`evidence/operations.jsonl`](evidence/operations.jsonl) (epochs 8–50; last cycle started 2026-11-29 19:29 UTC) |
 | Net payments applied by qledger | 102 of 106 (288.76 of 303.76 QOR), inbox re-executed entry by entry; not applied: 5#0, 5#1, 6#0, 47#1; 19 paid late ([late payments](evidence/late-payments.md)) |
 | Fraud races on `setoff-1` | 13 batches rejected after a fraud proof: every forged batch is one of our drills; our watchers won 8 of 13, other watchers 5; since the gas-price ordering fix ours won 7 of 8 ([every race](evidence/fleet-races.md)) |
 | Withdrawals executed on L1 | 59 `MsgExecuteWithdrawal` for `setoff-1` |
 | ClearingCourt v10 (live) | `lock`/`claim` only for netting-proven statements; bond 300 QOR; margins member-a 40, member-b 40, member-c 40, member-d 17.5, member-e 20, member-f 20 QOR (total 297.5 QOR); 2-of-4 watchtowers; `firstEpoch` 43 |
 | Fleet audit | 2,731/2,731 batches of 16 qledger-v1 rollups reproduced (2,660 of 15 other rollups), 2026-11-29T15:56 UTC ([audit](evidence/fleet-audit.md)) |
-| Claims | 130/130 hold at height 10,987,768, 2026-11-29 20:05 UTC ([PROOF.md](PROOF.md)) |
+| Claims | 130/130 hold at height 10,990,689, 2026-11-29 21:16 UTC ([PROOF.md](PROOF.md)) |
 | Tests (declared in the test files) | core 68, ops 10, web 126, contracts 328 (Foundry), tools 41 (Python); 573 in all |
 
 <!-- numbers:end -->

@@ -12,8 +12,8 @@
       "total": 130,
       "holding": 130,
       "checked": 130,
-      "height": 10987768,
-      "at": "2026-11-29 20:05 UTC"
+      "height": 10990689,
+      "at": "2026-11-29 21:16 UTC"
     },
     "fleet": {
       "reproduced": 2731,
@@ -26,12 +26,12 @@
     }
   },
   "chain": {
-    "nativeHeight": 10987769,
-    "evmBlock": 10987769,
-    "at": "2026-11-29 20:05 UTC",
+    "nativeHeight": 10990697,
+    "evmBlock": 10990697,
+    "at": "2026-11-29 21:16 UTC",
     "rollup": {
       "batches": 94,
-      "finalized": 90,
+      "finalized": 94,
       "anchors": 93,
       "unanchored": [
         {
@@ -297,10 +297,23 @@
       ]
     },
     "daemon": {
-      "cycles": 28,
+      "cycles": 30,
       "firstEpoch": 8,
-      "lastEpoch": 46
+      "lastEpoch": 50,
+      "lastAt": "2026-11-29T19:29:50.175Z"
     },
+    "ibcExits": [
+      {
+        "txhash": "BDEBCF251DAAC169A3CDCB32547C96D500B0EC7398DD6225C8BC63C01D2F0D2F",
+        "height": 10928091,
+        "role": "membersSharedSeed.member-b"
+      },
+      {
+        "txhash": "FD7E260C798383E21C0453DDF845D2D5F95C5B2DA5DA93D7600E85D709E6A9DE",
+        "height": 10982808,
+        "role": "members.member-d"
+      }
+    ],
     "withdrawalsExecuted": 59,
     "payments": {
       "payments": 106,
@@ -412,7 +425,7 @@
       ]
     },
     "races": {
-      "height": 10987805,
+      "height": 10990749,
       "rejected": 13,
       "ours": 8,
       "others": 5,
