@@ -1,0 +1,94 @@
+{
+  "court": "0x5110226596f0365961902737a0cd34f43e4176d5",
+  "memberKeys": "0x7ea028a55693ac66d87549e6540c77c246226759",
+  "account": "qor1hm223kvedgdj8qr7wa9lz2d8jgtukkcztwerzr",
+  "account20": "0xbed4a8d9996a1b23807e774bf129a79217cb5b02",
+  "k1KeyHash": "0x57c06dcc023a785405fd3efded5685b63af555bb12fcf189ece5ce572263b4aa",
+  "k2KeyHash": "0xd821b5d8d5af47d17e428bef32d75f77c50b1405a719b1daf82730b1494d8879",
+  "steps": [
+    {
+      "step": "fund",
+      "qor": 3,
+      "tx": "C5AB1F31099572DCB8DB2ED45BE06E5010D5AA617CE4AE9EAEE1AC9D7A40F3AA"
+    },
+    {
+      "step": "register K1 on QoreChain (MsgRegisterPQCKey with proof of possession)",
+      "registryKeyHash": "0x57c06dcc023a785405fd3efded5685b63af555bb12fcf189ece5ce572263b4aa"
+    },
+    {
+      "step": "enroll (pins K1 from pqcKeyStatus)",
+      "tx": "0x8e123301b636f354af7884184abb1f0b88eb49fdbcd25cbcd1c12751fea713c6",
+      "status": "success",
+      "gasUsed": "150000",
+      "block": 10971136
+    },
+    {
+      "step": "noteEpoch (epoch 35 proven on the court's verifier)",
+      "statementHash": "0x73cacbfe4b2d6b92e219d0692f64ecf910d38b9d592f7826eebad9a7c55ed9e6",
+      "tx": "0x630895930d0a80a83b9d0b4ef713ae9bfea1d839140d9c2d4a763ab3ea3d5356",
+      "status": "success",
+      "gasUsed": "100000",
+      "block": 10971139
+    },
+    {
+      "step": "rotate K1 -> K2 on QoreChain (MsgRotatePQCKey)",
+      "tx": "D0D85CCD9EE703E101D20CDD535CB3F9CEECF0ED64E21B6134601455F728EFE4",
+      "height": 10971142
+    },
+    {
+      "step": "pqcKeyStatus returns K2 (registered, ML-DSA-87, possession proven)",
+      "registryKeyHash": "0xd821b5d8d5af47d17e428bef32d75f77c50b1405a719b1daf82730b1494d8879"
+    },
+    {
+      "step": "REFUSED: re-pin signed by K2, not the pinned K1",
+      "expected": "BadOldKeySignature",
+      "tx": "0xf9e427f1573a52816ddd1220f33c412b371de08fcda97f38eeeea0d01b014cc0",
+      "status": "reverted",
+      "gasUsed": "1500000",
+      "block": 10971148
+    },
+    {
+      "step": "ACCEPTED: re-pin signed by K1, K2 from epoch 37",
+      "message": "0x5345544f46462f76312f726f746174655110226596f0365961902737a0cd34f43e4176d5bed4a8d9996a1b23807e774bf129a79217cb5b0257c06dcc023a785405fd3efded5685b63af555bb12fcf189ece5ce572263b4aad821b5d8d5af47d17e428bef32d75f77c50b1405a719b1daf82730b1494d88790000000000000025",
+      "tx": "0x2cb38da50fef154e7938ec878d2af8e3634ecc0d4d717c20647e6f645e66ce76",
+      "status": "success",
+      "gasUsed": "1500000",
+      "block": 10971151
+    },
+    {
+      "step": "REFUSED: the accepted message replayed",
+      "expected": "OldKeyMismatch",
+      "tx": "0xf8620d8dff9d49610f4b2bc9ff7c7768875d6d752e8be55ac17b8038e5d8068a",
+      "status": "reverted",
+      "gasUsed": "1500000",
+      "block": 10971153
+    }
+  ],
+  "courtPin": "0x0000000000000000000000000000000000000000000000000000000000000000",
+  "epochFloor": 35,
+  "reads": {
+    "rotation": {
+      "effectiveEpoch": 37,
+      "recordedAt": 1795958353,
+      "keyHash": "0xd821b5d8d5af47d17e428bef32d75f77c50b1405a719b1daf82730b1494d8879"
+    },
+    "keyHashAtBefore": {
+      "epoch": 36,
+      "keyHash": "0x57c06dcc023a785405fd3efded5685b63af555bb12fcf189ece5ce572263b4aa",
+      "isK1": true
+    },
+    "keyHashAtFrom": {
+      "epoch": 37,
+      "keyHash": "0xd821b5d8d5af47d17e428bef32d75f77c50b1405a719b1daf82730b1494d8879",
+      "isK2": true
+    },
+    "currentKeyHash": "0xd821b5d8d5af47d17e428bef32d75f77c50b1405a719b1daf82730b1494d8879",
+    "verifyAt": {
+      "k2AtEffectiveEpoch": true,
+      "k1AtEffectiveEpoch": false,
+      "k1BeforeEffectiveEpoch": true,
+      "k2BeforeEffectiveEpoch": false
+    }
+  },
+  "recordedAt": "2026-11-29T13:19:21.753Z"
+}

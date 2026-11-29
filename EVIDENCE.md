@@ -44,6 +44,7 @@ requirements and `npm run proof:check` re-reads every transaction cited in [`PRO
 - [`evidence/epoch-1.md`](evidence/epoch-1.md): epoch key sealed to each member's registered ML-KEM-1024 key (`F4D1CEAF…`)
 
 **Threat model**
+- [`evidence/key-rotation.md`](evidence/key-rotation.md): post-quantum key rotation with `MemberKeys` (`0x7ea028a5…6759`): a throwaway account rotates K1 → K2 on QoreChain (`D0D85CCD…EFE4`); the re-pin signed by K2 refused (`BadOldKeySignature`, `0xf9e427f1…4cc0`), signed by K1 accepted from epoch 37 (`0x2cb38da5…ce76`), its replay refused (`OldKeyMismatch`, `0xf8620d8d…068a`)
 - [`evidence/qday-twin.md`](evidence/qday-twin.md): a classical twin drained with a recovered key; the same key refused by the court and the chain
 - [`evidence/redteam.md`](evidence/redteam.md): 25 court and anchor attacks replayed against the deployed contracts
 - [`THREAT_MODEL.md`](THREAT_MODEL.md), [`LIMITS.md`](LIMITS.md)
