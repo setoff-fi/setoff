@@ -1,5 +1,6 @@
 // Fixed facts about the deployment the app reads (see evidence/setup.md).
 import { EARLIER_DEPLOYED_COURTS, LIVE_COURT } from "./deployment.ts";
+import dep from "../../deployments/qorechain-diana.json";
 
 export const ROLLUP_ID = "setoff-1";
 export const CHAIN_ID = "qorechain-diana";
@@ -23,6 +24,9 @@ export const ROLES: Record<string, string> = {
   qor17za38vcxmd22vmrz3xjmdsccnpygw5yqtgyegr: "Court relayer",
   qor166qka3q5k49cvmhmk5vvy4yw28zta5f7kaax0a: "Standby submitter",
 };
+
+// The trading members of the live court (deployments `members`, each on its own seed from epoch 44), by role.
+for (const [role, address] of Object.entries(dep.members as Record<string, string>)) ROLES[address] ??= role;
 
 export const WATCHTOWER = "qor1mkd5kf4u0lp7enlzm3wm3s77uwn53rgkzwe9lv";
 /** Watchtower 3 has its own seed (not derived from the shared testnet seed); a member of every epoch from cycle 10. */

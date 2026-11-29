@@ -65,10 +65,17 @@ export const MEMBERS = [
 ];
 
 /**
- * Members enrolled later (member-d and member-e for court v9, each with its own seed), from the deployments file. Read
- * for the live court only, and shown when the read succeeds (the recording made before their enrolment has no answer).
+ * The live court's trading members, from the deployments file: every account in `members` (from epoch 44 each on its
+ * own seed), the ones the live court's entry lists a margin deposit for first. The shared-seed accounts of the earlier
+ * epochs are read too and shown only while they still hold margin, claims or a withdrawal in the live court.
  */
-export const LATER_MEMBERS = Object.values(dep.members as Record<string, string>).filter((m) => !MEMBERS.includes(m));
+export const LIVE_MEMBERS: string[] = (() => {
+  const members = dep.members as Record<string, string>;
+  const liveKey = Object.keys(dep).find((k) => /^clearingCourtV\d+$/.test(k) && String((dep as Record<string, any>)[k].address).toLowerCase() === String(dep.clearingCourt).toLowerCase());
+  const margins = Object.keys(((liveKey ? (dep as Record<string, any>)[liveKey].margins : undefined) ?? {}) as Record<string, string>);
+  const first = margins.map((r) => members[r]).filter((a): a is string => !!a);
+  return [...new Set([...first, ...Object.values(members)])];
+})();
 
 /** v2's single-watchtower getter, absent from the v3/v4 ABI. */
 const v2Abi = [{ type: "function", name: "watchtower", inputs: [], outputs: [{ name: "", type: "address" }], stateMutability: "view" }] as const;
@@ -189,10 +196,16 @@ export async function readCourt(info: CourtInfo = COURTS[0], nowSec = Math.floor
     if (v5) row.lockedAmountWei = await read<bigint>("lockedAmountOf", [a]);
     return row;
   };
-  const members = await Promise.all(MEMBERS.map(readMember));
+  const holds = (r: MemberMargin) => r.marginWei > 0n || r.openClaims > 0n || r.pending.amountWei > 0n || (r.lockedAmountWei ?? 0n) > 0n;
+  let members: MemberMargin[];
   if (info.live) {
-    const later = await Promise.all(LATER_MEMBERS.map((m) => readMember(m).catch(() => undefined)));
-    members.push(...later.filter((r): r is MemberMargin => !!r && (r.marginWei > 0n || r.openClaims > 0n)));
+    // The live court: its trading members (deployments `members`), then any earlier account still holding something.
+    const own = await Promise.all(LIVE_MEMBERS.map((m) => readMember(m).catch(() => undefined)));
+    const earlier = await Promise.all(MEMBERS.filter((m) => !LIVE_MEMBERS.includes(m)).map((m) => readMember(m).catch(() => undefined)));
+    members = [...own.filter((r): r is MemberMargin => !!r && holds(r)), ...earlier.filter((r): r is MemberMargin => !!r && holds(r))];
+    if (members.length === 0 && own.every((r) => !r)) throw new Error("no member's margin could be read");
+  } else {
+    members = await Promise.all(MEMBERS.map(readMember));
   }
   const raw = await eventsSince(info.fromBlock, (fromBlock, toBlock) => evmClient.getContractEvents({ address: info.address, abi: clearingCourtAbi, fromBlock, toBlock }), source);
   const logs: CourtLog[] = raw.map((l) => ({
@@ -206,11 +219,15 @@ export async function readCourt(info: CourtInfo = COURTS[0], nowSec = Math.floor
   };
 }
 
-/** Every court, newest first; a court that does not answer is reported, not fatal. */
-export async function readCourts(nowSec = Math.floor(Date.now() / 1000), source: Source = "auto"): Promise<{ info: CourtInfo; state?: CourtState; error?: string }[]> {
+/**
+ * The courts of `scope` ("all", the "live" one, or the earlier ones: "history"), newest first; a court that does not
+ * answer is reported, not fatal.
+ */
+export async function readCourts(nowSec = Math.floor(Date.now() / 1000), source: Source = "auto", scope: "all" | "live" | "history" = "all"): Promise<{ info: CourtInfo; state?: CourtState; error?: string }[]> {
+  const courts = COURTS.filter((c) => scope === "all" || (scope === "live") === c.live);
   const once = () =>
     Promise.all(
-      COURTS.map(async (info) => {
+      courts.map(async (info) => {
         try {
           return { info, state: await readCourt(info, nowSec, source) };
         } catch (e) {

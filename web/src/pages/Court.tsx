@@ -4,12 +4,12 @@ import { countdown, hashKey, weiToUqor, type ClaimRow } from "../courtModel.ts";
 import { explorerAddress, POLL_MS } from "../config.ts";
 import { recordedThenLive, useChain, type Freshness } from "../data.tsx";
 import type { Source } from "../net.ts";
-import { timeLabel } from "../format.ts";
+import { timeLabel, who } from "../format.ts";
 import { Amount, ErrorNote, FreshnessBadge, Hash, Loading, Section, TxLink, Who } from "../ui.tsx";
 
 type Courts = { info: CourtInfo; state?: CourtState; error?: string }[];
 
-function useCourts() {
+function useCourts(scope: "live" | "history") {
   const [state, set] = useState<{ courts?: Courts; error?: string; loading: boolean; freshness?: Freshness }>({ loading: true });
   const busy = useRef(false);
   const shown = useRef(false);
@@ -18,7 +18,7 @@ function useCourts() {
     busy.current = true;
     try {
       const read = async (source: Source) => {
-        const courts = await readCourts(undefined, source);
+        const courts = await readCourts(undefined, source, scope);
         if (courts.every((c) => !c.state)) throw new Error(courts[0].error ?? "no court answered");
         return courts;
       };
@@ -31,10 +31,10 @@ function useCourts() {
     } finally {
       busy.current = false;
     }
-  }, []);
+  }, [scope]);
   useEffect(() => {
     void load();
-    const id = setInterval(() => document.visibilityState === "visible" && void load(), POLL_MS);
+    const id = setInterval(() => document.visibilityState === "visible" && void load(), scope === "live" ? POLL_MS * 3 : POLL_MS * 30);
     return () => clearInterval(id);
   }, [load]);
   return { ...state, reload: load };
@@ -96,7 +96,19 @@ function Facts({ c }: { c: CourtState }) {
         <dd>
           <Amount uqor={weiToUqor(c.totalMarginWei)} />
           <small>
-            Across {c.members.length} members
+            {c.info.live ? (
+              <>
+                Across {c.members.filter((m) => m.marginWei > 0n).length} trading member{c.members.filter((m) => m.marginWei > 0n).length === 1 ? "" : "s"}:{" "}
+                {c.members.filter((m) => m.marginWei > 0n).map((m, i) => (
+                  <span key={m.member}>
+                    {i > 0 && ", "}
+                    {who(m.member)} <Amount uqor={weiToUqor(m.marginWei)} />
+                  </span>
+                ))}
+              </>
+            ) : (
+              <>Across {c.members.length} members</>
+            )}
             {c.totalOwedWei !== undefined && c.totalOwedWei > 0n && <>, <Amount uqor={weiToUqor(c.totalOwedWei)} /> owed to creditors</>}
           </small>
         </dd>
@@ -302,28 +314,32 @@ function ContractLink({ address }: { address: string }) {
   );
 }
 
-export function Court() {
-  const { courts, error, loading, reload, freshness } = useCourts();
+function useStatementSeq() {
   const { outsider } = useChain();
-  const now = useNow();
-  const statementSeq = (h: string) => {
+  return (h: string) => {
     for (const v of outsider?.epochs.values() ?? []) for (const s of v.statements) if (hashKey(s.hash) === hashKey(h)) return s.seq;
     return undefined;
   };
+}
+
+/** The live court only (deployments `clearingCourt`); the earlier ones are on the History page (CourtHistory). */
+export function Court() {
+  const { courts, error, loading, reload, freshness } = useCourts("live");
+  const now = useNow();
+  const statementSeq = useStatementSeq();
   const live = courts?.find((x) => x.info.live);
-  const history = courts?.filter((x) => !x.info.live) ?? [];
 
   return (
     <>
       <header className="page-head">
         <h1>The ClearingCourt</h1>
         <p className="lede">
-          Margin for every member and a bond for the operator, held on the QoreChain EVM lane. Margin and bond leave the
-          court only on ML-DSA-87 signatures that the contract checks itself with the <code>pqcVerify</code> precompile,
-          against keys registered on the chain (<code>pqcKeyStatus</code>; from court v10, the key <code>MemberKeys</code>{" "}
-          assigns for the epoch). The EVM relayer that submits these transactions signs classically (secp256k1): it cannot
-          take margin or bond out of the court, but it funds the members' margins and holds the watchtowers' bond QOR
-          between the native transfer and the bond call, so QOR in transit does sit behind a classical key.
+          Margin for every trading member and a bond for the operator, held on the QoreChain EVM lane. Margin and bond
+          leave the court only on ML-DSA-87 signatures that the contract checks itself with the <code>pqcVerify</code>{" "}
+          precompile, under the key <code>MemberKeys</code> assigns for the epoch. The EVM relayer that submits these
+          transactions signs classically (secp256k1): it cannot take margin or bond out of the court, but it funds the
+          members' margins and holds the watchtowers' bond QOR between the native transfer and the bond call, so QOR in
+          transit does sit behind a classical key.
         </p>
         <FreshnessBadge f={freshness} error={error} />
       </header>
@@ -337,7 +353,7 @@ export function Court() {
             <p className="note">{live.info.summary}</p>
             <Facts c={live.state} />
           </Section>
-          <Section title="Margin" id="margin">
+          <Section title="Margin" id="margin" aside={<span className="muted">The live court's trading members (deployments file), read from the chain</span>}>
             <Margins c={live.state} now={now} />
           </Section>
           <Section title="Claims" aside={<span className="muted">A creditor's claim on an unpaid net: the operator's statement plus the debtor's co-signature</span>}>
@@ -354,9 +370,24 @@ export function Court() {
         </>
       )}
       {live?.error && <ErrorNote message={`Court ${live.info.version} did not answer: ${live.error}`} onRetry={() => void reload()} />}
+      <p className="muted">
+        The earlier courts, with their claims, slashes and margins, are on the <a href="#/history">History</a> page.
+      </p>
+    </>
+  );
+}
 
-      {history.map(({ info, state, error: err }) => (
-        <Section key={info.address} title={`History: court ${info.version}`} aside={<ContractLink address={info.address} />}>
+/** Every court before the live one, newest first (the History page). */
+export function CourtHistory() {
+  const { courts, error, loading, reload } = useCourts("history");
+  const now = useNow();
+  const statementSeq = useStatementSeq();
+  return (
+    <>
+      {loading && !courts && <Loading what="the earlier courts" />}
+      {error && !courts && <ErrorNote message={`The EVM lane did not answer: ${error}`} onRetry={() => void reload()} />}
+      {courts?.map(({ info, state, error: err }) => (
+        <Section key={info.address} title={`Court ${info.version}`} aside={<ContractLink address={info.address} />}>
           <p className="note">{info.summary}</p>
           {err && <p className="muted">Could not read it: {err}</p>}
           {state && (
