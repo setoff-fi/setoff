@@ -47,7 +47,7 @@ function Copy({ text, label = "Copy" }: { text: string; label?: string }) {
 
 const CAPTIONS = [
   { k: "Sealed", t: "Obligations travel under ML-KEM-1024 + X25519. The chain stores ciphertext and nothing else." },
-  { k: "Proven", t: "A hash-based STARK proves the netting in zero knowledge: Keccak-256 FRI, 80 queries, no trusted setup." },
+  { k: "Proven", t: "A hash-based STARK proves the netting in (honest-verifier) zero knowledge: Keccak-256 FRI, 80 queries, no trusted setup." },
   { k: "Verified", t: "NettingVerifierV2 checks it on QoreChain's EVM, with every member's ML-DSA-87 co-signature." },
 ];
 
@@ -62,13 +62,18 @@ function Hero({ strip }: { strip: StarkStrip }) {
             <span className="lp-name">Setoff</span>
           </p>
           <p className="lp-kicker">The confidential STARK rollup on QoreChain</p>
+          <p className="lp-precise">
+            A confidential clearing rollup on QoreChain's qledger-v1 whose netting is proven by a zero-knowledge
+            (honest-verifier) STARK verified on chain.
+          </p>
           <h1 id="lp-h">
-            <span>Nobody sees the obligations.</span> <span className="lp-h-2">Anyone can verify the netting.</span>
+            <span>No outsider sees the obligations.</span> <span className="lp-h-2">Anyone can verify the netting.</span>
           </h1>
           <p className="lp-lede">
             Halden Pay, Corvid Remit and Tessel Wallet owe each other all day. They record every obligation sealed, co-sign
-            the net with ML-DSA-87, and the netting of every epoch is proven by a zero-knowledge STARK that QoreChain's EVM
-            verifies on chain. Only the difference moves.
+            the net with ML-DSA-87, and the netting of every epoch is proven by an honest-verifier zero-knowledge STARK that
+            QoreChain's EVM verifies on chain. Only the difference moves. The operator relays the obligations and reads them;
+            the public, the chain and non-members do not.
           </p>
           <p className="lp-ctas">
             <a className="lp-btn lp-btn-main" href="#/demo">Watch one clearing cycle <span aria-hidden="true">→</span></a>
@@ -164,7 +169,7 @@ const STEPS = [
   },
   {
     icon: "prove", title: "Prove the netting",
-    body: "A zero-knowledge, hash-based STARK (Keccak-256 FRI over Stark252, no elliptic curve) proves the plan is the netting of the committed obligations. NettingVerifierV2 verifies it on chain and checks each co-signature with pqcVerify.",
+    body: "An honest-verifier zero-knowledge, hash-based STARK (Keccak-256 FRI over Stark252, no elliptic curve) proves the plan is the netting of the committed obligations. NettingVerifierV2 verifies it on chain and checks each co-signature with pqcVerify.",
     link: { href: "#/proofs", label: "The STARK explorer" },
   },
   {
@@ -336,7 +341,7 @@ function Closing() {
     <section className="lp-close" aria-label="Start">
       <div>
         <img src={`${BASE}brand/setoff-mark-paper.svg`} alt="" aria-hidden="true" className="lp-close-mark" width="52" height="60" />
-        <p className="lp-close-line">Nobody sees the obligations. <span>Anyone can verify the netting.</span></p>
+        <p className="lp-close-line">No outsider sees the obligations. <span>Anyone can verify the netting.</span></p>
         <p className="lp-ctas">
           <a className="lp-btn lp-btn-main" href="#/demo">Watch one clearing cycle <span aria-hidden="true">→</span></a>
           <a className="lp-btn" href={REPO} target="_blank" rel="noreferrer">Source on GitHub ↗</a>

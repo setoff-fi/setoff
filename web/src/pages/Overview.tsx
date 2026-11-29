@@ -28,11 +28,11 @@ export function Overview() {
       <section className="hero" aria-labelledby="hero-h">
         <div className="hero-copy">
           <p className="kicker">The confidential STARK rollup · verified on-chain · QoreChain</p>
-          <h1 id="hero-h">Nobody sees the obligations. <span className="hero-accent">Anyone can verify the netting.</span></h1>
-          <a className="stark-stamp" href="https://github.com/setoff-fi/setoff/blob/main/evidence/stark-onchain.md" title="NettingVerifier on QoreChain EVM (chain 9800): the transactions">
+          <h1 id="hero-h">No outsider sees the obligations. <span className="hero-accent">Anyone can verify the netting.</span></h1>
+          <a className="stark-stamp" href="https://github.com/setoff-fi/setoff/blob/main/evidence/stark-onchain.md" title="NettingVerifierV2 on QoreChain EVM (chain 9800): the transactions">
             <span className="stark-stamp-k">QoreChain EVM · chain 9800</span>
             <span className="stark-stamp-big">STARK ✓ verified on-chain</span>
-            <span className="stark-stamp-tx">netting of confidential epoch 19 · tx 0x79af99f6…71016 · forged proof reverted</span>
+            <span className="stark-stamp-tx">netting of confidential epoch 29, every member co-signed · tx 0x3d2569bb…7146 · malicious proof refused</span>
           </a>
 
           <p className="lede">
@@ -40,7 +40,7 @@ export function Overview() {
             nothing about who paid whom. At the close, the members co-sign the netted plan with ML-DSA-87 and only the
             net transfers reach a fraud-proof qledger-v1 rollup. The netting itself is <strong>proven by a post-quantum STARK,
             verified on chain</strong> by a Solidity contract on QoreChain: no elliptic curve, no trusted setup, and the obligations
-            stay hidden. A court with margin and slashing makes every promise enforceable, and its gate locks margin only for a proven plan.
+            stay hidden from everyone but the members and the operator that relays them. A court with margin and slashing makes every promise enforceable, and its gate locks margin only for a proven plan.
           </p>
           <p className="hero-links">
             <a className="button" href="#/demo">Watch one clearing cycle ▸</a>
