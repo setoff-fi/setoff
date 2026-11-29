@@ -28,7 +28,7 @@ async function search(query: string): Promise<TxResponse[]> {
     const txs = body.tx_responses ?? [];
     out.push(...txs);
     if (txs.length < 100) return out;
-    await sleep(400);
+    await sleep(550); // at most 2 requests a second to the public REST node
   }
 }
 

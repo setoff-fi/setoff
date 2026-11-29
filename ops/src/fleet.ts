@@ -81,6 +81,8 @@ async function audit() {
   const rows: string[] = [];
   const incomplete: string[] = [];
   let total = 0, matched = 0;
+  const all = (await getJson<{ rollups: (RawRollup & { settlement_mode?: string })[] }>(`/qorechain/rdk/v1/rollups?pagination.limit=200`))?.rollups ?? [];
+  const others = all.filter((r) => !(r.execution_vm === "qledger-v1" && r.status === "active"));
   for (const r of await qledgerRollups()) {
     let inbox: Awaited<ReturnType<typeof rdk.rest.getInbox>> | undefined;
     for (let attempt = 0; attempt < 8 && !inbox; attempt++) {
@@ -104,6 +106,7 @@ async function audit() {
       const next = Number(page.next_index);
       if (!next || next <= start) break;
       start = next;
+      await sleep(500);
     }
     let ok = 0, bad = 0, skipped = 0, why = "", wrappedNote = "";
     try {
@@ -139,7 +142,8 @@ async function audit() {
   }
   const md = `# Every qledger-v1 rollup on qorechain-diana, re-executed by the Setoff watchtower\n\n` +
     `\`npm run fleet -- audit\` (${new Date().toISOString().slice(0, 16)} UTC): the public inbox of each active qledger-v1 rollup is fetched, checked against the chain's inbox accumulator, and every batch the chain still holds is re-executed from it; the state root must equal the one the batch published. Read-only: nothing is sent.\n\n` +
-    `**${matched} of ${total} batches reproduced** across the rollups below.\n\n| Rollup | Inbox entries | Batches | Result |\n|---|---|---|---|\n${rows.join("\n")}\n`;
+    `**${matched} of ${total} batches reproduced** across the rollups below.\n\n| Rollup | Inbox entries | Batches | Result |\n|---|---|---|---|\n${rows.join("\n")}\n` +
+    (others.length ? `\nNot re-executed: ${others.map((r) => `\`${r.rollup_id}\` (${r.status}, ${r.settlement_mode}${r.execution_vm ? `, ${r.execution_vm}` : ", no chain-executed VM"})`).join(", ")}. A zk rollup's batches are verified by their proof when submitted, so there is nothing to challenge; an optimistic rollup without a chain-executed VM is judged by the chain's canonical transition root rule in \`fleet.ts watch\`.\n` : "");
   // A partial run (the node refused some reads) never replaces the evidence file.
   const out = incomplete.length ? "/tmp/fleet-audit.partial.md" : new URL("../../evidence/fleet-audit.md", import.meta.url);
   writeFileSync(out, md);
