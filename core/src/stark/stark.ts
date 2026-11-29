@@ -1,44 +1,42 @@
 // A hash-based zero-knowledge STARK for the netting AIR (air.ts): DEEP-ALI + FRI over the Stark252 field, Keccak-256
 // Merkle commitments and Fiat–Shamir. No elliptic curve, no pairing, no trusted setup. contracts/src/NettingStark.sol
-// verifies exactly these proofs; `verify` below is its line-by-line TypeScript mirror.
+// (v1), NettingStarkV2.sol and NettingStarkV3.sol verify exactly these proofs; `verify` below is their line-by-line
+// TypeScript mirror. The AIR's shape follows the parameter version: v1 and v2 prove 4 member slots and 16 obligation
+// slots (2048 × 40 trace), v3 8 member slots and 64 obligation slots (8192 × 60 trace).
 //
-// Protocol (all challenges from the transcript in merkle.ts, seeded with the public inputs):
-//   1. commit the trace LDE (40 columns, degree < 2048, on 3·⟨ω_32768⟩)                         → α
-//   2. commit (H, R): H the composition Σ α^k C_k / Z_k (degree < 4096), R a random mask (degree < 4096) → z
-//   3. send T_k(z), T_k(ω_1024·z) for every column and H(z)                                         → γ
-//   4. FRI on f = Σ_k γ^2k (T_k − T_k(z))/(x − z) + γ^(2k+1) (T_k − T_k(ωz))/(x − ωz) + γ^80 (H − H(z))/(x − z) + R,
-//      degree < 4096: 7 folding layers (factor 2, challenge β_i after each commitment), remainder of degree < 32
-//   5. proof of work (params.grindingBits), then params.queries positions in [0, 32768)
+// Protocol (all challenges from the transcript in merkle.ts, seeded with the public inputs; T = trace length, the FRI
+// bound is 2T, the LDE 16T):
+//   1. commit the trace LDE (W columns, degree < T, on 3·⟨ω_16T⟩)                                    → α
+//   2. commit (H, R): H the composition Σ α^k C_k / Z_k (degree < 2T), R a random mask (degree < 2T)    → z
+//   3. send T_k(z), T_k(ω_rows·z) for every column and H(z)                                         → γ
+//   4. FRI on f = Σ_k γ^2k (T_k − T_k(z))/(x − z) + γ^(2k+1) (T_k − T_k(ωz))/(x − ωz) + γ^2W (H − H(z))/(x − z) + R,
+//      degree < 2T: log2(2T) − 5 folding layers (factor 2, challenge β_i after each commitment), remainder of degree < 32
+//   5. proof of work (params.grindingBits), then params.queries positions in [0, 16T)
 // Zero knowledge: every odd trace row is uniformly random, so the 2·QUERIES + 2 trace evaluations the verifier learns
-// (at the query points, their ω-shifts through H, z and ωz) are uniform; R is uniform of degree < 4096, so f and every
+// (at the query points, their ω-shifts through H, z and ωz) are uniform; R is uniform of degree < 2T, so f and every
 // FRI layer are uniform and independent of the witness.
 import {
   P, add, batchInv, bytesToBig, evalPoly, evaluateOnCoset, fe, feBytes, interpolateOnCoset, inv, mul, pow, rootOfUnity, sub,
 } from "./field.ts";
-import {
-  AMOUNT_BITS, BOUNDARY_GROUP_ROWS, LOG_ROWS, LOG_TRACE, MAX_AMOUNT, MEMBERS, ROWS, SLOTS, TRACE_LEN, TRANSITION_COUNT, WIDTH, boundaryConstraints, buildRows,
-  periodicAt, periodicOnCoset, transitionConstraints, type AirPublic, type SlotObligation, commitmentOf,
-} from "./air.ts";
+import { AIR_V2, AIR_V3, AMOUNT_BITS, MAX_AMOUNT, SMALL_SLOTS, type Air, type AirPublic, type SlotObligation } from "./air.ts";
 import { MerkleTree, Transcript, equal, keccak, leafHash, verifyPath } from "./merkle.ts";
 import { ROUNDS } from "./poseidon.ts";
 
 export const LOG_BLOWUP = 3;
-export const LOG_FRI_BOUND = LOG_TRACE + 1; // f has degree < 4096
-export const LOG_LDE = LOG_FRI_BOUND + LOG_BLOWUP; // 32768 points
-export const LDE = 1 << LOG_LDE;
-export const FRI_LAYERS = 7;
-export const LOG_REMAINDER = LOG_FRI_BOUND - FRI_LAYERS; // remainder degree < 32
+export const LOG_REMAINDER = 5; // remainder degree < 32
 export const SHIFT = 3n;
 export const SEED_TAG = new TextEncoder().encode("SETOFF/v1/stark-netting");
 /** The v2 seed tag; a v2 seed also carries the parameter digest (paramDigest), so no v1 transcript is a v2 one. */
 export const SEED_TAG_V2 = new TextEncoder().encode("SETOFF/v2/stark-netting");
+/** The v3 seed tag (8 member slots, 64 obligation slots, two-length commitment), followed by v3's parameter digest. */
+export const SEED_TAG_V3 = new TextEncoder().encode("SETOFF/v3/stark-netting");
 
-/** The two soundness knobs and the transcript version; everything else (field, AIR, blowup, FRI shape) is fixed. */
+/** The two soundness knobs and the transcript version; the version also fixes the AIR's shape. */
 export interface StarkParams {
   queries: number;
   grindingBits: number;
-  /** 1: seed = SEED_TAG ‖ …; 2: seed = SEED_TAG_V2 ‖ paramDigest ‖ … */
-  version: 1 | 2;
+  /** 1: seed = SEED_TAG ‖ …; 2: seed = SEED_TAG_V2 ‖ paramDigest ‖ …; 3: SEED_TAG_V3 ‖ paramDigest ‖ … (v3 AIR) */
+  version: 1 | 2 | 3;
 }
 /** NettingVerifier v1 (0x49e3…d4b1, court v6, epochs 19–): 36 queries, 22 bits of proof of work. */
 export const PARAMS_V1: StarkParams = Object.freeze({ queries: 36, grindingBits: 22, version: 1 });
@@ -47,9 +45,48 @@ export const PARAMS_V1: StarkParams = Object.freeze({ queries: 36, grindingBits:
  * (FRI terms: 266 conjectured / ≈ 145 proven classically, 133 / ≈ 73 in the QROM; Keccak-256 caps them, see there).
  */
 export const PARAMS_V2: StarkParams = Object.freeze({ queries: 80, grindingBits: 26, version: 2 });
-export const PARAMS = PARAMS_V2;
+/** NettingVerifierV3 (court v8): v2's soundness knobs (80 queries, 26 bits) on the 8-member, 64-obligation AIR. */
+export const PARAMS_V3: StarkParams = Object.freeze({ queries: 80, grindingBits: 26, version: 3 });
+export const PARAMS = PARAMS_V3;
 export const QUERIES = PARAMS.queries;
 export const GRINDING_BITS = PARAMS.grindingBits;
+
+/** Everything the parameter version fixes: the AIR and the evaluation domains. */
+export interface Domain {
+  air: Air;
+  LOG_FRI_BOUND: number;
+  LOG_LDE: number;
+  LDE: number;
+  FRI_LAYERS: number;
+  OMEGA_LDE: bigint;
+  OMEGA_ROWS: bigint;
+  LAST_ROW_POINT: bigint;
+  NEXT_OFFSET: number;
+  ALPHA_COUNT: number;
+}
+const domains = new Map<Air, Domain>();
+export const airOfParams = (p: StarkParams): Air => (p.version === 3 ? AIR_V3 : AIR_V2);
+export function domainOf(p: StarkParams): Domain {
+  const air = airOfParams(p);
+  const hit = domains.get(air);
+  if (hit) return hit;
+  const LOG_FRI_BOUND = air.LOG_TRACE + 1;
+  const LOG_LDE = LOG_FRI_BOUND + LOG_BLOWUP;
+  const OMEGA_ROWS = rootOfUnity(air.LOG_ROWS); // the "next row" shift (real rows are every other trace row)
+  const d: Domain = {
+    air, LOG_FRI_BOUND, LOG_LDE, LDE: 1 << LOG_LDE, FRI_LAYERS: LOG_FRI_BOUND - LOG_REMAINDER,
+    OMEGA_LDE: rootOfUnity(LOG_LDE), OMEGA_ROWS, LAST_ROW_POINT: pow(OMEGA_ROWS, BigInt(air.ROWS - 1)),
+    NEXT_OFFSET: (1 << LOG_LDE) >> air.LOG_ROWS, ALPHA_COUNT: air.TRANSITION_COUNT + air.BOUNDARY_COUNT,
+  };
+  domains.set(air, d);
+  return d;
+}
+// v2's domain, under the names that predate v3.
+const D2 = domainOf(PARAMS_V2);
+export const LOG_FRI_BOUND = D2.LOG_FRI_BOUND; // f has degree < 4096
+export const LOG_LDE = D2.LOG_LDE; // 32768 points
+export const LDE = D2.LDE;
+export const FRI_LAYERS = D2.FRI_LAYERS;
 
 /** Johnson-radius multiplicity used for the proven bound (BCIKS20: δ = 1 − √ρ·(1 + 1/2m)). */
 export const JOHNSON_M = 100;
@@ -60,11 +97,12 @@ export const HASH_BITS = { classical: 128, quantumBHT: 85 } as const;
  * The soundness figures of a parameter set, in bits. FRI terms (t queries, rate ρ = 2^−LOG_BLOWUP, g grinding bits):
  *   conjectured  t·log2(1/ρ) + g                          (ethSTARK conjecture)
  *   proven       t·log2(1/(√ρ·(1 + 1/2m))) + g, m = 100  (BCIKS20 list decoding up to the Johnson radius; the
- *                commit-phase error ≈ (m + ½)^7·n²/(3ρ^1.5·|F|) stays below 2^−170 at n = 2^15, |F| ≈ 2^251)
+ *                commit-phase error ≈ (m + ½)^7·n²/(3ρ^1.5·|F|) stays below 2^−170 at n = 2^15 and below 2^−166 at
+ *                n = 2^17 (v3), |F| ≈ 2^251)
  *   QROM         half of each (Fiat–Shamir in the quantum random-oracle model loses a square: Chiesa–Manohar–Spooner)
  * The Merkle commitments and the transcript rest on Keccak-256, so each figure is also capped by its collision bound
  * (128 classical; 85 against BHT). Query draws are with replacement (duplicates are possible and counted as draws:
- * each draw is an independent test).
+ * each draw is an independent test). The figures do not depend on the AIR's size: the rate is the same.
  */
 export function securityOf(p: StarkParams) {
   const perQueryProven = LOG_BLOWUP / 2 - Math.log2(1 + 1 / (2 * JOHNSON_M));
@@ -85,19 +123,16 @@ export const CONJECTURED_SECURITY_BITS = securityOf(PARAMS).conjectured;
 
 /**
  * keccak256 of the fixed parameters as 13 uint256 words: WIDTH, LOG_TRACE, LOG_BLOWUP, LOG_LDE, FRI_LAYERS, remainder
- * size, queries, grinding bits, Poseidon rounds, AMOUNT_BITS, MAX_AMOUNT, SLOTS, MEMBERS (audit I-5). In the v2 seed.
+ * size, queries, grinding bits, Poseidon rounds, AMOUNT_BITS, MAX_AMOUNT, SLOTS, MEMBERS (audit I-5), of the
+ * version's AIR. In the v2 and v3 seeds.
  */
 export function paramDigest(p: StarkParams): Uint8Array {
-  const ws = [WIDTH, LOG_TRACE, LOG_BLOWUP, LOG_LDE, FRI_LAYERS, 1 << LOG_REMAINDER, p.queries, p.grindingBits, ROUNDS, AMOUNT_BITS, MAX_AMOUNT, SLOTS, MEMBERS];
+  const d = domainOf(p), a = d.air;
+  const ws = [a.WIDTH, a.LOG_TRACE, LOG_BLOWUP, d.LOG_LDE, d.FRI_LAYERS, 1 << LOG_REMAINDER, p.queries, p.grindingBits, ROUNDS, AMOUNT_BITS, MAX_AMOUNT, a.SLOTS, a.MEMBERS];
   const b = new Uint8Array(32 * ws.length);
   ws.forEach((w, i) => b.set(feBytes(BigInt(w)), 32 * i));
   return keccak(b);
 }
-
-const OMEGA_LDE = rootOfUnity(LOG_LDE);
-const OMEGA_ROWS = rootOfUnity(LOG_ROWS); // the "next row" shift (real rows are every other trace row)
-const LAST_ROW_POINT = pow(OMEGA_ROWS, BigInt(ROWS - 1));
-const NEXT_OFFSET = LDE >> LOG_ROWS; // ω_1024 = ω_LDE^32
 
 /** What the proof is about, as the verifier contract receives it. */
 export interface PublicInputs {
@@ -108,23 +143,24 @@ export interface PublicInputs {
   members: Uint8Array[]; // 20-byte addresses per slot; all zero = unused slot
 }
 
-export function airPublic(pi: PublicInputs): AirPublic {
+export function airPublic(pi: PublicInputs, air: Air = AIR_V2): AirPublic {
   return {
     commitment: pi.commitment,
     count: BigInt(pi.count),
     nets: pi.nets.map(fe),
     valid: pi.members.map((m) => (m.some((b) => b !== 0) ? 1n : 0n)),
+    ...(air.twoLength ? { small: pi.count <= SMALL_SLOTS ? 1n : 0n } : {}),
   };
 }
 
 const word = (v: bigint): Uint8Array => feBytes(v < 0n ? (1n << 256n) + v : v);
 
 /**
- * keccak seed = TAG ‖ statementHash ‖ C ‖ count ‖ int256 nets[4] ‖ uint256 members[4] (abi.encodePacked); in v2 the
- * tag is SEED_TAG_V2 followed by paramDigest.
+ * keccak seed = TAG ‖ statementHash ‖ C ‖ count ‖ int256 nets[M] ‖ uint256 members[M] (abi.encodePacked); in v2 the
+ * tag is SEED_TAG_V2 followed by paramDigest, in v3 SEED_TAG_V3 followed by v3's paramDigest.
  */
 export function seedBytes(pi: PublicInputs, params: StarkParams = PARAMS): Uint8Array {
-  const head = params.version === 2 ? [SEED_TAG_V2, paramDigest(params)] : [SEED_TAG];
+  const head = params.version === 3 ? [SEED_TAG_V3, paramDigest(params)] : params.version === 2 ? [SEED_TAG_V2, paramDigest(params)] : [SEED_TAG];
   const parts = [...head, pi.statementHash, feBytes(pi.commitment), word(BigInt(pi.count)), ...pi.nets.map(word)];
   for (const m of pi.members) {
     const w = new Uint8Array(32);
@@ -169,7 +205,7 @@ function randomElement(): bigint {
 const domainPoint = (logN: number, shift: bigint, i: number): bigint => mul(shift, pow(rootOfUnity(logN), BigInt(i)));
 
 /** Combines constraint values at one point into Σ α^k C_k / Z_k. */
-function compose(tr: bigint[], bd: bigint[][], x: bigint, alphaPows: bigint[], invTransitionZ: bigint, invBoundary: bigint[]): bigint {
+function compose(tr: bigint[], bd: bigint[][], alphaPows: bigint[], invTransitionZ: bigint, invBoundary: bigint[]): bigint {
   let acc = 0n;
   for (let k = 0; k < tr.length; k++) acc = add(acc, mul(alphaPows[k], tr[k]));
   let h = mul(acc, invTransitionZ);
@@ -182,15 +218,11 @@ function compose(tr: bigint[], bd: bigint[][], x: bigint, alphaPows: bigint[], i
   return h;
 }
 
-const ALPHA_COUNT = TRANSITION_COUNT + 13;
 const powers = (x: bigint, n: number): bigint[] => {
   const out = [1n];
   for (let i = 1; i < n; i++) out.push(mul(out[i - 1], x));
   return out;
 };
-
-/** 1 / Z_transition(x) = (x − ω^1023) / (x^1024 − 1). */
-const invTransitionDivisor = (x: bigint): bigint => mul(sub(x, LAST_ROW_POINT), inv(sub(pow(x, BigInt(ROWS)), 1n)));
 
 export interface ProveInput {
   obligations: SlotObligation[];
@@ -200,19 +232,23 @@ export interface ProveInput {
   members: Uint8Array[];
   /**
    * TESTS ONLY: a malicious prover. When the trace violates the AIR, instead of refusing, keep the low-degree part of
-   * the composition (degree < 4096) and commit to it, so every commitment, opening and FRI layer is consistent and only
+   * the composition (degree < 2T) and commit to it, so every commitment, opening and FRI layer is consistent and only
    * the out-of-domain identity H(z)·Z(z) = C(z) is false. A sound verifier must reject the result.
    */
   testOnlyForgeUnsatisfied?: boolean;
 }
 
 export function prove(input: ProveInput, onStep: (s: string) => void = () => {}, params: StarkParams = PARAMS): { proof: Proof; pub: PublicInputs } {
-  const rows = buildRows(input.obligations, input.salt);
+  const D = domainOf(params), air = D.air;
+  const { LDE, LOG_FRI_BOUND, OMEGA_LDE, OMEGA_ROWS, LAST_ROW_POINT, NEXT_OFFSET, FRI_LAYERS } = D;
+  const { ROWS, WIDTH, TRACE_LEN } = air;
+  if (input.nets.length !== air.MEMBERS || input.members.length !== air.MEMBERS) throw new RangeError(`${air.MEMBERS} member slots expected`);
+  const rows = air.buildRows(input.obligations, input.salt);
   const pub: PublicInputs = {
-    statementHash: input.statementHash, commitment: commitmentOf(rows), count: input.obligations.length,
+    statementHash: input.statementHash, commitment: air.commitmentOf(rows, input.obligations.length), count: input.obligations.length,
     nets: input.nets, members: input.members,
   };
-  const ap = airPublic(pub);
+  const ap = airPublic(pub, air);
   const tx = new Transcript(seedBytes(pub, params));
 
   // 1. trace: real rows at even positions, random rows at odd positions
@@ -228,27 +264,31 @@ export function prove(input: ProveInput, onStep: (s: string) => void = () => {},
     coeffs.push(cf);
     lde.push(evaluateOnCoset(cf, LDE, SHIFT));
   }
+  rows.length = 0;
   onStep("trace LDE");
   const traceTree = new MerkleTree(Array.from({ length: LDE }, (_, i) => leafHash(lde.map((c) => c[i]))));
   tx.absorb(traceTree.root);
   const alpha = tx.drawElement();
-  const alphaPows = powers(alpha, ALPHA_COUNT);
+  const alphaPows = powers(alpha, D.ALPHA_COUNT);
 
   // 2. composition H on the LDE domain, and the mask R
-  const per = periodicOnCoset(LDE, SHIFT);
+  const per = air.periodicOnCoset(LDE, SHIFT);
   const xs = new Array<bigint>(LDE);
   for (let i = 0, x = SHIFT; i < LDE; i++, x = mul(x, OMEGA_LDE)) xs[i] = x;
-  const zerofier = batchInv(xs.map((x) => sub(pow(x, BigInt(ROWS)), 1n)));
-  const bInv = BOUNDARY_GROUP_ROWS.map((r) => batchInv(xs.map((x) => sub(x, pow(OMEGA_ROWS, BigInt(r))))));
+  // x^ROWS on the coset repeats with period LDE / ROWS
+  const period = LDE / ROWS;
+  const zPeriod = batchInv(Array.from({ length: period }, (_, i) => sub(pow(xs[i], BigInt(ROWS)), 1n)));
+  const bInv = air.BOUNDARY_GROUP_ROWS.map((r) => batchInv(xs.map((x) => sub(x, pow(OMEGA_ROWS, BigInt(r))))));
   const hEvals = new Array<bigint>(LDE);
   for (let i = 0; i < LDE; i++) {
     const cur = lde.map((c) => c[i]);
     const nxt = lde.map((c) => c[(i + NEXT_OFFSET) % LDE]);
     const pv = per.map((c) => c[i]);
-    const tr = transitionConstraints(cur, nxt, pv, ap);
-    const bd = boundaryConstraints(cur, ap);
-    hEvals[i] = compose(tr, bd, xs[i], alphaPows, mul(sub(xs[i], LAST_ROW_POINT), zerofier[i]), bInv.map((b) => b[i]));
+    const tr = air.transitionConstraints(cur, nxt, pv, ap);
+    const bd = air.boundaryConstraints(cur, ap);
+    hEvals[i] = compose(tr, bd, alphaPows, mul(sub(xs[i], LAST_ROW_POINT), zPeriod[i % period]), bInv.map((b) => b[i]));
   }
+  bInv.length = 0;
   let hCoeffs = interpolateOnCoset(hEvals, SHIFT);
   if (hCoeffs.some((c, i) => i >= 1 << LOG_FRI_BOUND && c !== 0n)) {
     if (!input.testOnlyForgeUnsatisfied) throw new Error("the trace does not satisfy the AIR");
@@ -269,6 +309,7 @@ export function prove(input: ProveInput, onStep: (s: string) => void = () => {},
   const oodZ = coeffs.map((c) => evalPoly(c, z));
   const oodZw = coeffs.map((c) => evalPoly(c, zw));
   const oodH = evalPoly(hCoeffs.slice(0, 1 << LOG_FRI_BOUND), z);
+  coeffs.length = 0;
   tx.absorbElements([...oodZ, ...oodZw, oodH]);
   const gamma = tx.drawElement();
   const g = powers(gamma, 2 * WIDTH + 1);
@@ -359,7 +400,7 @@ export type VerifyStep =
   | { step: "proof-of-work"; bits: number; nonce: bigint }
   | { step: "query"; q: number; index: number; merklePaths: number; friFolds: number };
 
-/** Verifies a proof against its public inputs; returns a reason on failure (mirror of NettingVerifier.sol). */
+/** Verifies a proof against its public inputs; returns a reason on failure (mirror of NettingStark{,V2,V3}.sol). */
 export function verify(
   pub: PublicInputs,
   proof: Proof,
@@ -367,19 +408,23 @@ export function verify(
   onStep: (s: VerifyStep) => void = () => {},
 ): { ok: true } | { ok: false; reason: string } {
   const fail = (reason: string) => ({ ok: false as const, reason });
-  if (pub.nets.length !== 4 || pub.members.length !== 4) return fail("shape");
+  const D = domainOf(params), air = D.air;
+  const { LDE, LOG_LDE, OMEGA_ROWS, LAST_ROW_POINT, FRI_LAYERS } = D;
+  const { ROWS, WIDTH } = air;
+  if (pub.nets.length !== air.MEMBERS || pub.members.length !== air.MEMBERS) return fail("shape");
   if (proof.oodZ.length !== WIDTH || proof.oodZw.length !== WIDTH || proof.friRoots.length !== FRI_LAYERS) return fail("shape");
   if (proof.remainder.length !== 1 << LOG_REMAINDER || proof.queries.length !== params.queries) return fail("shape");
+  if (proof.queries.some((q) => q.trace.length !== WIDTH || q.hr.length !== 2 || q.layers.length !== FRI_LAYERS)) return fail("shape");
   const all = [...proof.oodZ, ...proof.oodZw, proof.oodH, ...proof.remainder, ...proof.queries.flatMap((q) => [...q.trace, ...q.hr, ...q.layers.flatMap((l) => l.pair)])];
   if (all.some((v) => v < 0n || v >= P)) return fail("non-canonical field element");
   // public inputs in range, so their seed encoding is the only one (audit I-4)
-  if (pub.count < 0 || pub.count > SLOTS || pub.commitment < 0n || pub.commitment >= P) return fail("public input range");
+  if (pub.count < 0 || pub.count > air.SLOTS || pub.commitment < 0n || pub.commitment >= P) return fail("public input range");
   if (pub.nets.some((n) => n >= 1n << 128n || n <= -(1n << 128n))) return fail("public input range");
-  const ap = airPublic(pub);
+  const ap = airPublic(pub, air);
   const tx = new Transcript(seedBytes(pub, params));
   tx.absorb(proof.traceRoot);
   const alpha = tx.drawElement();
-  const alphaPows = powers(alpha, ALPHA_COUNT);
+  const alphaPows = powers(alpha, D.ALPHA_COUNT);
   tx.absorb(proof.hrRoot);
   const z = tx.drawElement();
   if (pow(z, BigInt(ROWS)) === 1n) return fail("z in the trace domain");
@@ -389,10 +434,11 @@ export function verify(
   onStep({ step: "transcript", alpha, z, gamma });
 
   // out-of-domain consistency: H(z) = Σ α^k C_k(z) / Z_k(z)
-  const tr = transitionConstraints(proof.oodZ, proof.oodZw, periodicAt(z), ap);
-  const bd = boundaryConstraints(proof.oodZ, ap);
-  const bInv = BOUNDARY_GROUP_ROWS.map((r) => inv(sub(z, pow(OMEGA_ROWS, BigInt(r)))));
-  if (compose(tr, bd, z, alphaPows, invTransitionDivisor(z), bInv) !== proof.oodH) return fail("out-of-domain constraint check");
+  const tr = air.transitionConstraints(proof.oodZ, proof.oodZw, air.periodicAt(z), ap);
+  const bd = air.boundaryConstraints(proof.oodZ, ap);
+  const bInv = air.BOUNDARY_GROUP_ROWS.map((r) => inv(sub(z, pow(OMEGA_ROWS, BigInt(r)))));
+  const invTransitionZ = mul(sub(z, LAST_ROW_POINT), inv(sub(pow(z, BigInt(ROWS)), 1n))); // (z − ω^(R−1)) / (z^R − 1)
+  if (compose(tr, bd, alphaPows, invTransitionZ, bInv) !== proof.oodH) return fail("out-of-domain constraint check");
   onStep({ step: "constraints", transition: tr.length, boundary: bd.reduce((n, g) => n + g.length, 0) });
 
   const betas: bigint[] = [];
