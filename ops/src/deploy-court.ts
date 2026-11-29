@@ -69,7 +69,10 @@ const known = Object.values(dep).flatMap((x) => {
   if (x && typeof x === "object" && typeof (x as { address?: unknown }).address === "string") return [(x as { address: string }).address];
   return [];
 }).filter((a) => /^0x[0-9a-fA-F]{40}$/.test(a) && a.toLowerCase() !== dep.relayer.evm.toLowerCase());
-const targets = [...new Set([...(before.allowedTargets ?? []), ...known, nv.address, court.address, probe.address].map((t) => t.toLowerCase()))];
+// The window takes at most 16 targets: court v1 (retiredClearingCourt), which the relayer never calls, is left out.
+const retired = String(dep.retiredClearingCourt ?? "").toLowerCase();
+const targets = [...new Set([...(before.allowedTargets ?? []), ...known, nv.address, court.address, probe.address].map((t) => t.toLowerCase()))].filter((t) => t !== retired);
+if (targets.length > 16) throw new Error(`${targets.length} window targets, the maximum is 16`);
 await openWindow(acc, { blocks: 17_000, maxTxs: 200, maxValueQor: 3_000, allowedTargets: targets });
 
 const send = async (functionName: string, fnArgs: unknown[], value: bigint, what: string) => {
