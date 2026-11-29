@@ -7,6 +7,7 @@ pragma solidity ^0.8.24;
 library SetoffCodec {
     bytes internal constant STATEMENT_PREFIX = "SETOFF/v1/stmt";
     bytes internal constant COSIGN_PREFIX = "SETOFF/v1/cosign";
+    bytes internal constant COSIGN2_PREFIX = "SETOFF/v1/cosign2";
     bytes internal constant PAID_PREFIX = "SETOFF/v1/paid";
     bytes internal constant WITHDRAW_PREFIX = "SETOFF/v1/withdraw";
     bytes internal constant BONDOUT_PREFIX = "SETOFF/v1/bondout";
@@ -90,6 +91,17 @@ library SetoffCodec {
     /// @notice `"SETOFF/v1/cosign" | court (20) | H(statement)` (§3.5): a co-signature counts in one court only.
     function cosignMessage(address court, bytes32 statementHash) internal pure returns (bytes memory) {
         return abi.encodePacked(COSIGN_PREFIX, court, statementHash);
+    }
+
+    /// @notice `"SETOFF/v1/cosign2" | court (20) | H(statement) | C (32) | imageId (32)` (§3.5, court v7): the member's
+    ///         agreement to the statement and its attestation that C commits to the obligations it opened, for the
+    ///         RISC Zero guest `imageId`. NettingVerifierV2 requires it from every trading member, court v7 from the debtor.
+    function cosign2Message(address court, bytes32 statementHash, uint256 commitment, bytes32 imageId)
+        internal
+        pure
+        returns (bytes memory)
+    {
+        return abi.encodePacked(COSIGN2_PREFIX, court, statementHash, commitment, imageId);
     }
 
     /// @notice `"SETOFF/v1/paid" | H(statement) | index u8 | batchIndex u64`.
