@@ -1,0 +1,59 @@
+name: watchtower-ci
+# An independent Setoff watchtower on GitHub's machines, not ours: its own seed (secret WATCHTOWER_CI_MNEMONIC, used
+# only here), no operator key, no epoch key, no seat in the court. Every 15 minutes it replays setoff-1 from the chain,
+# re-executes every batch, checks every anchor, statement and netting proof (ops/src/watchtower-ci.ts) and, if it finds
+# fraud, challenges with its own key: MsgChallengeBatch for a wrong batch, a signed ALERT for an equivocation.
+# It never pushes: its log is the job summary and a JSON report kept as an artifact.
+on:
+  schedule:
+    - cron: "*/15 * * * *"
+  workflow_dispatch:
+    inputs:
+      watch_minutes:
+        description: "After the round, also judge setoff-1 batches from the mempool for this many minutes (drills)"
+        default: "0"
+permissions:
+  contents: read
+concurrency:
+  group: watchtower-ci
+  cancel-in-progress: false
+jobs:
+  watch:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Round
+        working-directory: ops
+        env:
+          SETOFF_MNEMONIC_WATCHTOWER_CI: ${{ secrets.WATCHTOWER_CI_MNEMONIC }}
+          SETOFF_MAX_RPS: "2"
+          WATCHTOWER_REPORT: ${{ runner.temp }}/watchtower-ci.json
+          WATCH_MINUTES: ${{ inputs.watch_minutes || '0' }}
+        run: npx tsx src/watchtower-ci.ts --watch-minutes "$WATCH_MINUTES"
+      - name: Log line
+        if: always()
+        env:
+          REPORT: ${{ runner.temp }}/watchtower-ci.json
+        run: |
+          if [ ! -f "$REPORT" ]; then echo "watchtower-ci: no report (the round did not finish)" >> "$GITHUB_STEP_SUMMARY"; exit 0; fi
+          node -e '
+            const r = require(process.env.REPORT);
+            const acts = r.actions.map((a) => `${a.what}${a.tx ? ` ${a.tx}` : ""}${a.result ? ` (${a.result})` : ""}`);
+            const line = `${r.at} ${r.watchtower ?? "read-only"} | batches ${r.batches.reproduced}+${r.batches.prunedCheckedAgainstAnchor} reproduced, ${r.batches.inWindow} in window, ${r.batches.wrong.length} wrong | anchors ${r.anchors.matchingBatchRoot}/${r.anchors.total}, sig ok ${r.anchors.signaturesVerifiedOnChain.join(",")} | statements ${r.statements.statements}, equivocations ${r.statements.equivocations.length} | netting proven ${r.netting.proven} | mempool ${r.mempool.batchesJudged} judged, ${r.mempool.wrong} wrong | fraud ${r.fraudFound} | failures ${r.failures.length} | ${Math.round(r.ms / 1000)} s`;
+            console.log(line);
+            const md = ["### watchtower-ci", "", "```", line, "```", ...(acts.length ? ["", "Actions:", ...acts.map((a) => `- ${a}`)] : []), ...(r.failures.length ? ["", "Failures:", ...r.failures.map((f) => `- ${f}`)] : [])].join("\n");
+            require("fs").appendFileSync(process.env.GITHUB_STEP_SUMMARY, md + "\n");
+          '
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: watchtower-ci-${{ github.run_id }}
+          path: ${{ runner.temp }}/watchtower-ci.json
+          retention-days: 30
+          if-no-files-found: ignore
