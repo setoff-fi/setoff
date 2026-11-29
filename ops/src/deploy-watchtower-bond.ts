@@ -1,7 +1,7 @@
 // Deploys WatchtowerBond (open, slashable bonds for rollup watchers) through the relayer: a short unscoped EVM window for
 // the creation, then the window is scoped again to every target it had plus WatchtowerBond. The window takes at most 16
-// targets, so a full window retires court v3 (read-only: it holds epoch 5's evidence; the web pages and the red-team
-// eth_calls read it, nothing sends to it).
+// targets, so a full window retires court v6 (epochs 25-28, read-only since court v7: the web pages read it, the daemon
+// sends to it only when no later court is live).
 // Rule (b) reads setoff-1's anchors from the AnchorVerifier (creator key pinned) and the AnchorRegistry (creator = the
 // operator, the account the RDK names as setoff-1's creator).
 //   (cd ../contracts && forge build) && tsx src/deploy-watchtower-bond.ts
@@ -16,7 +16,7 @@ import { withLock } from "./attest.ts";
 import { log } from "./util.ts";
 
 const MAX_TARGETS = 16;
-const RETIRE_IF_FULL = "clearingCourtV3";
+const RETIRE_IF_FULL = "clearingCourtV6";
 const UNBONDING_DELAY = 3 * 24 * 3600; // 3 days
 const MIN_BOND_QOR = 5;
 
