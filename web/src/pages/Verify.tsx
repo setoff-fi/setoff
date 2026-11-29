@@ -59,7 +59,7 @@ export const ROWS: Row[] = [
   {
     req: "Threat model",
     what: "THREAT_MODEL.md: each threat with its defence and evidence; the attacks were run on testnet (forged batches, a false plan, an equivocation, a forged signature, a rotated key).",
-    tx: { hash: "0x90b6ca90c713c0ba298966e4ce86ca12fc58bc8b1eb1c5685f11e21a1114b8d0", label: "a forged debtor signature refused (BadDebtorSignature)" },
+    tx: { hash: "0x90b6ca90c713c0ba298966e4ce86ca12fc58bc8b1eb1c5685f11e21a1114b8d0", label: "a forged debtor signature refused (BadDebtorSignature, recorded by RevertProbe, status 1)" },
     doc: { href: `${REPO}/blob/main/THREAT_MODEL.md`, label: "THREAT_MODEL.md" },
     judge: "6. Threat model",
     live: { href: "#/trust", label: "Every drill, with its transaction" },
