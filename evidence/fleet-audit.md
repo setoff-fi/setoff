@@ -25,3 +25,5 @@
 | `wicketgate-pay` | 141 | 55 | 55 reproduced (1 posts wrapped in other messages, read by the second reader) |
 
 Not re-executed: `cloister-dev-1` (stopped, zk, no chain-executed VM), `cloister-dev-2` (stopped, zk, no chain-executed VM), `cloister-dev-3` (stopped, zk, no chain-executed VM), `cloister-dev-5` (active, zk, no chain-executed VM). A zk rollup's batches are verified by their proof when submitted, so there is nothing to challenge; an optimistic rollup without a chain-executed VM is judged by the chain's canonical transition root rule in `fleet.ts watch`.
+
+This audit is a one-off replay. The live watcher (`npm run fleet -- watch`) judges every new batch from the mempool, re-executes every batch still in its challenge window every 10 minutes and checks anchors for equivocation; its races are in [fleet-races.md](fleet-races.md).
