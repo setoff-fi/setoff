@@ -17,10 +17,11 @@ import {
   P, add, batchInv, bytesToBig, evalPoly, evaluateOnCoset, fe, feBytes, interpolateOnCoset, inv, mul, pow, rootOfUnity, sub,
 } from "./field.ts";
 import {
-  BOUNDARY_GROUP_ROWS, LOG_ROWS, LOG_TRACE, ROWS, TRACE_LEN, TRANSITION_COUNT, WIDTH, boundaryConstraints, buildRows,
+  AMOUNT_BITS, BOUNDARY_GROUP_ROWS, LOG_ROWS, LOG_TRACE, MAX_AMOUNT, MEMBERS, ROWS, SLOTS, TRACE_LEN, TRANSITION_COUNT, WIDTH, boundaryConstraints, buildRows,
   periodicAt, periodicOnCoset, transitionConstraints, type AirPublic, type SlotObligation, commitmentOf,
 } from "./air.ts";
-import { MerkleTree, Transcript, equal, leafHash, verifyPath } from "./merkle.ts";
+import { MerkleTree, Transcript, equal, keccak, leafHash, verifyPath } from "./merkle.ts";
+import { ROUNDS } from "./poseidon.ts";
 
 export const LOG_BLOWUP = 3;
 export const LOG_FRI_BOUND = LOG_TRACE + 1; // f has degree < 4096
@@ -30,32 +31,69 @@ export const FRI_LAYERS = 7;
 export const LOG_REMAINDER = LOG_FRI_BOUND - FRI_LAYERS; // remainder degree < 32
 export const SHIFT = 3n;
 export const SEED_TAG = new TextEncoder().encode("SETOFF/v1/stark-netting");
+/** The v2 seed tag; a v2 seed also carries the parameter digest (paramDigest), so no v1 transcript is a v2 one. */
+export const SEED_TAG_V2 = new TextEncoder().encode("SETOFF/v2/stark-netting");
 
-/** The two soundness knobs; everything else (field, AIR, blowup, FRI shape) is fixed. */
+/** The two soundness knobs and the transcript version; everything else (field, AIR, blowup, FRI shape) is fixed. */
 export interface StarkParams {
   queries: number;
   grindingBits: number;
+  /** 1: seed = SEED_TAG ‖ …; 2: seed = SEED_TAG_V2 ‖ paramDigest ‖ … */
+  version: 1 | 2;
 }
 /** NettingVerifier v1 (0x49e3…d4b1, court v6, epochs 19–): 36 queries, 22 bits of proof of work. */
-export const PARAMS_V1: StarkParams = Object.freeze({ queries: 36, grindingBits: 22 });
+export const PARAMS_V1: StarkParams = Object.freeze({ queries: 36, grindingBits: 22, version: 1 });
 /**
- * NettingVerifier v2 (court v7): 80 queries, 26 bits, sized for a quantum adversary. With blowup 8 (rate ρ = 1/8):
- *   classical  conjectured 80·3 + 26 = 266 bits, proven (Johnson bound, ≈ log2(1/√ρ) = 1.5 bits/query) 80·1.5 + 26 = 146
- *   QROM       Grover halves every Fiat–Shamir term: conjectured 133 bits, proven 73 bits
+ * NettingVerifier v2 (court v7): 80 queries, 26 bits, sized for a quantum adversary; see securityOf for the figures
+ * (FRI terms: 266 conjectured / ≈ 145 proven classically, 133 / ≈ 73 in the QROM; Keccak-256 caps them, see there).
  */
-export const PARAMS_V2: StarkParams = Object.freeze({ queries: 80, grindingBits: 26 });
+export const PARAMS_V2: StarkParams = Object.freeze({ queries: 80, grindingBits: 26, version: 2 });
 export const PARAMS = PARAMS_V2;
 export const QUERIES = PARAMS.queries;
 export const GRINDING_BITS = PARAMS.grindingBits;
 
-/** The soundness figures of a parameter set (bits): see PARAMS_V2. */
+/** Johnson-radius multiplicity used for the proven bound (BCIKS20: δ = 1 − √ρ·(1 + 1/2m)). */
+export const JOHNSON_M = 100;
+/** Keccak-256 collision resistance: 128 bits classically, ≈ 85 bits against BHT (which needs 2^85 quantum memory). */
+export const HASH_BITS = { classical: 128, quantumBHT: 85 } as const;
+
+/**
+ * The soundness figures of a parameter set, in bits. FRI terms (t queries, rate ρ = 2^−LOG_BLOWUP, g grinding bits):
+ *   conjectured  t·log2(1/ρ) + g                          (ethSTARK conjecture)
+ *   proven       t·log2(1/(√ρ·(1 + 1/2m))) + g, m = 100  (BCIKS20 list decoding up to the Johnson radius; the
+ *                commit-phase error ≈ (m + ½)^7·n²/(3ρ^1.5·|F|) stays below 2^−170 at n = 2^15, |F| ≈ 2^251)
+ *   QROM         half of each (Fiat–Shamir in the quantum random-oracle model loses a square: Chiesa–Manohar–Spooner)
+ * The Merkle commitments and the transcript rest on Keccak-256, so each figure is also capped by its collision bound
+ * (128 classical; 85 against BHT). Query draws are with replacement (duplicates are possible and counted as draws:
+ * each draw is an independent test).
+ */
 export function securityOf(p: StarkParams) {
+  const perQueryProven = LOG_BLOWUP / 2 - Math.log2(1 + 1 / (2 * JOHNSON_M));
   const conjectured = p.queries * LOG_BLOWUP + p.grindingBits;
-  const proven = (p.queries * LOG_BLOWUP) / 2 + p.grindingBits;
-  return { conjectured, proven, qromConjectured: conjectured / 2, qromProven: proven / 2 };
+  const proven = Math.floor((p.queries * perQueryProven + p.grindingBits) * 10) / 10;
+  const qromConjectured = conjectured / 2;
+  const qromProven = Math.floor((proven / 2) * 10) / 10;
+  return {
+    conjectured, proven, qromConjectured, qromProven,
+    capped: {
+      conjectured: Math.min(conjectured, HASH_BITS.classical), proven: Math.min(proven, HASH_BITS.classical),
+      qromConjectured: Math.min(qromConjectured, HASH_BITS.quantumBHT), qromProven: Math.min(qromProven, HASH_BITS.quantumBHT),
+    },
+  };
 }
-/** Conjectured classical security (ethSTARK conjecture) of the current parameters. */
+/** Conjectured classical FRI term (ethSTARK conjecture) of the current parameters (before the hash cap). */
 export const CONJECTURED_SECURITY_BITS = securityOf(PARAMS).conjectured;
+
+/**
+ * keccak256 of the fixed parameters as 13 uint256 words: WIDTH, LOG_TRACE, LOG_BLOWUP, LOG_LDE, FRI_LAYERS, remainder
+ * size, queries, grinding bits, Poseidon rounds, AMOUNT_BITS, MAX_AMOUNT, SLOTS, MEMBERS (audit I-5). In the v2 seed.
+ */
+export function paramDigest(p: StarkParams): Uint8Array {
+  const ws = [WIDTH, LOG_TRACE, LOG_BLOWUP, LOG_LDE, FRI_LAYERS, 1 << LOG_REMAINDER, p.queries, p.grindingBits, ROUNDS, AMOUNT_BITS, MAX_AMOUNT, SLOTS, MEMBERS];
+  const b = new Uint8Array(32 * ws.length);
+  ws.forEach((w, i) => b.set(feBytes(BigInt(w)), 32 * i));
+  return keccak(b);
+}
 
 const OMEGA_LDE = rootOfUnity(LOG_LDE);
 const OMEGA_ROWS = rootOfUnity(LOG_ROWS); // the "next row" shift (real rows are every other trace row)
@@ -82,9 +120,13 @@ export function airPublic(pi: PublicInputs): AirPublic {
 
 const word = (v: bigint): Uint8Array => feBytes(v < 0n ? (1n << 256n) + v : v);
 
-/** keccak seed = TAG ‖ statementHash ‖ C ‖ count ‖ int256 nets[4] ‖ uint256 members[4] (abi.encodePacked). */
-export function seedBytes(pi: PublicInputs): Uint8Array {
-  const parts = [SEED_TAG, pi.statementHash, feBytes(pi.commitment), word(BigInt(pi.count)), ...pi.nets.map(word)];
+/**
+ * keccak seed = TAG ‖ statementHash ‖ C ‖ count ‖ int256 nets[4] ‖ uint256 members[4] (abi.encodePacked); in v2 the
+ * tag is SEED_TAG_V2 followed by paramDigest.
+ */
+export function seedBytes(pi: PublicInputs, params: StarkParams = PARAMS): Uint8Array {
+  const head = params.version === 2 ? [SEED_TAG_V2, paramDigest(params)] : [SEED_TAG];
+  const parts = [...head, pi.statementHash, feBytes(pi.commitment), word(BigInt(pi.count)), ...pi.nets.map(word)];
   for (const m of pi.members) {
     const w = new Uint8Array(32);
     w.set(m, 12);
@@ -171,7 +213,7 @@ export function prove(input: ProveInput, onStep: (s: string) => void = () => {},
     nets: input.nets, members: input.members,
   };
   const ap = airPublic(pub);
-  const tx = new Transcript(seedBytes(pub));
+  const tx = new Transcript(seedBytes(pub, params));
 
   // 1. trace: real rows at even positions, random rows at odd positions
   const coeffs: bigint[][] = [];
@@ -313,8 +355,11 @@ export function verify(pub: PublicInputs, proof: Proof, params: StarkParams = PA
   if (proof.remainder.length !== 1 << LOG_REMAINDER || proof.queries.length !== params.queries) return fail("shape");
   const all = [...proof.oodZ, ...proof.oodZw, proof.oodH, ...proof.remainder, ...proof.queries.flatMap((q) => [...q.trace, ...q.hr, ...q.layers.flatMap((l) => l.pair)])];
   if (all.some((v) => v < 0n || v >= P)) return fail("non-canonical field element");
+  // public inputs in range, so their seed encoding is the only one (audit I-4)
+  if (pub.count < 0 || pub.count > SLOTS || pub.commitment < 0n || pub.commitment >= P) return fail("public input range");
+  if (pub.nets.some((n) => n >= 1n << 128n || n <= -(1n << 128n))) return fail("public input range");
   const ap = airPublic(pub);
-  const tx = new Transcript(seedBytes(pub));
+  const tx = new Transcript(seedBytes(pub, params));
   tx.absorb(proof.traceRoot);
   const alphaPows = powers(tx.drawElement(), ALPHA_COUNT);
   tx.absorb(proof.hrRoot);
