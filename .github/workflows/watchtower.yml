@@ -3,6 +3,9 @@ name: watchtower-ci
 # only here), no operator key, no epoch key, no seat in the court. Every 15 minutes it replays setoff-1 from the chain,
 # re-executes every batch, checks every anchor, statement and netting proof (ops/src/watchtower-ci.ts) and, if it finds
 # fraud, challenges with its own key: MsgChallengeBatch for a wrong batch, a signed ALERT for an equivocation.
+# With a bond in WatchtowerBond (bonded from its own balance), it also signs its verdict (SETOFF/v1/attest, honest or
+# wrong) on the newest setoff-1 batches and posts it in the inbox (kind 13); anyone relays it to the contract, which
+# checks the ML-DSA-87 signature, so the bond is slashable if this job ever signs two verdicts for one batch.
 # It never pushes: its log is the job summary and a JSON report kept as an artifact.
 on:
   schedule:
@@ -45,7 +48,7 @@ jobs:
           node -e '
             const r = require(process.env.REPORT);
             const acts = r.actions.map((a) => `${a.what}${a.tx ? ` ${a.tx}` : ""}${a.result ? ` (${a.result})` : ""}`);
-            const line = `${r.at} ${r.watchtower ?? "read-only"} | batches ${r.batches.reproduced}+${r.batches.prunedCheckedAgainstAnchor} reproduced, ${r.batches.inWindow} in window, ${r.batches.wrong.length} wrong | anchors ${r.anchors.matchingBatchRoot}/${r.anchors.total}, sig ok ${r.anchors.signaturesVerifiedOnChain.join(",")} | statements ${r.statements.statements}, equivocations ${r.statements.equivocations.length} | netting proven ${r.netting.proven} | mempool ${r.mempool.batchesJudged} judged, ${r.mempool.wrong} wrong | fraud ${r.fraudFound} | failures ${r.failures.length} | ${Math.round(r.ms / 1000)} s`;
+            const line = `${r.at} ${r.watchtower ?? "read-only"} | batches ${r.batches.reproduced}+${r.batches.prunedCheckedAgainstAnchor} reproduced, ${r.batches.inWindow} in window, ${r.batches.wrong.length} wrong | anchors ${r.anchors.matchingBatchRoot}/${r.anchors.total}, sig ok ${r.anchors.signaturesVerifiedOnChain.join(",")} | statements ${r.statements.statements}, equivocations ${r.statements.equivocations.length} | netting proven ${r.netting.proven} | mempool ${r.mempool.batchesJudged} judged, ${r.mempool.wrong} wrong | bond ${r.bond ? `${r.bond.bondedQor} QOR, ${r.bond.posted.length} attested` : "none"} | fraud ${r.fraudFound} | failures ${r.failures.length} | ${Math.round(r.ms / 1000)} s`;
             console.log(line);
             const md = ["### watchtower-ci", "", "```", line, "```", ...(acts.length ? ["", "Actions:", ...acts.map((a) => `- ${a}`)] : []), ...(r.failures.length ? ["", "Failures:", ...r.failures.map((f) => `- ${f}`)] : [])].join("\n");
             require("fs").appendFileSync(process.env.GITHUB_STEP_SUMMARY, md + "\n");

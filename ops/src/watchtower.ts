@@ -7,7 +7,11 @@
 //    them; a mismatch or two different statements for one epoch is posted as a signed ALERT (the private layer,
 //    which no outside watcher can check);
 // 3. for every payment of every statement, looks for the debtor's qledger transfer in a finalized batch and posts a
-//    signed PAID attestation, which the ClearingCourt accepts to cancel a claim on the debtor's margin.
+//    signed PAID attestation, which the ClearingCourt accepts to cancel a claim on the debtor's margin;
+// 4. if this watchtower has a bond in WatchtowerBond, signs its verdict (honest / wrong, from its own re-execution) on
+//    the newest setoff-1 batches it has not attested yet, and the relayer posts them on chain; watchtower-3 also relays
+//    the attestations other watchers posted in the inbox (kind 13, e.g. watchtower-ci) and slashes an equivocating one
+//    (src/attest.ts). Relayer sends only under cycle.lock (a daemon cycle, or the lock taken here).
 //
 //   tsx src/watchtower.ts            one round
 //   tsx src/watchtower.ts --loop     every 20 s
@@ -24,6 +28,9 @@ import { replayAs, ROLLUP_ID } from "./epoch.ts";
 import { log, sleep } from "./util.ts";
 import { assignPayments, executedTransfers } from "./payments.ts";
 import type { Role } from "./keys.ts";
+import { readFileSync } from "node:fs";
+
+const dep = JSON.parse(readFileSync(new URL("../../deployments/qorechain-diana.json", import.meta.url), "utf8"));
 
 /** Which watchtower this process is (`WATCHTOWER_ROLE=watchtower-2` for the second one). */
 const ROLE = (process.env.WATCHTOWER_ROLE ?? "watchtower") as Role;
@@ -138,12 +145,31 @@ async function postSigned(wt: RoleAccount, kind: (typeof KIND)[keyof typeof KIND
   log(`watchtower posted ${what} ${res.transactionHash} (code ${res.code})`);
 }
 
+/** 4. Bonded verdicts on setoff-1 batches (WatchtowerBond). A failure here never stops the round. */
+async function bondedAttestations() {
+  if (!dep.watchtowerBond?.address || process.env.ATTEST === "0") return;
+  try {
+    const { attestRound, relayInbox, withLock } = await import("./attest.ts");
+    await withLock(`watchtower-${ROLE}`, async () => {
+      const res = await attestRound(ROLE);
+      if (res.posted.length) log(`bonded attestations: ${res.posted.map((p) => `batch ${p.batch} ${p.verdict} ${p.tx}`).join(", ")}`);
+      if (ROLE === "watchtower-3") {
+        const inbox = await relayInbox();
+        if (inbox.relayed.length || inbox.slashed.length) log(`inbox attestations: ${inbox.relayed.length} relayed, ${inbox.slashed.length} slashed`);
+      }
+    });
+  } catch (e) {
+    log(`bonded attestations skipped: ${(e as Error).message.slice(0, 200)}`);
+  }
+}
+
 export async function round(wt: RoleAccount) {
   const all = await batches();
   await checkLedger(wt, all);
   const r = await replayAs(ROLE);
   await checkStatements(wt, r);
   await attestPayments(wt, r, all);
+  await bondedAttestations();
   const fin = all.filter((b) => b.status === "finalized").length;
   log(`round done: ${all.length} batches (${fin} final), ${r.epochs.size} epochs`);
 }

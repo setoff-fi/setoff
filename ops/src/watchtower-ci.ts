@@ -11,6 +11,9 @@
 //   4. netting proofs: for every statement a NettingVerifier marked proven, the proof's member slots are the opening's
 //      trading members, the proven commitment is the one the operator posted, and every trading member co-signed.
 //      (The STARK itself is re-verified in Python by tools/stark_verify.py in the scheduled verify-testnet workflow.)
+//   5. bonded verdicts: if this watchtower has a bond in WatchtowerBond, it signs its verdict (honest / wrong, from step
+//      1) on the newest setoff-1 batches it has not attested yet and posts each in the inbox (kind 13); our relayer, or
+//      anyone, puts them on chain (WatchtowerBond.attest checks the signature with pqcVerify), so this job needs no EVM key.
 //
 //   tsx src/watchtower-ci.ts                       one round, report to $WATCHTOWER_REPORT (default /tmp/watchtower-ci.json)
 //   tsx src/watchtower-ci.ts --watch-minutes 20    then also judge setoff-1 batches from the mempool for 20 minutes
@@ -25,7 +28,11 @@ import {
 import { TxBody, TxRaw } from "cosmjs-types/cosmos/tx/v1beta1/tx";
 import { createSubscriptionClient } from "@qorechain/sdk";
 import { createPublicClient, http, type Hex } from "viem";
-import { ALERT, KIND, bytesToHex, concat, encodeAlert, post, replay, sha256, sign, signedBody, type EpochView } from "@setoff/core";
+import {
+  ALERT, KIND, VERDICT, addr, attestMessage, bytesToHex, concat, decodeAttestMessage, encodeAlert, hexToBytes, parsePost, post, replay, sha256, sign,
+  signedBody, splitSigned, type EpochView, type Verdict,
+} from "@setoff/core";
+import { watchtowerBondAbi } from "./abi/WatchtowerBond.ts";
 import { evmMember, memberSlots } from "@setoff/core/stark";
 import { CHAIN_ID, challengeFee, client, connectRole, getJson, balanceQor, rdk, type RoleAccount } from "./chain.ts";
 import { mnemonicFile, roleKeys } from "./keys.ts";
@@ -68,6 +75,7 @@ const report = {
   mempool: { minutes: 0, batchesJudged: 0, wrong: 0 },
   actions: [] as Action[],
   failures: [] as string[],
+  bond: undefined as undefined | { contract: string; bondedQor: number; slashed: boolean; posted: { batch: number; verdict: string; tx: string }[] },
   fraudFound: false,
   ms: 0,
 };
@@ -112,6 +120,7 @@ type RawAnchor = { layer_height: string; state_root: string; validator_set_hash:
 const anchors = (await getJson<{ anchors: RawAnchor[] }>(`/qorechain/multilayer/v1/anchors/${ROLLUP}`))?.anchors ?? [];
 const anchorAt = new Map(anchors.map((a) => [Number(a.layer_height), a]));
 const b64hex = (s: string | null) => (s ? Buffer.from(s, "base64").toString("hex") : "");
+const judged: { index: number; root: string; verdict: Verdict }[] = [];
 {
   // Incremental re-execution: the ledger after one batch is the parent of the next.
   const sorted = [...batches].sort((a, b) => a.inboxStart - b.inboxStart);
@@ -142,6 +151,7 @@ const b64hex = (s: string | null) => (s ? Buffer.from(s, "base64").toString("hex
       if (fraud) {
         report.fraudFound = true;
         report.batches.wrong.push({ index: b.batchIndex, status: b.status, published: raw.state_root, reexecuted: bytesToHex(honest.stateRoot) });
+        judged.push({ index: b.batchIndex, root: raw.state_root.replace(/^0x/, ""), verdict: VERDICT.wrong });
         log(`batch ${b.batchIndex} is WRONG: published ${raw.state_root.slice(0, 12)}…, re-execution gives ${bytesToHex(honest.stateRoot).slice(0, 12)}…`);
         await challenge(String(b.batchIndex), proof, "found by the scheduled round");
         // The chain rolls the inbox back: later batches' parent is no longer this one, stop judging past it.
@@ -152,8 +162,11 @@ const b64hex = (s: string | null) => (s ? Buffer.from(s, "base64").toString("hex
     const rootHex = bytesToHex(ledger.root());
     const anchor = anchorAt.get(b.batchIndex);
     if (b.onChain) {
-      if (rootHex === b.stateRoot.replace(/^0x/, "")) report.batches.reproduced++;
-      else if (b.status !== "submitted") {
+      if (rootHex === b.stateRoot.replace(/^0x/, "")) {
+        report.batches.reproduced++;
+        judged.push({ index: b.batchIndex, root: rootHex, verdict: VERDICT.honest });
+      } else if (b.status !== "submitted") {
+        judged.push({ index: b.batchIndex, root: b.stateRoot.replace(/^0x/, ""), verdict: VERDICT.wrong });
         report.fraudFound = true;
         report.batches.wrong.push({ index: b.batchIndex, status: b.status, published: b.stateRoot, reexecuted: rootHex });
         fail(`batch ${b.batchIndex} (${b.status}) does not reproduce: ${b.stateRoot.slice(0, 12)}… vs ${rootHex.slice(0, 12)}…`);
@@ -246,6 +259,46 @@ for (const v of r.epochs.values()) {
 }
 for (const p of report.netting.problems) fail(`netting: ${p}`);
 log(`netting proofs: ${report.netting.proven} proven statements; member slots match ${report.netting.slotsMatch}, commitment = operator's post ${report.netting.commitmentMatchesOperatorPost}, co-signed by every trading member ${report.netting.fullyCosigned}`);
+
+// ---- 5. Bonded verdicts (WatchtowerBond) ----
+if (dep.watchtowerBond?.address && me) {
+  const BOND = dep.watchtowerBond.address as Hex;
+  const me20 = `0x${bytesToHex(addr(me))}` as Hex;
+  try {
+    const w = (await evm.readContract({ address: BOND, abi: watchtowerBondAbi, functionName: "watcherOf", args: [me20] })) as { bonded: bigint; slashed: boolean };
+    report.bond = { contract: BOND, bondedQor: Number(w.bonded) / 1e18, slashed: w.slashed, posted: [] };
+    if (w.bonded > 0n && !w.slashed) {
+      const postedBefore = new Set(inbox.flatMap((e) => {
+        if (e.poster !== me) return [];
+        const p = parsePost(e.payload);
+        if (!p || p.kind !== KIND.attest) return [];
+        try {
+          return [String(decodeAttestMessage(splitSigned(p.body).message).batchIndex)];
+        } catch {
+          return [];
+        }
+      }));
+      for (const j of [...judged].sort((x, y) => y.index - x.index).slice(0, Number(process.env.ATTEST_BATCHES ?? 2))) {
+        if (postedBefore.has(String(j.index))) continue;
+        await sleep(600);
+        const onchain = (await evm.readContract({ address: BOND, abi: watchtowerBondAbi, functionName: "attestationOf", args: [me20, ROLLUP, BigInt(j.index)] })) as { at: bigint };
+        if (onchain.at !== 0n) continue;
+        const verdict = j.verdict === VERDICT.honest ? "honest" : "wrong";
+        if (!wt) {
+          report.actions.push({ what: `would post a bonded attestation of batch ${j.index} ${verdict} (read-only run)` });
+          continue;
+        }
+        const message = attestMessage({ chainId: CHAIN_ID, rollupId: ROLLUP, batchIndex: BigInt(j.index), stateRoot: hexToBytes(j.root), verdict: j.verdict });
+        const res = await wt.rollup.postRollupData({ rollupId: ROLLUP, data: post(KIND.attest, signedBody(message, sign(wt.pqcKeypair.secretKey, message))) });
+        report.actions.push({ what: `bonded attestation batch ${j.index} ${verdict} (kind 13)`, tx: res.transactionHash, code: res.code, height: Number(res.height) });
+        report.bond.posted.push({ batch: j.index, verdict, tx: res.transactionHash });
+        log(`bonded attestation of batch ${j.index} ${verdict} posted: ${res.transactionHash} (code ${res.code})`);
+      }
+    }
+  } catch (e) {
+    fail(`bonded attestations: ${(e as Error).message.slice(0, 160)}`);
+  }
+}
 
 // ---- Optional: the mempool path, for drills (judge a MsgSubmitBatch before its block commits) ----
 const minutes = Number(process.argv[process.argv.indexOf("--watch-minutes") + 1] ?? 0);
