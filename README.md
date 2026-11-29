@@ -42,6 +42,7 @@ npm run proof:check            # every transaction cited in PROOF.md, re-read fr
 cd .. && python3 -m venv .venv && .venv/bin/pip install dilithium-py==1.5.1 && .venv/bin/python tools/independent_check.py
                                # a second implementation, no shared code: every signature and anchor, and qledger-v1
                                # re-executed in Python to every batch's state and withdrawals root
+.venv/bin/python tools/stark_verify.py --all   # the netting STARK re-verified in Python from the chain's calldata
 ```
 
 **[Judge it in 5 minutes](JUDGES.md)** · [Evidence](EVIDENCE.md) · [Claims and transactions](PROOF.md) ·
