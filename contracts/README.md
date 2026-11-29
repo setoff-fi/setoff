@@ -8,7 +8,14 @@ of a statement, the operator's signature over it, the debtor's co-signature and 
 |---|---|
 | `src/Pqc.sol` | Calls QoreChain's precompiles `pqcKeyStatus` (`0x…0a02`) and `pqcVerify` (`0x…0a01`). A key counts only when it is registered, ML-DSA-87 (algorithm 1), 2,592 bytes long and proven by proof of possession. An inactive precompile returns success with empty data, so every call checks the return length and fails closed. |
 | `src/SetoffCodec.sol` | Parses and builds statements (§3.4), co-signature messages (§3.5) and payment attestations (§3.6), byte for byte. |
-| `src/ClearingCourt.sol` | Margin with a withdrawal delay, the operator bond, claims, disproofs, execution and equivocation slashing. |
+| `src/ClearingCourt.sol` | Margin with a withdrawal delay, the operator bond, claims, disproofs, execution and equivocation slashing (courts v4 to v9: keys pinned on first use). |
+| `src/ClearingCourtV10.sol` | The live court (`clearingCourt` in `deployments/`): the same flows, `lock`/`claim` only for statements `NettingVerifierV5` proved, every signature judged by `MemberKeys.keyHashFor`. |
+| `src/NettingVerifierV5.sol`, `src/NettingStarkV5.sol` | The live netting verifier: the STARK (120 distinct queries, 26 bits, salted leaves; every obligation's leaf and debtor public), the operator's statement signature and every member's cosign3 over `C` (docs/SECURITY.md). Earlier versions: `NettingVerifier*.sol`, `NettingStark*.sol`. |
+| `src/DebtorSignatures.sol` | Checks each debtor's ML-DSA-87 signature over its obligation's leaf (`attestLeaves`, `pqcVerify` through `MemberKeys.verifyAt`) before V5 accepts the proof. |
+| `src/MemberKeys.sol` | Owner-less ML-DSA-87 key re-pinning per (court, account) after a rotation (docs/PROTOCOL.md §3.14); read by court v10 and V5. |
+| `src/AnchorVerifier.sol`, `src/AnchorRegistry.sol` | `setoff-1`'s anchors, and any rollup's, recorded after `pqcVerify`, with a conflict latch. |
+| `src/WatchtowerBond.sol` | Open, slashable watcher bonds: attestations checked with `pqcVerify`, slashed for equivocation or for contradicting an anchor. |
+| `src/RevertProbe.sol`, `src/ProofProbe*.sol` | Record a refused call's revert data on chain as an event (a reverted transaction keeps none). |
 | `script/Deploy.s.sol` | Deployment from environment variables. |
 
 ## Flows
@@ -22,8 +29,9 @@ operator's own address.
    debtor's margin cannot leave before the claim window closes. In `(settleBy, settleBy + claimWindow]`, anyone submits
    for an unpaid payment `claim(statement, operatorSig, debtorCosig, index)`; the payout goes to that payment's
    creditor. The court checks the chain id and rollup id, the operator's signature over the statement and the debtor's
-   signature over `"SETOFF/v1/cosign" | court | sha256(statement)`, against keys pinned on first use (v4: a key
-   rotated afterwards is refused with `KeyChanged`).
+   signature over `"SETOFF/v1/cosign" | court | sha256(statement)`, against keys pinned on first use in courts v4 to v9 (a key
+   rotated afterwards is refused with `KeyChanged`) and against `MemberKeys.keyHashFor` in court v10 (a rotation
+   through MemberKeys is accepted from its effective epoch). Court v10 also requires `NettingVerifierV5.proven`.
 3. During `disputeWindow`, anyone can cancel the claim with `disprove(claimId, paid, signers, sigs)`: at least `quorum`
    distinct watchtowers of the set fixed at deployment (1 to 8) each attest that the payment appeared in a finalized
    `qledger-v1` batch, by signing the same `paid` bytes. An outside signer, a repeated signer or any bad signature
