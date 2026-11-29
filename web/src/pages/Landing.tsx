@@ -37,7 +37,7 @@ function Copy({ text, label = "Copy" }: { text: string; label?: string }) {
         void navigator.clipboard?.writeText(text).then(() => {
           setDone(true);
           setTimeout(() => setDone(false), 1200);
-        })
+        }).catch(() => setDone(false))
       }
     >
       {done ? "Copied" : label}

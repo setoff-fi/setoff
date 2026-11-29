@@ -1,7 +1,9 @@
 /* ---------- the Proofs page: the in-browser STARK verifier, the proven epochs, the composition, the refusals ---------- */
 .pf-limits { margin-top: 12px; max-width: var(--measure); font-size: 0.88rem; }
 .pf-sub { margin-top: 6px; font-size: 0.84rem; max-width: 70ch; }
-.pf-verifier { grid-template-columns: minmax(0, 1fr) 300px; }
+.pf-verifier { grid-template-columns: minmax(0, 1fr) 300px; scroll-margin-top: calc(var(--mast-h, 100px) + 16px); }
+.pf-verifier .stamp-zone { scroll-margin-top: calc(var(--mast-h, 100px) + 16px); overflow: visible; }
+.pf-badge[title] { cursor: help; }
 .pf-wait { display: block; min-height: 120px; }
 .pf-checks .sc { grid-template-columns: 26px minmax(0, 13.5em) minmax(0, 1fr); position: relative; }
 .pf-checks .sc-why { overflow-wrap: anywhere; }

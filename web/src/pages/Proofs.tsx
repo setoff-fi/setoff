@@ -20,7 +20,40 @@ import { CHECKS, FLIPS, flipOneByte, type CheckEvent, type CheckId, type FlipTar
 import { confidentialOf, courtRefusals, type CourtRefusal } from "../stark-facts.ts";
 import type { WorkerMessage } from "../stark-worker.ts";
 import { Check, ErrorNote, Hash, Section } from "../ui.tsx";
+import { DEMO_READER } from "../demo-reader.ts";
+import type { Replay } from "@setoff/core";
 import "./proofs.css";
+
+/**
+ * Scrolls `el` into the middle of the viewport unless it is already fully visible below the sticky masthead. With
+ * `onlyIfCut`, an element entirely out of view is left alone (the reader scrolled away on purpose).
+ */
+function reveal(el: HTMLElement | null, smooth: boolean, onlyIfCut = false) {
+  if (!el) return;
+  const r = el.getBoundingClientRect();
+  const top = document.querySelector(".masthead")?.getBoundingClientRect().bottom ?? 0;
+  if (r.top >= top && r.bottom <= window.innerHeight) return;
+  if (onlyIfCut && (r.bottom <= top || r.top >= window.innerHeight)) return;
+  el.scrollIntoView({ block: "center", behavior: smooth ? "smooth" : "auto" });
+}
+
+/**
+ * Whether an epoch was confidential: as recorded in evidence/ (the epoch's proof record or the daemon's
+ * operations.jsonl), else read from the chain: the published demo reader is listed in the opening of every demo epoch
+ * and of no confidential one.
+ */
+function confidentiality(epoch: number, outsider?: Replay): { conf?: boolean; why: string } {
+  const recorded = confidentialOf(epoch);
+  if (recorded !== undefined) {
+    return { conf: recorded, why: recorded ? "Confidential: recorded in evidence/ (the epoch's obligations are sealed to its members only)" : "Demo: recorded in evidence/ (readable with the published observer key)" };
+  }
+  const opening = outsider?.epochs.get(BigInt(epoch))?.opening;
+  if (opening && DEMO_READER) {
+    const demo = opening.members.some((m) => m.member === DEMO_READER!.address);
+    return { conf: !demo, why: demo ? "Demo: the epoch's opening on chain lists the published observer (demo reader)" : "Confidential: the epoch's opening on chain does not list the published observer, so only its members hold the key" };
+  }
+  return { why: "Not recorded: the confidential/demo flag of this epoch is not in evidence/ (no proof record, no daemon cycle line), and its opening has not been read from the chain yet" };
+}
 
 const castHint = (hash: string) => `cast receipt ${hash} --rpc-url ${TESTNET_EVM_RPC}`;
 const ms = (v: number) => (v < 1000 ? `${Math.max(1, Math.round(v))} ms` : `${(v / 1000).toFixed(2)} s`);
@@ -33,7 +66,7 @@ function EvmTx({ hash, label }: { hash: string; label?: string }) {
     void navigator.clipboard?.writeText(text).then(() => {
       setCopied(what);
       setTimeout(() => setCopied(undefined), 1200);
-    });
+    }).catch(() => setCopied(undefined)); // clipboard refused (no permission): nothing copied, no error
   };
   return (
     <span className="pf-tx">
@@ -98,6 +131,7 @@ type StepState = { state: "idle" | "checking" | "ok" | "bad" | "skipped"; detail
 interface Run {
   id: number;
   flipped?: string; // where the byte was flipped
+  auto?: boolean; // started on load, not by a click
   rebuild?: Rebuild;
   rebuildError?: string;
   steps: Partial<Record<CheckId, StepState>>;
@@ -155,10 +189,10 @@ function Verifier({ target, autoRun }: { target: Target; autoRun?: boolean }) {
 
   useEffect(() => setRun(undefined), [target]);
 
-  const go = useCallback(async (flipTarget?: FlipTarget) => {
+  const go = useCallback(async (flipTarget?: FlipTarget, auto = false) => {
     const id = ++seq.current;
     setBusy(true);
-    setRun({ id, steps: {} });
+    setRun({ id, auto, steps: {} });
     const key = targetKey(target);
     try {
       if (!cache.current.has(key)) {
@@ -170,7 +204,7 @@ function Verifier({ target, autoRun }: { target: Target; autoRun?: boolean }) {
       let use = c, flipped: string | undefined;
       if (flipTarget) ({ case: use, where: flipped } = flipOneByte(c, flipTarget));
       const first = steps[0].id;
-      setRun({ id, rebuild, flipped, steps: { [first]: { state: "checking" } } });
+      setRun({ id, auto, rebuild, flipped, steps: { [first]: { state: "checking" } } });
       const order = steps.map((s) => s.id);
       const outcome = await runInWorker(use, (e) => {
         if (seq.current !== id) return;
@@ -201,13 +235,15 @@ function Verifier({ target, autoRun }: { target: Target; autoRun?: boolean }) {
   useEffect(() => {
     if (!auto.current) return;
     auto.current = false;
-    void go();
+    void go(undefined, true);
   }, [go]);
 
   const out = run?.outcome;
+  const startedOnLoad = run?.auto;
   useEffect(() => {
-    if (out && window.innerWidth < 900) zone.current?.scrollIntoView({ block: "nearest", behavior: reduced ? "auto" : "smooth" });
-  }, [out, reduced]);
+    // The stamp in full once the verdict lands; after a run started on load, only if it is half in view.
+    if (out) requestAnimationFrame(() => reveal(zone.current, !reduced, startedOnLoad));
+  }, [out, reduced, startedOnLoad]);
 
   const title = target.kind === "epoch" ? `Epoch ${target.e.epoch}'s netting proof` : `The proof ProofProbe${target.r.version === 2 ? "V2" : ""} saw refused (${target.r.error})`;
   const passed = out ? steps.filter((s) => run?.steps[s.id]?.state === "ok").length : 0;
@@ -362,14 +398,17 @@ function Members({ e }: { e: ProvenEpoch }) {
   );
 }
 
-function EpochRow({ e, refusals, onVerify, selected }: { e: ProvenEpoch; refusals: Recorded[]; onVerify: () => void; selected: boolean }) {
-  const conf = confidentialOf(e.epoch);
+function EpochRow({ e, refusals, onVerify, selected, outsider }: { e: ProvenEpoch; refusals: Recorded[]; onVerify: () => void; selected: boolean; outsider?: Replay }) {
+  const { conf, why } = confidentiality(e.epoch, outsider);
   const before = refusals.filter((r) => r.beside === e.epoch);
   return (
     <li className={`pf-epoch ${selected ? "on" : ""}`}>
       <div className="pf-epoch-head">
         <span className="batch-num">Epoch {e.epoch}</span>
-        <span className={`pf-badge ${conf ? "seal" : conf === false ? "open" : ""}`}>{conf ? "confidential" : conf === false ? "demo" : "not recorded"}</span>
+        <span className={`pf-badge ${conf ? "seal" : conf === false ? "open" : ""}`} title={why}>
+          {conf ? "confidential" : conf === false ? "demo" : "not recorded"}
+          <span className="sr-only"> ({why})</span>
+        </span>
         <span className="pf-badge ghost">v{e.verifier.version} · {e.verifier.queries} q · {e.verifier.grindingBits} bits</span>
         <span className="muted pf-count">{e.count} obligations</span>
         <button type="button" className={selected ? "" : "ghost"} onClick={onVerify}>
@@ -496,16 +535,22 @@ function Composition({ e19, onVerify }: { e19?: ProvenEpoch; onVerify: () => voi
 
 export function Proofs() {
   const { data, error, reload } = useProofs();
+  const { outsider } = useChain();
   const deepEpoch = Number(routeParam(window.location.hash, "epoch"));
   const deepVerify = routeParam(window.location.hash, "verify") === "1";
   const [target, setTarget] = useState<Target>();
-  const latest = useMemo(() => (data ? [...data.epochs].reverse().find((e) => e.verifier.version === 2) ?? data.epochs[data.epochs.length - 1] : undefined), [data]);
+  // The target picked on load (the latest proven epoch, or the one the link names) is verified right away.
+  const [autoKey, setAutoKey] = useState<string>();
+  const latest = useMemo(() => (data?.epochs.length ? data.epochs.reduce((a, b) => (b.block > a.block ? b : a)) : undefined), [data]);
   useEffect(() => {
     if (!data || target) return;
     const deep = data.epochs.find((e) => e.epoch === deepEpoch);
     const e = deep ?? latest;
-    if (e) setTarget({ kind: "epoch", e });
-  }, [data, target, latest, deepEpoch]);
+    if (!e) return;
+    const t: Target = { kind: "epoch", e };
+    setTarget(t);
+    if (!deep || deepVerify) setAutoKey(targetKey(t));
+  }, [data, target, latest, deepEpoch, deepVerify]);
   const pick = (t: Target) => {
     setTarget(t);
     requestAnimationFrame(() => document.getElementById("verify")?.scrollIntoView({ block: "start", behavior: "smooth" }));
@@ -539,7 +584,7 @@ export function Proofs() {
 
       <Section title="Verify this proof in your browser" id="verifier">
         {target ? (
-          <Verifier key={targetKey(target)} target={target} autoRun={deepVerify && target.kind === "epoch" && target.e.epoch === deepEpoch} />
+          <Verifier key={targetKey(target)} target={target} autoRun={autoKey === targetKey(target)} />
         ) : (
           <div className="stamp-card pf-verifier pf-wait" role="status">
             <p className="muted">
@@ -557,7 +602,7 @@ export function Proofs() {
         {data ? (
           <ol className="pf-epochs">
             {[...data.epochs].reverse().map((e) => (
-              <EpochRow key={e.tx} e={e} refusals={data.courts} selected={target?.kind === "epoch" && target.e.tx === e.tx} onVerify={() => pick({ kind: "epoch", e })} />
+              <EpochRow key={e.tx} e={e} outsider={outsider} refusals={data.courts} selected={target?.kind === "epoch" && target.e.tx === e.tx} onVerify={() => pick({ kind: "epoch", e })} />
             ))}
           </ol>
         ) : (
