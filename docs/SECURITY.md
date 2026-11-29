@@ -7,7 +7,7 @@ records in `evidence/stark/onchain-epoch-*.json` written before `overall` existe
 Keccak-256 cap. The verifiers are our own code, reviewed internally ([audit](../evidence/stark-audit.md)), not
 externally audited.
 
-**In one line, for the live verifier (`NettingVerifierV4`, court v9): ≈ 125 bits classically (125.5, set by the
+**In one line, for the live verifier (`NettingVerifierV5`, court v10, the same figures as `NettingVerifierV4`): ≈ 125 bits classically (125.5, set by the
 Poseidon commitment `C`), and ≈ 83.6 bits against a quantum adversary, a heuristic (not a proof).**
 
 Two words used below. **Classical** figures are security levels against an ordinary computer; the FRI one is either
@@ -22,6 +22,7 @@ quantum random-oracle (QROM) bound for this protocol, so none of the quantum fig
 | `NettingVerifier` v1 (court v6) | 36 | 22 bits | 1/8 (blowup 8) | Keccak-256 | salted Poseidon (Starknet parameters, Stark252) |
 | `NettingVerifierV2` (court v7), `V3` (court v8) | 80 | 26 bits | 1/8 | Keccak-256 | same |
 | `NettingVerifierV4` (court v9) | 120, at **distinct** positions | 26 bits | 1/8 | Keccak-256, salted leaves | same |
+| `NettingVerifierV5` (court v10) | 120, distinct | 26 bits | 1/8 | Keccak-256, salted leaves | same; and one Poseidon leaf per obligation (`hades(v, x, 0)[0]`, one field element), which its debtor signs |
 
 ## The terms
 
@@ -59,11 +60,12 @@ Each figure is the minimum of the terms that apply (`securityOf(…).overall`).
 | v1 (36, 22 bits) | 130 / ≈ 75.7 | **125.5 / ≈ 75.7** | 65 / ≈ 37.8 | **65 / ≈ 37.8** |
 | v2, v3 (80, 26 bits) | 266 / ≈ 145.4 | **125.5 / 125.5** | 133 / ≈ 72.7 | **83.6 / ≈ 72.7** |
 | v4 (120 distinct, 26 bits) | 386 / ≈ 205.1 | **125.5 / 125.5** | 193 / ≈ 102.5 | **83.6 / 83.6** |
+| v5 (V4's knobs, 78 columns) | 386 / ≈ 205.1 | **125.5 / 125.5** | 193 / ≈ 102.5 | **83.6 / 83.6** |
 
-So for the live verifier (V4): **≈ 125 bits classically** (125.5, set by the binding of `C`; Keccak-256 alone gives
+So for the live verifier (V5, as V4): **≈ 125 bits classically** (125.5, set by the binding of `C`; Keccak-256 alone gives
 128), and **≈ 83.6 bits against a quantum adversary, as a heuristic**, set by the binding of `C` under BHT (Keccak-256's
 BHT cap is 85), no longer by FRI. For v2/v3 the quantum heuristic from the Johnson-bound term is ≈ 72.7, set by FRI.
-More queries would not raise V4's figures: a commitment with more than one field element of capacity would (and,
+V5's obligation leaves are one field element each, like `C`, so they bind at the same 125.5 / 83.6 (a debtor's signed leaf opening to another obligation needs a Poseidon collision); the FRI terms do not depend on the trace width. More queries would not raise V4's or V5's figures: a commitment with more than one field element of capacity would (and,
 past 85 bits quantum, a wider hash than the EVM's Keccak-256). The `capped` figures in the proof records (`qromProven`
 85 for v4) are the FRI terms capped by Keccak-256 only; the binding of `C` applies on top, as in `overall`.
 

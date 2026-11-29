@@ -440,9 +440,16 @@
         "proven": 128,
         "qromConjectured": 85,
         "qromProven": 85
+      },
+      "overall": {
+        "classicalConjectured": 125.5,
+        "classical": 125.5,
+        "quantumHeuristicConjectured": 83.6,
+        "quantumHeuristic": 83.6
       }
     },
-    "note": "NettingVerifierV5: V4 (8 trading members, 64 obligations, 120 distinct queries, salted leaves, the deployment in the seed, every member's cosign3) whose STARK also exposes each obligation slot's leaf and debtor; every debtor's ML-DSA-87 signature over its obligation's leaf is checked on chain (attestLeaves, pqcVerify through MemberKeys.verifyAt) before the proof; every key from MemberKeys.keyHashFor (rotation enforced); a proven epoch raises MemberKeys' epoch floor. Proven epochs: this address's NettingProven events"
+    "note": "NettingVerifierV5: V4 (8 trading members, 64 obligations, 120 distinct queries, salted leaves, the deployment in the seed, every member's cosign3) whose STARK also exposes each obligation slot's leaf and debtor; every debtor's ML-DSA-87 signature over its obligation's leaf is checked on chain (attestLeaves, pqcVerify through MemberKeys.verifyAt) before the proof; every key from MemberKeys.keyHashFor (rotation enforced); a proven epoch raises MemberKeys' epoch floor. Proven epochs: this address's NettingProven events",
+    "securityNote": "stated figures (docs/SECURITY.md): about 125 bits classically, about 83.6 against a quantum adversary (a heuristic, not a proven bound), the same as V4"
   },
   "clearingCourtV10": {
     "address": "0x0e057831c8bf899a1006f30e8ecd73b51d6e2a6f",
@@ -495,7 +502,7 @@
     "member-a": "qor1hzlg85ctzu07v874mwjr0qmgtwtfzqxjz9q4ts",
     "member-b": "qor1jud6h285leqqpy282c5l7su96xrcveuuvutpue",
     "member-c": "qor1rega5keerdjfqr7rguvf2e80nenp5k8m6ppp7f",
-    "note": "member-a, member-b, member-c until epoch 43: derived from the operator shared testnet seed (ops/src/keys.ts); retired from the daemon from epoch 44"
+    "note": "member-a, member-b, member-c of courts up to v9 and of epoch 43 (court v10): derived from the operator's shared testnet seed (ops/src/keys.ts); member-d and member-e always had their own seeds (same addresses in `members`); from epoch 44 the daemon's member-a/b/c are the own-seed accounts in `members`"
   },
   "membersNote": "from epoch 44 every trading member has its own seed (~/.config/setoff/<role>.mnemonic, mode 600), none derived from the operator seed; enrolled with ops/src/enroll.ts"
 }
