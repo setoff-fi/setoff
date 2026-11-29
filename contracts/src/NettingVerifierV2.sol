@@ -8,11 +8,15 @@ import {SetoffCodec} from "./SetoffCodec.sol";
 /// @title NettingVerifierV2
 /// @notice Marks a Setoff statement as "netting proven" (docs/PROTOCOL.md §3.13) for ClearingCourt v7 once all of these
 ///         hold:
-///         1. EVERY listed trading member co-signed `"SETOFF/v1/cosign2" | court | H(statement) | C | imageId` with
-///            its ML-DSA-87 key (pqcVerify, key pinned on first use here). A member signs only the C it recomputed
-///            itself from the obligations it opened (it holds the epoch key, hence the salt); a missing, forged or
-///            different-C co-signature reverts;
-///         2. the operator signed `"SETOFF/v1/netproof" | H(statement) | C | imageId` (key pinned at deployment);
+///         1. EVERY listed member co-signed `"SETOFF/v1/cosign2" | court | H(statement) | C | members[4] | imageId`
+///            with its ML-DSA-87 key (pqcVerify, key pinned on first use here). A member signs only the C it recomputed
+///            itself from the obligations it opened (it holds the epoch key, hence the salt) and only the member list
+///            of the opening (its trading members in opening order), so the slots of C mean exactly these addresses; a
+///            missing, forged, other-C or relabelled co-signature reverts. The signer set is the non-zero `members`,
+///            the same list the STARK and the plan are checked against;
+///         2. the operator signed the statement bytes themselves (ML-DSA-87, key pinned at deployment): the signature
+///            every member and creditor already holds from the inbox, so anyone can submit the proof (no separate
+///            operator message gates it);
 ///         3. the statement's payment plan is exactly the deterministic plan of `nets` (§3.3) and its `count` is the
 ///            proven count;
 ///         4. a zero-knowledge STARK (NettingStarkV2: 80 queries, 26 bits of proof of work) shows that `count`
@@ -35,6 +39,12 @@ contract NettingVerifierV2 {
         uint64 epoch;
         uint32 count;
         uint64 provenAt;
+        /// keccak256(abi.encode(members, nets)) of the proof
+        bytes32 membersNetsHash;
+        /// who staged the proof and under which id (stagedProof(uploader, stagedId) reads it back; 0 for `prove`)
+        address uploader;
+        bytes32 stagedId;
+        address[4] members;
     }
 
     string public chainId;
@@ -61,6 +71,7 @@ contract NettingVerifierV2 {
     error BadMembers();
     error KeyChanged(address account);
     error BadOperatorSignature();
+    error NotProven(bytes32 statementHash);
     error MissingMemberSignature(address member);
     error BadMemberSignature(address member);
     error UnexpectedSignature(uint256 slot);
@@ -78,20 +89,39 @@ contract NettingVerifierV2 {
         emit KeyPinned(operator_, h);
     }
 
-    /// @notice "SETOFF/v1/netproof" | H(statement) | C | imageId: what the operator signs.
+    /// @notice "SETOFF/v1/netproof" | H(statement) | C | imageId: the operator's announcement of C (inbox post kind 11),
+    ///         which members compare with their own C before co-signing. Not required here (audit M-2).
     function netproofMessage(bytes32 statementHash, uint256 commitment) public view returns (bytes memory) {
         return abi.encodePacked(NETPROOF_PREFIX, statementHash, commitment, imageId);
     }
 
-    /// @notice "SETOFF/v1/cosign2" | court | H(statement) | C | imageId: what every trading member signs.
-    function cosignMessage(bytes32 statementHash, uint256 commitment) public view returns (bytes memory) {
-        return SetoffCodec.cosign2Message(court, statementHash, commitment, imageId);
+    /// @notice "SETOFF/v1/cosign2" | court | H(statement) | C | members[4] | imageId: what every listed member signs.
+    function cosignMessage(bytes32 statementHash, uint256 commitment, address[4] memory members) public view returns (bytes memory) {
+        return SetoffCodec.cosign2Message(court, statementHash, commitment, members, imageId);
+    }
+
+    /// @notice The cosign2 message of a proven statement (its C and member list as proven): what court v7 checks the
+    ///         debtor's co-signature against.
+    function cosignMessageOf(bytes32 statementHash) external view returns (bytes memory) {
+        Record storage r = records[statementHash];
+        if (r.provenAt == 0) revert NotProven(statementHash);
+        return cosignMessage(statementHash, r.commitment, r.members);
     }
 
     /// @notice Whether the statement with this hash has been proven, and with which commitment.
     function proven(bytes32 statementHash) external view returns (bool, uint256 commitment, uint64 epoch, uint32 count, uint64 provenAt) {
         Record storage r = records[statementHash];
         return (r.provenAt != 0, r.commitment, r.epoch, r.count, r.provenAt);
+    }
+
+    /// @notice The rest of a proven statement's record: the member list, H(members, nets), and where its proof is staged.
+    function provenDetail(bytes32 statementHash)
+        external
+        view
+        returns (address[4] memory members, bytes32 membersNetsHash, address uploader, bytes32 stagedId)
+    {
+        Record storage r = records[statementHash];
+        return (r.members, r.membersNetsHash, r.uploader, r.stagedId);
     }
 
     /// @notice The STARK alone (no statement, no signature): for eth_call checks and tests.
@@ -107,6 +137,7 @@ contract NettingVerifierV2 {
     }
 
     /// @notice Verifies everything and records the statement as netting-proven. Anyone may submit.
+    /// @param operatorSignature the operator's ML-DSA-87 signature over `statement` (as posted in the inbox).
     /// @param memberSigs one cosign2 signature per member slot, empty for an unused slot.
     function prove(
         bytes calldata statement,
@@ -117,7 +148,7 @@ contract NettingVerifierV2 {
         bytes[4] calldata memberSigs,
         uint256[] calldata proof
     ) external returns (bytes32) {
-        return _prove(statement, members, nets, commitment, operatorSignature, memberSigs, proof);
+        return _prove(statement, members, nets, commitment, operatorSignature, memberSigs, proof, address(0), bytes32(0));
     }
 
     // ------------------------------------------------------------ staged proofs (data contracts)
@@ -130,6 +161,20 @@ contract NettingVerifierV2 {
 
     error StagedFull();
     error CreateFailed();
+
+    event ProofUnstaged(address indexed uploader, bytes32 indexed id);
+
+    /// @notice Forgets the caller's staged proof `id` (a botched upload can be redone under the same id; audit L-4). The
+    ///         data contracts stay on chain; a proof already proven keeps its record (and its chunk list is not erased:
+    ///         its record names the id, so unstaging it is refused).
+    function unstage(bytes32 id) external {
+        if (provenFrom[msg.sender][id]) revert AlreadyProven(id);
+        delete chunks[msg.sender][id];
+        stagedLength[msg.sender][id] = 0;
+        emit ProofUnstaged(msg.sender, id);
+    }
+
+    mapping(address => mapping(bytes32 => bool)) internal provenFrom;
 
     /// @notice Appends `words` to the caller's staged proof `id`, as data contracts of at most WORDS_PER_CHUNK words.
     function stage(bytes32 id, uint256[] calldata words) external {
@@ -176,7 +221,8 @@ contract NettingVerifierV2 {
         bytes[4] calldata memberSigs,
         bytes32 id
     ) external returns (bytes32 statementHash) {
-        statementHash = _prove(statement, members, nets, commitment, operatorSignature, memberSigs, stagedProof(msg.sender, id));
+        statementHash = _prove(statement, members, nets, commitment, operatorSignature, memberSigs, stagedProof(msg.sender, id), msg.sender, id);
+        provenFrom[msg.sender][id] = true;
         emit ProofArchived(statementHash, msg.sender, id);
     }
 
@@ -200,7 +246,9 @@ contract NettingVerifierV2 {
         uint256 commitment,
         bytes calldata operatorSignature,
         bytes[4] calldata memberSigs,
-        uint256[] memory proof
+        uint256[] memory proof,
+        address uploader,
+        bytes32 stagedId
     ) internal returns (bytes32 statementHash) {
         SetoffCodec.Statement memory st = SetoffCodec.parseStatement(statement);
         if (keccak256(st.chainId) != keccak256(bytes(chainId)) || keccak256(st.rollupId) != keccak256(bytes(rollupId))) {
@@ -212,20 +260,22 @@ contract NettingVerifierV2 {
         _checkPlan(st.payments, members, nets);
         bytes memory key = Pqc.keyOf(operator);
         if (keccak256(key) != operatorKeyHash) revert KeyChanged(operator);
-        if (!Pqc.verify(key, operatorSignature, netproofMessage(statementHash, commitment))) revert BadOperatorSignature();
+        if (!Pqc.verify(key, operatorSignature, statement)) revert BadOperatorSignature();
         _checkCosignatures(statementHash, commitment, members, memberSigs);
         if (!NettingStarkV2.verify(NettingStarkV2.Public(statementHash, commitment, st.count, nets, members), proof)) {
             revert InvalidProof();
         }
-        records[statementHash] = Record(commitment, st.epoch, st.count, uint64(block.timestamp));
+        records[statementHash] = Record(
+            commitment, st.epoch, st.count, uint64(block.timestamp), keccak256(abi.encode(members, nets)), uploader, stagedId, members
+        );
         provenCount++;
         emit NettingProven(statementHash, st.epoch, commitment, st.count, msg.sender);
     }
 
-    /// Every listed member's cosign2 over (court, H(statement), C, imageId), against its pinned key; no signature for an
-    /// unused slot.
+    /// Every listed member's cosign2 over (court, H(statement), C, members, imageId), against its pinned key; no signature
+    /// for an unused slot.
     function _checkCosignatures(bytes32 statementHash, uint256 commitment, address[4] calldata members, bytes[4] calldata sigs) internal {
-        bytes memory message = cosignMessage(statementHash, commitment);
+        bytes memory message = cosignMessage(statementHash, commitment, members);
         for (uint256 i = 0; i < 4; i++) {
             address m = members[i];
             if (m == address(0)) {
