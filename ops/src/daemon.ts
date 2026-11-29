@@ -8,11 +8,12 @@
 // In this demo 1 QOR stands for 1,000 EUR of settlement value.
 //
 // Each cycle: top up ledger accounts if needed → open an epoch (demo epochs include the published observer, every
-// other one is confidential) → 5–8 sealed obligations (at most 16: the netting proof's capacity) → statement and the
-// operator's announced commitment C → three co-signatures (court v7: each member's cosign2 over the C IT recomputed
-// and the opening's member order; a member refuses if the operator's C differs) → the netting STARK proved and verified
-// on chain (court v7's epochs: NettingVerifierV2, 80 queries, every member's cosign2 checked with pqcVerify; earlier:
-// v1) → margin locks in the court (v7 checks the debtor's cosign2) →
+// other one is confidential) → 5–8 sealed obligations, 17–24 in every fourth (busy) cycle (at most 64: the netting
+// proof's capacity since court v8; 16 before) → statement and the operator's announced commitment C → three
+// co-signatures (court v8: each member's cosign3 over the C IT recomputed and the opening's member order; a member
+// refuses if the operator's C differs) → the netting STARK proved and verified on chain (court v8's epochs:
+// NettingVerifierV3, 8 members / 64 obligations, 80 queries, every member's cosign3 checked with pqcVerify; court v7's:
+// NettingVerifierV2; earlier: v1) → margin locks in the court (v8 checks the debtor's cosign3) →
 // net transfers → batch → one member withdraws to L1 → pay finalized withdrawals → both watchtowers' rounds →
 // record new anchors in the AnchorVerifier. Results are appended to evidence/operations.jsonl.
 //
@@ -48,15 +49,27 @@ const FLOWS: Flow[] = [
   ["member-b", "member-a", "Corridor liquidity fee", [0.3, 1.2]],
 ];
 
+/**
+ * A cycle's obligations: 5–8 of the flows; every fourth cycle is a busy one with 17–24 (each flow two or three times,
+ * different amounts), past v2's 16-obligation capacity, which court v8's NettingVerifierV3 proves (64 at most).
+ */
 function obligations(epoch: number) {
   const r = rng();
-  const n = 5 + Math.floor(r() * 4);
-  const picks = [...FLOWS].sort(() => r() - 0.5).slice(0, n);
+  const busy = epoch % 4 === 0 && courtCapacity() > 16;
+  const n = busy ? 17 + Math.floor(r() * 8) : 5 + Math.floor(r() * 4);
+  const pool = busy ? [...FLOWS, ...FLOWS, ...FLOWS] : FLOWS;
+  const picks = [...pool].sort(() => r() - 0.5).slice(0, n);
   return picks.map(([d, c, what, [lo, hi]]) => {
     const amount = Math.round((lo + r() * (hi - lo)) * 100) / 100;
     const count = 40 + Math.floor(r() * 900);
     return { debtor: d, creditor: c, amount: amount.toFixed(2), memo: `${what}, cycle ${epoch} (${count} payments)` };
   });
+}
+
+/** The live court's netting-proof capacity in obligations (src/epoch.ts PROOF_SLOTS: 64 with court v8, 16 before). */
+function courtCapacity(): number {
+  const dep = JSON.parse(readFileSync(new URL("../../deployments/qorechain-diana.json", import.meta.url), "utf8"));
+  return String(dep.clearingCourtV8?.address ?? "").toLowerCase() === String(dep.clearingCourt).toLowerCase() ? 64 : 16;
 }
 
 const cli = (args: string[], env: Record<string, string> = {}, timeout?: number) => {
@@ -103,7 +116,8 @@ async function proveOnChain(epoch: number) {
     const dep = JSON.parse(readFileSync(new URL("../../deployments/qorechain-diana.json", import.meta.url), "utf8"));
     const dir = new URL("../../evidence/stark/", import.meta.url).pathname;
     const refusedAlready = readdirSync(dir).some((f) => /^onchain-epoch-\d+\.json$/.test(f) && String(JSON.parse(readFileSync(dir + f, "utf8")).refusedBeforeProof?.court ?? "").toLowerCase() === String(dep.clearingCourt).toLowerCase());
-    const live = dep.clearingCourtV7?.address?.toLowerCase() === String(dep.clearingCourt).toLowerCase() ? dep.clearingCourtV7 : dep.clearingCourtV6;
+    const isLive = (c?: { address?: string }) => c?.address?.toLowerCase() === String(dep.clearingCourt).toLowerCase();
+    const live = [dep.clearingCourtV8, dep.clearingCourtV7].find(isLive) ?? dep.clearingCourtV6;
     const first = !!live && epoch >= live.firstEpoch && !refusedAlready;
     const out = cli(["src/stark-onchain.ts", String(epoch), ...(first ? ["--refuse-first"] : [])], {}, 25 * 60_000);
     const seconds = Math.round((Date.now() - t) / 100) / 10;
