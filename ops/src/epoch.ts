@@ -2,7 +2,8 @@
 //
 //   tsx src/epoch.ts open [settleInSeconds]        operator opens the next epoch and sends each member its key
 //   tsx src/epoch.ts oblige <debtor> <creditor> <qor> [memo]
-//                                                  the debtor signs an obligation, the operator relays it sealed
+//                                                  the debtor signs an obligation and posts it sealed from its own
+//                                                  account (RELAY=operator: relayed by the operator, as before)
 //   tsx src/epoch.ts oblige-batch <file.json>     many obligations ({debtor, creditor, qor, memo}[]) with one replay
 //   tsx src/epoch.ts close                         operator publishes the statement for the open epoch
 //   tsx src/epoch.ts cosign <member>               the member recomputes the statement and (court v7/v8) the commitment
@@ -115,6 +116,11 @@ async function addresses() {
 }
 
 export async function replayAs(role?: Role): Promise<Replay> {
+  return replayEntriesAs(await readInbox(ROLLUP_ID), role);
+}
+
+/** The replay of inbox entries already read, as `role` (several roles from one read of the inbox). */
+export async function replayEntriesAs(entries: Awaited<ReturnType<typeof readInbox>>, role?: Role): Promise<Replay> {
   const { operator, watchtower, watchtowers } = await addresses();
   const reader = role && role !== "operator" ? await roleKeys(role) : undefined;
   return replay(
@@ -125,7 +131,7 @@ export async function replayAs(role?: Role): Promise<Replay> {
       court: COURT,
       courts: EARLIER_COURTS,
     },
-    await readInbox(ROLLUP_ID),
+    entries,
   );
 }
 
@@ -192,55 +198,54 @@ async function card(role: Role) {
   await postAs(acc, post(KIND.card, signedBody(message, sign(acc.pqcKeypair.secretKey, message))), `CARD ${role} (X25519 ${Buffer.from(acc.keys.seal.x25519PublicKey).toString("hex").slice(0, 12)}…)`);
 }
 
+type ObligationInput = { debtor: Role; creditor: Role; qor: string; memo?: string };
+
 async function oblige(debtorRole: Role, creditorRole: Role, qor: string, memo = "") {
-  const r = await replayAs("operator");
-  const epoch = latestEpoch(r);
-  if (epoch === undefined) throw new Error("no open epoch");
-  const v = r.epochs.get(epoch)!;
-  if (v.statements.length) throw new Error(`epoch ${epoch} is closed`);
-  // Capacity (audit M-1): at most PROOF_SLOTS valid obligations per epoch (64 with court v8, 16 before); the operator
-  // relays the next one into the next epoch (here: refuses it, and the debtor signs it again for the next epoch).
-  const valid = v.obligations.filter((o) => o.status === "valid").length;
-  if (valid >= PROOF_SLOTS) throw new Error(`epoch ${epoch} already holds ${PROOF_SLOTS} obligations (the netting proof's capacity): oblige into the next epoch`);
-  const debtor = await connectRole(debtorRole);
-  const creditor = await roleKeys(creditorRole);
-  const seq = BigInt(v.obligations.filter((o) => o.obligation.debtor === debtor.address).length + 1);
-  const amount = BigInt(Math.round(Number(qor) * 1e6));
-  // The debtor holds the epoch key (its EPOCH_KEY post); on this one-machine testnet the operator's copy is the same key.
-  const obligation = signFor({ chainId: CHAIN_ID, rollupId: ROLLUP_ID, epoch, seq, debtor: debtor.address, creditor: creditor.address, amount, memo }, debtor.pqcKeypair.secretKey, v.opening!, loadKeys().find((k) => k.epoch === epoch)!.key);
-  // The debtor hands the signed obligation to the operator, who relays it sealed under the epoch key.
-  const op = await connectRole("operator");
-  const epochKey = loadKeys().find((k) => k.epoch === epoch)!;
-  await postAs(op, sealedObligationPost({ rollupId: ROLLUP_ID, epochKey, index: v.sealedPosts.length, obligation }), `SEALED obligation (${debtorRole} owes ${creditorRole})`);
+  await obligeList([{ debtor: debtorRole, creditor: creditorRole, qor, memo }]);
+}
+
+/** Many obligations into the open epoch with one inbox read: `file` is a JSON list of {debtor, creditor, qor, memo}. */
+async function obligeBatch(file: string) {
+  await obligeList(JSON.parse(readFileSync(file, "utf8")) as ObligationInput[]);
 }
 
 /**
- * Many obligations into the open epoch with one replay: `file` is a JSON list of {debtor, creditor, qor, memo}. Each is
- * signed by its debtor and relayed sealed by the operator, exactly as `oblige` does one (same capacity rule).
+ * Each debtor signs its obligation and posts it sealed to the inbox **from its own account** (PROTOCOL §3), under the epoch
+ * key it opened from its own EPOCH_KEY post: the operator relays nothing, so it cannot leave an obligation out
+ * unseen (members co-sign only a statement that includes every obligation a member posted, `cosign`).
+ * RELAY=operator posts them the earlier way, relayed by the operator (the same sealed bytes, another poster).
  */
-async function obligeBatch(file: string) {
-  const list = JSON.parse(readFileSync(file, "utf8")) as { debtor: Role; creditor: Role; qor: string; memo?: string }[];
-  const r = await replayAs("operator");
+async function obligeList(list: ObligationInput[]) {
+  const entries = await readInbox(ROLLUP_ID);
+  const r = await replayEntriesAs(entries, "operator");
   const epoch = latestEpoch(r);
   if (epoch === undefined) throw new Error("no open epoch");
   const v = r.epochs.get(epoch)!;
   if (v.statements.length) throw new Error(`epoch ${epoch} is closed`);
+  // Capacity (audit M-1): at most PROOF_SLOTS valid obligations per epoch (64 with court v8, 16 before); one past it
+  // is refused here, and its debtor signs it again for the next epoch.
   const valid = v.obligations.filter((o) => o.status === "valid").length;
-  if (valid + list.length > PROOF_SLOTS) throw new Error(`epoch ${epoch} would hold ${valid + list.length} obligations, past the netting proof's capacity (${PROOF_SLOTS})`);
-  const op = await connectRole("operator");
-  const epochKey = loadKeys().find((k) => k.epoch === epoch)!;
-  const accounts = new Map<Role, Awaited<ReturnType<typeof connectRole>>>();
+  if (valid + list.length > PROOF_SLOTS) throw new Error(`epoch ${epoch} would hold ${valid + list.length} obligations, past the netting proof's capacity (${PROOF_SLOTS}): oblige into the next epoch`);
+  const op = process.env.RELAY === "operator" ? await connectRole("operator") : undefined;
+  const debtors = new Map<Role, { acc: RoleAccount; key: EpochKey }>();
   const seqs = new Map<string, bigint>();
   let index = v.sealedPosts.length;
   for (const x of list) {
-    if (!accounts.has(x.debtor)) accounts.set(x.debtor, await connectRole(x.debtor));
-    const debtor = accounts.get(x.debtor)!;
+    if (!debtors.has(x.debtor)) {
+      const acc = await connectRole(x.debtor);
+      // The debtor's own copy of the epoch key: the envelope sealed to its registered ML-KEM key, opened by its replay.
+      const key = (await replayEntriesAs(entries, x.debtor)).epochKeys.find((k) => k.epoch === epoch);
+      if (!key) throw new Error(`${x.debtor} cannot open a key for epoch ${epoch}: no EPOCH_KEY post sealed to it`);
+      debtors.set(x.debtor, { acc, key });
+    }
+    const { acc: debtor, key: epochKey } = debtors.get(x.debtor)!;
     const creditor = await roleKeys(x.creditor);
     const seq = seqs.get(debtor.address) ?? BigInt(v.obligations.filter((o) => o.obligation.debtor === debtor.address).length + 1);
     seqs.set(debtor.address, seq + 1n);
     const amount = BigInt(Math.round(Number(x.qor) * 1e6));
     const obligation = signFor({ chainId: CHAIN_ID, rollupId: ROLLUP_ID, epoch, seq, debtor: debtor.address, creditor: creditor.address, amount, memo: x.memo ?? "" }, debtor.pqcKeypair.secretKey, v.opening!, epochKey.key);
-    await postAs(op, sealedObligationPost({ rollupId: ROLLUP_ID, epochKey, index: index++, obligation }), `SEALED obligation (${x.debtor} owes ${x.creditor})`);
+    const payload = sealedObligationPost({ rollupId: ROLLUP_ID, epochKey, index: index++, obligation });
+    await postAs(op ?? debtor, payload, `SEALED obligation (${x.debtor} owes ${x.creditor}; ${op ? "relayed by the operator" : "posted by its debtor"})`);
   }
 }
 
@@ -276,9 +281,20 @@ async function cosign(role: Role, epochArg?: string) {
   const v = r.epochs.get(epoch)!;
   if (!v.readable) throw new Error(`${role} cannot read epoch ${epoch}`);
   if (!v.statements.length) throw new Error("no statement yet");
-  // Co-sign only a statement equal to the one recomputed from the sealed obligations this member can read.
+  // Co-sign only a statement equal to the one recomputed from EVERY sealed obligation of the epoch found on chain:
+  // those each debtor posted from its own account (PROTOCOL §3) as well as any the operator relayed, not a list the operator
+  // gives. So a statement that leaves out an obligation this member sent or received (it opens every one) is refused.
+  const me = (await roleKeys(role)).address;
+  const onChain = v.obligations.filter((o) => o.status === "valid");
+  const ours = onChain.filter((o) => o.obligation.debtor === me || o.obligation.creditor === me);
+  const selfPosted = onChain.filter((o) => o.poster === o.obligation.debtor).length;
+  const seen = `${onChain.length} valid obligations on chain (${selfPosted} posted by their own debtor), ${ours.length} sent or received by ${role}`;
   const good = v.statements.find((s) => bytesToHex(s.hash) === bytesToHex(v.expected!.hash));
-  if (!good) throw new Error(`no statement matches the obligations ${role} can read: refusing to co-sign`);
+  if (!good) {
+    const short = v.statements.find((s) => s.statement.count < onChain.length);
+    throw new Error(`no statement of epoch ${epoch} commits to the ${seen}${short ? ` (the operator's counts ${short.statement.count})` : ""}: refusing to co-sign`);
+  }
+  log(`${role}: the statement commits to all ${seen}`);
   const acc = await connectRole(role);
   // The opening must list this member once, with its own qledger account: otherwise its credits would go elsewhere.
   const mine = v.opening!.members.filter((m) => m.member === acc.address);
