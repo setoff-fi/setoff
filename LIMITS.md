@@ -7,15 +7,18 @@ bug.
    public and against non-members, not against the operator.
 2. **Nets are public.** The payment plan and the settlement transfers are on chain (post-trade transparency). Gross
    flows, counterparties and memos are not.
-3. **The chain checks the netting arithmetic; the obligations' signatures are checked off chain.** `qledger-v1` fraud
-   proofs cover the ledger only. Netting is checked by every member before it co-signs and by the watchtower; a
-   statement nobody co-signed has no effect in the court. Two STARKs add to that, both hash-based (no Groth16, no
-   pairing, no elliptic curve):
+3. **The netting is verified on chain by a STARK; the link to the signed obligations is shown off chain.**
+   `qledger-v1` fraud proofs cover the ledger only. Netting is checked by every member before it co-signs and by the
+   watchtowers; a statement nobody co-signed has no effect in the court. Two STARKs add to that, both hash-based (no
+   Groth16, no pairing, no elliptic curve). On chain so far: confidential epoch 19
+   (`0x79af99f63c2542a2cc9ec86ad1b98b4a1fdeb88926025250669d07cd86471016`) and demo epoch 20; a tampered proof reverted
+   and `NettingGate` refused unproven epoch 18.
    - **On chain** (`docs/PROTOCOL.md` §3.13, [`evidence/stark-onchain.md`](evidence/stark-onchain.md)): `NettingVerifier`
      on the EVM lane verifies a zero-knowledge STARK that the statement's plan is the netting of `count` obligations
      between distinct listed members with amounts in range, committed by a salted Poseidon commitment `C`, and checks
      the operator's ML-DSA-87 signature over (statement, `C`, RISC Zero image). `NettingGate` forwards court `lock` and
-     `claim` only for such statements, but the deployed court v5 still accepts them directly. The AIR covers at most 4
+     `claim` only for such statements, but the deployed court v5 still accepts them directly; a court that requires
+     the proof itself is in progress, not deployed. The AIR covers at most 4
      trading members and 16 obligations; its soundness is conjectured (130 bits, ethSTARK conjecture; about 76 bits
      proven), and the verifier is our own code, not audited.
    - **Off chain** (§3.12, [`evidence/stark-netting.md`](evidence/stark-netting.md)): a RISC Zero succinct receipt that
@@ -24,8 +27,13 @@ bug.
      raw in Solidity is estimated at 4·10^8–8·10^8 gas, about a whole block). The guest image ID is pinned from our build
      (`prover/IMAGE_ID`), not from a reproducible Docker build.
 
-   Neither proof shows that the operator included every obligation it was given (§5), nor that the proven obligations
-   are the bytes inside the inbox's sealed posts (the epoch key is not on chain): members still check both, and only
+   **Proven on chain:** the plan's arithmetic over `count` committed, well-formed obligations between listed members,
+   the binding of the proof to the statement, and the operator's signature over `C`. **Not proven on chain:** that `C`
+   commits to the debtor-signed obligations behind `obligationsHash` (the AIR does not compute SHA-256 or ML-DSA-87;
+   the off-chain RISC Zero receipt and every member's recomputation of `C` cover it), and validity rules outside
+   arithmetic (signatures, `(debtor, seq)` freshness, the epoch's gross cap). Neither proof shows that the operator
+   included every obligation it was given (§5), nor that the proven obligations are the bytes inside the inbox's sealed
+   posts (the epoch key is not on chain): members still check both, and only
    members (who hold the epoch key, hence the salt) can recompute `C`. Proofs are made after the fact, for the epochs
    listed in the evidence, not yet by the daemon for every epoch.
 4. **The court trusts a quorum of watchtowers for payment attestations.** An EVM contract cannot read the rollup's
