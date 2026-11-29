@@ -554,6 +554,20 @@
         "gasUsed": "300000",
         "keyHash": "0xc0fe248998e8a2675fed70bb9f2e4f90c6e740e48ce0c6bf7ea67c45b056cfe3"
       }
-    }
+    },
+    "teamTestWatchers": [
+      {
+        "label": "watcher-test",
+        "address": "qor1k0vxuzewj0dge307tke62mq375q5t22qmq6y3x",
+        "evm": "0xb3d86e0b2e93da8cc5fe5db3a56c11f50145a940",
+        "note": "the throwaway watcher of `npm run attest -- demo`, slashed on chain for equivocating (evidence/watchtower-bonds.json). Ours."
+      },
+      {
+        "label": "team-test-1",
+        "address": "qor1dpar3grrt66pwdcgwq6jjgyupxdjfx3qvtehpa",
+        "evm": "0x687a38a0635eb4173708703529209c099b249a20",
+        "note": "the team's own end-to-end test of `npm run join` (WATCHTOWER.md): fresh seed in a throwaway HOME, funded 60 QOR by the funding account (74D1A250DB5D5406BC098558909F679789513F93034A3B9A9AF3C7B9B86E4E0F), bonded 10 QOR and attests from its own address. Ours: not an independent party."
+      }
+    ]
   }
 }
