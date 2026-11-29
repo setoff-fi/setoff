@@ -2,7 +2,7 @@
 // co-signed, what the watchtower attested, and — for whoever holds an epoch key — the sealed obligations and the
 // statement they imply. Members, the watchtower and the web app all run this same code.
 import type { EpochKey, SealKeyPair } from "@qorechain/qoreseal";
-import { bytesToHex, equalBytes, sha256 } from "./bytes.ts";
+import { bytesToHex, equalBytes, qorAddress, sha256 } from "./bytes.ts";
 import {
   MAX_EPOCH_GROSS_UQOR, MAX_OBLIGATION_UQOR, cosignMessage, decodeAlert, decodeOpeningLoose, decodePaid, legacyCosignMessage, decodeStatement, encodeStatement, statementHash,
   verify, verifyObligation, decodeCard, type SealCard, type Alert, type Opening, type Paid, type SignedObligation, type Statement,
@@ -100,8 +100,9 @@ export interface Cosign {
   sig: Uint8Array;
   form: "court" | "legacy" | "cosign2";
   court?: string;
-  /** cosign2 only: the commitment and image ID the member signed. */
+  /** cosign2 only: the commitment, the member slots (qor1, "" for unused) and the image ID the member signed. */
   commitment?: bigint;
+  members?: string[];
   imageId?: string;
 }
 
@@ -256,13 +257,14 @@ export async function replay(ctx: ReplayContext, entries: InboxEntry[]): Promise
           const mk = await pk(c.member);
           const commitment = BigInt(`0x${bytesToHex(c.commitment)}`);
           const candidates = [ctx.court, ...(ctx.courts ?? [])].filter((x): x is string => !!x);
-          const named = mk ? candidates.find((ct) => verify(mk, cosign2Message(c.statementHash, ct, commitment, c.imageId), c.sig)) : undefined;
+          const slots = [0, 1, 2, 3].map((i) => c.members.slice(20 * i, 20 * i + 20));
+          const named = mk ? candidates.find((ct) => verify(mk, cosign2Message(c.statementHash, ct, commitment, slots, c.imageId), c.sig)) : undefined;
           for (const v of epochs.values()) {
             if (!v.statements.some((s) => equalBytes(s.hash, c.statementHash))) continue;
             // A valid co-signature replaces any earlier one of the member (a v7 co-signature after a v6 one).
             const prev = v.cosigns.get(c.member);
             if (!prev || named || !prev.valid) {
-              v.cosigns.set(c.member, { seq: e.seq, valid: !!named, statementHash: bytesToHex(c.statementHash), sig: c.sig, form: "cosign2", court: named, commitment, imageId: bytesToHex(c.imageId) });
+              v.cosigns.set(c.member, { seq: e.seq, valid: !!named, statementHash: bytesToHex(c.statementHash), sig: c.sig, form: "cosign2", court: named, commitment, members: slots.map((m) => (m.some((b) => b !== 0) ? qorAddress(m) : "")), imageId: bytesToHex(c.imageId) });
             }
           }
           break;
