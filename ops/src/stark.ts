@@ -48,7 +48,7 @@ async function partyKeys(parties: string[]): Promise<Uint8Array[]> {
 }
 
 /** The prover's private input for an epoch the reader can open, and the agreed statement it proves. */
-async function inputFor(epoch: bigint, role: Role) {
+async function inputFor(epoch: bigint, role: Role, signatures = true) {
   const r = await replayAs(role);
   const v = r.epochs.get(epoch);
   if (!v?.opening) throw new Error(`no epoch ${epoch}`);
@@ -63,7 +63,8 @@ async function inputFor(epoch: bigint, role: Role) {
     opening: encodeOpening(v.opening),
     statement: v.agreed.bytes,
     obligations: valid.map((o) => o.bytes),
-    keys: await partyKeys(parties),
+    // Without keys the guest skips ML-DSA-87 (about 15 M cycles each) and its journal says so (flag 1 clear).
+    keys: signatures ? await partyKeys(parties) : [],
     // The salt of the on-chain AIR's commitment (§3.13): the zkVM proof then binds that commitment to these obligations.
     salt: salt !== undefined ? fe32(salt) : undefined,
   });
@@ -82,10 +83,10 @@ function withPrivateInput<T>(input: Uint8Array, run: (path: string) => T): T {
   }
 }
 
-async function prove(epoch: bigint, role: Role) {
-  const { input, statementHash, count, commitment } = await inputFor(epoch, role);
+async function prove(epoch: bigint, role: Role, signatures = true) {
+  const { input, statementHash, count, commitment } = await inputFor(epoch, role, signatures);
   mkdirSync(STARK_DIR, { recursive: true });
-  const out = join(STARK_DIR, `epoch-${epoch}.json`);
+  const out = join(STARK_DIR, signatures ? `epoch-${epoch}.json` : `epoch-${epoch}-nosig.json`);
   console.log(`epoch ${epoch}: proving the netting of ${count} sealed obligations (statement ${statementHash.slice(0, 16)}…)`);
   const t = Date.now();
   withPrivateInput(input, (path) => execFileSync(bin(), ["prove", path, out], { stdio: ["ignore", "inherit", "inherit"] }));
@@ -98,8 +99,8 @@ async function prove(epoch: bigint, role: Role) {
   console.log(`wrote ${out} in ${((Date.now() - t) / 1000).toFixed(1)} s`);
 }
 
-async function execute(epoch: bigint, role: Role) {
-  const { input } = await inputFor(epoch, role);
+async function execute(epoch: bigint, role: Role, signatures = true) {
+  const { input } = await inputFor(epoch, role, signatures);
   withPrivateInput(input, (path) => execFileSync(bin(), ["execute", path], { stdio: ["ignore", "inherit", "inherit"] }));
 }
 
@@ -234,18 +235,22 @@ async function verify(arg: string) {
     console.log(`  ${mark(r.onChain.sameCommitment)} its commitment is the one this receipt binds to the debtor-signed obligations`);
   }
   if (r.epoch >= 0n) console.log(`  epoch ${r.epoch}, statement ${r.statementHash.slice(0, 16)}…, co-signed on chain by ${r.coSigned.length} member(s)`);
-  console.log(r.valid ? `VALID: epoch ${r.epoch}'s net plan is the netting of its sealed obligations, each signed by its debtor` : "INVALID");
+  console.log(!r.valid ? "INVALID" : r.journal.signatures
+    ? `VALID: epoch ${r.epoch}'s net plan is the netting of its sealed obligations, each signed by its debtor`
+    : `VALID: epoch ${r.epoch}'s net plan is the netting of well-formed obligations folding to obligationsHash (debtor signatures not part of this receipt)`);
   process.exitCode = r.valid ? 0 : 1;
 }
 
-const [cmd, a, b] = process.argv.slice(2);
+const argv = process.argv.slice(2);
+const sigs = !argv.includes("--no-signatures");
+const [cmd, a, b] = argv.filter((x) => !x.startsWith("--"));
 if (import.meta.url === `file://${process.argv[1]}`) {
-  if (cmd === "prove") await prove(BigInt(a), (b ?? "operator") as Role);
-  else if (cmd === "execute") await execute(BigInt(a), (b ?? "operator") as Role);
+  if (cmd === "prove") await prove(BigInt(a), (b ?? "operator") as Role, sigs);
+  else if (cmd === "execute") await execute(BigInt(a), (b ?? "operator") as Role, sigs);
   else if (cmd === "commit") await commit(BigInt(a));
   else if (cmd === "verify") await verify(a);
   else {
-    console.error("usage: stark.ts prove <epoch> [role] | execute <epoch> [role] | commit <epoch> | verify <epoch|file>");
+    console.error("usage: stark.ts prove <epoch> [role] [--no-signatures] | execute <epoch> [role] [--no-signatures] | commit <epoch> | verify <epoch|file>");
     process.exitCode = 1;
   }
 }
