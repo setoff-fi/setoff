@@ -614,9 +614,10 @@ export function Proofs() {
         </p>
         <p className="muted pf-limits">
           {FIRST_COSIGN ? `Since epoch ${FIRST_COSIGN.epoch} (${FIRST_COSIGN.verifier}, court ${FIRST_COSIGN.court}) every` : "Every"} member also signs C with ML-DSA-87, so what the chain proves is: the
-          netting of the obligations every member attested to is correct. It does not show that the operator relayed every
-          obligation it was given, nor each debtor's signature (members check those; for epoch 19 the RISC Zero receipt below
-          does, off chain). Security of the live verifier (NettingVerifierV4): about 125 bits against a classical
+          netting of the obligations every member attested to is correct. Since epoch 43 (NettingVerifierV5, court v10) the
+          chain also checks each obligation's debtor ML-DSA-87 signature, over the obligation's leaf the STARK proves,
+          under the key MemberKeys assigns for the epoch; before, members checked those. It does not show that the operator
+          relayed every obligation it was given. Security of the live verifier (NettingVerifierV5, as V4): about 125 bits against a classical
           computer, set by the commitment C (one 251-bit field element); about 83.6 bits against a quantum computer, a
           heuristic, not a proven bound.{" "}
           <a href={`${REPO}/blob/main/docs/SECURITY.md`} target="_blank" rel="noreferrer">
