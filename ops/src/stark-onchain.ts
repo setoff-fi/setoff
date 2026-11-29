@@ -1,9 +1,11 @@
 // Proves an epoch's netting with the zero-knowledge STARK (docs/PROTOCOL.md §3.13) and verifies it on chain:
 //   npm run stark:onchain -- <epoch>            prove, stage the proof, NettingVerifier.proveStaged
-// Epochs of court v7 (from its firstEpoch) go to NettingVerifierV2 with PARAMS_V2 (80 queries, 26 bits): the proof is
-// staged as data contracts and proveStaged carries the operator's statement signature and EVERY listed member's
-// cosign2 over (court v7, H(statement), C, members, imageId), read from the inbox (kind 10); the script refuses to
-// submit unless each member signed exactly the C and member order of this proof. Earlier epochs keep v1 (36, 22).
+// Epochs of court v8 (from its firstEpoch) go to NettingVerifierV3 with PARAMS_V3 (8 members, 64 obligations, 80
+// queries, 26 bits) and every listed member's cosign3 (kind 12); epochs of court v7 to NettingVerifierV2 with PARAMS_V2
+// (4 members, 16 obligations) and cosign2 (kind 10). For both, the proof is staged as data contracts and proveStaged
+// carries the operator's statement signature and EVERY listed member's co-signature over (court, H(statement), C,
+// members, imageId), read from the inbox; the script refuses to submit unless each member signed exactly the C and
+// member order of this proof. Earlier epochs keep v1 (36, 22).
 //   npm run stark:onchain -- <epoch> --dry      prove and verify locally only
 //   … --tamper   FIRST stage the proof with one word flipped through ProofProbe; the probe must record InvalidProof
 //   … --gate     also lock payment 0 through NettingGate (proven) and try the previous epoch (unproven: reverts)
@@ -19,12 +21,14 @@ import { privateKeyToAccount } from "viem/accounts";
 import { deriveNativeAccount, derivePqcCanonical } from "@qorechain/sdk";
 import { bytesToHex, concat, hexToBytes, sha256, sign } from "@setoff/core";
 import {
-  LOG_BLOWUP, PARAMS_V1, PARAMS_V2, evmMember, memberSlots, nettingCommitment, netproofMessage, proofWords, proveEpoch,
+  LOG_BLOWUP, PARAMS_V1, PARAMS_V2, PARAMS_V3, domainOf, evmMember, memberSlots, nettingCommitment, netproofMessage, proofWords, proveEpoch,
   securityOf, verifyEpochProof,
 } from "@setoff/core/stark";
 import { nettingVerifierAbi } from "./abi/NettingVerifier.ts";
 import { nettingVerifierV2Abi } from "./abi/NettingVerifierV2.ts";
+import { nettingVerifierV3Abi } from "./abi/NettingVerifierV3.ts";
 import { proofProbeV2Abi } from "./abi/ProofProbeV2.ts";
+import { proofProbeV3Abi } from "./abi/ProofProbeV3.ts";
 import { nettingGateAbi } from "./abi/NettingGate.ts";
 import { clearingCourtAbi } from "./abi/ClearingCourt.ts";
 import { proofProbeAbi } from "./abi/ProofProbe.ts";
@@ -36,24 +40,33 @@ import { log } from "./util.ts";
 const root = new URL("../../", import.meta.url).pathname;
 const dep = JSON.parse(readFileSync(`${root}deployments/qorechain-diana.json`, "utf8"));
 const epochArg = BigInt(process.argv[2] ?? NaN);
-/** Court v7's epochs are proven by NettingVerifierV2 (PARAMS_V2, member co-signatures); earlier ones by v1. */
-const V2 = !!dep.clearingCourtV7?.address && !!dep.nettingVerifierV2?.address && epochArg >= BigInt(dep.clearingCourtV7.firstEpoch);
-const params = V2 ? PARAMS_V2 : PARAMS_V1;
-const abi = (V2 ? nettingVerifierV2Abi : nettingVerifierAbi) as readonly unknown[];
+/** Court v8's epochs are proven by NettingVerifierV3 (PARAMS_V3, cosign3), court v7's by V2 (PARAMS_V2, cosign2); earlier ones by v1. */
+const V3 = !!dep.clearingCourtV8?.address && !!dep.nettingVerifierV3?.address && epochArg >= BigInt(dep.clearingCourtV8.firstEpoch);
+const V2 = !V3 && !!dep.clearingCourtV7?.address && !!dep.nettingVerifierV2?.address && epochArg >= BigInt(dep.clearingCourtV7.firstEpoch)
+  && (dep.clearingCourtV7.lastEpoch === undefined || epochArg <= BigInt(dep.clearingCourtV7.lastEpoch));
+/** v2 or v3: the members' co-signatures, the operator's statement signature, data-contract staging. */
+const COSIGNED = V2 || V3;
+const version = V3 ? 3 : V2 ? 2 : 1;
+const params = V3 ? PARAMS_V3 : V2 ? PARAMS_V2 : PARAMS_V1;
+const abi = (V3 ? nettingVerifierV3Abi : V2 ? nettingVerifierV2Abi : nettingVerifierAbi) as readonly unknown[];
+const liveCourt = V3 ? dep.clearingCourtV8 : dep.clearingCourtV7;
+const cosignForm = V3 ? "cosign3" : "cosign2";
 const chain = defineChain({ id: 9800, name: "qorechain-diana", nativeCurrency: { name: "QOR", symbol: "QOR", decimals: 18 }, rpcUrls: { default: { http: [EVM_RPC] } } });
 const pub = createPublicClient({ chain, transport: http(EVM_RPC) });
 /** Words per staging transaction: the public RPC refuses request bodies past ~128 KB (≈ 64 KB of calldata) and a
  *  transaction may ask for at most 30M gas (1200 words ≈ 28M). */
-const CHUNK = V2 ? 1534 : 1200; // v2: two data contracts of 767 words per transaction (≈ 49 KB of calldata)
+const CHUNK = COSIGNED ? 1534 : 1200; // v2/v3: two data contracts of 767 words per transaction (≈ 49 KB of calldata)
 /**
  * The RPC caps eth_call / eth_estimateGas at 5M gas, below what staging (≈ 22.7k gas per new storage word) and
  * proveStaged need, so those are sent unsimulated with explicit limits; the chain charges at least half the limit, so
  * the limits are kept close to the measured costs.
  */
-const stageGas = (words: number) => BigInt((V2 ? 10_000 : 23_000) * words + (V2 ? 600_000 : 400_000));
-const PROVE_GAS = V2 ? 26_000_000n : 30_000_000n;
-/** In the tampered run: trace value 12 of the first query (NettingStark.Q0 + 12). */
-const TAMPERED_WORD = 123 + 12;
+const stageGas = (words: number) => BigInt((COSIGNED ? 10_000 : 23_000) * words + (COSIGNED ? 600_000 : 400_000));
+/** v3's proveStaged executes ≈ 17.7M with 8 members (Foundry 16.3M + ≈ 0.15M per pqcVerify on chain). */
+const PROVE_GAS = V3 ? 28_000_000n : V2 ? 26_000_000n : 30_000_000n;
+/** In the tampered run: trace value 12 of the first query (Q0 + 12; Q0 = 123 in v1/v2, 165 in v3). */
+const Q0 = 2 + domainOf(params).FRI_LAYERS + 2 * domainOf(params).air.WIDTH + 1 + 32 + 1;
+const TAMPERED_WORD = Q0 + 12;
 
 const epoch = epochArg;
 const dry = process.argv.includes("--dry");
@@ -78,7 +91,7 @@ const slots = memberSlots(v.opening);
 if (ep.members.some((m, i) => m !== (slots[i] ?? ""))) throw new Error("proof members differ from the opening's trading members (audit H-1)");
 const words = proofWords(ep.proof);
 const statementHash = sha256(st.bytes);
-log(`epoch ${epoch}: ${obligations.length} obligations, proof ${words.length * 32} bytes (${V2 ? "v2" : "v1"}: ${params.queries} queries, ${params.grindingBits} bits), proved in ${(provingMs / 1000).toFixed(1)} s, verified locally`);
+log(`epoch ${epoch}: ${obligations.length} obligations, ${slots.length} members, proof ${words.length * 32} bytes (v${version}: ${params.queries} queries, ${params.grindingBits} bits), proved in ${(provingMs / 1000).toFixed(1)} s, verified locally`);
 
 const hx = (b: Uint8Array) => `0x${bytesToHex(b)}` as Hex;
 const args = {
@@ -98,7 +111,7 @@ const out: Record<string, unknown> = {
   commitment: "0x" + ep.pub.commitment.toString(16).padStart(64, "0"),
   proofBytes: words.length * 32,
   provingSeconds: Math.round(provingMs / 100) / 10,
-  verifierVersion: V2 ? 2 : 1,
+  verifierVersion: version,
   security: { ...securityOf(params), conjecturedBits: securityOf(params).conjectured, queries: params.queries, blowup: 1 << LOG_BLOWUP, grindingBits: params.grindingBits, field: "Stark252 (p = 2^251 + 17·2^192 + 1)", hash: "Keccak-256" },
 };
 
@@ -125,18 +138,18 @@ async function sender() {
 
 if (!dry) {
   if (!dep.nettingVerifier?.address) throw new Error("no NettingVerifier in deployments (npm run stark:deploy)");
-  const address = (V2 ? dep.nettingVerifierV2.address : dep.nettingVerifier.address) as Hex;
+  const address = (V3 ? dep.nettingVerifierV3.address : V2 ? dep.nettingVerifierV2.address : dep.nettingVerifier.address) as Hex;
   const imageId = hexToBytes(readFileSync(`${root}prover/IMAGE_ID`, "utf8").trim());
   let opSig: Uint8Array;
   let memberSigs: Hex[] = [];
-  if (V2) {
-    // v2: the operator's signature over the statement (posted in the inbox) and every listed member's cosign2.
+  if (COSIGNED) {
+    // v2/v3: the operator's signature over the statement (posted in the inbox) and every listed member's cosign2/cosign3.
     opSig = st.sig;
-    const court7 = String(dep.clearingCourtV7.address).toLowerCase();
+    const live = String(liveCourt.address).toLowerCase();
     memberSigs = ep.members.map((m) => {
       if (!m) return "0x" as Hex;
       const c = v.cosigns.get(m);
-      if (!c?.valid || c.form !== "cosign2" || c.court?.toLowerCase() !== court7) throw new Error(`epoch ${epoch}: ${m} has no cosign2 naming court v7 ${court7}`);
+      if (!c?.valid || c.form !== cosignForm || c.court?.toLowerCase() !== live) throw new Error(`epoch ${epoch}: ${m} has no ${cosignForm} naming court v${V3 ? 8 : 7} ${live}`);
       if (c.statementHash !== bytesToHex(statementHash)) throw new Error(`epoch ${epoch}: ${m} co-signed another statement`);
       if (c.commitment !== ep.pub.commitment) throw new Error(`epoch ${epoch}: ${m} attested another commitment than the proof's`);
       if (JSON.stringify(c.members) !== JSON.stringify(ep.members)) throw new Error(`epoch ${epoch}: ${m} co-signed another member order`);
@@ -163,7 +176,7 @@ if (!dry) {
     }
     return txs;
   };
-  const proveArgs = (key: Hex) => (V2
+  const proveArgs = (key: Hex) => (COSIGNED
     ? [args.statement, args.members, args.nets, args.commitment, hx(opSig), memberSigs, key]
     : [args.statement, args.members, args.nets, args.commitment, hx(opSig), key]) as readonly unknown[];
   const recBefore = (await pub.readContract({ address, abi, functionName: "proven", args: [id] })) as readonly [boolean, bigint, bigint, number, bigint];
@@ -174,7 +187,7 @@ if (!dry) {
   const courtCosig = () => {
     const debtor = st.statement.payments[0]?.debtor;
     const c = debtor ? v.cosigns.get(debtor) : undefined;
-    if (!c?.valid || c.form !== (V2 ? "cosign2" : "court") || c.court?.toLowerCase() !== court.toLowerCase()) throw new Error(`epoch ${epoch}: no co-signature of payment 0's debtor naming court ${court}`);
+    if (!c?.valid || c.form !== (COSIGNED ? cosignForm : "court") || c.court?.toLowerCase() !== court.toLowerCase()) throw new Error(`epoch ${epoch}: no co-signature of payment 0's debtor naming court ${court}`);
     return hx(c.sig);
   };
   if (process.argv.includes("--refuse-first")) try {
@@ -183,7 +196,7 @@ if (!dry) {
       .then(() => "accepted", (e: unknown) => `${(e as { cause?: { data?: { errorName?: string } } }).cause?.data?.errorName ?? ""} ${(e as Error).message}`);
     if (!reason.includes("NettingNotProven")) throw new Error(`court lock before the proof: expected NettingNotProven, got ${reason.slice(0, 200)}`);
     const u = await expectRevert(court, lockArgs, "lock", clearingCourtAbi, 600_000n);
-    log(`court ${V2 ? "v7" : "v6"} lock (epoch ${epoch}, payment 0) before the proof: reverted NettingNotProven ${u.tx} gas ${u.gasUsed}`);
+    log(`court ${V3 ? "v8" : V2 ? "v7" : "v6"} lock (epoch ${epoch}, payment 0) before the proof: reverted NettingNotProven ${u.tx} gas ${u.gasUsed}`);
     out.refusedBeforeProof = { court, function: "lock", index: 0, error: "NettingNotProven", ...u };
   } catch (e) {
     // The refusal is evidence, not a step of the proof: the proof still goes on chain.
@@ -193,24 +206,24 @@ if (!dry) {
     // FIRST, while the statement is not proven yet: the same proof with one trace value of the first query flipped,
     // staged through ProofProbe, which calls proveStaged in try/catch and emits the revert selector. Only InvalidProof
     // (the STARK itself refused it) counts; any other reason (AlreadyProven, a signature, the plan) fails loudly.
-    const probeAddr = V2 ? dep.proofProbeV2?.address : dep.proofProbe?.address;
+    const probeAddr = V3 ? dep.proofProbeV3?.address : V2 ? dep.proofProbeV2?.address : dep.proofProbe?.address;
     if (!probeAddr) throw new Error("no ProofProbe in deployments for this verifier");
     const probe = probeAddr as Hex;
-    const probeAbi = (V2 ? proofProbeV2Abi : proofProbeAbi) as readonly unknown[];
+    const probeAbi = (V3 ? proofProbeV3Abi : V2 ? proofProbeV2Abi : proofProbeAbi) as readonly unknown[];
     const bad = words.slice();
     bad[TAMPERED_WORD] ^= 1n;
     const badId = hx(sha256(concat(new TextEncoder().encode("tampered"), statementHash)));
     const already = Number((await pub.readContract({ address: probe, abi: probeAbi as never, functionName: "stagedLength" as never, args: [acc.evm as Hex, badId] as never })) as bigint);
     const badStages = [];
     // Through the probe the inner call gets only 63/64 of the gas and the words are copied once more: smaller chunks.
-    const PROBE_CHUNK = V2 ? 1534 : 1000;
+    const PROBE_CHUNK = COSIGNED ? 1534 : 1000;
     for (let i = already; i < bad.length; i += PROBE_CHUNK) {
       const chunk = bad.slice(i, i + PROBE_CHUNK);
       const s1 = await send(probe, [badId, chunk], "stage", probeAbi, (stageGas(chunk.length) * 104n) / 100n + 600_000n);
       log(`  staged tampered words ${i}..${Math.min(i + PROBE_CHUNK, bad.length)} ${s1.tx} (gas ${s1.gasUsed})`);
       badStages.push(s1);
     }
-    const t = await send(probe, proveArgs(badId), "probe", probeAbi, V2 ? 29_000_000n : PROVE_GAS);
+    const t = await send(probe, proveArgs(badId), "probe", probeAbi, COSIGNED ? 29_000_000n : PROVE_GAS);
     const rc = await pub.getTransactionReceipt({ hash: t.tx });
     const refused = rc.logs.map((l) => { try { return decodeEventLog({ abi: probeAbi as never, data: l.data, topics: l.topics }); } catch { return undefined; } })
       .find((d) => d?.eventName === "ProveRefused") as { args: { selector: Hex } } | undefined;
