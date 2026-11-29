@@ -11,7 +11,8 @@ import { bytesToHex, equalBytes, hexToBytes, replay } from "@setoff/core";
 import { QledgerLedger, executeQledger } from "@qorechain/rdk";
 import { CHAIN_ID, getJson, rdk } from "./chain.ts";
 import { pqcKey, readInboxOrArchive } from "./inbox.ts";
-import { allBatches, anchorFor, loadReceipt, verifyReceiptPruneSafe } from "./batches.ts";
+import { allBatches, loadReceipt, verifyReceiptPruneSafe } from "./batches.ts";
+import { anchorVerifierAbi } from "./abi/AnchorVerifier.ts";
 import { clearingCourtAbi } from "./abi/ClearingCourt.ts";
 import { buildSettlementReceipt } from "@qorechain/rdk";
 
@@ -38,18 +39,37 @@ const must = (cond: unknown, why: string) => {
 };
 
 console.log(`Setoff, ${ROLLUP} on ${CHAIN_ID}: the six requirements, read from the chain with no key\n`);
-const { entries } = await readInboxOrArchive(ROLLUP);
+const { entries, source: inboxSource } = await readInboxOrArchive(ROLLUP);
+console.log(`Inbox: ${entries.length} entries from the ${inboxSource}\n`);
 const batches = await allBatches(ROLLUP);
 const finalized = batches.filter((b) => b.status === "finalized");
 
+type RawAnchor = { layer_height: string; state_root: string; validator_set_hash: string | null; transaction_count: string; compressed_state_proof: string | null; pqc_aggregate_signature: string; pqc_verified?: boolean };
+const b64hex = (s: string | null) => `0x${s ? Buffer.from(s, "base64").toString("hex") : ""}` as Hex;
+
 await check("1. ML-DSA-signed batches", "C10", async () => {
-  const anchored = [];
-  for (const b of finalized) if (await anchorFor(ROLLUP, b.batchIndex)) anchored.push(b.batchIndex);
+  const a = (await getJson<{ anchors: RawAnchor[] }>(`/qorechain/multilayer/v1/anchors/${ROLLUP}`))?.anchors ?? [];
+  const byHeight = new Map(a.map((x) => [Number(x.layer_height), x]));
+  // An anchor counts for a batch only if its state root is the batch's.
+  const anchored = finalized.filter((b) => {
+    const x = byHeight.get(b.batchIndex);
+    return x && b64hex(x.state_root).slice(2) === b.stateRoot.replace(/^0x/, "");
+  });
+  must(anchored.length > 0, "no finalized batch has an anchor with its state root");
+  // Counted as verified by the chain only where the REST answer says so explicitly (pqc_verified === true).
+  const flagged = a.filter((x) => x.pqc_verified === true).length;
+  const absent = a.filter((x) => x.pqc_verified === undefined).length;
+  // And the latest one's ML-DSA-87 signature verified now, on chain: AnchorVerifier.verifyAnchor runs pqcVerify against
+  // the creator's pinned key (an eth_call; no transaction, no key).
   const last = anchored[anchored.length - 1];
-  const a = (await getJson<{ anchors: { layer_height: string; pqc_verified?: boolean }[] }>(`/qorechain/multilayer/v1/anchors/${ROLLUP}`))?.anchors ?? [];
-  const verified = a.filter((x) => x.pqc_verified !== false).length;
-  must(anchored.length > 0, "no anchored batch");
-  return `${anchored.length} finalized batches anchored with the creator's ML-DSA-87 key (${verified}/${a.length} anchors verified by the chain), latest #${last}`;
+  const x = byHeight.get(last.batchIndex)!;
+  const ok = (await evm.readContract({
+    address: dep.anchorVerifier.address as Hex, abi: anchorVerifierAbi, functionName: "verifyAnchor",
+    args: [BigInt(x.layer_height), b64hex(x.state_root), b64hex(x.validator_set_hash), BigInt(x.transaction_count), b64hex(x.compressed_state_proof), b64hex(x.pqc_aggregate_signature)],
+  })) as boolean;
+  must(ok, `AnchorVerifier.verifyAnchor refused the anchor of batch ${last.batchIndex}`);
+  const missing = finalized.filter((b) => !anchored.includes(b)).map((b) => `#${b.batchIndex}`);
+  return `${anchored.length}/${finalized.length} finalized batches have an ML-DSA-87 anchor with their state root${missing.length ? ` (no matching anchor: ${missing.join(", ")}${missing.includes("#15") ? "; #15 is the standby submitter's, evidence/failover.md" : ""})` : ""}; latest #${last.batchIndex}'s signature verified now by AnchorVerifier.verifyAnchor (pqcVerify, eth_call); REST pqc_verified=true on ${flagged}/${a.length} anchors${absent ? ` (field absent on ${absent}, not counted)` : ""}`;
 });
 
 await check("2. Withdrawal", "C27", async () => {
@@ -106,12 +126,31 @@ await check("5. ML-KEM data protection", "C5, C6", async () => {
 
 await check("6. Threat model", "—", async () => {
   const tm = readFileSync(`${root}THREAT_MODEL.md`, "utf8");
-  const threats = (tm.match(/\*\*T\d+\*\*/g) ?? []).length;
-  must(threats >= 10 && /What an outsider learns/.test(tm) && existsSync(`${root}LIMITS.md`), "threat model incomplete");
-  const court = (await evm.readContract({ address: dep.clearingCourt as Hex, abi: clearingCourtAbi, functionName: "firstEpoch" })) as bigint;
-  // Court v6 holds the NettingVerifier: it refuses a claim or lock on a statement whose netting is not proven.
-  const provenGate = await evm.readContract({ address: dep.clearingCourt as Hex, abi: [{ type: "function", name: "nettingVerifier", inputs: [], outputs: [{ type: "address" }], stateMutability: "view" }], functionName: "nettingVerifier" }).then(() => true).catch(() => false);
-  return `${threats} threats with what stops each (THREAT_MODEL.md), red-team findings and fixes, what an outsider learns; LIMITS.md; court live at ${dep.clearingCourt} (firstEpoch ${court}${provenGate ? ", acts only on statements whose netting STARK is proven on chain" : ""})`;
+  // Every threat row: a threat, a non-empty "stopped by", and evidence that links to a file of this repository.
+  const rows = tm.split("\n").filter((l) => /^\| \*\*T\d+\*\*/.test(l));
+  must(rows.length >= 10, `only ${rows.length} threat rows`);
+  for (const row of rows) {
+    const cells = row.split(" | ");
+    const id = row.match(/T\d+/)![0];
+    must(cells.length >= 3 && cells.every((c) => c.replace(/\|/g, "").trim().length > 0), `${id}: a cell is empty`);
+    const links = [...cells[cells.length - 1].matchAll(/\]\(([^)#\s]+)[^)]*\)/g)].map((m) => m[1]);
+    must(links.length > 0, `${id}: no evidence link`);
+    for (const l of links) if (!/^https?:/.test(l)) must(existsSync(`${root}${l}`), `${id}: linked ${l} does not exist`);
+  }
+  must(/What an outsider learns/.test(tm) && existsSync(`${root}LIMITS.md`), "threat model incomplete");
+  // The live court and its netting verifier: the court must read the very verifier the deployments file pairs with it,
+  // and that verifier must name the court back.
+  const court = String(dep.clearingCourt).toLowerCase();
+  const pair = Object.entries(dep).filter(([k, v]) => /^nettingVerifier(V\d+)?$/.test(k) && String((v as { court?: string })?.court ?? "").toLowerCase() === court);
+  must(pair.length === 1, `deployments: ${pair.length} netting verifiers name the live court ${court}`);
+  const [verifierKey, verifier] = pair[0] as [string, { address: string }];
+  const addrAbi = (name: string) => [{ type: "function", name, inputs: [], outputs: [{ type: "address" }], stateMutability: "view" }] as const;
+  const onChain = (await evm.readContract({ address: court as Hex, abi: addrAbi("nettingVerifier"), functionName: "nettingVerifier" })) as string;
+  must(onChain.toLowerCase() === verifier.address.toLowerCase(), `court.nettingVerifier() = ${onChain}, deployments say ${verifierKey} ${verifier.address}`);
+  const back = (await evm.readContract({ address: verifier.address as Hex, abi: addrAbi("court"), functionName: "court" })) as string;
+  must(back.toLowerCase() === court, `${verifierKey}.court() = ${back}, not the live court`);
+  const first = (await evm.readContract({ address: court as Hex, abi: clearingCourtAbi, functionName: "firstEpoch" })) as bigint;
+  return `${rows.length} threats, each with what stops it and an evidence link to an existing file (THREAT_MODEL.md); LIMITS.md; live court ${court} (firstEpoch ${first}) reads ${verifierKey} ${verifier.address} on chain, which names it back: lock/claim only for proven statements`;
 });
 
 const failed = results.filter((r) => !r.pass).length;
