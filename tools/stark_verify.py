@@ -27,9 +27,11 @@ The proof-system parameters (blowup, FRI layers, queries, grinding) are those of
 sent to (PARAMS below), never the ones a proof file claims; a file with no verifier is matched by its length.
 
     python3 tools/stark_verify.py 19                 # epoch 19, rebuilt from the chain's calldata
-    python3 tools/stark_verify.py --all              # every NettingProven epoch of every deployed verifier, found on
-                                                     # chain, plus evidence/stark/onchain-epoch-*.json's tampered copies,
-                                                     # the malicious proofs and the committed vectors
+    python3 tools/stark_verify.py --all              # every NettingProven event of every verifier in the deployments
+                                                     # file, read from the chain at run time (an epoch with no evidence
+                                                     # record, such as 47, is found by its event), plus the tampered
+                                                     # copies of evidence/stark/onchain-epoch-*.json, the malicious
+                                                     # proofs and the committed vectors; it ends with the epochs covered
     python3 tools/stark_verify.py contracts/test/vectors/stark.json   # offline
     … --no-signatures (skip the ML-DSA-87 check, said so in the output)  --params=blowup=8,friLayers=7,queries=36,grindingBits=22
 Exit status 0 iff every honest proof is accepted and every tampered/malicious one is rejected.
@@ -1416,6 +1418,9 @@ def main(argv):
                 r = check_onchain(rec, tampered=True, signature=False)
                 return f"chain said {r['chainVerdict']}"
             report(f"epoch {x} tampered copy (word {rec['tampered'].get('word')}, must be rejected)", False, bad)
+    if "--all" in flags:
+        epochs = sorted({n for k, n, _ in targets if k == "epoch"})
+        print(f"covered: every NettingProven event on chain, {len(epochs)} epoch(s): {', '.join(map(str, epochs))}")
     print("all as expected" if ok else "UNEXPECTED RESULT")
     return 0 if ok else 1
 
