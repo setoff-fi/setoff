@@ -11,7 +11,7 @@ import { readFileSync, readdirSync, existsSync } from "node:fs";
 export const ROOT = new URL("../../", import.meta.url).pathname;
 export const NUMBERS_FILE = `${ROOT}docs/numbers.json`;
 /** The files whose blocks and inline values are generated. */
-export const DOCS = ["README.md", "JUDGES.md", "EVIDENCE.md", "docs/METRICS.md", "LIMITS.md", "THREAT_MODEL.md", "AI_USAGE.md"];
+export const DOCS = ["README.md", "JUDGES.md", "EVIDENCE.md", "docs/METRICS.md", "LIMITS.md", "THREAT_MODEL.md", "AI_USAGE.md", "docs/HISTORY.md"];
 
 export interface RepoNumbers {
   tests: { core: number; ops: number; web: number; contracts: number; tools: number; total: number };

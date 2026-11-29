@@ -1,10 +1,11 @@
 # History (appendix)
 
 What came before the current deployment. Nothing here is needed to judge Setoff today: the live contracts are
-ClearingCourt v9 and `NettingVerifierV4` ([README](../README.md), [JUDGES](../JUDGES.md)). Every record stays on chain and
+ClearingCourt v10 and `NettingVerifierV5` with `DebtorSignatures` and `MemberKeys` ([README](../README.md),
+[JUDGES](../JUDGES.md)). Every record stays on chain and
 is linked from its evidence file; `npm run proof:check` still re-reads the claims that cite it ([PROOF.md](../PROOF.md)).
 
-## Netting verifiers v1 to v3 and courts v6 to v8
+## Netting verifiers v1 to V4 and courts v6 to v9
 
 Each verifier is fixed in its court at deployment and names it back; a newer pair never migrated state. Which epochs
 each proved is read from their `NettingProven` events (`npm run judge`). Security figures for every version:
@@ -15,11 +16,20 @@ each proved is read from their `NettingProven` events (`npm run judge`). Securit
 | `NettingVerifier` v1 (court v6 `0x0c5cd829…8e26`, `firstEpoch` 25) | `0x49e3f5bd…d4b1` | 19, 20, 24–28 | the STARK (36 queries, 22 bits; 4 members, 16 obligations) and the **operator's** signature over `C` only: the link from `C` to the real obligations rested on that signature |
 | `NettingVerifierV2` (court v7 `0x815ccb64…1a37`, `firstEpoch` 29) | `0xa1dda7ed…b733` | 29, 31, 33, 34 | 80 queries, 26 bits, and **every** listed member's cosign2 over the `C` it recomputed and the member order (audit H-1); still 4 members and 16 obligations |
 | `NettingVerifierV3` (court v8 `0x51102265…76d5`, `firstEpoch` 35) | `0xcceee045…8f8b` | 35, 36 | capacity 8 members and 64 obligations (audit M-1), cosign3; 80 queries, unsalted leaves; replaced for salted leaves, distinct queries and the deployment in the seed (V4) |
+| `NettingVerifierV4` (court v9 `0x2090ef4f…bc4f`, `firstEpoch` 37) | `0x5cc11767…2b2b` | 37, 39–42 | 120 distinct queries, salted leaves, the deployment in the seed, every member's cosign3; keys pinned on first use; the debtors' signatures checked by members only, off chain; replaced by V5, which checks every debtor's signature on chain and reads `MemberKeys` |
+
+**Court v9 / V4, epochs 37–42** ([evidence](../evidence/stark-onchain.md)): confidential epoch 37 (3 trading members,
+18 obligations) proven `0x5b425ebe8575c4d9cffbb06923c0bdf6bb55978c021954f9481ab4628e202af2` (21.4M gas), its `lock`
+refused before the proof (`0xa67f7a17…e292`, no revert data on chain; `eth_call` replay: `NettingNotProven`) and
+accepted after (`0x6dbd6b1b…94ba`); demo epoch 40 (5 trading members, 36 obligations) proven `0xd07ad708…5c60`; a forged
+proof with every commitment consistent refused (`0x4ffb21ec…20c9`, `InvalidProof`) and a one-word tamper refused at
+the first Merkle path (`0xfb7b003e…a40f`).
 
 ## Epochs not proven, and why
 
-The current list is read from the chain by `npm run judge` (each verifier's `NettingProven` events). Not proven by any
-verifier, as of epoch 43:
+The current list is read from the chain by `npm run judge` (each verifier's `NettingProven` events). Coverage: <!-- n:netting.coverage -->21 of 45<!-- /n -->
+epochs proven; not proven by any verifier: <!-- n:netting.notProven -->1–18, 21–23, 30, 32, 38<!-- /n --> (the latest
+opened epoch may still be clearing). Why:
 
 | Epochs | Why |
 |---|---|
@@ -38,7 +48,7 @@ What each member signs over `C` changed with the verifiers; the current one is `
 |---|---|---|
 | `cosign` (68 bytes) | courts v4 to v6 (earlier courts: the same without the court address) | the court and the statement hash, not `C`: `NettingVerifier` v1 relied on the operator's signature over `C` |
 | `cosign2` (213 bytes) | `NettingVerifierV2`, court v7 | court, H(statement), `C`, four member slots, the RISC Zero image (audit H-1) |
-| `cosign3` (293 bytes) | `NettingVerifierV3` and `V4`, courts v8 and v9 | the same with eight member slots |
+| `cosign3` (293 bytes) | `NettingVerifierV3`, `V4` and `V5`, courts v8 to v10 | the same with eight member slots |
 
 **Court v7 / V2, epochs 29–34** ([evidence](../evidence/stark-onchain.md#epochs-2934-every-member-attests-c-nettingverifierv2-court-v7)):
 
@@ -70,8 +80,7 @@ recomputation of `C`. Details: [`evidence/stark-onchain.md`](../evidence/stark-o
 | v3, v4 | `watchtower`, `watchtower-2`, both from the shared testnet seed (2 of 2) |
 | v5 | `watchtower`, `watchtower-2`, [`watchtower-3`](../evidence/watchtower-3.md) (own seed) (2 of 3) |
 | v6, v7, v8, v9 | `watchtower-3` and `watchtower-4` (own seeds), `watchtower` (shared seed) (2 of 3), read from each court's `watchtowers()` on chain |
-
-`watchtower-ci` ([evidence](../evidence/watchtower-ci.md)), on GitHub's runners with its own seed, has a seat in no court.
+| v10 (live) | the same three and [`watchtower-ci`](../evidence/watchtower-ci.md) (GitHub's runners, own seed) (2 of 4) |
 
 ## Courts v1 to v6
 
@@ -118,5 +127,8 @@ claim C65). See the note in [`evidence/stark-onchain.md`](../evidence/stark-onch
 - Epoch 12: a manual test run of the live demo; the daemon has run every 30 minutes since 28 Nov 20:20 UTC.
 - Epoch 14: sealed posts padded to one size ([confidential epochs](../evidence/confidential-epoch.md)).
 - Epoch 19: epoch keys sealed in hybrid ML-KEM-1024 + X25519.
+- Epoch 43 (court v10): v2 obligations, the debtor signs the leaf; member-a, b and c still derived from the operator's
+  seed. From epoch 44 every trading member has its own seed (checked on chain: epoch 44's and 45's `proveStaged`
+  calldata carries the own-seed addresses, epoch 43's the shared-seed ones).
 - 28 Nov 19:50 UTC: every daemon cycle makes two withdrawals per batch, each executed by its member
   ([withdrawal](../evidence/withdrawal.md)).
