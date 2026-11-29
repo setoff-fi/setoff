@@ -2,7 +2,9 @@
 //
 // For each claim it re-reads the transaction (native: REST; EVM: JSON-RPC) and checks the facts recorded with it:
 // success, message type, signer, Setoff post kind, qledger-v1 payload, events and their attributes; or, on the EVM lane,
-// sender, contract and the function called. It then writes PROOF.md at the repo root.
+// sender, contract and the function called. A reverted transaction keeps no revert data on chain, so for a claimed
+// refusal with a named error (`replayError`) the call is replayed with eth_call at the block before it, from the same
+// sender with the same calldata, and the error it returns must be that one. It then writes PROOF.md at the repo root.
 //
 //   tsx src/proof.ts            write PROOF.md
 //   tsx src/proof.ts --check    the same, and exit 1 if any claim no longer holds
@@ -44,6 +46,8 @@ interface EvmCheck {
   event?: { name: string; args: Record<string, string> };
   /** "reverted" for a claim that a call was refused on chain (default: the transaction succeeded). */
   status?: "reverted";
+  /** For a reverted call: the custom error (e.g. "NettingNotProven(bytes32)") an eth_call replay at the block before must return. */
+  replayError?: string;
 }
 interface Claim {
   id: string;
@@ -117,6 +121,18 @@ async function checkEvm(c: Claim): Promise<{ height: number; problems: string[] 
   } else {
     if (tx.to?.toLowerCase() !== k.to) problems.push(`to ${tx.to}`);
     if (k.function && tx.input.slice(0, 10) !== toFunctionSelector(`function ${k.function}`)) problems.push(`not ${k.function}`);
+  }
+  if (k.replayError) {
+    const want = toFunctionSelector(`function ${k.replayError}`);
+    const got = await withRetry(async () => {
+      const res = await fetch(EVM_RPC, {
+        method: "POST", headers: { "content-type": "application/json" },
+        body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "eth_call", params: [{ from: tx.from, to: tx.to, data: tx.input, gas: `0x${tx.gas.toString(16)}` }, `0x${(rc.blockNumber - 1n).toString(16)}`] }),
+      });
+      const j = (await res.json()) as { result?: string; error?: { data?: string; message?: string } };
+      return j.error?.data ?? (j.result !== undefined ? "success" : j.error?.message ?? "no answer");
+    });
+    if (String(got).slice(0, 10) !== want) problems.push(`replay at block ${rc.blockNumber - 1n} returned ${String(got).slice(0, 10)}, not ${k.replayError}`);
   }
   if (k.event) {
     const found = rc.logs.some((l) => {

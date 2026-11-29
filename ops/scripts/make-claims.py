@@ -33,12 +33,19 @@ def n(req, claim, tx, ev, typ, signer, kind=None, events=None, qledger=False):
     claims.append({"requirement": req, "claim": claim, "lane": "native", "tx": tx, "evidence": ev, "check": check})
 
 
-def e(req, claim, tx, ev, to, fn, event=None, reverted=False):
+REPLAY = ("; reverted on chain with no revert data, NettingNotProven is what an eth_call replay of the same call at the "
+          "block before returns (proof:check replays it)")
+
+
+def e(req, claim, tx, ev, to, fn, event=None, reverted=False, replay=None):
     check = {"to": to, "function": fn, "from": RELAYER_EVM}
     if event:
         check["event"] = {"name": event[0], "args": event[1]}
     if reverted:
         check["status"] = "reverted"
+    if replay:
+        check["replayError"] = replay
+        claim += REPLAY
     claims.append({"requirement": req, "claim": claim, "lane": "evm", "tx": tx, "evidence": ev, "check": check})
 
 
@@ -194,6 +201,7 @@ e("court", "NettingGate locks court v5 margin for epoch 19's netting-proven stat
 
 V6 = "0x0c5cd829c6d65dbcf01bce0a826f085a10928e26"
 LOCK = "lock(bytes,bytes,bytes,uint8)"
+NNP = "NettingNotProven(bytes32)"
 e("court", "Court v6 deployed: lock and claim require NettingVerifier.proven (verifier fixed at deployment), firstEpoch 25, watchtowers 3, 4 (own seeds) and 1 at quorum 2",
   "0x423d4859b2d48a8c53f2a81bb9cb77bcfa5cc295511552a43584627e7a0f4cc7", "court.md", None, None)
 e("receipt", "The daemon proves every epoch on chain: confidential epoch 25 (7 obligations) netting proven by itself in the cycle, 156.4M gas with staging",
@@ -208,8 +216,8 @@ e("receipt", "A tampered STARK (one trace value flipped) is refused by the STARK
   "probe(bytes,address[4],int256[4],uint256,bytes,bytes32)", ("ProveRefused", {"selector": INVALID_PROOF}))
 e("receipt", "Then the honest proof of the same epoch 24 statement is accepted: netting proven",
   "0xf10328fb0ee48eb86d371e007278da926c7233d41d06b88d7a0333346993181b", "stark-onchain.md", NV, PROVE, ("NettingProven", {"epoch": "24", "count": "6"}))
-e("court", "Court v6 refuses epoch 26's lock before its netting is proven (sent right after an eth_call returned NettingNotProven)",
-  "0xf9b764c131f3158594b2a6df51764306c7cdd0bb593a938fb90277378fe8a954", "court.md", V6, LOCK, reverted=True)
+e("court", "Court v6 refuses epoch 26's lock before its netting is proven",
+  "0xf9b764c131f3158594b2a6df51764306c7cdd0bb593a938fb90277378fe8a954", "court.md", V6, LOCK, reverted=True, replay=NNP)
 e("receipt", "The daemon proves epoch 26's netting on chain in its cycle (8 obligations)",
   "0xccdd73032291f1561c058985b0d20f65fd13a187e3e5a63023a07e52155c1251", "stark-onchain.md", NV, PROVE, ("NettingProven", {"epoch": "26", "count": "8"}))
 e("court", "Court v6 then locks epoch 26's payment 0, the same statement it refused before the proof",
@@ -225,8 +233,8 @@ e("court", "Court v7 deployed: v6 with NettingVerifierV2 (which must name it, sa
   "0x982a6d0e9957eb397b3ea6cfa68bab12ae69f5efe3060f3a502dc0237fce8026", "stark-onchain.md", None, None)
 n("statement", "Epoch 29: member-a co-signs with cosign2 the commitment C it recomputed from the obligations it opened (equal to the operator's announced C) and the opening's member order",
   "E760E207F9B62B2FE5FD836502C73AC869C8D1B622FD5FD3C8482CC88527CA17", "stark-onchain.md", "MsgPostRollupData", A, kind=10)
-e("court", "Court v7 refuses confidential epoch 29's lock before its netting is proven (NettingNotProven, simulated first)",
-  "0x7938816dc2ddfd3bc024515b1c9304d869925aad963d726f9e89361b84dbc6d5", "stark-onchain.md", V7, LOCK, reverted=True)
+e("court", "Court v7 refuses confidential epoch 29's lock before its netting is proven",
+  "0x7938816dc2ddfd3bc024515b1c9304d869925aad963d726f9e89361b84dbc6d5", "stark-onchain.md", V7, LOCK, reverted=True, replay=NNP)
 e("receipt", "Confidential epoch 29 netting proven by NettingVerifierV2: the v2 STARK, the operator's statement signature and all three members' cosign2 over C, checked with pqcVerify",
   "0x3d2569bb1c3dac6c4bd12d07b8e79f05428947fd24b6f3d9c29133b9c31c7146", "stark-onchain.md", NV2, PROVE2, ("NettingProven", {"epoch": "29", "count": "6"}))
 e("court", "Court v7 then locks epoch 29's payment 0 with the debtor's cosign2 read from the verifier's record",
@@ -249,8 +257,8 @@ e("court", "Court v8 deployed: the ClearingCourt source with NettingVerifierV3 (
   "0x302a80faa4958182be8e8e92114618de035b8127bd7706b440683f3b5b4eb67f", "stark-onchain.md", None, None)
 n("statement", "Epoch 35 (20 obligations, past v2's 16): member-a co-signs with cosign3 the 64-slot commitment C it recomputed and the opening's member order",
   "E4F627E47F9CBDEF483D323F5C2DCD482BF445FC31573A280FF141D0717C8E88", "stark-onchain.md", "MsgPostRollupData", A, kind=12)
-e("court", "Court v8 refuses epoch 35's lock before its netting is proven (NettingNotProven, simulated first)",
-  "0x0a6b33a6f202aa69dba27d6b6b2d1f920b709e536197a5be0a4f38c2f5b50980", "stark-onchain.md", V8, LOCK, reverted=True)
+e("court", "Court v8 refuses epoch 35's lock before its netting is proven",
+  "0x0a6b33a6f202aa69dba27d6b6b2d1f920b709e536197a5be0a4f38c2f5b50980", "stark-onchain.md", V8, LOCK, reverted=True, replay=NNP)
 e("receipt", "A tampered v3 proof of epoch 35 (one trace value flipped), statement not yet proven, refused by the STARK: InvalidProof recorded by ProofProbeV3",
   "0x3a3dfe1267c65bbe428e7df6715fb67cbf6535d3159bfe7f632fcecf86d5fb71", "stark-onchain.md", PROBE3, PROBE3_FN, ("ProveRefused", {"selector": INVALID_PROOF}))
 e("receipt", "Epoch 35, 20 obligations, netting proven by NettingVerifierV3: the v3 STARK, the operator's statement signature and all three members' cosign3, 14.0M gas",
@@ -262,7 +270,7 @@ e("receipt", "NettingVerifierV4 deployed: v3's AIR with salted Merkle leaves, 12
 e("court", "Court v9 deployed with NettingVerifierV4, firstEpoch 37",
   "0xdca1b1f465962b5fafd117c31146dc04c788a1133f90ec5de2e3692c3307d9d6", "stark-onchain.md", None, None)
 e("court", "Court v9 refuses confidential epoch 37's lock before its netting is proven",
-  "0xa67f7a1717ddd8ded9180bf0d441fda82b84cff493e31dcd149562e88069e292", "stark-onchain.md", V9, LOCK, reverted=True)
+  "0xa67f7a1717ddd8ded9180bf0d441fda82b84cff493e31dcd149562e88069e292", "stark-onchain.md", V9, LOCK, reverted=True, replay=NNP)
 e("receipt", "A one-word tamper of epoch 37's v4 proof, statement not yet proven, refused at the first Merkle path: InvalidProof recorded by ProofProbeV4",
   "0xfb7b003e1a9fcde04d6edbe5e03ed0d06f39fd35da74e046bf40845915cea40f", "stark-onchain.md", PROBE4, PROBE3_FN, ("ProveRefused", {"selector": INVALID_PROOF}))
 e("receipt", "Confidential epoch 37, 18 obligations, netting proven by NettingVerifierV4 (salted leaves, 120 distinct queries, bound to its address) with all three members' cosign3, 21.4M gas",
@@ -273,7 +281,7 @@ e("court", "Court v9 then locks epoch 37's payment 0 with the debtor's cosign3",
 e("receipt", "The daemon proves its own epochs on NettingVerifierV4: epoch 39 netting proven in its cycle",
   "0x2772c7439370f869b80fc990eef787eca3febaa8c657033e1d47888a536c4df9", "stark-onchain.md", NV4, PROVE3, ("NettingProven", {"epoch": "39"}))
 e("court", "Court v9 refuses epoch 40's lock (5 trading members, 36 obligations) before its netting is proven",
-  "0x9c05fbca1a7f634a537c45be629016f6bb71793f67750b2e8fe3a92cd3134345", "stark-onchain.md", V9, LOCK, reverted=True)
+  "0x9c05fbca1a7f634a537c45be629016f6bb71793f67750b2e8fe3a92cd3134345", "stark-onchain.md", V9, LOCK, reverted=True, replay=NNP)
 e("receipt", "Epoch 40, 5 trading members and 36 obligations, netting proven by NettingVerifierV4 with all five members' cosign3, 22.0M gas",
   "0xd07ad708dc4ad222681280555c3cc24d9d3a69733ba6b7c7b57ea9a2b4d25c60", "stark-onchain.md", NV4, PROVE3, ("NettingProven", {"epoch": "40", "count": "36"}))
 e("court", "Court v9 locks epoch 40's payment 0, whose debtor is member-e, one of the two members enrolled with their own seeds",
@@ -288,6 +296,8 @@ for tx, idx, debtor, who in (
         ("0x7a40f11633c9956b5d17f861992dbc7f152e38cccfc752bd8b393c92c492948d", 3, "0x971baba8f4fe400091475629ff4385d18786679c", "member-b")):
     e("court", f"Court v9 locks epoch 40's payment {idx} (debtor {who}) after its netting is proven",
       tx, "stark-onchain.md", V9, LOCK, ("MarginLocked", {"index": str(idx), "debtor": debtor, "statementHash": D40}))
+e("court", "NettingGate refuses to lock court v5 margin for unproven epoch 18",
+  "0x5e049813b2b6cc86266be50e759681f380c10894b4961307c38298928484cac3", "stark-onchain.md", GATE, LOCK, reverted=True, replay=NNP)
 e("receipt", "Demo epoch 33, 5 obligations, netting proven by NettingVerifierV2 with all three members' cosign2 (record rebuilt from the chain by tools/epoch_record.py)",
   "0x054ff584e14d169463b40332697d1bec808a5f9100ec1222dd616b4153a2eaf8", "stark-onchain.md", NV2, PROVE2, ("NettingProven", {"epoch": "33", "count": "5"}))
 

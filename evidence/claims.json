@@ -1008,7 +1008,7 @@
   {
    "id": "C67",
    "requirement": "court",
-   "claim": "Court v6 refuses epoch 26's lock before its netting is proven (sent right after an eth_call returned NettingNotProven)",
+   "claim": "Court v6 refuses epoch 26's lock before its netting is proven; reverted on chain with no revert data, NettingNotProven is what an eth_call replay of the same call at the block before returns (proof:check replays it)",
    "lane": "evm",
    "tx": "0xf9b764c131f3158594b2a6df51764306c7cdd0bb593a938fb90277378fe8a954",
    "evidence": "court.md",
@@ -1016,7 +1016,8 @@
     "to": "0x0c5cd829c6d65dbcf01bce0a826f085a10928e26",
     "function": "lock(bytes,bytes,bytes,uint8)",
     "from": "0xf0bb13b306db54a66c6289a5b6c3189848875080",
-    "status": "reverted"
+    "status": "reverted",
+    "replayError": "NettingNotProven(bytes32)"
    }
   },
   {
@@ -1101,7 +1102,7 @@
   {
    "id": "C73",
    "requirement": "court",
-   "claim": "Court v7 refuses confidential epoch 29's lock before its netting is proven (NettingNotProven, simulated first)",
+   "claim": "Court v7 refuses confidential epoch 29's lock before its netting is proven; reverted on chain with no revert data, NettingNotProven is what an eth_call replay of the same call at the block before returns (proof:check replays it)",
    "lane": "evm",
    "tx": "0x7938816dc2ddfd3bc024515b1c9304d869925aad963d726f9e89361b84dbc6d5",
    "evidence": "stark-onchain.md",
@@ -1109,7 +1110,8 @@
     "to": "0x815ccb6498c58b9ef67ea8bec1a542cd9ded1a37",
     "function": "lock(bytes,bytes,bytes,uint8)",
     "from": "0xf0bb13b306db54a66c6289a5b6c3189848875080",
-    "status": "reverted"
+    "status": "reverted",
+    "replayError": "NettingNotProven(bytes32)"
    }
   },
   {
@@ -1213,7 +1215,7 @@
   {
    "id": "C80",
    "requirement": "court",
-   "claim": "Court v8 refuses epoch 35's lock before its netting is proven (NettingNotProven, simulated first)",
+   "claim": "Court v8 refuses epoch 35's lock before its netting is proven; reverted on chain with no revert data, NettingNotProven is what an eth_call replay of the same call at the block before returns (proof:check replays it)",
    "lane": "evm",
    "tx": "0x0a6b33a6f202aa69dba27d6b6b2d1f920b709e536197a5be0a4f38c2f5b50980",
    "evidence": "stark-onchain.md",
@@ -1221,7 +1223,8 @@
     "to": "0x5110226596f0365961902737a0cd34f43e4176d5",
     "function": "lock(bytes,bytes,bytes,uint8)",
     "from": "0xf0bb13b306db54a66c6289a5b6c3189848875080",
-    "status": "reverted"
+    "status": "reverted",
+    "replayError": "NettingNotProven(bytes32)"
    }
   },
   {
@@ -1312,7 +1315,7 @@
   {
    "id": "C86",
    "requirement": "court",
-   "claim": "Court v9 refuses confidential epoch 37's lock before its netting is proven",
+   "claim": "Court v9 refuses confidential epoch 37's lock before its netting is proven; reverted on chain with no revert data, NettingNotProven is what an eth_call replay of the same call at the block before returns (proof:check replays it)",
    "lane": "evm",
    "tx": "0xa67f7a1717ddd8ded9180bf0d441fda82b84cff493e31dcd149562e88069e292",
    "evidence": "stark-onchain.md",
@@ -1320,7 +1323,8 @@
     "to": "0x2090ef4f11dc71d3966c1b0ce52c8da6abf2bc4f",
     "function": "lock(bytes,bytes,bytes,uint8)",
     "from": "0xf0bb13b306db54a66c6289a5b6c3189848875080",
-    "status": "reverted"
+    "status": "reverted",
+    "replayError": "NettingNotProven(bytes32)"
    }
   },
   {
@@ -1404,7 +1408,7 @@
   {
    "id": "C91",
    "requirement": "court",
-   "claim": "Court v9 refuses epoch 40's lock (5 trading members, 36 obligations) before its netting is proven",
+   "claim": "Court v9 refuses epoch 40's lock (5 trading members, 36 obligations) before its netting is proven; reverted on chain with no revert data, NettingNotProven is what an eth_call replay of the same call at the block before returns (proof:check replays it)",
    "lane": "evm",
    "tx": "0x9c05fbca1a7f634a537c45be629016f6bb71793f67750b2e8fe3a92cd3134345",
    "evidence": "stark-onchain.md",
@@ -1412,7 +1416,8 @@
     "to": "0x2090ef4f11dc71d3966c1b0ce52c8da6abf2bc4f",
     "function": "lock(bytes,bytes,bytes,uint8)",
     "from": "0xf0bb13b306db54a66c6289a5b6c3189848875080",
-    "status": "reverted"
+    "status": "reverted",
+    "replayError": "NettingNotProven(bytes32)"
    }
   },
   {
@@ -1540,6 +1545,21 @@
   },
   {
    "id": "C98",
+   "requirement": "court",
+   "claim": "NettingGate refuses to lock court v5 margin for unproven epoch 18; reverted on chain with no revert data, NettingNotProven is what an eth_call replay of the same call at the block before returns (proof:check replays it)",
+   "lane": "evm",
+   "tx": "0x5e049813b2b6cc86266be50e759681f380c10894b4961307c38298928484cac3",
+   "evidence": "stark-onchain.md",
+   "check": {
+    "to": "0x546c46b64acec2e8f7b3b4f29ed5e4109f8d0a3b",
+    "function": "lock(bytes,bytes,bytes,uint8)",
+    "from": "0xf0bb13b306db54a66c6289a5b6c3189848875080",
+    "status": "reverted",
+    "replayError": "NettingNotProven(bytes32)"
+   }
+  },
+  {
+   "id": "C99",
    "requirement": "receipt",
    "claim": "Demo epoch 33, 5 obligations, netting proven by NettingVerifierV2 with all three members' cosign2 (record rebuilt from the chain by tools/epoch_record.py)",
    "lane": "evm",
