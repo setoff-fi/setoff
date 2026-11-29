@@ -4,7 +4,7 @@ Payment companies record what they owe each other as encrypted **obligations** t
 round (an **epoch**) can read, and pay only the net. On QoreChain's EVM, `NettingVerifierV5` checks a STARK
 (hash-based, no trusted setup, revealing nothing about the obligations) that the payments are their netting, and checks
 each obligation's debtor ML-DSA-87 signature without seeing the obligation. **Coverage:**
-<!-- n:netting.coverage -->23 of 48<!-- /n --> epochs proven on chain so far (not proven, with reasons:
+<!-- n:netting.coverage -->24 of 48<!-- /n --> epochs proven on chain so far (not proven, with reasons:
 [History](docs/HISTORY.md#epochs-not-proven-and-why)).
 
 ```

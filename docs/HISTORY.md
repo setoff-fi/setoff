@@ -27,7 +27,7 @@ the first Merkle path (`0xfb7b003e…a40f`).
 
 ## Epochs not proven, and why
 
-The current list is read from the chain by `npm run judge` (each verifier's `NettingProven` events). Coverage: <!-- n:netting.coverage -->23 of 48<!-- /n -->
+The current list is read from the chain by `npm run judge` (each verifier's `NettingProven` events). Coverage: <!-- n:netting.coverage -->24 of 48<!-- /n -->
 epochs proven; not proven by any verifier: <!-- n:netting.notProven -->1–18, 21–23, 30, 32, 38<!-- /n --> (the latest
 opened epoch may still be clearing). Why:
 
