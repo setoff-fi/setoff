@@ -244,7 +244,7 @@ unless the quorum is 1.
 (`keyHashOf(account)` = keccak256 of the key), a member's on its first margin deposit or first use. Every later
 signature is checked against the registered key only if it still equals the pinned one; otherwise the call reverts
 with `KeyChanged`. Rotating a key therefore cannot void a co-signature, a claim, an attestation or a slash. The court
-itself cannot re-pin; the re-pin is recorded in MemberKeys (§3.14), for courts and verifiers that read it (the deployed courts v4 to v9 do not).
+itself cannot re-pin; the re-pin is recorded in MemberKeys (§3.14), which court v10 and NettingVerifierV5 read (courts v4 to v9 do not).
 
 - `depositMargin(member)`: anyone adds to `member`'s margin.
 - `requestWithdrawal(member, amountWei, nonce, sig)` with the member's `withdraw` signature (§3.8), then
@@ -398,8 +398,9 @@ statement signature, scope and plan) on [`NettingStarkV5`](../contracts/src/Nett
    32) the constraints `active·(ls0 − L)` and `Σ (m + 1)·d_m − debtor` against the Lagrange interpolants of the public
    `leaves[64]` and `debtors[64]` (slot's debtor member slot + 1; 0 and leaf 0 for an inactive slot). The seed is
    `"SETOFF/v5/stark-netting" ‖ paramDigest ‖ chainid ‖ verifier ‖ H(statement) ‖ C ‖ count ‖ nets[8] ‖ members[8] ‖
-   leaves[64] ‖ debtors[64]`. Proof: 29,241 words (201 + 120 × 242). Security figures are V4's (they depend on the
-   rate, queries, grinding and hashes, not the width); the binding of each `L`, like that of `C`, rests on Poseidon.
+   leaves[64] ‖ debtors[64]`. Proof: 29,241 words (201 + 120 × 242). Security, derived for V5's own parameters in
+   [`SECURITY.md`](SECURITY.md#nettingverifierv5-the-live-verifier-term-by-term): FRI 386 / ≈ 205.1, capped at 125.5
+   classically and ≈ 83.6 under the quantum heuristic by the binding of `C` and of each `L` (one Stark252 element each).
 2. **Every debtor signature is checked before the proof.** For each active slot the debtor's ML-DSA-87 signature over
    `"SETOFF/v2/leaf" | str8 chainId | str8 rollupId | epoch u64 | L` (the v2 obligation's own signature, §3.2) is
    checked with `pqcVerify` by [`DebtorSignatures`](../contracts/src/DebtorSignatures.sol)`.attestLeaves` (anyone
@@ -593,8 +594,8 @@ checked by members and watchtowers as before (§3.2).
 Courts v4 to v9 and NettingVerifiers V1 to V4 pin each account's ML-DSA-87 key (keccak256 of the 2,592-byte key) on
 first use and refuse any other registered key with `KeyChanged`, so that rotating a key cannot void a co-signature, a
 claim or a slash. The price was that a member, a watchtower or the operator that rotates its key on QoreChain can no
-longer act in that court. [`MemberKeys`](../contracts/src/MemberKeys.sol) is the re-pinning record a future court
-or verifier would read instead of pinning itself: owner-less, one per chain, scoped per `(court, account)`. **Court v10 and
+longer act in that court. [`MemberKeys`](../contracts/src/MemberKeys.sol) is the re-pinning record a court
+or verifier reads instead of pinning itself: owner-less, one per chain, scoped per `(court, account)`. **Court v10 and
 NettingVerifierV5 read it** (§3.13): every signature they check is judged against `keyHashFor(court v10, account,
 epoch, provenAt)`, so a rotation is accepted from its effective epoch and the old key refused from then on
 (`evidence/key-rotation.md`: member-f, epoch 44). Courts v4 to v9 and verifiers V1 to V4 keep their own pins and still

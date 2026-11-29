@@ -450,7 +450,7 @@
       }
     },
     "note": "NettingVerifierV5: V4 (8 trading members, 64 obligations, 120 distinct queries, salted leaves, the deployment in the seed, every member's cosign3) whose STARK also exposes each obligation slot's leaf and debtor; every debtor's ML-DSA-87 signature over its obligation's leaf is checked on chain (attestLeaves, pqcVerify through MemberKeys.verifyAt) before the proof; every key from MemberKeys.keyHashFor (rotation enforced); a proven epoch raises MemberKeys' epoch floor. Proven epochs: this address's NettingProven events",
-    "securityNote": "stated figures (docs/SECURITY.md): about 125 bits classically, about 83.6 against a quantum adversary (a heuristic, not a proven bound), the same as V4"
+    "securityNote": "stated figures, derived for V5 in docs/SECURITY.md (NettingVerifierV5, term by term): about 125 bits classically, about 83.6 against a quantum adversary (a heuristic, not a proven bound), set by the binding of C and of each obligation leaf"
   },
   "clearingCourtV10": {
     "address": "0x0e057831c8bf899a1006f30e8ecd73b51d6e2a6f",
