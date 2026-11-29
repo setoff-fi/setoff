@@ -1990,6 +1990,199 @@
      }
     }
    }
+  },
+  {
+   "id": "C121",
+   "requirement": "court",
+   "claim": "Court v10 refuses a claim on demo epoch 47's statement before its netting is proven; RevertProbe records NettingNotProven",
+   "lane": "evm",
+   "tx": "0x548983654872e94e137fb53bc599fd5c4d369628394d9d85b47e9a99741ce0c4",
+   "evidence": "court-v10.md",
+   "check": {
+    "to": "0x9fae786877834f2bdb31f763e8ff584a162e2478",
+    "function": "probe(address,bytes,uint256)",
+    "from": "0xf0bb13b306db54a66c6289a5b6c3189848875080",
+    "event": {
+     "name": "CallRefused",
+     "args": {
+      "target": "0x0e057831c8bf899a1006f30e8ecd73b51d6e2a6f",
+      "selector": "0x0f5231cb",
+      "reason": "0xb832f8a9"
+     }
+    }
+   }
+  },
+  {
+   "id": "C122",
+   "requirement": "receipt",
+   "claim": "Demo epoch 47 (member-d, member-e, member-f, 3 obligations) netting proven by NettingVerifierV5",
+   "lane": "evm",
+   "tx": "0xfc61178f7bbce5d43cf3e739d5693e139098af29e4f81ef35fef7f77d25f51ea",
+   "evidence": "court-v10.md",
+   "check": {
+    "to": "0x9bf73f4289a65eff580be16469386e862571d1b9",
+    "function": "proveStaged(bytes,address[8],int256[8],uint256,bytes,bytes[8],(uint256[64],uint256[64]),bytes32)",
+    "from": "0xf0bb13b306db54a66c6289a5b6c3189848875080",
+    "event": {
+     "name": "NettingProven",
+     "args": {
+      "epoch": "47",
+      "count": "3"
+     }
+    }
+   }
+  },
+  {
+   "id": "C123",
+   "requirement": "court",
+   "claim": "A false claim opened on court v10: epoch 47's payment 0, which member-f paid before settleBy",
+   "lane": "evm",
+   "tx": "0xe0a4c095de65468d996b883fc098530fe03da132ed31f793446aad10296b0492",
+   "evidence": "court-v10.md",
+   "check": {
+    "to": "0x0e057831c8bf899a1006f30e8ecd73b51d6e2a6f",
+    "function": "claim(bytes,bytes,bytes,uint8)",
+    "from": "0xf0bb13b306db54a66c6289a5b6c3189848875080",
+    "event": {
+     "name": "ClaimOpened",
+     "args": {
+      "statementHash": "0x81b4821feb2a02325e1eb8947ba9985207504b4474047ccbce2cadadf2c54ac8",
+      "index": "0",
+      "debtor": "0x5e603c2161da4e70370fc932627ae7ff5048fae8",
+      "amountWei": "1250000000000000000"
+     }
+    }
+   }
+  },
+  {
+   "id": "C124",
+   "requirement": "court",
+   "claim": "member-e claims member-d's unpaid 2.5 QOR on court v10 (epoch 47's payment 1, past settleBy)",
+   "lane": "evm",
+   "tx": "0x210c55df9e1e5a72758ba4443643f5b269d553ff790d5520dcc82aae80243e8e",
+   "evidence": "court-v10.md",
+   "check": {
+    "to": "0x0e057831c8bf899a1006f30e8ecd73b51d6e2a6f",
+    "function": "claim(bytes,bytes,bytes,uint8)",
+    "from": "0xf0bb13b306db54a66c6289a5b6c3189848875080",
+    "event": {
+     "name": "ClaimOpened",
+     "args": {
+      "statementHash": "0x81b4821feb2a02325e1eb8947ba9985207504b4474047ccbce2cadadf2c54ac8",
+      "index": "1",
+      "debtor": "0x8bbc2a6b178f881fe7c096d86663ffe873c29854",
+      "creditor": "0x2197a68c2771d0550d09ae656e5ddd81b2afbd14",
+      "amountWei": "2500000000000000000"
+     }
+    }
+   }
+  },
+  {
+   "id": "C125",
+   "requirement": "court",
+   "claim": "Court v10 refuses to execute member-e's claim inside its dispute window; RevertProbe records DisputeWindowOpen",
+   "lane": "evm",
+   "tx": "0x1dce78e9823479f36dd48941c25074b690b2b14276d24e618a042bb0581fb56e",
+   "evidence": "court-v10.md",
+   "check": {
+    "to": "0x9fae786877834f2bdb31f763e8ff584a162e2478",
+    "function": "probe(address,bytes,uint256)",
+    "from": "0xf0bb13b306db54a66c6289a5b6c3189848875080",
+    "event": {
+     "name": "CallRefused",
+     "args": {
+      "target": "0x0e057831c8bf899a1006f30e8ecd73b51d6e2a6f",
+      "reason": "0x14a30b86"
+     }
+    }
+   }
+  },
+  {
+   "id": "C126",
+   "requirement": "watchtower",
+   "claim": "watchtower-3 attests (ML-DSA-87, PAID) that member-f's epoch-47 payment 0 executed in finalized batch 80",
+   "lane": "native",
+   "tx": "25D17A8F388A6A2D7E6D02A65E1548E1F811C37C75C8D0AB2AAC9AFA332BF724",
+   "evidence": "court-v10.md",
+   "check": {
+    "type": "/qorechain.rdk.v1.MsgPostRollupData",
+    "signer": "qor1hy8yxz6esnvhkmukjhfkttjy4quc926sqyeldr",
+    "stf1Kind": 6
+   }
+  },
+  {
+   "id": "C127",
+   "requirement": "watchtower",
+   "claim": "watchtower-4 attests the same payment (PAID, ML-DSA-87)",
+   "lane": "native",
+   "tx": "34B491DA72AFBC0A89A73EEC3819527AB1D86F35CDFD92CEFB05E76552616A94",
+   "evidence": "court-v10.md",
+   "check": {
+    "type": "/qorechain.rdk.v1.MsgPostRollupData",
+    "signer": "qor1l9mfl5mqtz7auf55lu4t4e0aa9j9r8yszyw86h",
+    "stf1Kind": 6
+   }
+  },
+  {
+   "id": "C128",
+   "requirement": "court",
+   "claim": "Court v10 cancels the false claim with watchtower-3's and watchtower-4's attestations (2 of its 4 seats, pqcVerify), before it could execute",
+   "lane": "evm",
+   "tx": "0x17b18cbc724aedb9e84abe00a97e5436b2059b4a7dd3fc49c78287784f686444",
+   "evidence": "court-v10.md",
+   "check": {
+    "to": "0x0e057831c8bf899a1006f30e8ecd73b51d6e2a6f",
+    "function": "disprove(bytes32,bytes,address[],bytes[])",
+    "from": "0xf0bb13b306db54a66c6289a5b6c3189848875080",
+    "event": {
+     "name": "ClaimDisproved",
+     "args": {
+      "claimId": "0xecc5e3e71bffa394ea718df216e064825480df57848f32da5371da4957af3f06",
+      "batchIndex": "80"
+     }
+    }
+   }
+  },
+  {
+   "id": "C129",
+   "requirement": "court",
+   "claim": "Court v10 executes member-e's undisputed claim: 2.5 QOR from member-d's margin, no shortfall",
+   "lane": "evm",
+   "tx": "0x92e2f287d1e06880f4828c5352b67f1079e3c15f0c1f27070896460028d200b3",
+   "evidence": "court-v10.md",
+   "check": {
+    "to": "0x0e057831c8bf899a1006f30e8ecd73b51d6e2a6f",
+    "function": "execute(bytes32)",
+    "from": "0xf0bb13b306db54a66c6289a5b6c3189848875080",
+    "event": {
+     "name": "ClaimExecuted",
+     "args": {
+      "creditor": "0x2197a68c2771d0550d09ae656e5ddd81b2afbd14",
+      "paidWei": "2500000000000000000",
+      "shortfallWei": "0"
+     }
+    }
+   }
+  },
+  {
+   "id": "C130",
+   "requirement": "court",
+   "claim": "member-e is paid the 2.5 QOR to its own address (pull payout, withdrawOwed)",
+   "lane": "evm",
+   "tx": "0xe13b874bd0fa7aa33b5666f0f82e8f17521cd9fb611076aa22db6b841ad52c58",
+   "evidence": "court-v10.md",
+   "check": {
+    "to": "0x0e057831c8bf899a1006f30e8ecd73b51d6e2a6f",
+    "function": "withdrawOwed(address)",
+    "from": "0xf0bb13b306db54a66c6289a5b6c3189848875080",
+    "event": {
+     "name": "OwedWithdrawn",
+     "args": {
+      "creditor": "0x2197a68c2771d0550d09ae656e5ddd81b2afbd14",
+      "amount": "2500000000000000000"
+     }
+    }
+   }
   }
  ]
 }

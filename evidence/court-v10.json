@@ -147,6 +147,45 @@
      }
     }
    ]
+  },
+  "execute-47-1": {
+   "epoch": 47,
+   "index": 1,
+   "claimId": "0x115772eb35a70f917ba0ff99cfaf1f6206bf634ff2c22c26f3f77a1ce4579984",
+   "tx": "0x92e2f287d1e06880f4828c5352b67f1079e3c15f0c1f27070896460028d200b3",
+   "block": "10985594",
+   "time": 1795979549,
+   "gasUsed": "500000",
+   "events": [
+    {
+     "name": "ClaimExecuted",
+     "args": {
+      "claimId": "0x115772eb35a70f917ba0ff99cfaf1f6206bf634ff2c22c26f3f77a1ce4579984",
+      "creditor": "0x2197a68c2771D0550D09Ae656E5DDd81B2AfBD14",
+      "paidWei": "2500000000000000000",
+      "shortfallWei": "0"
+     }
+    }
+   ]
+  },
+  "collect-member-e": {
+   "creditor": "member-e",
+   "address": "0x2197a68c2771d0550d09ae656e5ddd81b2afbd14",
+   "balanceBeforeWei": "40331145000000000000",
+   "balanceAfterWei": "42831145000000000000",
+   "tx": "0xe13b874bd0fa7aa33b5666f0f82e8f17521cd9fb611076aa22db6b841ad52c58",
+   "block": "10985601",
+   "time": 1795979559,
+   "gasUsed": "250000",
+   "events": [
+    {
+     "name": "OwedWithdrawn",
+     "args": {
+      "creditor": "0x2197a68c2771D0550D09Ae656E5DDd81B2AfBD14",
+      "amount": "2500000000000000000"
+     }
+    }
+   ]
   }
  }
 }
