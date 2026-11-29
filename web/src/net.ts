@@ -32,6 +32,7 @@ export function setTransport(m: Mode): void {
   snapshot = undefined;
   recordedCopy = undefined;
   fallbackSince = undefined;
+  resetQueue();
 }
 
 const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
@@ -40,12 +41,75 @@ const retriesFor = () => (mode.kind === "direct" ? 7 : 4);
 const backoffMs = (attempt: number) => (mode.kind === "direct" ? 1000 : 400) * 2 ** attempt + Math.floor(Math.random() * 200);
 export const retryableStatus = (status: number) => status === 429 || status >= 500;
 
+// ---------- one polite queue for every live browser read ----------
+// The public node rate-limits by client. A live browser page (dev, preview, a proxy) sends at most RATE requests in any
+// one second, overall: RATE leave together, the next ones as the second rolls on. The few headline reads (setoff-1's
+// rollup, inbox, batches and anchors, the latest block) go to the front of the queue, so the masthead's numbers land
+// first. A 429 pauses the whole queue (Retry-After, else an exponential back-off) and the request is sent again:
+// nothing is shown to the reader, and the recorded figures stay, labelled as recorded, until the live answer lands.
+
+export const RATE = 2;
+const HEADLINE = /\/rdk\/v1\/(?:rollup|inbox|batches)\/setoff-1(?:$|\?)|\/multilayer\/v1\/anchors\/setoff-1$|\/blocks\/latest$|"eth_blockNumber"/;
+/** A headline read (setoff-1's rollup, inbox, batches and anchors, the latest block): it jumps the queue. */
+export const isHeadline = (url: string, body?: unknown) => HEADLINE.test(url) || (typeof body === "string" && HEADLINE.test(body));
+
+let pausedUntil = 0;
+const waiting: { headline: boolean; go: () => void }[] = [];
+let pumpTimer: ReturnType<typeof setTimeout> | undefined;
+/** When the requests of the last second left the queue. */
+let recent: number[] = [];
+
+/** True when live reads go through the queue: a browser page with a live transport. */
+const queued = () => typeof window !== "undefined" && mode.kind === "proxy";
+
+function pump(): void {
+  pumpTimer = undefined;
+  const now = Date.now();
+  recent = recent.filter((t) => t > now - 1000);
+  while (waiting.length && recent.length < RATE && now >= pausedUntil) {
+    const i = waiting.findIndex((w) => w.headline);
+    const next = waiting.splice(i >= 0 ? i : 0, 1)[0];
+    recent.push(now);
+    next.go();
+  }
+  if (!waiting.length) return;
+  const slot = recent.length < RATE ? now : recent[0] + 1000;
+  pumpTimer = setTimeout(pump, Math.max(pausedUntil, slot) - now + 1);
+}
+
+/** Waits for this request's turn in the queue (at once outside a live browser page). */
+function turn(headline: boolean): Promise<void> {
+  if (!queued()) return Promise.resolve();
+  return new Promise((go) => {
+    waiting.push({ headline, go });
+    // Every read asked for in the same tick is queued before the first leaves, so a headline read can go first.
+    pumpTimer ??= setTimeout(pump, 0);
+  });
+}
+
+/** After a 429: no request leaves the queue for `ms`. */
+function pause(ms: number): void {
+  if (queued()) pausedUntil = Math.max(pausedUntil, Date.now() + ms);
+}
+
+/** For tests: an empty queue. */
+export function resetQueue(): void {
+  pausedUntil = 0;
+  waiting.length = 0;
+  recent = [];
+  if (pumpTimer) clearTimeout(pumpTimer);
+  pumpTimer = undefined;
+}
+
 /**
  * fetch, retried with exponential back-off when the public node answers 429 or a 5xx, or the connection drops. Every
- * live transport (browser and scripts); a reply that is still refused after the retries is returned as is.
+ * live transport (browser and scripts); in a live browser page every attempt waits its turn in the queue above. A
+ * reply that is still refused after the retries is returned as is.
  */
 async function politeFetch(url: string, init?: RequestInit): Promise<Response> {
+  const headline = isHeadline(url, init?.body);
   for (let attempt = 0; ; attempt++) {
+    await turn(headline);
     let res: Response;
     try {
       res = await fetch(url, init);
@@ -58,7 +122,9 @@ async function politeFetch(url: string, init?: RequestInit): Promise<Response> {
     // The node also answers 429 when a reply would pass its 10 MB gRPC cap (ResourceExhausted): final, not a rate limit.
     if (res.status === 429 && /larger than max/.test(await res.clone().text().catch(() => ""))) return res;
     const after = Number(res.headers.get("retry-after"));
-    await sleep(Number.isFinite(after) && after > 0 ? after * 1000 : backoffMs(attempt));
+    const wait = Number.isFinite(after) && after > 0 ? after * 1000 : backoffMs(attempt);
+    if (res.status === 429) pause(wait);
+    await sleep(wait);
   }
 }
 
@@ -181,18 +247,11 @@ function evmEndpoint(): string {
 }
 
 let rpcId = 0;
-// Browser EVM reads are spaced (at most about ten a second) so one page's burst does not trip the node's rate limit.
-let nextEvmAt = 0;
-const EVM_GAP_MS = 100;
 const rateLimited = (m: string) => /\b429\b|rate.?limit|too many requests/i.test(m);
 
 async function evmLive(method: string, params: unknown): Promise<unknown> {
   for (let attempt = 0; ; attempt++) {
-    if (typeof window !== "undefined") {
-      const at = Math.max(Date.now(), nextEvmAt);
-      nextEvmAt = at + EVM_GAP_MS;
-      if (at > Date.now()) await sleep(at - Date.now());
-    }
+    // Spaced with every other live read by politeFetch's queue (at most RATE a second from a browser page).
     const res = await politeFetch(evmEndpoint(), {
       method: "POST",
       headers: { "content-type": "application/json" },
@@ -202,7 +261,9 @@ async function evmLive(method: string, params: unknown): Promise<unknown> {
     const body = (await res.json()) as { result?: unknown; error?: { message: string } };
     // A rate limit can also come back as a JSON-RPC error inside a 200: retried like a 429.
     if (body.error && rateLimited(body.error.message) && attempt < retriesFor()) {
-      await sleep(backoffMs(attempt));
+      const wait = backoffMs(attempt);
+      pause(wait);
+      await sleep(wait);
       continue;
     }
     if (body.error) throw new Error(body.error.message);

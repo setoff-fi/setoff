@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { evmKey, evmRpc, fallbackActive, getJson, onFallback, setTransport } from "../src/net.ts";
+import { RATE, evmKey, evmRpc, fallbackActive, getJson, isHeadline, onFallback, setTransport } from "../src/net.ts";
 
 // A live browser read (proxy transport): the node answers 429 a few times, or keeps refusing.
 const g = globalThis as unknown as { window?: unknown; fetch: typeof fetch };
@@ -82,5 +82,42 @@ describe("live reads: retries and the recorded fallback", () => {
     expect(calls).toBe(1);
     g.fetch = vi.fn(async (url: string | URL | Request) => (String(url).endsWith("snapshot.json") ? json(200, recording) : json(429, {}))) as typeof fetch;
     await expect(settle(evmRpc("eth_getBalance", ["0x00", "latest"]))).rejects.toThrow("EVM RPC answered 429");
+  });
+
+  it("sends at most RATE requests in any second, the headline reads first", async () => {
+    const order: { at: number; url: string }[] = [];
+    g.fetch = vi.fn(async (url: string | URL | Request) => {
+      order.push({ at: Date.now(), url: String(url) });
+      return json(200, { ok: true });
+    }) as typeof fetch;
+    const t0 = Date.now();
+    const reads = Array.from({ length: 10 }, (_, i) => getJson(`/qorechain/pqc/v1/account/a${i}`));
+    reads.push(getJson("/qorechain/rdk/v1/inbox/setoff-1"));
+    await settle(Promise.all(reads));
+    expect(order).toHaveLength(11);
+    // The headline read, asked for last in the same tick, jumps the queue: it leaves first.
+    expect(order.findIndex((o) => o.url.endsWith("/inbox/setoff-1"))).toBe(0);
+    // RATE a second: 11 requests take at least (11 / RATE - 1) seconds, and no one-second window holds more than RATE.
+    expect(order.at(-1)!.at - t0).toBeGreaterThanOrEqual((11 / RATE - 1) * 1000);
+    for (const o of order) expect(order.filter((x) => x.at > o.at - 1000 && x.at <= o.at).length).toBeLessThanOrEqual(RATE);
+    expect(isHeadline("/rest/qorechain/rdk/v1/rollup/setoff-1")).toBe(true);
+    expect(isHeadline("/rest/qorechain/rdk/v1/batches/other-rollup?limit=1")).toBe(false);
+  });
+
+  it("pauses the whole queue after a 429 and sends the request again, with no error", async () => {
+    let first = true;
+    const times: number[] = [];
+    g.fetch = vi.fn(async () => {
+      times.push(Date.now());
+      if (first) {
+        first = false;
+        return new Response("{}", { status: 429, headers: { "retry-after": "2" } });
+      }
+      return json(200, { ok: true });
+    }) as typeof fetch;
+    const [a, b] = await settle(Promise.all([getJson("/a"), getJson("/b")]));
+    expect(a.ok && b.ok).toBe(true);
+    // The retry and the other request wait out Retry-After.
+    expect(times.slice(2).every((t) => t - times[0] >= 2000)).toBe(true);
   });
 });

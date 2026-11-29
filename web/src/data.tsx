@@ -29,9 +29,17 @@ interface State {
   reader?: Reader;
   setReader(r: Reader | undefined): void;
   refresh(): void;
+  /** The rollup, its inbox head and the latest block, read live (they land before the inbox and its replay). */
+  headline?: Headline;
 }
 
 const Ctx = createContext<State | undefined>(undefined);
+
+/** The chain's headline read live: the rollup, its inbox, batches and anchors, the latest block; `at` when it landed. */
+export interface Headline {
+  snapshot: Snapshot;
+  at: number;
+}
 
 /** "recorded": the recording shipped with the page, `recordedAt`; "live": read from the chain. */
 export interface Freshness {
@@ -42,20 +50,25 @@ export interface Freshness {
 }
 
 /**
- * Read twice when the page can: first from the recording shipped with it (instant; `show` gets it at once), then live in
- * the background. A recorded pass that cannot answer (the recording lacks a read) is skipped silently. Returns the live
- * result, or throws the live error.
+ * Read twice when the page can, at the same time: from the recording shipped with it (`show` gets it, labelled with
+ * when it was recorded, unless the live answer is already there) and live. A recorded pass that cannot answer (the
+ * recording lacks a read) is skipped silently. Returns the live result, or throws the live error.
  */
 export async function recordedThenLive<T>(read: (source: Source) => Promise<T>, show: (value: T, f: Freshness) => void, firstPass = true): Promise<T> {
+  let landed = false;
+  const live = read("auto");
   if (firstPass && recordedFirst()) {
-    try {
-      const [v, recordedAt] = await Promise.all([read("recorded"), recordingTime()]);
-      show(v, { source: "recorded", recordedAt, pending: true });
-    } catch {
-      // not in the recording: the live read below fills the page
-    }
+    const recorded = Promise.all([read("recorded"), recordingTime()]).then(
+      ([v, recordedAt]) => {
+        if (!landed) show(v, { source: "recorded", recordedAt, pending: true });
+      },
+      () => undefined, // not in the recording: the live read fills the page
+    );
+    // The recorded pass is shown first when both are ready together (a recorded answer never replaces a live one).
+    await Promise.race([recorded, live.then(() => undefined, () => undefined)]);
   }
-  const v = await read("auto");
+  const v = await live;
+  landed = true;
   // The static build has no live transport: what it reads is the recording.
   show(v, dataSource() === "snapshot" ? { source: "recorded", recordedAt: await recordingTime().catch(() => undefined) } : { source: "live" });
   return v;
@@ -143,6 +156,7 @@ function computeReplay(entries: ChainEntry[], operator: string, reader: Reader |
 export function ChainProvider({ children }: { children: ReactNode }) {
   const [s, set] = useState<Omit<State, "setReader" | "refresh">>({ loading: true });
   const [reader, setReader] = useState<Reader | undefined>();
+  const [headline, setHeadline] = useState<Headline>();
   const [tick, setTick] = useState(0);
   const busy = useRef(false);
   const shown = useRef(false);
@@ -153,6 +167,8 @@ export function ChainProvider({ children }: { children: ReactNode }) {
     try {
       const read = async (source: Source) => {
         const snapshot = await readSnapshot(source);
+        // The headline numbers land as soon as these few reads do, before the inbox and its replay.
+        if (source === "auto" && dataSource() === "live") setHeadline({ snapshot, at: Date.now() });
         const entries = await readInbox(snapshot.inbox, source);
         const outsider = await replayAs(entries, snapshot.rollup.creator, undefined, source);
         let member: Replay | undefined, memberError: string | undefined;
@@ -185,7 +201,7 @@ export function ChainProvider({ children }: { children: ReactNode }) {
     return () => clearInterval(id);
   }, [load, tick]);
 
-  const value = useMemo<State>(() => ({ ...s, reader, setReader, refresh: () => setTick((t) => t + 1) }), [s, reader]);
+  const value = useMemo<State>(() => ({ ...s, headline, reader, setReader, refresh: () => setTick((t) => t + 1) }), [s, headline, reader]);
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }
 
