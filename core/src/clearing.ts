@@ -9,8 +9,8 @@ import {
 } from "./messages.ts";
 import { obligationsHash, nets, paymentPlan } from "./netting.ts";
 import { decodeProofCommitment, type ProofCommitment } from "./stark.ts";
-import { KIND, openEpochKeyPost, openSealedObligation, parseCosign2Body, parseCosignBody, parseEpochKeyBody, parsePost, splitSigned } from "./posts.ts";
-import { cosign2Message } from "./messages.ts";
+import { KIND, openEpochKeyPost, openSealedObligation, parseCosign2Body, parseCosign3Body, parseCosignBody, parseEpochKeyBody, parsePost, splitSigned } from "./posts.ts";
+import { cosign2Message, cosign3Message } from "./messages.ts";
 import { decodeNetproof, nettingCommitment } from "./stark/commitment.ts";
 
 export interface InboxEntry {
@@ -74,7 +74,8 @@ export interface EpochView {
   equivocation?: [SeenStatement, SeenStatement];
   /**
    * `form` is "court" for a co-signature naming a known court, "legacy" for the pre-v4 form, "cosign2" for the court-v7
-   * form that also signs the commitment C and the image ID (kind 10, §3.5).
+   * form that also signs the commitment C, the four member slots and the image ID (kind 10, §3.5), "cosign3" its
+   * court-v8 form over eight member slots (kind 12).
    */
   cosigns: Map<string, Cosign>;
   /** The operator's netproof posts (kind 11): the C and image ID it stands behind for a statement of this epoch. */
@@ -98,9 +99,9 @@ export interface Cosign {
   valid: boolean;
   statementHash: string;
   sig: Uint8Array;
-  form: "court" | "legacy" | "cosign2";
+  form: "court" | "legacy" | "cosign2" | "cosign3";
   court?: string;
-  /** cosign2 only: the commitment, the member slots (qor1, "" for unused) and the image ID the member signed. */
+  /** cosign2 / cosign3 only: the commitment, the member slots (qor1, "" for unused) and the image ID the member signed. */
   commitment?: bigint;
   members?: string[];
   imageId?: string;
@@ -251,20 +252,24 @@ export async function replay(ctx: ReplayContext, entries: InboxEntry[]): Promise
           }
           break;
         }
-        case KIND.cosign2: {
-          const c = parseCosign2Body(p.body);
+        case KIND.cosign2:
+        case KIND.cosign3: {
+          // cosign2 (court v7, four member slots) and cosign3 (court v8, eight): the same reading
+          const v3 = p.kind === KIND.cosign3;
+          const c = v3 ? parseCosign3Body(p.body) : parseCosign2Body(p.body);
           if (c.member !== e.poster) break;
           const mk = await pk(c.member);
           const commitment = BigInt(`0x${bytesToHex(c.commitment)}`);
           const candidates = [ctx.court, ...(ctx.courts ?? [])].filter((x): x is string => !!x);
-          const slots = [0, 1, 2, 3].map((i) => c.members.slice(20 * i, 20 * i + 20));
-          const named = mk ? candidates.find((ct) => verify(mk, cosign2Message(c.statementHash, ct, commitment, slots, c.imageId), c.sig)) : undefined;
+          const slots = Array.from({ length: v3 ? 8 : 4 }, (_, i) => c.members.slice(20 * i, 20 * i + 20));
+          const messageOf = v3 ? cosign3Message : cosign2Message;
+          const named = mk ? candidates.find((ct) => verify(mk, messageOf(c.statementHash, ct, commitment, slots, c.imageId), c.sig)) : undefined;
           for (const v of epochs.values()) {
             if (!v.statements.some((s) => equalBytes(s.hash, c.statementHash))) continue;
             // A valid co-signature replaces any earlier one of the member (a v7 co-signature after a v6 one).
             const prev = v.cosigns.get(c.member);
             if (!prev || named || !prev.valid) {
-              v.cosigns.set(c.member, { seq: e.seq, valid: !!named, statementHash: bytesToHex(c.statementHash), sig: c.sig, form: "cosign2", court: named, commitment, members: slots.map((m) => (m.some((b) => b !== 0) ? qorAddress(m) : "")), imageId: bytesToHex(c.imageId) });
+              v.cosigns.set(c.member, { seq: e.seq, valid: !!named, statementHash: bytesToHex(c.statementHash), sig: c.sig, form: v3 ? "cosign3" : "cosign2", court: named, commitment, members: slots.map((m) => (m.some((b) => b !== 0) ? qorAddress(m) : "")), imageId: bytesToHex(c.imageId) });
             }
           }
           break;
@@ -347,7 +352,7 @@ export async function replay(ctx: ReplayContext, entries: InboxEntry[]): Promise
       try {
         v.commitment = nettingCommitment(v.opening, valid, key);
       } catch {
-        // more than 16 obligations or 4 trading members: outside the netting proof
+        // more than 64 obligations or 8 trading members: outside the netting proof (v3)
       }
     }
   }

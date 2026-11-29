@@ -200,10 +200,15 @@ export function cosignMessage(stmtHash: Uint8Array, court: string): Uint8Array {
 
 export const COSIGN2_TAG = enc.encode("SETOFF/v1/cosign2");
 
-/** The four member slots of the netting proof as 80 bytes: each slot's 20-byte address, zeros for an unused slot. */
-export function memberSlotBytes(members: (string | Uint8Array)[]): Uint8Array {
-  if (members.length > 4) throw new RangeError("at most 4 member slots");
-  const out = new Uint8Array(80);
+export const COSIGN3_TAG = enc.encode("SETOFF/v1/cosign3");
+
+/**
+ * The member slots of the netting proof as 20 bytes each: each slot's address, zeros for an unused slot. Four slots
+ * (80 bytes) for cosign2 (court v7), eight (160 bytes) for cosign3 (court v8).
+ */
+export function memberSlotBytes(members: (string | Uint8Array)[], slots = 4): Uint8Array {
+  if (members.length > slots) throw new RangeError(`at most ${slots} member slots`);
+  const out = new Uint8Array(20 * slots);
   members.forEach((m, i) => {
     const b = typeof m === "string" ? (m ? addr(m) : new Uint8Array(20)) : m;
     if (b.length !== 20) throw new RangeError("member slot: 20 bytes expected");
@@ -222,6 +227,16 @@ export function memberSlotBytes(members: (string | Uint8Array)[]): Uint8Array {
 export function cosign2Message(stmtHash: Uint8Array, court: string, commitment: bigint, members: (string | Uint8Array)[], imageId: Uint8Array): Uint8Array {
   if (stmtHash.length !== 32 || imageId.length !== 32) throw new RangeError("cosign2: 32-byte hashes expected");
   return concat(COSIGN2_TAG, addr(court), stmtHash, u256(commitment), memberSlotBytes(members), imageId);
+}
+
+/**
+ * `"SETOFF/v1/cosign3" | court (20) | H(statement) | C (32) | members[8] (8 × 20) | imageId (32)` (§3.5, court v8): cosign2
+ * for NettingVerifierV3's eight member slots (293 bytes: a distinct tag and length, so no cosign2 or v4 co-signature is
+ * one). NettingVerifierV3 requires it from every listed member; court v8 requires the debtor's.
+ */
+export function cosign3Message(stmtHash: Uint8Array, court: string, commitment: bigint, members: (string | Uint8Array)[], imageId: Uint8Array): Uint8Array {
+  if (stmtHash.length !== 32 || imageId.length !== 32) throw new RangeError("cosign3: 32-byte hashes expected");
+  return concat(COSIGN3_TAG, addr(court), stmtHash, u256(commitment), memberSlotBytes(members, 8), imageId);
 }
 
 /** The co-signature of protocol v1 before court v4 (`"SETOFF/v1/cosign" | H(statement)`), still read for epochs 1–5. */
