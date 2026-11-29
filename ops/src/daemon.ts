@@ -129,7 +129,9 @@ async function proveOnChain(epoch: number) {
       return { ok: false, seconds, ...(window ? { window } : {}) };
     }
     const stageGas = (rec.stageTxs as { gasUsed: string }[]).reduce((s, x) => s + Number(x.gasUsed), 0);
-    const costQor = Math.round((before - (await balanceQor(relayer))) * 100) / 100;
+    // The relayer's balance difference; a top-up during the cycle makes it meaningless, so it is then not recorded.
+    const diff = Math.round((before - (await balanceQor(relayer))) * 100) / 100;
+    const costQor = diff > 0 ? diff : undefined;
     const res = {
       ok: true, seconds, provingSeconds: rec.provingSeconds, proofBytes: rec.proofBytes, commitment: rec.commitment,
       verifierVersion: rec.verifierVersion ?? 1, ...(rec.cosignatures ? { memberCosignatures: rec.cosignatures.length } : {}),
@@ -137,7 +139,7 @@ async function proveOnChain(epoch: number) {
       totalGas: stageGas + Number(rec.verifyGas), relayerQor: costQor, ...(window ? { window } : {}),
       ...(rec.refusedBeforeProof ? { refusedBeforeProof: rec.refusedBeforeProof.tx } : {}),
     };
-    log(`epoch ${epoch}: netting proven on chain in ${seconds} s (proving ${rec.provingSeconds} s), ${res.totalGas.toLocaleString("en-US")} gas, ${costQor} QOR, proveStaged ${rec.verifyTx}`);
+    log(`epoch ${epoch}: netting proven on chain in ${seconds} s (proving ${rec.provingSeconds} s), ${res.totalGas.toLocaleString("en-US")} gas, ${costQor ?? "n/a (relayer topped up during the cycle)"} QOR, proveStaged ${rec.verifyTx}`);
     return res;
   } catch (e) {
     log(`  ! epoch ${epoch}: netting proof step failed: ${(e as Error).message}`);
