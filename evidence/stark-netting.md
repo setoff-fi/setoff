@@ -1,4 +1,4 @@
-# Netting STARK (zkVM): anyone checks a confidential epoch's netting, signatures included
+# Netting STARK (zkVM): anyone checks a confidential epoch's netting (the published receipt: epoch 19, without the debtors' signatures)
 
 Protocol: [`docs/PROTOCOL.md`](../docs/PROTOCOL.md) §3.12 (this proof) and §3.13 (the on-chain netting STARK it
 composes with, [`stark-onchain.md`](stark-onchain.md)). Code: `prover/` (Rust: relation, RISC Zero guest, CLI, WASM
@@ -96,7 +96,7 @@ At the default segment size (2^20) r0vm used 6.5 GB, so every proof here uses 2^
 
 ```
 cd prover && cargo build --release        # builds the guest and the CLI; prints nothing new if up to date
-./target/release/setoff-stark image-id    # f11b9e32782afecc9ab4d1771d4f3a38a2123565f0ba06ad654201d6a2a84c6e (prover/IMAGE_ID)
+./target/release/setoff-stark image-id    # the image ID of this build (see below)
 cd ../ops
 npm run stark -- verify ../evidence/stark/epoch-19-nosig.json      # anyone, no key; STARK_VERIFIER=wasm for the WASM verifier
 npm run stark -- execute 19               # the operator (or a member): the relation without proving, cycle count and C
@@ -104,12 +104,21 @@ npm run stark -- prove 19 --no-signatures # the operator: a new receipt without 
 npm run stark -- prove 19                 # the operator: with the debtors' signatures checked inside (hours)
 ```
 
-The image ID depends on the guest's source and lock file (`prover/methods/guest/Cargo.lock`, committed) and the
-toolchain: RISC Zero Rust toolchain `1.97.0` installed by `rzup` (`rustc 1.97.0-dev`), `risc0-build 3.0.7`,
-`risc0-zkvm 3.1.0`, `cargo-risczero` / `r0vm 3.1.0`, built on macOS arm64 with `cargo build --release` in `prover/`. A
-Docker build (`RISC0_USE_DOCKER=1`) is the reproducible way and would give a different, machine-independent image ID;
-we did not use it (the machine had little free disk and memory during the work), so the published ID is that of our
-local build and a re-build on another machine may differ. `prover/host` has a test that the pinned ID is the build's.
+**Two image IDs, and which one this receipt names.** The image ID depends on the guest's source and lock file
+(`prover/methods/guest/Cargo.lock`, committed) and on the toolchain.
+
+- `f11b9e32782afecc9ab4d1771d4f3a38a2123565f0ba06ad654201d6a2a84c6e` (`prover/ONCHAIN_IMAGE_ID`): our first, local
+  build (macOS arm64, RISC Zero toolchain `1.97.0` from `rzup`, `risc0-build 3.0.7`, `risc0-zkvm 3.1.0`). It is the
+  image this receipt names, the image every deployed NettingVerifier (v1 to V4) pins, and the image the operator's
+  `netproof` and the members' cosign2/cosign3 sign. It cannot be rebuilt bit for bit on another machine.
+- `prover/IMAGE_ID` (`2c29daa6…`): the same guest built later in RISC Zero's pinned Docker image (`r0.1.97.0`), now the
+  default build for new receipts; `prover/reproduce-image-id.sh` rebuilds it from a clean copy and compares. No
+  deployed verifier pins it.
+
+So `npm run stark -- verify` (and the WASM verifier) accept this receipt because they accept the current build's ID and
+the earlier build `f11b9e32…` (`EARLIER_IMAGE_IDS` in `prover/host`), not because a fresh build reproduces
+`f11b9e32…`; a fresh build reproduces `IMAGE_ID`. `prover/host` tests that `ONCHAIN_IMAGE_ID` is accepted and that
+this receipt verifies under it.
 
 Tests: `cargo test --release -p setoff-netting --features mldsa` (11 relation tests on the shared vector, including the
 Poseidon commitment computed by core), `cargo test --release -p setoff-stark -- --ignored` (proves a small epoch for
@@ -126,4 +135,5 @@ real, verifies it, and refuses a forged journal and a wrong image; passed on 29 
 - The committed receipt does not include the debtors' signatures (above). With keys the guest proves them too, but
   proving is slow on a laptop CPU (≈ 15 M cycles per ML-DSA-87 verification, no Keccak accelerator for SHAKE), so
   receipts are made after the fact for the epochs listed here, not by the daemon.
-- The guest image ID comes from a local build (above), not a Docker reproducible build.
+- This receipt's image ID (`ONCHAIN_IMAGE_ID`) comes from a local build that cannot be reproduced bit for bit; the
+  reproducible Docker build (`IMAGE_ID`) is a different ID that no deployed verifier pins (above).

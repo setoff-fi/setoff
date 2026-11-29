@@ -54,7 +54,9 @@ that the refusal is on chain. The signed message of step 7 (hex) is in `key-rota
 
 ## What this does not show
 
-- No deployed court reads MemberKeys yet: court v8 (and v9) keep their own pins. The rotation is recorded and
+- No deployed court reads MemberKeys yet: courts v4 to v9 and NettingVerifiers V1 to V4 keep their own pins and refuse
+  a rotated key (`KeyChanged`); `npm run judge` checks that neither the live court's code nor its verifier's holds
+  MemberKeys' address. The rotation is recorded and
   verifiable; enforcing it in a court needs a court that calls `keyHashFor` / `verifyAt` (LIMITS.md §16).
 - The test account is not a member of setoff-1: no claim or lock of it exists to judge against either key.
 - `gasUsed` is reported by the chain as the gas limit's half for every transaction (1,500,000 of 3,000,000 for

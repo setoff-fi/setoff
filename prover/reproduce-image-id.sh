@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Rebuilds the netting guest from scratch in RISC Zero's pinned Docker image and compares its image ID with
-# prover/IMAGE_ID (the image every published receipt names). Needs Docker and cargo-risczero 3.1.0 (`rzup install
+# prover/IMAGE_ID (the Docker build, used for new receipts; the deployed verifiers and the epoch-19 receipt use the
+# earlier local build in prover/ONCHAIN_IMAGE_ID). Needs Docker and cargo-risczero 3.1.0 (`rzup install
 # cargo-risczero 3.1.0`); nothing else of the local toolchain enters the ELF.
 #
 #   prover/reproduce-image-id.sh            exit 0 iff the rebuilt image ID is prover/IMAGE_ID

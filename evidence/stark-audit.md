@@ -351,7 +351,7 @@ Every resolution above holds for v3, re-checked against the larger AIR:
 - **M-2, L-2, L-3, L-4**: unchanged contracts logic (statement signature, court checks its verifier, ProofProbeV3 with a
   22M floor, data-contract staging with `unstage`; v3 proofs are 17,925 words in 24 data contracts).
 - **L-1**: the figures do not depend on the trace length (same rate, queries and grinding): 128 / 128 classical after
-  the Keccak-256 cap, 85 / ≈ 72.7 in the QROM. The commit-phase list-decoding error at n = 2^17 stays below 2^−166.
+  the Keccak-256 cap, 85 / ≈ 72.7 for the quantum heuristic (classical halved). The commit-phase list-decoding error at n = 2^17 stays below 2^−166.
 - **I-4, I-5**: `count ≤ 64`, `C < p`, `|net| < 2^128` refused before hashing; seed tag `SETOFF/v3/stark-netting` and v3's
   parameter digest (60 columns, log trace 13, LDE 2^17, 9 layers, 64 slots, 8 members); every hard-coded constant of
   `NettingStarkV3.sol` recomputed in `core/test/stark-v3.test.ts`.
@@ -376,6 +376,7 @@ Every resolution above holds for v3, re-checked against the larger AIR:
 - **Domain separation across deployments (new).** The seed carries `block.chainid` and the verifier's own address
   (`address(this)` in the library), so a proof verifies at one address on one chain; Foundry
   `test_aProofIsForOneDeploymentOnly`.
-- **L-1, the figures.** 120 queries, 26 bits: 386 / ≈ 205 classically, 193 / ≈ 102.5 in the QROM before the cap; capped
-  by Keccak-256, 128 / 128 classically and 85 / 85 in the QROM: the proven quantum figure is now set by the hash, not
-  by FRI.
+- **L-1, the figures.** 120 queries, 26 bits: 386 / ≈ 205 classically, capped by Keccak-256 at 128 / 128. Against a
+  quantum adversary, a heuristic (the classical terms halved, 193 / ≈ 102.5), not a derived QROM bound, capped at ≈ 85
+  by BHT on Keccak-256: the quantum heuristic is now set by the hash, not by FRI. The binding of `C` is a separate cap
+  (I-2: Poseidon, ≈ 128 bits).
