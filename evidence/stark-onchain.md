@@ -1,5 +1,110 @@
 # A post-quantum STARK of Setoff's netting, verified on chain
 
+## Since epoch 29: every member attests C (NettingVerifierV2, court v7)
+
+**What the chain proves now.** For court v7's epochs, `NettingVerifierV2` marks a statement netting proven only if
+every member listed in the proof signed with its ML-DSA-87 key (checked with `pqcVerify` against the key pinned in the
+verifier) `"SETOFF/v1/cosign2" | court v7 | H(statement) | C | members[4] | imageId`, where `C` is the commitment the
+member recomputed itself from the obligations it opened and `members` the opening's trading members in order, the
+operator signed the statement, the plan is the deterministic netting of the proven nets, and the STARK verifies with
+the new parameters (80 queries, 26 bits). So the on-chain statement is: **the netting of the obligations that every
+member attested to with ML-DSA-87 is correct**. That is what "anyone can verify the netting" means, and nothing more:
+it does not show that the operator relayed every obligation or listed every trading member (inclusion, LIMITS §5),
+nor each obligation's debtor signature (members check those; the RISC Zero receipt of §3.12 binds C to
+`obligationsHash` and the plan off chain, for epoch 19).
+
+| Contract | Address | Deploy tx | Gas |
+|---|---|---|---|
+| NettingVerifierV2 (20,958 bytes; names court v7) | `0xa1dda7ed9f0a4af7b1c42f59e11c0e082321b733` | `0x2a36bd10afdaeb3927931ba8811c75b2f012ebbeca63b24a9c86f2cefa94dc31` | 4,690,406 |
+| ClearingCourt v7 (15,373 bytes; `firstEpoch` 29; watchtowers `watchtower-3`, `watchtower-4`, `watchtower`, quorum 2) | `0x815ccb6498c58b9ef67ea8bec1a542cd9ded1a37` | `0x982a6d0e9957eb397b3ea6cfa68bab12ae69f5efe3060f3a502dc0237fce8026` | 3,806,951 |
+| ProofProbeV2 (1,996 bytes) | `0x7ebb1a18c9af5a2b34c7a21a55d75041ce8089f6` | `0xf8eef9d2d9210a0af8b33420f4c5eb26027d5a0f83647bd01b5e77c8ce05506b` | 1,000,000 (minimum charge) |
+| Bond 300 QOR; margins 40 QOR each | court v7 | `0x2b991744…86ea`; member-a `0x58f7ae3d…fbe3`, member-b `0xc6ae0494…246c`, member-c `0x4754b805…df20` | |
+
+The verifier's constructor takes the court's address (predicted from the relayer's nonce, the court being created in
+the next transaction); the court's constructor checks that the verifier names it and has its operator, chain and
+rollup (it would revert `VerifierNamesAnotherCourt` / `VerifierConfigMismatch`). Both are immutable. `npm run
+bytecode`: ✓ ClearingCourt (v7), ✓ NettingVerifierV2, ✓ ProofProbeV2 match the source (and v1's NettingVerifier and
+ProofProbe still match theirs). The relayer's EVM window was re-scoped to 16 targets, the maximum the chain allows:
+every contract in `deployments/` except the retired court v1, which the relayer never calls.
+
+**Confidential epoch 29, end to end through the new path** (6 obligations; opened 10:50 UTC, run between two daemon
+cycles with the same tools the daemon calls):
+
+| Step | Transaction | Gas / size | Result |
+|---|---|---|---|
+| statement | `47D86C5E56C5DC1FF7BABED38455CD17792FDCF1A5B1EF4E7E2EEB89D776CCE9` | 4,820 B post | operator-signed |
+| the operator announces C (kind 11) | `9C57E43ECB44F618679949BD3501B4374B718DBBC5F8136FC293C3AF854ABFF0` | 4,746 B | `C = 0x02dc9920…cc1d` |
+| member-a cosign2 (kind 10), C recomputed by member-a, equal to the operator's | `E760E207F9B62B2FE5FD836502C73AC869C8D1B622FD5FD3C8482CC88527CA17` | 4,828 B | |
+| member-b cosign2 | `8B5B7F3F150CF1CA07E3331DF05C72AF8ACFF45097F22DC8F1A017A3F486BB3A` | 4,828 B | |
+| member-c cosign2 | `1B3A408D46812E0E846F6BA876979FB157033CFBC3902FC00379E4DB5E325BFB` | 4,828 B | |
+| court v7 `lock`, payment 0, before the proof (an `eth_call` returned `NettingNotProven` first) | `0x7938816dc2ddfd3bc024515b1c9304d869925aad963d726f9e89361b84dbc6d5` | 300,000 (minimum charge) | **reverted** |
+| stage the proof: 9 transactions of two data contracts (767 words each) | `0xdf420209…7147` … `0x46257f46…39b0` | 93,559,802 | 18 data contracts, 13,163 words |
+| **`proveStaged`: STARK v2 + the operator's statement signature + 3 members' cosign2** (block 10965259) | **`0x3d2569bb1c3dac6c4bd12d07b8e79f05428947fd24b6f3d9c29133b9c31c7146`** | 13,000,000 charged (the minimum, half the 26M limit; ≈ 11.7M executed, below) | **statement `0x73c2748c…5157` netting proven** |
+| **court v7 `lock`, payment 0** (debtor's cosign2 from the verifier's record) | **`0x64b30aafd4701221e2e891f38d7d2752488ff1dfc23b29c128124d62c3d62ead`** | 572,122 | `MarginLocked` |
+| court v7 `lock`, payment 1 | `0xdb98d3ae5c77f7a3dd622d7720578cb23027afc751ff5c747b67103b8a71cb76` | 534,710 | `MarginLocked` |
+
+Timings: proving 22.4 s (TypeScript; 7 s of it the 26-bit proof of work on worker threads), the whole proof step
+(prove, refusal, 9 staging transactions, `proveStaged`) 60 s, the epoch from opening to batch 6.5 min. Record:
+[`evidence/stark/onchain-epoch-29.json`](stark/onchain-epoch-29.json). The Python verifier
+(`python3 tools/stark_verify.py 29`) rebuilds the proof from the staging calldata, re-verifies the STARK and checks the
+operator's and all three members' ML-DSA-87 signatures against the keys the verifier pinned: ✓.
+
+**Gas.** In Foundry (`NettingVerifierV2.t.sol`, the precompile mocked): STARK verification ≈ 10M, `proveStaged`
+11,079,648 with three members, staging 121M (the chain charged 93.6M). One ML-DSA-87 `pqcVerify` with its `keyOf`
+costs about 150k more on chain than the mock (court v7's `lock`, which does two, is 572,122 on chain against 275,097
+in Foundry), so `proveStaged` executes ≈ 11.1M + 4 × 0.15M ≈ 11.7M, well under the 30M per-transaction cap: the
+signatures (4 × 4,627 bytes of calldata) do not need staging. Per epoch: 106.6M gas charged (v1: 156.4M), because the
+proof now goes up as code (≈ 7k gas per word) instead of storage (≈ 23k).
+
+**Soundness on chain: a malicious prover's proof, refused with `InvalidProof`.** `npm run stark:malicious` builds
+`core/scripts/stark-malicious-vector.ts`'s proof on the v2 parameters for the real members: the nets move 1 uqor from
+member-a to member-b, the trace violates exactly one rule (the final per-member sums), and the prover commits to the
+low-degree part of the composition, so every root, opening, FRI layer and the proof of work are consistent. The
+statement (drill epoch 1,000,000, never posted to the inbox) has the forged plan, the operator signs it and **all three
+members sign cosign2**, the worst case. Every check before the STARK passes; the STARK refuses it.
+
+| Step | Transaction | Gas | Result |
+|---|---|---|---|
+| stage the malicious proof through the probe, 9 transactions | `0xadccd54c…9da7` … `0x13dab0f7…c584` | 93,709,699 | stored |
+| **`ProofProbeV2.probe` → `proveStaged`** (block 10965408) | **`0xa3681998aec8df024ab5658984b872de81dac4efbccdd4716625b02da11fc332`** | 14,500,000 (minimum charge; 28,675,425 passed to the verifier) | **`ProveRefused(selector 0x09bde339 = InvalidProof)`** |
+
+`npm run proof:check` asserts the selector (claim C76), and `tools/stark_verify.py --all` re-checks the same calldata
+and rejects it too (out-of-domain check). Record: [`evidence/stark/onchain-malicious-v2.json`](stark/onchain-malicious-v2.json).
+
+**Security of the v2 parameters** (`securityOf` in `core/src/stark/stark.ts`, tested):
+
+| | Classical | Quantum (QROM) |
+|---|---|---|
+| Field, AIR, FRI shape | as v1: Stark252, 2048 × 40 trace, blowup 8, LDE 32768, 7 layers, remainder < 32 | |
+| Queries / proof of work | 80 / 26 bits | |
+| Conjectured (ethSTARK): 80·3 + 26 | **266 bits** | **133 bits** (Fiat–Shamir in the QROM loses a square: Chiesa–Manohar–Spooner) |
+| Proven (BCIKS20 to the Johnson radius, m = 100: 1.4928 bits per query): 80·1.4928 + 26 | **≈ 145 bits** | **≈ 72.7 bits** |
+| Keccak-256 collision resistance (Merkle trees, transcript) | 128 bits | ≈ 85 bits (BHT, needs 2^85 quantum memory) |
+| **Overall, capped by the hash** | **128 conjectured / 128 proven** | **85 conjectured / 72.7 proven** |
+| v1 for comparison (36 queries, 22 bits) | 128 (130 uncapped) / ≈ 75.7 | 65 / ≈ 37.8 |
+| Commit-phase list-decoding error | < 2^−170 | |
+| Zero knowledge | 2·80 + 2 = 162 evaluations per column ≤ 1024 random rows | |
+| Transcript | seed tag `SETOFF/v2/stark-netting` and a keccak digest of every fixed parameter: no v1 transcript is a v2 one | |
+
+The bounds are for the protocol as specified; the code is ours, tested, and reviewed internally
+([`evidence/stark-audit.md`](stark-audit.md): findings and what each fix is), not externally audited.
+
+**Tests.** `contracts/test/NettingVerifierV2.t.sol` (25 tests, on `test/vectors/stark-v2.json` from the TypeScript
+prover): accepts the proof with every member's cosign2; refuses a missing member signature
+(`MissingMemberSignature`), a forged one, one over another C, another image, another court, the v4 co-signature form,
+and a signature in an unused slot; a rotated member key (`KeyChanged`); a netproof signature in place of the
+statement signature; the H-1 relabelling (`stark-relabel-v2.json`: same C, a valid STARK, refused because the members
+signed the real order); the malicious prover with everyone signing (`InvalidProof`, also through ProofProbeV2, which
+refuses to run under 20M gas); 14 tampered regions and a fuzzed word; out-of-range public inputs; staging into data
+contracts, per uploader, `unstage`; court v7 refusing `lock` before the proof, refusing the v4 form and a relabelled
+cosign2 after it, then locking and claiming; court v7's constructor refusing a verifier that names another court or
+has another operator or rollup. `core/test/cosign2.test.ts`: exact cosign2 bytes, the post round trip, replay reading
+cosign2 with its C and members and refusing a wrong key, an unknown court, a changed C or relabelled slots.
+`core/test/stark-air.test.ts`: v1 and v2 vectors verify under their own parameters only, both malicious vectors fail,
+the v2 figures, seed tag, parameter digest and every constant of `NettingStarkV2.sol` recomputed.
+
+## Court v6 and NettingVerifier v1 (epochs 19–28)
+
 **What happened.** For confidential epoch 19 (8 obligations, 3 trading members, epoch keys sealed in
 hybrid ML-KEM-1024 + X25519), the operator generated a zero-knowledge STARK of the netting with the TypeScript prover
 (`core/src/stark/`), and `NettingVerifier` on `qorechain-diana` (EVM chain 9800) verified it in Solidity and marked the
@@ -110,7 +215,7 @@ of relayer fees. The whole cycle took 9.1 min (before: about 7). Per-epoch recor
 and the `nettingProof` field of each line of `evidence/operations.jsonl`. The daemon re-opens the relayer's scoped EVM
 window (same targets) when fewer than 40 transactions, 3,000 blocks or 300 QOR remain.
 
-## What is proven on chain, exactly
+## What v1 proves on chain, exactly
 
 `NettingVerifier.proveStaged` accepted only because all of the following hold:
 
@@ -128,7 +233,7 @@ window (same targets) when fewer than 40 transactions, 3,000 blocks or 300 QOR r
    `pqcVerify` against the operator key pinned at deployment, `imageId` being the RISC Zero guest (`prover/IMAGE_ID`)
    pinned at deployment too.
 
-## What is not proven on chain
+## What v1 does not prove on chain
 
 - **That `C` commits to the real, signed obligations.** The chain proves that *some* at most 16 well-formed
   obligations committed to by `C` net to the public plan. The AIR does not compute SHA-256 or ML-DSA-87, so it cannot tie
@@ -155,7 +260,7 @@ the guest does when given the keys, at ≈ 19× the proving time.
 - **Earlier courts**: courts v2–v5 (epochs 1–24) predate the proof and accept `lock`/`claim` without it; court v6
   (from epoch 25) requires it.
 
-## Security
+## Security of v1
 
 | | |
 |---|---|
