@@ -17,7 +17,7 @@
 **In plain words.** Payment companies that owe each other money every day record each debt as an encrypted note that
 only the companies in that clearing round can read. Once per round they pay only the difference, on a public ledger,
 and anyone can check on chain that those few payments are exactly what the notes add up to, without seeing a single
-note. Every signature is post-quantum, and every encryption uses ML-KEM-1024 (combined with classical X25519
+note. Every signature the protocol checks is post-quantum (QoreChain's native transactions are hybrid, and the EVM relayer that only carries data signs classically), and every encryption uses ML-KEM-1024 (combined with classical X25519
 since epoch 19).
 
 **How it works, each term defined once:**
@@ -53,7 +53,7 @@ bound ([derivation](docs/SECURITY.md)).
 
 ```bash
 git clone https://github.com/setoff-fi/setoff && cd setoff && npm ci
-cd ops && npm run judge        # the six requirements, PASS/FAIL each, in under a minute
+cd ops && npm run judge        # the six requirements, PASS/FAIL each, in about a minute
 ```
 
 More checks, all keyless
@@ -144,7 +144,7 @@ Every count below is generated, never typed: values in [`docs/numbers.json`](doc
 
 <!-- numbers:start -->
 
-Measured at native height 10,978,649 (EVM block 10,978,649), 2026-11-29 16:22 UTC, by `npm run docs:numbers`; repo numbers re-counted by `npm run docs:check` in CI.
+Measured at native height 10,978,894 (EVM block 10,978,894), 2026-11-29 16:28 UTC, by `npm run docs:numbers`; repo numbers re-counted by `npm run docs:check` in CI.
 
 | What | Value |
 |---|---|
@@ -152,7 +152,7 @@ Measured at native height 10,978,649 (EVM block 10,978,649), 2026-11-29 16:22 UT
 | AnchorVerifier (Solidity, `pqcVerify`) | 69 `setoff-1` anchors recorded (`0xfb592327…`) |
 | AnchorRegistry (any rollup) | 41 anchors of 16 rollups recorded; 35 (14 rollups) attested final by a watchtower quorum |
 | Netting proven on chain (every `NettingVerifier`) | 20 statements (epochs not proven: 1–18, 21–23, 30, 32, 38): V1 epochs 19, 20, 24, 25, 26, 27, 28; V2 epochs 29, 31, 33, 34; V3 epochs 35, 36; V4 epochs 37, 39, 40, 41, 42; V5 epochs 43, 44 ([evidence](evidence/stark-onchain.md)) |
-| Epochs opened | 44 (latest 44): 26 demo (readable with the published observer key), 18 confidential |
+| Epochs opened | 45 (latest 45): 26 demo (readable with the published observer key), 19 confidential |
 | Daemon cycles logged | 26 in [`evidence/operations.jsonl`](evidence/operations.jsonl) (epochs 8–41) |
 | Withdrawals executed on L1 | 32 `MsgExecuteWithdrawal` for `setoff-1` |
 | ClearingCourt v10 (live) | `lock`/`claim` only for netting-proven statements; bond 300 QOR; margins member-a 40, member-b 40, member-c 40, member-d 20, member-e 20, member-f 20 QOR (total 300 QOR); 2-of-4 watchtowers; `firstEpoch` 43 |

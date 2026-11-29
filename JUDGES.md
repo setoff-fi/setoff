@@ -4,7 +4,7 @@
 that only the companies of that clearing round (an **epoch**) can read. Only the net amounts are paid, and a contract
 on QoreChain's EVM checks a STARK (hash-based, no trusted setup, revealing nothing about the notes) that those payments
 are the netting of the notes, **and checks, note by note, the debtor's ML-DSA-87 signature on it**, without seeing it.
-Every signature is post-quantum (ML-DSA-87); every encryption uses ML-KEM-1024 (with X25519 since epoch 19).
+Every signature the protocol checks is post-quantum (ML-DSA-87; native transactions carry a hybrid secp256k1 + ML-DSA signature, and the EVM relayer that only carries data signs classically); every encryption uses ML-KEM-1024 (with X25519 since epoch 19).
 Terms: `C` is one salted Poseidon hash committing to the epoch's obligations; each obligation also has a **leaf** `L`
 (a salted Poseidon hash of it) that its debtor signs; the **statement** is the operator's signed list of net payments.
 

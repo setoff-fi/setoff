@@ -26,9 +26,9 @@
     }
   },
   "chain": {
-    "nativeHeight": 10978649,
-    "evmBlock": 10978649,
-    "at": "2026-11-29 16:22 UTC",
+    "nativeHeight": 10978894,
+    "evmBlock": 10978894,
+    "at": "2026-11-29 16:28 UTC",
     "rollup": {
       "batches": 71,
       "finalized": 71,
@@ -45,10 +45,10 @@
       "finalRollups": 14
     },
     "epochs": {
-      "total": 44,
+      "total": 45,
       "demo": 26,
-      "confidential": 18,
-      "latest": 44,
+      "confidential": 19,
+      "latest": 45,
       "demoList": [
         2,
         3,

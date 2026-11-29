@@ -151,7 +151,7 @@ await check("3. Verified settlement receipt", "C41, C46", async () => {
   const bad = await verifyReceiptPruneSafe(tampered);
   must(!bad.valid, "the tampered receipt verified");
   const n = (await evm.readContract({ address: dep.anchorVerifier.address, abi: [{ type: "function", name: "recordedCount", inputs: [], outputs: [{ type: "uint64" }], stateMutability: "view" }], functionName: "recordedCount" })) as bigint;
-  return `batch 0 receipt ${Object.values(ok.checks).filter(Boolean).length}/${Object.keys(ok.checks).length} checks${ok.pruned ? " (record pruned, root from the anchor)" : ""}; tampered copy refused; ${n} anchors recorded in Solidity after pqcVerify`;
+  return `batch 0 receipt ${Object.values(ok.checks).filter(Boolean).length}/${Object.keys(ok.checks).length} checks${ok.pruned ? " (record pruned, root from the anchor)" : ""}; tampered copy refused; ${n} anchors also recorded in Solidity (AnchorVerifier, after pqcVerify; it records behind the chain, so the newest anchors may not be recorded yet)`;
 });
 
 await check("4. Watchtower", "C17", async () => {
