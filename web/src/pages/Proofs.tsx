@@ -7,9 +7,9 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { bytesToHex, decodeStatement, hexToBytes, qorAddress, sha256 } from "@setoff/core";
 import { keccak256 } from "viem";
 import { evidenceUrl, REPO, TESTNET_EVM_RPC } from "../config.ts";
-import { useChain } from "../data.tsx";
+import { recordedThenLive, useChain, type Freshness } from "../data.tsx";
 import { pqcKey } from "../chain.ts";
-import { dataSource } from "../net.ts";
+import { dataSource, type Source } from "../net.ts";
 import { qor, shortHash, who } from "../format.ts";
 import { routeParam } from "../tour.ts";
 import { PROVED, fetchBundle, verifyInBrowser, type BrowserStarkVerdict } from "../stark.ts";
@@ -21,7 +21,7 @@ import { CHECKS, FLIPS, flipOneByte, type CheckEvent, type CheckId, type FlipTar
 import { confidentialOf, courtRefusals, type CourtRefusal } from "../stark-facts.ts";
 import { DEPLOYED_COURTS, DEPLOYED_VERIFIERS, courtByAddress, cosignFormOf } from "../deployment.ts";
 import type { WorkerMessage } from "../stark-worker.ts";
-import { Check, ErrorNote, Hash, Section } from "../ui.tsx";
+import { Check, ErrorNote, FreshnessBadge, Hash, Section } from "../ui.tsx";
 import { DEMO_READER } from "../demo-reader.ts";
 import { epochRanges, unproven } from "../landing.ts";
 import numbers from "../../../docs/numbers.json";
@@ -112,19 +112,29 @@ interface Data {
 function useProofs() {
   const [data, setData] = useState<Data>();
   const [error, setError] = useState<string>();
+  const [freshness, setFreshness] = useState<Freshness>();
+  const shown = useRef(false);
   const load = useCallback(async () => {
     setError(undefined);
-    try {
-      const [epochs, probes] = [await readProvenEpochs(), await readProbeRefusals()];
+    const read = async (source: Source): Promise<Data> => {
+      const [epochs, probes] = [await readProvenEpochs(source), await readProbeRefusals(source)];
       const courts: Recorded[] = [];
-      for (const r of courtRefusals()) courts.push({ ...r, receipt: await receiptSummary(r.tx) });
-      setData({ epochs, probes, courts });
+      for (const r of courtRefusals()) courts.push({ ...r, receipt: await receiptSummary(r.tx, source) });
+      return { epochs, probes, courts };
+    };
+    try {
+      // The recording shipped with the page first (instant), then the chain in the background.
+      await recordedThenLive(read, (d, f) => {
+        shown.current = true;
+        setData(d);
+        setFreshness(f);
+      }, !shown.current);
     } catch (e) {
       setError((e as Error).message);
     }
   }, []);
   useEffect(() => void load(), [load]);
-  return { data, error, reload: load };
+  return { data, error, reload: load, freshness };
 }
 
 /** "16 are, up to epoch 40; epochs 1–18 predate the first verifier, and 21–23, 30, 32, 38 have no proof". */
@@ -574,7 +584,7 @@ function Composition({ e19, onVerify }: { e19?: ProvenEpoch; onVerify: () => voi
 // ---------------------------------------------------------------- page
 
 export function Proofs() {
-  const { data, error, reload } = useProofs();
+  const { data, error, reload, freshness } = useProofs();
   const { outsider } = useChain();
   const deepEpoch = Number(routeParam(window.location.hash, "epoch"));
   const deepVerify = routeParam(window.location.hash, "verify") === "1";
@@ -617,10 +627,11 @@ export function Proofs() {
           netting of the obligations every member attested to is correct. Since epoch 43 (NettingVerifierV5, court v10) the
           chain also checks each obligation's debtor ML-DSA-87 signature, over the obligation's leaf the STARK proves,
           under the key MemberKeys assigns for the epoch; before, members checked those. It does not show that the operator
-          relayed every obligation it was given. Security of the live verifier (NettingVerifierV5, as V4): about 125 bits against a classical
-          computer, set by the commitment C (one 251-bit field element); about 83.6 bits against a quantum computer, a
-          heuristic, not a proven bound.{" "}
-          <a href={`${REPO}/blob/main/docs/SECURITY.md`} target="_blank" rel="noreferrer">
+          relayed every obligation it was given. Security of the live verifier, NettingVerifierV5: about 125.5 bits against a classical
+          computer (the minimum of 205.1 for the STARK, 128 for Keccak, 125.5 for the commitment C and 125.5 for each
+          obligation's leaf, one 251-bit field element each); about 83.6 bits against a quantum computer, a heuristic, not a
+          proven bound.{" "}
+          <a href={`${REPO}/blob/main/docs/SECURITY.md#nettingverifierv5-the-live-verifier-term-by-term`} target="_blank" rel="noreferrer">
             Derivation
           </a>
           {" · "}
@@ -630,6 +641,7 @@ export function Proofs() {
         </p>
       </header>
 
+      <FreshnessBadge f={freshness} error={error} />
       {error && !data && <ErrorNote message={error} onRetry={() => void reload()} />}
 
       <Section title="Verify this proof in your browser" id="verifier">

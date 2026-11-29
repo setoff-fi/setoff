@@ -44,7 +44,7 @@ function useRoute(): string {
 }
 
 function Masthead({ route }: { route: string }) {
-  const { snapshot, updatedAt, error } = useChain();
+  const { snapshot, updatedAt, error, freshness } = useChain();
   const [, force] = useState(0);
   const [recordedAt, setRecordedAt] = useState<string>();
   // When the node keeps refusing live reads (rate limit), some answers come from the recording shipped with the page.
@@ -81,8 +81,13 @@ function Masthead({ route }: { route: string }) {
               setoff-1 on qorechain-diana, inbox {snapshot.inbox.headSequence}, block {snapshot.height.toLocaleString()}
               {dataSource() === "snapshot" ? (
                 <span className="muted">, recorded {recordedAt ? relative(recordedAt) : ""} (static copy)</span>
+              ) : freshness?.source === "recorded" ? (
+                <span className="muted" data-freshness="recorded">
+                  , snapshot from {freshness.recordedAt ? relative(freshness.recordedAt) : "the recording"}
+                  {freshness.pending && !error ? ", reading live…" : error ? "; the live read failed" : ""}
+                </span>
               ) : (
-                updatedAt && <span className="muted">, read {relative(new Date(updatedAt).toISOString())}</span>
+                updatedAt && <span className="muted" data-freshness="live">, live, read {relative(new Date(updatedAt).toISOString())}</span>
               )}
               {dataSource() !== "snapshot" && fallbackAt && fallbackActive() && (
                 <span className="muted" role="status">

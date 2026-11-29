@@ -2,22 +2,30 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { readCourts, type CourtInfo, type CourtState } from "../court.ts";
 import { countdown, hashKey, weiToUqor, type ClaimRow } from "../courtModel.ts";
 import { explorerAddress, POLL_MS } from "../config.ts";
-import { useChain } from "../data.tsx";
+import { recordedThenLive, useChain, type Freshness } from "../data.tsx";
+import type { Source } from "../net.ts";
 import { timeLabel } from "../format.ts";
-import { Amount, ErrorNote, Hash, Loading, Section, TxLink, Who } from "../ui.tsx";
+import { Amount, ErrorNote, FreshnessBadge, Hash, Loading, Section, TxLink, Who } from "../ui.tsx";
 
 type Courts = { info: CourtInfo; state?: CourtState; error?: string }[];
 
 function useCourts() {
-  const [state, set] = useState<{ courts?: Courts; error?: string; loading: boolean }>({ loading: true });
+  const [state, set] = useState<{ courts?: Courts; error?: string; loading: boolean; freshness?: Freshness }>({ loading: true });
   const busy = useRef(false);
+  const shown = useRef(false);
   const load = useCallback(async () => {
     if (busy.current) return;
     busy.current = true;
     try {
-      const courts = await readCourts();
-      if (courts.every((c) => !c.state)) throw new Error(courts[0].error ?? "no court answered");
-      set({ courts, loading: false });
+      const read = async (source: Source) => {
+        const courts = await readCourts(undefined, source);
+        if (courts.every((c) => !c.state)) throw new Error(courts[0].error ?? "no court answered");
+        return courts;
+      };
+      await recordedThenLive(read, (courts, freshness) => {
+        shown.current = true;
+        set({ courts, loading: false, freshness });
+      }, !shown.current);
     } catch (e) {
       set((p) => ({ ...p, loading: false, error: (e as Error).message }));
     } finally {
@@ -295,7 +303,7 @@ function ContractLink({ address }: { address: string }) {
 }
 
 export function Court() {
-  const { courts, error, loading, reload } = useCourts();
+  const { courts, error, loading, reload, freshness } = useCourts();
   const { outsider } = useChain();
   const now = useNow();
   const statementSeq = (h: string) => {
@@ -310,11 +318,14 @@ export function Court() {
       <header className="page-head">
         <h1>The ClearingCourt</h1>
         <p className="lede">
-          Margin for every member and a bond for the operator, held on the QoreChain EVM lane. Margin and bond move only
-          with ML-DSA-87 signatures that the contract checks itself with the <code>pqcVerify</code> precompile, against the
-          keys <code>pqcKeyStatus</code> reads from the chain. The relayer that submits the transactions only carries them: no
-          classical key can move a single QOR.
+          Margin for every member and a bond for the operator, held on the QoreChain EVM lane. Margin and bond leave the
+          court only on ML-DSA-87 signatures that the contract checks itself with the <code>pqcVerify</code> precompile,
+          against keys registered on the chain (<code>pqcKeyStatus</code>; from court v10, the key <code>MemberKeys</code>{" "}
+          assigns for the epoch). The EVM relayer that submits these transactions signs classically (secp256k1): it cannot
+          take margin or bond out of the court, but it funds the members' margins and holds the watchtowers' bond QOR
+          between the native transfer and the bond call, so QOR in transit does sit behind a classical key.
         </p>
+        <FreshnessBadge f={freshness} error={error} />
       </header>
 
       {loading && !courts && <Loading what="the ClearingCourt" />}

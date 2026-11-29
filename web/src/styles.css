@@ -61,6 +61,12 @@ button.ghost:hover, .copy:hover { background: var(--sheet); color: var(--open); 
 .pulse { width: 8px; height: 8px; border-radius: 50%; background: var(--open); box-shadow: 0 0 0 0 rgba(30, 90, 67, 0.5); animation: pulse 2.4s infinite; }
 .pulse.down { background: var(--warn); animation: none; }
 @keyframes pulse { 0% { box-shadow: 0 0 0 0 rgba(30, 90, 67, 0.45); } 70% { box-shadow: 0 0 0 7px rgba(30, 90, 67, 0); } 100% { box-shadow: 0 0 0 0 rgba(30, 90, 67, 0); } }
+/* Where a page's data came from: the recording shipped with the page (amber), then the chain (green). */
+.freshness { display: inline-flex; align-items: center; gap: 6px; font-size: 0.8rem; color: var(--ink); white-space: nowrap; }
+.freshness-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--open); }
+.freshness.recorded .freshness-dot { background: var(--warn); }
+.freshness.pending .freshness-dot { animation: pulse 1.6s infinite; }
+@media (prefers-reduced-motion: reduce) { .freshness.pending .freshness-dot { animation: none; } }
 .masthead nav ul { list-style: none; display: flex; gap: 4px; margin: 0 auto; overflow-x: auto; }
 .masthead nav a { display: block; padding: 8px 12px 9px; text-decoration: none; font-weight: 500; font-size: 0.95rem; border-bottom: 3px solid transparent; margin-bottom: -3px; white-space: nowrap; }
 .masthead nav a[aria-current="page"] { border-bottom-color: var(--seal); }

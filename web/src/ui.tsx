@@ -1,6 +1,26 @@
 import { useState, type ReactNode } from "react";
 import { evmReceiptCurl, explorerAddress, explorerTx } from "./config.ts";
-import { bytesLabel, qor, shortHash, who } from "./format.ts";
+import { bytesLabel, qor, relative, shortHash, who } from "./format.ts";
+import type { Freshness } from "./data.tsx";
+import { dataSource } from "./net.ts";
+
+/**
+ * Where the page's data came from: "Snapshot from 3 min ago, reading live…" while the live read runs behind the
+ * recording shipped with the page, then "Live". `data-freshness` carries the source for tests.
+ */
+export function FreshnessBadge({ f, error }: { f?: Freshness; error?: string }) {
+  if (!f) return null;
+  const recorded = f.source === "recorded";
+  const busy = !!f.pending && !error;
+  const when = f.recordedAt ? relative(f.recordedAt) : "";
+  const text = !recorded ? "Live" : `Snapshot${when ? ` from ${when}` : ""}${busy ? (dataSource() === "snapshot" ? ", re-checking every signature…" : ", reading live…") : error ? "; the live read failed" : ""}`;
+  return (
+    <span className={`freshness ${recorded ? "recorded" : "live"}${busy ? " pending" : ""}`} data-freshness={f.source} role="status">
+      <span className="freshness-dot" aria-hidden="true" />
+      {text}
+    </span>
+  );
+}
 
 export function TxLink({ hash }: { hash: string }) {
   const [copied, setCopied] = useState<string>();
