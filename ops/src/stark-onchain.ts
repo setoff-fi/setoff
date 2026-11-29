@@ -69,7 +69,7 @@ const CHUNK = COSIGNED ? 1534 : 1200; // v2/v3: two data contracts of 767 words 
  */
 const stageGas = (words: number) => BigInt((COSIGNED ? 10_000 : 23_000) * words + (COSIGNED ? 600_000 : 400_000));
 /** v3's proveStaged executes ≈ 17.7M with 8 members (Foundry 16.3M + ≈ 0.15M per pqcVerify on chain). */
-const PROVE_GAS = V3 ? 28_000_000n : V2 ? 26_000_000n : 30_000_000n;
+const PROVE_GAS = V4 ? 30_000_000n : V3 ? 28_000_000n : V2 ? 26_000_000n : 30_000_000n; // v4: 120 queries, ≈ 25M
 /** In the tampered run: trace value 12 of the first query (Q0 + 12; Q0 = 123 in v1/v2, 165 in v3). */
 const Q0 = 2 + domainOf(params).FRI_LAYERS + 2 * domainOf(params).air.WIDTH + 1 + 32 + 1;
 const TAMPERED_WORD = Q0 + 12 + (V4 ? 1 : 0); // v4: the leaf salt comes first
@@ -231,7 +231,7 @@ if (!dry) {
       log(`  staged tampered words ${i}..${Math.min(i + PROBE_CHUNK, bad.length)} ${s1.tx} (gas ${s1.gasUsed})`);
       badStages.push(s1);
     }
-    const t = await send(probe, proveArgs(badId), "probe", probeAbi, COSIGNED ? 29_000_000n : PROVE_GAS);
+    const t = await send(probe, proveArgs(badId), "probe", probeAbi, V4 ? 30_000_000n : COSIGNED ? 29_000_000n : PROVE_GAS);
     const rc = await pub.getTransactionReceipt({ hash: t.tx });
     const refused = rc.logs.map((l) => { try { return decodeEventLog({ abi: probeAbi as never, data: l.data, topics: l.topics }); } catch { return undefined; } })
       .find((d) => d?.eventName === "ProveRefused") as { args: { selector: Hex } } | undefined;
