@@ -84,6 +84,8 @@ export interface StarkBundle {
 export interface JournalCheck {
   ok: boolean;
   checks: Record<string, boolean>;
+  /** The debtors' ML-DSA-87 signatures were checked inside the proof (journal flag 1). */
+  signatures?: boolean;
 }
 
 /**
@@ -94,14 +96,17 @@ export function checkStarkJournal(
   journal: StarkJournal,
   pub: { opening: Uint8Array; statement: Uint8Array; parties: string[]; keys: Uint8Array[] },
 ): JournalCheck {
+  const signatures = (journal.flags & STARK_FLAG_SIGNATURES) !== 0;
   const checks: Record<string, boolean> = {
     "journal version 2": journal.version === STARK_JOURNAL_VERSION,
-    "debtor signatures checked inside the proof": (journal.flags & STARK_FLAG_SIGNATURES) !== 0,
     "proof is about this epoch's signed opening": equalBytes(journal.openingHash, sha256(pub.opening)),
     "proof is about the operator's signed statement": equalBytes(journal.statementHash, sha256(pub.statement)),
-    "signatures were checked against the parties' registered keys": equalBytes(journal.keysHash, starkKeysHash(pub.parties, pub.keys)),
   };
-  return { ok: Object.values(checks).every(Boolean), checks };
+  // A receipt made without the parties' keys proves everything but the debtors' signatures (flag 1 clear, keys hash
+  // H("")): it is still valid, and says so; members and watchtowers check the signatures as before.
+  if (signatures) checks["debtor signatures checked inside the proof, against the parties' registered keys"] = equalBytes(journal.keysHash, starkKeysHash(pub.parties, pub.keys));
+  else checks["no signature claim (keys hash is H(\"\"))"] = equalBytes(journal.keysHash, sha256(new Uint8Array()));
+  return { ok: Object.values(checks).every(Boolean), checks, signatures };
 }
 
 // ---------- proof commitment (post kind 9) ----------

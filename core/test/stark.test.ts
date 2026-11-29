@@ -36,6 +36,11 @@ test("stark journal is checked against the public opening, statement and keys", 
   assert.equal(checkStarkJournal(j, { ...pub, statement: h(v.lyingStatement) }).ok, false);
   assert.equal(checkStarkJournal(j, { ...pub, opening: h(v.opening).slice(0, -1) }).ok, false);
   assert.equal(checkStarkJournal(j, { ...pub, keys: [...pub.keys].reverse() }).ok, false);
+  // Clearing the signature flag without clearing the keys hash is refused; a receipt without keys is valid but says so.
   assert.equal(checkStarkJournal({ ...j, flags: 0 }, pub).ok, false);
+  const noSigs = checkStarkJournal({ ...j, flags: 2, keysHash: sha256(new Uint8Array()) }, pub);
+  assert.equal(noSigs.ok, true);
+  assert.equal(noSigs.signatures, false);
+  assert.equal(checkStarkJournal(j, pub).signatures, true);
   assert.throws(() => decodeStarkJournal(h(v.journal).slice(0, -1)));
 });
