@@ -1,9 +1,8 @@
-import { readFileSync } from "node:fs";
+import { readFileSync, readdirSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { CYCLE_MS, DRILL_EPOCH, PHASES, RECORDED, VERIFIERS, COURT_V7, friRows, gasLabel, phaseAt, provenEpochs, type ProvenLog } from "../src/landing.ts";
+import { CYCLE_MS, DRILL_EPOCH, PHASES, VERIFIERS, friRows, gasLabel, phaseAt, provenEpochs, recordedStrip, type ProofRecord, type ProvenLog } from "../src/landing.ts";
 
 const deployments = JSON.parse(readFileSync(new URL("../../deployments/qorechain-diana.json", import.meta.url), "utf8"));
-const epoch29 = JSON.parse(readFileSync(new URL("../../evidence/stark/onchain-epoch-29.json", import.meta.url), "utf8"));
 
 const log = (epoch: number, block: number, tx = `0x${String(epoch).padStart(64, "0")}`): ProvenLog => ({
   args: { epoch: BigInt(epoch), statementHash: `0x${"ab".repeat(32)}`, count: 6 }, transactionHash: tx, blockNumber: BigInt(block),
@@ -29,18 +28,31 @@ describe("the landing's proven epochs", () => {
     expect(provenEpochs([{ verifier: 1, log: { args: {}, transactionHash: "0x1", blockNumber: 1n } }])).toEqual([]);
   });
 
-  it("reads the verifiers and court v7 named in the deployment record", () => {
-    expect(VERIFIERS[0].address).toBe(deployments.nettingVerifier.address.toLowerCase());
-    expect(VERIFIERS[1].address).toBe(deployments.nettingVerifierV2.address.toLowerCase());
-    expect(VERIFIERS[1].fromBlock).toBe(BigInt(deployments.nettingVerifierV2.block));
-    expect(COURT_V7).toBe(deployments.clearingCourtV7.address.toLowerCase());
+  it("reads every verifier named in the deployment record, with its parameters", () => {
+    const keys = Object.keys(deployments).filter((k) => /^nettingVerifier(V\d+)?$/.test(k));
+    expect(new Set(VERIFIERS.map((v) => v.address))).toEqual(new Set(keys.map((k) => deployments[k].address.toLowerCase())));
+    expect(VERIFIERS.length).toBe(keys.length);
+    expect(VERIFIERS.map((v) => v.version)).toEqual([...VERIFIERS.map((v) => v.version)].sort((a, b) => a - b));
+    for (const k of keys.filter((x) => x !== "nettingVerifier")) {
+      const v = VERIFIERS.find((x) => x.address === deployments[k].address.toLowerCase())!;
+      expect(v.version).toBe(deployments[k].starkParams.version);
+      expect(v.queries).toBe(deployments[k].starkParams.queries);
+      expect(v.fromBlock).toBe(BigInt(deployments[k].block));
+    }
   });
 
-  it("falls back on epoch 29's recorded proof", () => {
-    expect(RECORDED.latest.epoch).toBe(epoch29.epoch);
-    expect(RECORDED.latest.count).toBe(epoch29.count);
-    expect(epoch29.verifier).toBe(VERIFIERS[1].address);
-    expect(RECORDED.source).toBe("record");
+  it("falls back on the newest committed proof record", () => {
+    const records = readdirSync(new URL("../../evidence/stark/", import.meta.url))
+      .filter((f) => /^onchain-epoch-\d+\.json$/.test(f))
+      .map((f) => JSON.parse(readFileSync(new URL(`../../evidence/stark/${f}`, import.meta.url), "utf8")) as ProofRecord & { verifierVersion?: number });
+    const newest = records.reduce((a, b) => (b.epoch > a.epoch ? b : a));
+    const s = recordedStrip(records);
+    expect(s.latest.epoch).toBe(newest.epoch);
+    expect(s.latest.tx).toBe(newest.verifyTx);
+    expect(s.latest.count).toBe(newest.count);
+    expect(s.latest.verifier).toBe(VERIFIERS.find((v) => v.address === newest.verifier.toLowerCase())!.version);
+    expect(s.source).toBe("record");
+    expect(s.epochsProven).toBe(records.length);
   });
 
   it("labels gas", () => {

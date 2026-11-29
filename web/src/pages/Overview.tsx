@@ -6,6 +6,15 @@ import { bytesLabel, qor, relative } from "../format.ts";
 import { entryKind, epochNumbers, epochTimeline, latestEpoch, totals } from "../model.ts";
 import { Amount, ErrorNote, Loading, SealedStrip, Section, TxLink, Who } from "../ui.tsx";
 import { TourButton } from "../Tour.tsx";
+import { VERIFIERS, recordedStrip } from "../landing.ts";
+import { confidentialOf, proofRecords } from "../stark-facts.ts";
+
+/** The newest committed proof record (evidence/stark/onchain-epoch-<n>.json) for the stamp. */
+const STAMP = (() => {
+  const r = recordedStrip(proofRecords()).latest;
+  const v = VERIFIERS.find((x) => x.version === r.verifier);
+  return { ...r, verifierName: v?.name ?? "NettingVerifier", confidential: confidentialOf(r.epoch) === true };
+})();
 
 export function Overview() {
   const { snapshot, entries, outsider, error, loading, refresh } = useChain();
@@ -29,10 +38,12 @@ export function Overview() {
         <div className="hero-copy">
           <p className="kicker">The confidential STARK rollup · verified on-chain · QoreChain</p>
           <h1 id="hero-h">No outsider sees the obligations. <span className="hero-accent">Anyone can verify the netting.</span></h1>
-          <a className="stark-stamp" href="https://github.com/setoff-fi/setoff/blob/main/evidence/stark-onchain.md" title="NettingVerifierV2 on QoreChain EVM (chain 9800): the transactions">
+          <a className="stark-stamp" href="https://github.com/setoff-fi/setoff/blob/main/evidence/stark-onchain.md" title={`${STAMP.verifierName} on QoreChain EVM (chain 9800): the transactions`}>
             <span className="stark-stamp-k">QoreChain EVM · chain 9800</span>
             <span className="stark-stamp-big">STARK ✓ verified on-chain</span>
-            <span className="stark-stamp-tx">netting of confidential epoch 29, every member co-signed · tx 0x3d2569bb…7146 · malicious proof refused</span>
+            <span className="stark-stamp-tx">
+              netting of {STAMP.confidential ? "confidential " : ""}epoch {STAMP.epoch} by {STAMP.verifierName}, every member co-signed · tx {STAMP.tx.slice(0, 10)}…{STAMP.tx.slice(-4)} · malicious proof refused
+            </span>
           </a>
 
           <p className="lede">

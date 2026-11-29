@@ -3,6 +3,8 @@
 // opens it), and the court refusals sent before the proof (a reverted transaction keeps no event to find it by; the
 // page reads each one's receipt back from the chain).
 import ops from "../../evidence/operations.jsonl?raw";
+import { courtLabel } from "./deployment.ts";
+import type { ProofRecord } from "./landing.ts";
 
 interface Refusal { court: string; function?: string; index?: number; error: string; tx: string; gasUsed?: string; block?: string; epoch?: number; statementHash?: string; reason?: string }
 interface EpochRecord {
@@ -46,20 +48,19 @@ export interface CourtRefusal {
   statementHash?: string;
 }
 
-const COURT_NAMES: Record<string, string> = {
-  "0x9f4ab698bc49af261aec930a070ab687a6d5d535": "court v5 (via NettingGate)",
-  "0x0c5cd829c6d65dbcf01bce0a826f085a10928e26": "court v6",
-  "0x815ccb6498c58b9ef67ea8bec1a542cd9ded1a37": "court v7",
-};
+/** Every committed proof record (evidence/stark/onchain-epoch-*.json), for the landing's figures when the chain is silent. */
+export function proofRecords(): ProofRecord[] {
+  return records as unknown as ProofRecord[];
+}
 
 /** Every recorded refusal of an unproven statement by a court, oldest first. */
 export function courtRefusals(): CourtRefusal[] {
   const out: CourtRefusal[] = [];
   for (const r of [...records].sort((a, b) => a.epoch - b.epoch)) {
     const u = r.gate?.unprovenLock;
-    if (u) out.push({ epoch: u.epoch, beside: r.epoch, court: COURT_NAMES[r.gate!.court.toLowerCase()] ?? r.gate!.court, what: `NettingGate.lock, epoch ${u.epoch} payment 0 (never proven)`, error: "NettingNotProven", tx: u.tx, statementHash: u.statementHash });
+    if (u) out.push({ epoch: u.epoch, beside: r.epoch, court: `${courtLabel(r.gate!.court)} (via NettingGate)`, what: `NettingGate.lock, epoch ${u.epoch} payment 0 (never proven)`, error: "NettingNotProven", tx: u.tx, statementHash: u.statementHash });
     const b = r.refusedBeforeProof;
-    if (b) out.push({ epoch: r.epoch, beside: r.epoch, court: COURT_NAMES[b.court.toLowerCase()] ?? b.court, what: `${b.function ?? "lock"}, epoch ${r.epoch} payment ${b.index ?? 0}, before its proof`, error: b.error, tx: b.tx });
+    if (b) out.push({ epoch: r.epoch, beside: r.epoch, court: courtLabel(b.court), what: `${b.function ?? "lock"}, epoch ${r.epoch} payment ${b.index ?? 0}, before its proof`, error: b.error, tx: b.tx });
   }
   return out;
 }

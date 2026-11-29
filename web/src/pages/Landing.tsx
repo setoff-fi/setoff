@@ -4,13 +4,24 @@ import { REPO, evidenceUrl, evmReceiptCurl } from "../config.ts";
 import { useChain } from "../data.tsx";
 import { dataSource } from "../net.ts";
 import { HeroSequence, useHeroPhase } from "../HeroSequence.tsx";
-import { COURT_V7, RECORDED, REFUSED_PROOF_TX, VERIFIERS, gasLabel, readStarkStrip, type StarkStrip } from "../landing.ts";
+import { REFUSED_PROOF_TX, VERIFIERS, gasLabel, readStarkStrip, recordedStrip, type StarkStrip } from "../landing.ts";
+import { LIVE_COURT, LIVE_VERIFIER, verifierFacts, type DeployedVerifier } from "../deployment.ts";
+import { proofRecords } from "../stark-facts.ts";
 import { shortHash } from "../format.ts";
 import { TourButton } from "../Tour.tsx";
 import { TxLink } from "../ui.tsx";
 import "../landing.css";
 
 const BASE = import.meta.env.BASE_URL;
+
+/** The newest committed proof record: shown until the chain answers. */
+const RECORDED = recordedStrip(proofRecords());
+
+/** The verifier that proved an epoch (by version), else the one the live court reads. */
+const verifierOf = (version: number) => VERIFIERS.find((v) => v.version === version) ?? LIVE_VERIFIER ?? VERIFIERS[VERIFIERS.length - 1];
+
+/** "120 distinct queries, …": the parameters the verifier really checks, from the deployments file. */
+const paramsLine = (v: DeployedVerifier) => verifierFacts(v).join(" · ");
 
 function useStarkStrip(): StarkStrip {
   const [strip, set] = useState<StarkStrip>(RECORDED);
@@ -45,14 +56,22 @@ function Copy({ text, label = "Copy" }: { text: string; label?: string }) {
   );
 }
 
-const CAPTIONS = [
+const captions = (v: DeployedVerifier) => [
   { k: "Sealed", t: "Obligations travel under ML-KEM-1024 + X25519. The chain stores ciphertext and nothing else." },
-  { k: "Proven", t: "A hash-based STARK proves the netting in (honest-verifier) zero knowledge: Keccak-256 FRI, 80 queries, no trusted setup." },
-  { k: "Verified", t: "NettingVerifierV2 checks it on QoreChain's EVM, with every member's ML-DSA-87 co-signature." },
+  {
+    k: "Proven",
+    t: `A hash-based STARK proves the netting in (honest-verifier) zero knowledge: Keccak-256 FRI, ${v.queries}${v.distinctQueries ? " distinct" : ""} queries${v.saltedLeaves ? ", salted leaves" : ""}, no trusted setup.`,
+  },
+  {
+    k: "Verified",
+    t: `${v.name} checks it on QoreChain's EVM${v.deploymentInSeed ? " (the proof is bound to its address and chain id)" : ""}${v.cosign ? `, with every member's ML-DSA-87 ${v.cosign}` : ""}.`,
+  },
 ];
 
 function Hero({ strip }: { strip: StarkStrip }) {
   const { phase, ref, reduced } = useHeroPhase();
+  const verifier = verifierOf(strip.latest.verifier);
+  const CAPTIONS = captions(verifier);
   return (
     <section className="lp-hero" aria-labelledby="lp-h">
       <div className="lp-hero-grid">
@@ -82,7 +101,7 @@ function Hero({ strip }: { strip: StarkStrip }) {
           </p>
         </div>
         <figure className="lp-figure" ref={ref as React.RefObject<HTMLElement>}>
-          <HeroSequence phase={phase} epoch={strip.latest.epoch} />
+          <HeroSequence phase={phase} epoch={strip.latest.epoch} verifier={verifier.name} />
           <figcaption>
             <ol className="lp-beats">
               {CAPTIONS.map((c, i) => (
@@ -116,9 +135,11 @@ function Cell({ k, v, src, children }: { k: string; v: ReactNode; src: ReactNode
 
 function LiveStrip({ strip }: { strip: StarkStrip }) {
   const { snapshot } = useChain();
-  const verifier = VERIFIERS.find((v) => v.version === strip.latest.verifier) ?? VERIFIERS[1];
+  const verifier = verifierOf(strip.latest.verifier);
   const batches = snapshot?.batches.length;
   const finals = snapshot?.batches.filter((b) => b.status === "finalized").length;
+  const anchors = snapshot?.anchors.length;
+  const versions = VERIFIERS.map((v) => `v${v.version}`).join(", ");
   return (
     <div className="lp-live" aria-label="Read from the chain">
       <p className="lp-live-head">
@@ -126,16 +147,28 @@ function LiveStrip({ strip }: { strip: StarkStrip }) {
         {strip.source === "record"
           ? "Recorded figures (evidence/stark-onchain.md) until the chain answers"
           : dataSource() === "snapshot"
-            ? "Recorded from QoreChain testnet (static copy): NettingProven events of both verifiers"
-            : "Read from QoreChain testnet: NettingProven events of both verifiers"}
+            ? `Recorded from QoreChain testnet (static copy): NettingProven events of NettingVerifier ${versions}`
+            : `Read from QoreChain testnet: NettingProven events of NettingVerifier ${versions}`}
       </p>
       <dl className="lp-cells">
-        <Cell k="Latest proven epoch" v={`Epoch ${strip.latest.epoch}`} src={<span title={verifier.address}>{`NettingVerifierV${verifier.version}, block ${strip.latest.block.toLocaleString("en-US")}`}</span>} />
+        <Cell
+          k="Latest proven epoch"
+          v={`Epoch ${strip.latest.epoch}`}
+          src={<span title={verifier.address}>{`${verifier.name} (${paramsLine(verifier)}), block ${strip.latest.block.toLocaleString("en-US")}`}</span>}
+        />
         <Cell k="Proof transaction" v={<code title={strip.latest.tx}>{shortHash(strip.latest.tx, 5)}</code>} src={<>proveStaged · <Copy text={evmReceiptCurl(strip.latest.tx)} label="RPC check" /></>} />
         <Cell k="Gas charged" v={gasLabel(strip.latest.gas)} src="tx receipt: the STARK and every ML-DSA-87 check" />
-        <Cell k="Epochs proven on chain" v={strip.epochsProven} src="NettingProven, verifiers v1 and v2" />
-        <Cell k="Rollup batches" v={batches ?? "…"} src={finals !== undefined ? `setoff-1, ${finals} final` : "setoff-1, RDK REST"} />
-        <Cell k="ML-DSA-87 anchors" v={snapshot?.anchors.length ?? "…"} src="one per batch, rdk anchors" />
+        <Cell k="Epochs proven on chain" v={strip.epochsProven} src={`NettingProven, verifiers ${versions}`} />
+        <Cell
+          k="Live court"
+          v={`Court ${LIVE_COURT.name}`}
+          src={<span title={LIVE_COURT.address}>{`${shortHash(LIVE_COURT.address, 4)}${LIVE_COURT.firstEpoch !== undefined ? `, epochs from ${LIVE_COURT.firstEpoch}` : ""}${LIVE_VERIFIER ? `, reads ${LIVE_VERIFIER.name}` : ""}`}</span>}
+        />
+        <Cell
+          k="Rollup batches"
+          v={batches ?? "…"}
+          src={finals !== undefined ? `setoff-1, ${finals} final, ${anchors ?? "…"} ML-DSA-87 anchors` : "setoff-1, RDK REST"}
+        />
       </dl>
     </div>
   );
@@ -169,12 +202,12 @@ const STEPS = [
   },
   {
     icon: "prove", title: "Prove the netting",
-    body: "An honest-verifier zero-knowledge, hash-based STARK (Keccak-256 FRI over Stark252, no elliptic curve) proves the plan is the netting of the committed obligations. NettingVerifierV2 verifies it on chain and checks each co-signature with pqcVerify.",
+    body: `An honest-verifier zero-knowledge, hash-based STARK (Keccak-256 FRI over Stark252, no elliptic curve) proves the plan is the netting of the committed obligations. ${LIVE_VERIFIER?.name ?? "The NettingVerifier"} verifies it on chain and checks each co-signature with pqcVerify.`,
     link: { href: "#/proofs", label: "The STARK explorer" },
   },
   {
     icon: "settle", title: "Settle only the difference",
-    body: "Only net transfers reach setoff-1, a qledger-v1 rollup with ML-DSA-87 anchors and fraud proofs. Court v7 refuses to lock margin for a net that is not proven, and slashes what breaks the rules.",
+    body: `Only net transfers reach setoff-1, a qledger-v1 rollup with ML-DSA-87 anchors and fraud proofs. Court ${LIVE_COURT.name} refuses to lock margin for a net that is not proven, and slashes what breaks the rules.`,
     link: { href: "#/court", label: "The court" },
   },
 ];
@@ -212,7 +245,7 @@ function Code({ lines, copy, label = "shell" }: { lines: string[]; copy: string;
 
 function VerifyYourself({ strip }: { strip: StarkStrip }) {
   const judge = "git clone https://github.com/setoff-fi/setoff && cd setoff && npm ci && cd ops && npm run judge";
-  // Epoch 29 has a committed record (evidence/stark/onchain-epoch-29.json); --all re-checks every recorded one.
+  // The newest epoch with a committed record (evidence/stark/onchain-epoch-<n>.json); --all re-checks every recorded one.
   const py = `python3 tools/stark_verify.py ${RECORDED.latest.epoch}`;
   return (
     <section className="lp-sec" aria-labelledby="lp-verify" id="verify">
@@ -230,7 +263,7 @@ function VerifyYourself({ strip }: { strip: StarkStrip }) {
         <article>
           <h3><span className="lp-tag">1 call</span> The STARK transaction</h3>
           <p>
-            Epoch {strip.latest.epoch}'s proof, accepted by NettingVerifierV{strip.latest.verifier} <code>{shortHash(VERIFIERS[strip.latest.verifier - 1].address, 4)}</code>.
+            Epoch {strip.latest.epoch}'s proof, accepted by {verifierOf(strip.latest.verifier).name} <code>{shortHash(verifierOf(strip.latest.verifier).address, 4)}</code>.
             Ask the chain for its receipt: status 1, <code>NettingProven</code> in the logs.
           </p>
           <Code lines={[`# ${strip.latest.tx}`, "curl -s https://evm-testnet.qore.host \\", "  -d '{\"method\":\"eth_getTransactionReceipt\",…}'"]} copy={evmReceiptCurl(strip.latest.tx)} />
@@ -309,7 +342,7 @@ function Attacks() {
 const DESTINATIONS = [
   { href: "#/demo", k: "Demo", t: "One clearing cycle, step by step, replayed from the chain." },
   { href: "#/proofs", k: "Proofs", t: "Every netting STARK: its statement, commitment and on-chain verdict." },
-  { href: "#/court", k: "Court", t: `Margin, claims and slashes. Court v7 ${shortHash(COURT_V7, 4)} locks only proven nets.` },
+  { href: "#/court", k: "Court", t: `Margin, claims and slashes. Court ${LIVE_COURT.name} ${shortHash(LIVE_COURT.address, 4)} locks only proven nets.` },
   { href: "#/network", k: "Network", t: "Every rollup on the testnet, re-executed by our watchers." },
   { href: "#/overview", k: "Overview", t: "The rollup right now: inbox, batches, the latest epoch's timeline." },
   { href: REPO, k: "GitHub", t: "The code, the evidence, every claim with its transaction.", ext: true },

@@ -59,7 +59,7 @@ export function useHeroPhase(): { phase: Phase; ref: React.RefObject<HTMLElement
   return { phase, ref, reduced };
 }
 
-export function HeroSequence({ phase, epoch }: { phase: Phase; epoch: number }) {
+export function HeroSequence({ phase, epoch, verifier }: { phase: Phase; epoch: number; verifier: string }) {
   const cell = 8;
   const gap = 2;
   return (
@@ -67,7 +67,7 @@ export function HeroSequence({ phase, epoch }: { phase: Phase; epoch: number }) 
       <title id="hs-t">Sealed obligations, proven by a STARK, verified on QoreChain</title>
       <desc id="hs-d">
         Halden Pay, Corvid Remit and Tessel Wallet post six obligations sealed with ML-KEM-1024. A hash-based STARK folds
-        the netting of them layer by layer. NettingVerifierV2 on QoreChain's EVM verifies the proof: epoch {epoch} verified.
+        the netting of them layer by layer. {verifier} on QoreChain's EVM verifies the proof: epoch {epoch} verified.
       </desc>
       <defs>
         <pattern id="hs-hatch" width="5" height="5" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">

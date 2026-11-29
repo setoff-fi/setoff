@@ -3,15 +3,12 @@
 // chain cannot be read, the page shows the recorded figures of evidence/stark-onchain.md instead.
 import { parseAbiItem, type Hex } from "viem";
 import { eventsSince, evmClient } from "./court.ts";
+import { DEPLOYED_VERIFIERS, courtByAddress, type DeployedVerifier } from "./deployment.ts";
 
-/** The NettingVerifiers (deployments/qorechain-diana.json `nettingVerifier`, `nettingVerifierV2`), oldest first. */
-export const VERIFIERS = [
-  { version: 1, address: "0x49e3f5bddb228d510a94b7311426dc5302b9d4b1" as Hex, fromBlock: 10_937_400n, court: "v6" },
-  { version: 2, address: "0xa1dda7ed9f0a4af7b1c42f59e11c0e082321b733" as Hex, fromBlock: 10_965_030n, court: "v7" },
-] as const;
-
-/** Court v7 (deployments `clearingCourtV7`): refuses `lock` and `claim` for a statement whose netting is not proven. */
-export const COURT_V7 = "0x815ccb6498c58b9ef67ea8bec1a542cd9ded1a37";
+/** Every NettingVerifier of deployments/qorechain-diana.json (`nettingVerifier`, `nettingVerifierV<n>`), oldest first. */
+export const VERIFIERS: (DeployedVerifier & { address: Hex; fromBlock: bigint; courtName?: string })[] = DEPLOYED_VERIFIERS.map((v) => ({
+  ...v, address: v.address as Hex, fromBlock: BigInt(v.block), courtName: v.court ? courtByAddress(v.court)?.name : undefined,
+}));
 
 export const nettingProven = parseAbiItem("event NettingProven(bytes32 indexed statementHash, uint64 indexed epoch, uint256 commitment, uint32 count, address submitter)");
 
@@ -23,7 +20,7 @@ export interface ProvenEpoch {
   statementHash: string;
   tx: string;
   block: bigint;
-  verifier: 1 | 2;
+  verifier: number;
   /** Obligations in the proven netting. */
   count: number;
 }
@@ -36,9 +33,9 @@ export interface ProvenLog {
 
 /**
  * The settled epochs whose netting a verifier proved, newest first. A statement proven twice (or an epoch proven on
- * both verifiers) counts once, at its latest proof; drill epochs are left out.
+ * two verifiers) counts once, at its latest proof; drill epochs are left out.
  */
-export function provenEpochs(logs: { verifier: 1 | 2; log: ProvenLog }[]): ProvenEpoch[] {
+export function provenEpochs(logs: { verifier: number; log: ProvenLog }[]): ProvenEpoch[] {
   const byEpoch = new Map<number, ProvenEpoch>();
   for (const { verifier, log } of logs) {
     const epoch = Number(log.args.epoch ?? -1);
@@ -54,22 +51,31 @@ export function provenEpochs(logs: { verifier: 1 | 2; log: ProvenLog }[]): Prove
 
 export interface StarkStrip {
   /** The latest settled epoch proven on chain. */
-  latest: { epoch: number; tx: string; gas: bigint; block: bigint; verifier: 1 | 2; count: number };
-  /** Settled epochs proven on chain, both verifiers. */
+  latest: { epoch: number; tx: string; gas: bigint; block: bigint; verifier: number; count: number };
+  /** Settled epochs proven on chain, every verifier. */
   epochsProven: number;
   /** Whether the figures were read from the chain (or its recording), or are the recorded fallback. */
   source: "chain" | "record";
 }
 
+/** An epoch's committed proof record (evidence/stark/onchain-epoch-<n>.json): the fields the fallback strip shows. */
+export interface ProofRecord { epoch: number; count: number; verifier: string; verifyTx?: string; verifyBlock?: string; verifyGas?: string }
+
 /**
- * The figures of evidence/stark-onchain.md, shown when the chain cannot be read: epoch 29 through NettingVerifierV2
- * (`proveStaged`, block 10,965,259, 13,000,000 gas charged) and the v1 epochs 19, 20 and 24 to 28 (read on 29 Nov 2026).
+ * The figures shown when the chain cannot be read: the newest committed proof record (evidence/stark/onchain-epoch-*.json,
+ * listed in evidence/stark-onchain.md) and how many settled epochs have one.
  */
-export const RECORDED: StarkStrip = {
-  latest: { epoch: 29, tx: "0x3d2569bb1c3dac6c4bd12d07b8e79f05428947fd24b6f3d9c29133b9c31c7146", gas: 13_000_000n, block: 10_965_259n, verifier: 2, count: 6 },
-  epochsProven: 8,
-  source: "record",
-};
+export function recordedStrip(records: ProofRecord[]): StarkStrip {
+  const settled = records.filter((r) => typeof r.epoch === "number" && r.epoch < DRILL_EPOCH && r.verifyTx && r.verifyBlock && r.verifyGas);
+  const top = [...settled].sort((a, b) => b.epoch - a.epoch)[0];
+  if (!top) throw new Error("no committed proof record");
+  const v = VERIFIERS.find((x) => x.address === top.verifier.toLowerCase());
+  return {
+    latest: { epoch: top.epoch, tx: top.verifyTx!, gas: BigInt(top.verifyGas!), block: BigInt(top.verifyBlock!), verifier: v?.version ?? 0, count: top.count },
+    epochsProven: new Set(settled.map((r) => r.epoch)).size,
+    source: "record",
+  };
+}
 
 /** The forged proof NettingVerifierV2 refused on chain (`ProveRefused`, selector 0x09bde339 = InvalidProof). */
 export const REFUSED_PROOF_TX = "0xa3681998aec8df024ab5658984b872de81dac4efbccdd4716625b02da11fc332";
@@ -80,9 +86,9 @@ export function gasLabel(gas: bigint): string {
   return `${(Number(gas) / 1e6).toFixed(1)}M`;
 }
 
-/** Every NettingProven event of both verifiers, then the latest proof's receipt for its gas. */
+/** Every NettingProven event of every verifier, then the latest proof's receipt for its gas. */
 export async function readStarkStrip(): Promise<StarkStrip> {
-  const logs: { verifier: 1 | 2; log: ProvenLog }[] = [];
+  const logs: { verifier: number; log: ProvenLog }[] = [];
   for (const v of VERIFIERS) {
     const raw = await eventsSince(v.fromBlock, (fromBlock, toBlock) => evmClient.getLogs({ address: v.address, event: nettingProven, fromBlock, toBlock }));
     for (const l of raw) logs.push({ verifier: v.version, log: l as unknown as ProvenLog });
