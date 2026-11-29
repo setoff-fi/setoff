@@ -145,7 +145,7 @@ if (!dry) {
   if (process.argv.includes("--refuse-first")) try {
     const lockArgs = [args.statement, hx(st.sig), courtCosig(), 0] as const;
     const reason = await pub.simulateContract({ address: court, abi: clearingCourtAbi, functionName: "lock", args: lockArgs, account: acc.evm as Hex })
-      .then(() => "accepted", (e: unknown) => String((e as { shortMessage?: string; message?: string }).shortMessage ?? (e as Error).message));
+      .then(() => "accepted", (e: unknown) => `${(e as { cause?: { data?: { errorName?: string } } }).cause?.data?.errorName ?? ""} ${(e as Error).message}`);
     if (!reason.includes("NettingNotProven")) throw new Error(`court v6 lock before the proof: expected NettingNotProven, got ${reason.slice(0, 200)}`);
     const u = await expectRevert(court, lockArgs, "lock", clearingCourtAbi, 600_000n);
     log(`court v6 lock (epoch ${epoch}, payment 0) before the proof: reverted NettingNotProven ${u.tx} gas ${u.gasUsed}`);
