@@ -21,7 +21,8 @@ bug.
    receipt below binds `C` to `obligationsHash` off chain, for epoch 19). Liveness: one member withholding its
    co-signature blocks that epoch's enforcement in court v7. Capacity: at most 16 obligations and 4 trading members per
    epoch, enforced by the operator's tools and by members refusing to co-sign beyond it. Rotating a member's or the
-   operator's ML-DSA-87 key is refused by both contracts (no re-pin in this version). Earlier, under v1 (epochs 19–28):
+   operator's ML-DSA-87 key is refused by both contracts (`KeyChanged`); the re-pin is recorded in MemberKeys (§16),
+   which these contracts do not read. Earlier, under v1 (epochs 19–28):
    **The netting is verified on chain by a STARK; the link to the signed obligations is shown off chain.**
    `qledger-v1` fraud proofs cover the ledger only. Netting is checked by every member before it co-signs and by the
    watchtowers; a statement nobody co-signed has no effect in the court. Two STARKs add to that, both hash-based (no
@@ -99,8 +100,17 @@ bug.
     is open; members should not trade while `pendingBondWithdrawal` is set. (Red-team L12.)
 15. **Claims on paid payments are public to open.** Statements and co-signatures are public, so anyone can open a
     claim on a paid payment, which the debtor must disprove; the claim deadline bounds when. (Red-team L16.)
-16. **No key re-pinning.** Courts v4 to v6 pin each key on first use; a member that rotates its ML-DSA-87 key can no longer
-    use that court and needs a new one.
+16. **Key re-pinning is recorded, not yet enforced by a deployed court.** Courts v4 to v9 and NettingVerifiers V1 to V4
+    pin each key on first use and refuse a rotated one (`KeyChanged`). Since 29 Nov, [`MemberKeys`](contracts/src/MemberKeys.sol)
+    (docs/PROTOCOL.md §3.14) re-pins an account per court after `MsgRotatePQCKey`: the old key signs
+    `SETOFF/v1/rotate | court | account | oldKeyHash | newKeyHash | effectiveEpoch` (`pqcVerify`) and the new key must be
+    the account's registry key with possession proven (`pqcKeyStatus`); shown on chain with a throwaway account
+    ([`evidence/key-rotation.md`](evidence/key-rotation.md)). What remains: (a) the deployed contracts are immutable and
+    keep their own pins, so a member that rotates still cannot act in court v8 (or v9) until a court that reads
+    `MemberKeys.keyHashFor` / `verifyAt` is deployed; (b) a LOST old key cannot be re-pinned (no recovery path: the
+    account moves to a new court); (c) the epoch floor is only as fresh as the last `noteEpoch` call (anyone may make
+    it; the daemon does not yet), though a statement proven before a rotation keeps the old key regardless; (d) at most
+    32 rotations per (court, account).
 17. **Demo epochs are readable by anyone, on purpose.** The observer's seal seed is published so that judges can open
     the demo epochs (2–6, 8, every even epoch from 10, and 17, the court v5 equivocation drill). Confidential epochs (1,
     7, 9 and every other odd epoch from 11, opened with `OBSERVERS=`) leave it out and stay private to their members and the watchtowers
