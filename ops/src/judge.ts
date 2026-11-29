@@ -203,7 +203,7 @@ await check("4. Watchtower", "C17", async () => {
   executeQledger(env, l, qe.slice(0, last.inboxStart));
   const rootHex = bytesToHex(executeQledger(env, l, qe.slice(last.inboxStart, last.inboxEnd)).stateRoot);
   must(rootHex === last.stateRoot, `batch ${last.batchIndex} not reproduced`);
-  return `our watchtower's fraud proof upheld (770E3EC1…, rdk_fraud_upheld); latest batch #${last.batchIndex} re-executed here and reproduced`;
+  return `fraud drill against our own rogue submitter (forged batch 8): our watchtower's fraud proof upheld (770E3EC1…, rdk_fraud_upheld); latest batch #${last.batchIndex} re-executed here and reproduced`;
 });
 
 await check("5. ML-KEM data protection", "C5, C6", async () => {
@@ -223,16 +223,29 @@ await check("5. ML-KEM data protection", "C5, C6", async () => {
 
 await check("6. Threat model", "—", async () => {
   const tm = readFileSync(`${root}THREAT_MODEL.md`, "utf8");
-  // Every threat row: a threat, a non-empty "stopped by", and evidence that links to a file of this repository.
+  // Every threat row: a threat, a non-empty defence ("stopped by"), and evidence with at least one link that resolves:
+  // a file of this repository that exists and, for a link with #anchor, a heading of that file with that anchor.
+  const slug = (h: string) => h.trim().toLowerCase().replace(/[^\p{L}\p{N}\s-]/gu, "").replace(/\s/g, "-");
+  const anchorsOf = (file: string) => new Set(readFileSync(file, "utf8").split("\n").filter((l) => /^#+\s/.test(l)).map((l) => slug(l.replace(/^#+\s*/, ""))));
   const rows = tm.split("\n").filter((l) => /^\| \*\*T\d+\*\*/.test(l));
   must(rows.length >= 10, `only ${rows.length} threat rows`);
+  let files = 0, anchors = 0, web = 0;
   for (const row of rows) {
     const cells = row.split(" | ");
     const id = row.match(/T\d+/)![0];
-    must(cells.length >= 3 && cells.every((c) => c.replace(/\|/g, "").trim().length > 0), `${id}: a cell is empty`);
-    const links = [...cells[cells.length - 1].matchAll(/\]\(([^)#\s]+)[^)]*\)/g)].map((m) => m[1]);
+    must(cells.length >= 3 && cells.every((c) => c.replace(/\|/g, "").trim().length > 0), `${id}: the threat, its defence or its evidence is empty`);
+    const links = [...cells[cells.length - 1].matchAll(/\]\(([^)\s]+)\)/g)].map((m) => m[1]);
     must(links.length > 0, `${id}: no evidence link`);
-    for (const l of links) if (!/^https?:/.test(l)) must(existsSync(`${root}${l}`), `${id}: linked ${l} does not exist`);
+    for (const l of links) {
+      if (/^https?:/.test(l)) { web++; continue; }
+      const [path, anchor] = l.split("#");
+      must(existsSync(`${root}${path}`), `${id}: linked ${path} does not exist`);
+      files++;
+      if (anchor && path.endsWith(".md")) {
+        must(anchorsOf(`${root}${path}`).has(anchor), `${id}: ${path} has no heading #${anchor}`);
+        anchors++;
+      }
+    }
   }
   must(/What an outsider learns/.test(tm) && existsSync(`${root}LIMITS.md`), "threat model incomplete");
   // The live court and its netting verifier: the court must read the very verifier the deployments file pairs with it,
@@ -247,7 +260,7 @@ await check("6. Threat model", "—", async () => {
   const back = (await evm.readContract({ address: verifier.address as Hex, abi: addrAbi("court"), functionName: "court" })) as string;
   must(back.toLowerCase() === court, `${verifierKey}.court() = ${back}, not the live court`);
   const first = (await evm.readContract({ address: court as Hex, abi: clearingCourtAbi, functionName: "firstEpoch" })) as bigint;
-  return `${rows.length} threats, each with what stops it and an evidence link to an existing file (THREAT_MODEL.md); LIMITS.md; live court ${court} (firstEpoch ${first}) reads ${verifierKey} ${verifier.address} on chain, which names it back: lock/claim only for proven statements`;
+  return `checked that each of the ${rows.length} threat rows of THREAT_MODEL.md names a defence and links its evidence, and that every link resolves (${files} repository files exist${anchors ? `, ${anchors} #anchors found in them` : ""}${web ? `; ${web} web links not fetched` : ""}); LIMITS.md present; live court ${court} (firstEpoch ${first}) reads ${verifierKey} ${verifier.address} on chain, which names it back: lock/claim only for proven statements`;
 });
 
 // Not a requirement, stated so no one reads more into it: key re-pinning (MemberKeys, PROTOCOL §3.14) is recorded on
