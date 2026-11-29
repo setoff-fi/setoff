@@ -139,7 +139,7 @@ export interface StarkVerdict {
    * The on-chain netting STARK (NettingVerifier, §3.13) for the same statement: whether it is recorded as proven, and
    * whether its commitment is the one this receipt binds to the signed obligations. Undefined if no verifier is deployed.
    */
-  onChain?: { verifier: string; proven: boolean; sameCommitment: boolean };
+  onChain?: { name: string; verifier: string; proven: boolean; sameCommitment: boolean };
   valid: boolean;
 }
 
@@ -156,9 +156,10 @@ async function verifyStarkWasm(bundle: StarkBundle): Promise<StarkVerdict["stark
     m.initSync({ module: readFileSync(join(WASM_DIR, "setoff_stark_wasm_bg.wasm")) });
     const receipt = new Uint8Array(Buffer.from(bundle.receipt, "base64"));
     if (m.receiptSha256(receipt) !== bundle.receiptSha256) throw new Error("receiptSha256 does not match the receipt");
-    if (m.imageId() !== bundle.imageId) throw new Error(`bundle names image ${bundle.imageId}, the verifier pins ${m.imageId()}`);
+    const ids = m.imageIds() as string[];
+    if (!ids.includes(bundle.imageId)) throw new Error(`bundle names image ${bundle.imageId}, the verifier pins ${ids.join(" or ")}`);
     const t = performance.now();
-    const journal = m.verify(receipt) as string;
+    const journal = m.verifyImage(receipt, bundle.imageId) as string;
     const verifyMs = performance.now() - t;
     if (journal !== bundle.journal) throw new Error("the bundle's journal is not the receipt's journal");
     return { valid: true, verifier, verifyMs };
@@ -179,19 +180,32 @@ async function verifyStark(file: string, bundle: StarkBundle): Promise<StarkVerd
   }
 }
 
-/** `proven(bytes32)` of the NettingVerifier on the EVM lane (eth_call, no key). */
+/**
+ * `proven(bytes32)` on the EVM lane (eth_call, no key), asked of every NettingVerifier of the public deployment, newest
+ * first (v4, v3, v2, v1: same view function), or of NETTING_VERIFIER only. Returns the first that recorded the statement.
+ */
 async function onChainNetting(dep: Record<string, any>, statementHash: string, commitment: string | undefined): Promise<StarkVerdict["onChain"]> {
-  const verifier: string | undefined = process.env.NETTING_VERIFIER ?? dep.nettingVerifier?.address ?? (typeof dep.nettingVerifier === "string" ? dep.nettingVerifier : undefined);
-  if (!verifier) return undefined;
+  const addr = (x: any): string | undefined => (typeof x === "string" ? x : x?.address);
+  const verifiers: [string, string][] = process.env.NETTING_VERIFIER
+    ? [["NettingVerifier", process.env.NETTING_VERIFIER]]
+    : ([["NettingVerifierV4", addr(dep.nettingVerifierV4)], ["NettingVerifierV3", addr(dep.nettingVerifierV3)],
+        ["NettingVerifierV2", addr(dep.nettingVerifierV2)], ["NettingVerifier", addr(dep.nettingVerifier)]]
+        .filter(([, a]) => !!a) as [string, string][]);
+  if (verifiers.length === 0) return undefined;
   const selector = bytesToHex(keccak_256(new TextEncoder().encode("proven(bytes32)"))).slice(0, 8);
-  const res = await fetch(EVM_RPC, {
-    method: "POST", headers: { "content-type": "application/json" },
-    body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "eth_call", params: [{ to: verifier, data: `0x${selector}${statementHash}` }, "latest"] }),
-  });
-  const out = ((await res.json()) as { result?: string }).result ?? "0x";
-  const words = out.slice(2).match(/.{64}/g) ?? [];
-  const proven = BigInt(`0x${words[0] ?? "0"}`) === 1n;
-  return { verifier, proven, sameCommitment: proven && !!commitment && words[1] === commitment };
+  let last: StarkVerdict["onChain"];
+  for (const [name, verifier] of verifiers) {
+    const res = await fetch(EVM_RPC, {
+      method: "POST", headers: { "content-type": "application/json" },
+      body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "eth_call", params: [{ to: verifier, data: `0x${selector}${statementHash}` }, "latest"] }),
+    });
+    const out = ((await res.json()) as { result?: string }).result ?? "0x";
+    const words = out.slice(2).match(/.{64}/g) ?? [];
+    const proven = BigInt(`0x${words[0] ?? "0"}`) === 1n;
+    last = { name, verifier, proven, sameCommitment: proven && !!commitment && words[1] === commitment };
+    if (proven) return last;
+  }
+  return last;
 }
 
 /** Anyone: the STARK, then the journal against the public inbox and the PQC registry. */
@@ -231,7 +245,7 @@ async function verify(arg: string) {
   for (const [k, ok] of Object.entries(r.journal.checks)) console.log(`  ${mark(ok)} ${k}`);
   console.log(`  ${r.committed ? "✓" : "·"} ${r.committed ? "the operator committed this exact receipt on chain (post kind 9)" : "no on-chain commitment to this receipt yet (optional)"}`);
   if (r.onChain) {
-    console.log(`  ${mark(r.onChain.proven)} netting STARK verified on chain by NettingVerifier ${r.onChain.verifier} (§3.13)`);
+    console.log(`  ${mark(r.onChain.proven)} netting STARK verified on chain by ${r.onChain.name} ${r.onChain.verifier} (§3.13)`);
     console.log(`  ${mark(r.onChain.sameCommitment)} its commitment is the one this receipt binds to the obligations behind obligationsHash`);
   }
   if (r.epoch >= 0n) console.log(`  epoch ${r.epoch}, statement ${r.statementHash.slice(0, 16)}…, co-signed on chain by ${r.coSigned.length} member(s)`);
