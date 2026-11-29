@@ -1,12 +1,12 @@
 {
   "repo": {
     "tests": {
-      "core": 59,
+      "core": 64,
       "ops": 6,
-      "web": 83,
-      "contracts": 284,
+      "web": 101,
+      "contracts": 309,
       "tools": 38,
-      "total": 470
+      "total": 518
     },
     "claims": {
       "total": 99,
@@ -48,7 +48,35 @@
       "total": 43,
       "demo": 26,
       "confidential": 17,
-      "latest": 43
+      "latest": 43,
+      "demoList": [
+        2,
+        3,
+        4,
+        5,
+        6,
+        8,
+        10,
+        12,
+        14,
+        16,
+        17,
+        18,
+        20,
+        22,
+        24,
+        26,
+        28,
+        30,
+        32,
+        33,
+        34,
+        35,
+        36,
+        38,
+        40,
+        42
+      ]
     },
     "daemon": {
       "cycles": 26,
@@ -134,7 +162,9 @@
       "marginQor": {
         "member-a": 40,
         "member-b": 40,
-        "member-c": 40
+        "member-c": 40,
+        "member-d": 20,
+        "member-e": 20
       },
       "totalMarginQor": 160,
       "watchtowers": 3,

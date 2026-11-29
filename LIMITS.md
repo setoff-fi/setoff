@@ -109,10 +109,15 @@ bug.
     account moves to a new court); (c) the epoch floor is only as fresh as the last `noteEpoch` call (anyone may make
     it; the daemon does not yet), though a statement proven before a rotation keeps the old key regardless; (d) at most
     32 rotations per (court, account).
-17. **Demo epochs are readable by anyone, on purpose.** The observer's seal seed is published so that judges can open
-    the demo epochs (2–6, 8, every even epoch from 10, and 17, the court v5 equivocation drill). Confidential epochs (1,
-    7, 9 and every other odd epoch from 11, opened with `OBSERVERS=`) leave it out and stay private to their members and the watchtowers
-    ([`evidence/confidential-epoch.md`](evidence/confidential-epoch.md)). **Epoch 9 was opened as confidential but is not any more:**
+17. **Demo epochs are readable by anyone, on purpose.** What makes an epoch a demo epoch is its opening: a **demo**
+    epoch seals its epoch key to the observer as well as to the members and watchtowers, and the observer's seal seed
+    is published, so anyone can open it; a **confidential** epoch is opened with `OBSERVERS=` (no observer) and stays
+    private to its members and the watchtowers ([`evidence/confidential-epoch.md`](evidence/confidential-epoch.md)).
+    Read from the chain (`npm run judge` and `npm run docs:numbers` classify every opening by whether the published key
+    opens it): <!-- n:epochs.demo -->26<!-- /n --> demo epochs (<!-- n:epochs.demoRanges -->2–6, 8, 10, 12, 14, 16–18, 20, 22, 24, 26, 28, 30, 32–36, 38, 40, 42<!-- /n -->) and
+    <!-- n:epochs.confidential -->17<!-- /n --> confidential (<!-- n:epochs.confidentialRanges -->1, 7, 9, 11, 13, 15, 19, 21, 23, 25, 27, 29, 31, 37, 39, 41, 43<!-- /n -->). The daemon opens
+    the odd-numbered epochs it runs as confidential and the even ones as demo; an epoch opened by hand chose per run
+    (17, the court v5 equivocation drill, 33, and 35, the first epoch of court v8, are odd and demo). **Epoch 9 was opened as confidential but is not any more:**
     the first version of the operations daemon logged its obligations in `evidence/operations.jsonl` and drew amounts
     from a public seeded generator, so they could be rebuilt from the code. The log now keeps only counts and the net
     plan for confidential epochs (the line was redacted, but it remains in the git history), and amounts come from
