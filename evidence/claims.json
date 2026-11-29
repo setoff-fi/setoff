@@ -1170,6 +1170,217 @@
      }
     }
    }
+  },
+  {
+   "id": "C77",
+   "requirement": "receipt",
+   "claim": "NettingVerifierV3 deployed: the netting STARK for up to 8 trading members and 64 obligations per epoch (audit M-1), v2's 80 queries and 26 bits, every listed member's cosign3 over C and the eight ordered slots required, bound to court v8",
+   "lane": "evm",
+   "tx": "0x5f071d9e122e19ca40d0af00eea157cea2b031f237de0a524427770e95a63ae8",
+   "evidence": "stark-onchain.md",
+   "check": {
+    "to": null,
+    "function": null,
+    "from": "0xf0bb13b306db54a66c6289a5b6c3189848875080"
+   }
+  },
+  {
+   "id": "C78",
+   "requirement": "court",
+   "claim": "Court v8 deployed: the ClearingCourt source with NettingVerifierV3 (which must name it), the debtor's cosign3 from the verifier's record, firstEpoch 35",
+   "lane": "evm",
+   "tx": "0x302a80faa4958182be8e8e92114618de035b8127bd7706b440683f3b5b4eb67f",
+   "evidence": "stark-onchain.md",
+   "check": {
+    "to": null,
+    "function": null,
+    "from": "0xf0bb13b306db54a66c6289a5b6c3189848875080"
+   }
+  },
+  {
+   "id": "C79",
+   "requirement": "statement",
+   "claim": "Epoch 35 (20 obligations, past v2's 16): member-a co-signs with cosign3 the 64-slot commitment C it recomputed and the opening's member order",
+   "lane": "native",
+   "tx": "E4F627E47F9CBDEF483D323F5C2DCD482BF445FC31573A280FF141D0717C8E88",
+   "evidence": "stark-onchain.md",
+   "check": {
+    "type": "/qorechain.rdk.v1.MsgPostRollupData",
+    "signer": "qor1hzlg85ctzu07v874mwjr0qmgtwtfzqxjz9q4ts",
+    "stf1Kind": 12
+   }
+  },
+  {
+   "id": "C80",
+   "requirement": "court",
+   "claim": "Court v8 refuses epoch 35's lock before its netting is proven (NettingNotProven, simulated first)",
+   "lane": "evm",
+   "tx": "0x0a6b33a6f202aa69dba27d6b6b2d1f920b709e536197a5be0a4f38c2f5b50980",
+   "evidence": "stark-onchain.md",
+   "check": {
+    "to": "0x5110226596f0365961902737a0cd34f43e4176d5",
+    "function": "lock(bytes,bytes,bytes,uint8)",
+    "from": "0xf0bb13b306db54a66c6289a5b6c3189848875080",
+    "status": "reverted"
+   }
+  },
+  {
+   "id": "C81",
+   "requirement": "receipt",
+   "claim": "A tampered v3 proof of epoch 35 (one trace value flipped), statement not yet proven, refused by the STARK: InvalidProof recorded by ProofProbeV3",
+   "lane": "evm",
+   "tx": "0x3a3dfe1267c65bbe428e7df6715fb67cbf6535d3159bfe7f632fcecf86d5fb71",
+   "evidence": "stark-onchain.md",
+   "check": {
+    "to": "0xc9dab6adf78f4838224f226b6eb8bec08272c079",
+    "function": "probe(bytes,address[8],int256[8],uint256,bytes,bytes[8],bytes32)",
+    "from": "0xf0bb13b306db54a66c6289a5b6c3189848875080",
+    "event": {
+     "name": "ProveRefused",
+     "args": {
+      "selector": "0x09bde339"
+     }
+    }
+   }
+  },
+  {
+   "id": "C82",
+   "requirement": "receipt",
+   "claim": "Epoch 35, 20 obligations, netting proven by NettingVerifierV3: the v3 STARK, the operator's statement signature and all three members' cosign3, 14.0M gas",
+   "lane": "evm",
+   "tx": "0xbe0143f8951040bc3e717b2be293461211fa9e6afed3ff7046edb192dfc8aa8b",
+   "evidence": "stark-onchain.md",
+   "check": {
+    "to": "0xcceee0453a1984243d7469c178c5f810e3f83f8b",
+    "function": "proveStaged(bytes,address[8],int256[8],uint256,bytes,bytes[8],bytes32)",
+    "from": "0xf0bb13b306db54a66c6289a5b6c3189848875080",
+    "event": {
+     "name": "NettingProven",
+     "args": {
+      "epoch": "35",
+      "count": "20"
+     }
+    }
+   }
+  },
+  {
+   "id": "C83",
+   "requirement": "court",
+   "claim": "Court v8 then locks epoch 35's payment 0 with the debtor's cosign3 read from the verifier's record",
+   "lane": "evm",
+   "tx": "0x2d6fca1f14a294589ab5ed45e5f405d5a771a52885f734dad41b661b1f819708",
+   "evidence": "stark-onchain.md",
+   "check": {
+    "to": "0x5110226596f0365961902737a0cd34f43e4176d5",
+    "function": "lock(bytes,bytes,bytes,uint8)",
+    "from": "0xf0bb13b306db54a66c6289a5b6c3189848875080",
+    "event": {
+     "name": "MarginLocked",
+     "args": {
+      "index": "0",
+      "statementHash": "0x73cacbfe4b2d6b92e219d0692f64ecf910d38b9d592f7826eebad9a7c55ed9e6"
+     }
+    }
+   }
+  },
+  {
+   "id": "C84",
+   "requirement": "receipt",
+   "claim": "NettingVerifierV4 deployed: v3's AIR with salted Merkle leaves, 120 distinct queries (\u2248 102.5 proven QROM FRI bits, capped at 85 by Keccak-256) and its chain id and address in the seed, bound to court v9",
+   "lane": "evm",
+   "tx": "0xca00649deb2eea81cf34aadbe87e4f1dd8c57eb4cc0d9ab2673afcf3e4a40c71",
+   "evidence": "stark-onchain.md",
+   "check": {
+    "to": null,
+    "function": null,
+    "from": "0xf0bb13b306db54a66c6289a5b6c3189848875080"
+   }
+  },
+  {
+   "id": "C85",
+   "requirement": "court",
+   "claim": "Court v9 deployed with NettingVerifierV4, firstEpoch 37",
+   "lane": "evm",
+   "tx": "0xdca1b1f465962b5fafd117c31146dc04c788a1133f90ec5de2e3692c3307d9d6",
+   "evidence": "stark-onchain.md",
+   "check": {
+    "to": null,
+    "function": null,
+    "from": "0xf0bb13b306db54a66c6289a5b6c3189848875080"
+   }
+  },
+  {
+   "id": "C86",
+   "requirement": "court",
+   "claim": "Court v9 refuses confidential epoch 37's lock before its netting is proven",
+   "lane": "evm",
+   "tx": "0xa67f7a1717ddd8ded9180bf0d441fda82b84cff493e31dcd149562e88069e292",
+   "evidence": "stark-onchain.md",
+   "check": {
+    "to": "0x2090ef4f11dc71d3966c1b0ce52c8da6abf2bc4f",
+    "function": "lock(bytes,bytes,bytes,uint8)",
+    "from": "0xf0bb13b306db54a66c6289a5b6c3189848875080",
+    "status": "reverted"
+   }
+  },
+  {
+   "id": "C87",
+   "requirement": "receipt",
+   "claim": "A tampered v4 proof of epoch 37, statement not yet proven, refused by the STARK: InvalidProof recorded by ProofProbeV4",
+   "lane": "evm",
+   "tx": "0xfb7b003e1a9fcde04d6edbe5e03ed0d06f39fd35da74e046bf40845915cea40f",
+   "evidence": "stark-onchain.md",
+   "check": {
+    "to": "0x23dc5b4519b50771493b7133b8fb823dc215d9af",
+    "function": "probe(bytes,address[8],int256[8],uint256,bytes,bytes[8],bytes32)",
+    "from": "0xf0bb13b306db54a66c6289a5b6c3189848875080",
+    "event": {
+     "name": "ProveRefused",
+     "args": {
+      "selector": "0x09bde339"
+     }
+    }
+   }
+  },
+  {
+   "id": "C88",
+   "requirement": "receipt",
+   "claim": "Confidential epoch 37, 18 obligations, netting proven by NettingVerifierV4 (salted leaves, 120 distinct queries, bound to its address) with all three members' cosign3, 21.4M gas",
+   "lane": "evm",
+   "tx": "0x5b425ebe8575c4d9cffbb06923c0bdf6bb55978c021954f9481ab4628e202af2",
+   "evidence": "stark-onchain.md",
+   "check": {
+    "to": "0x5cc1176773e7af06d8573ec62d66181fc9182b2b",
+    "function": "proveStaged(bytes,address[8],int256[8],uint256,bytes,bytes[8],bytes32)",
+    "from": "0xf0bb13b306db54a66c6289a5b6c3189848875080",
+    "event": {
+     "name": "NettingProven",
+     "args": {
+      "epoch": "37",
+      "count": "18"
+     }
+    }
+   }
+  },
+  {
+   "id": "C89",
+   "requirement": "court",
+   "claim": "Court v9 then locks epoch 37's payment 0 with the debtor's cosign3",
+   "lane": "evm",
+   "tx": "0x6dbd6b1b466182f9114ba7bd422ecd17577cf6b49aa81356ff9149bcb39294ba",
+   "evidence": "stark-onchain.md",
+   "check": {
+    "to": "0x2090ef4f11dc71d3966c1b0ce52c8da6abf2bc4f",
+    "function": "lock(bytes,bytes,bytes,uint8)",
+    "from": "0xf0bb13b306db54a66c6289a5b6c3189848875080",
+    "event": {
+     "name": "MarginLocked",
+     "args": {
+      "index": "0",
+      "statementHash": "0xddf077815ad6109154bfdc8d4cf176749c47b9cd671fb415d0507474b63907a9"
+     }
+    }
+   }
   }
  ]
 }
