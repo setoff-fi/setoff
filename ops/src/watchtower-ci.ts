@@ -23,10 +23,11 @@ import {
   EMPTY_INBOX_ACC, type QledgerEntry,
 } from "@qorechain/rdk";
 import { TxBody, TxRaw } from "cosmjs-types/cosmos/tx/v1beta1/tx";
+import { createSubscriptionClient } from "@qorechain/sdk";
 import { createPublicClient, http, type Hex } from "viem";
 import { ALERT, KIND, bytesToHex, concat, encodeAlert, post, replay, sha256, sign, signedBody, type EpochView } from "@setoff/core";
 import { evmMember, memberSlots } from "@setoff/core/stark";
-import { CHAIN_ID, client, connectRole, getJson, balanceQor, rdk, type RoleAccount } from "./chain.ts";
+import { CHAIN_ID, challengeFee, client, connectRole, getJson, balanceQor, rdk, type RoleAccount } from "./chain.ts";
 import { mnemonicFile, roleKeys } from "./keys.ts";
 import { allBatches } from "./batches.ts";
 import { pqcKey, readInboxOrArchive } from "./inbox.ts";
@@ -44,7 +45,6 @@ const ROLLUP: string = dep.rollupId;
 const env = { chainId: CHAIN_ID, rollupId: ROLLUP };
 const evm = createPublicClient({ transport: http(client.network.endpoints.evmRpc ?? "https://evm-testnet.qore.host") });
 const OUT = process.env.WATCHTOWER_REPORT ?? "/tmp/watchtower-ci.json";
-const FEE = { fee: { amount: [{ denom: "uqor", amount: "300000" }], gas: "1500000" } };
 const t0 = Date.now();
 
 const hasOwnSeed = !!process.env.SETOFF_MNEMONIC_WATCHTOWER_CI || existsSync(mnemonicFile(ROLE));
@@ -91,7 +91,7 @@ async function challenge(index: string, proof: Uint8Array, why: string) {
     return;
   }
   try {
-    const res = await wt.rollup.challengeBatch({ rollupId: ROLLUP, batchIndex: index, proof }, FEE);
+    const res = await wt.rollup.challengeBatch({ rollupId: ROLLUP, batchIndex: index, proof }, challengeFee(proof));
     const t = await getJson<{ tx_response?: { code: number; events?: { type: string; attributes: { key: string; value: string }[] }[] } }>(`/cosmos/tx/v1beta1/txs/${res.transactionHash}`);
     const up = t?.tx_response?.events?.find((e) => e.type === "rdk_fraud_upheld");
     const by = up?.attributes.find((a) => a.key === "challenger")?.value;
@@ -260,11 +260,18 @@ if (process.argv.includes("--watch-minutes") && minutes > 0) {
   let cache = [...qe];
   let cacheAcc: Uint8Array | string = qledgerAccumulate({ ...env, from: 0, accFrom: EMPTY_INBOX_ACC, entries: cache });
   let consumed = Number((await rdk.rest.getInbox(ROLLUP)).consumedSequence);
-  const extend = async (head: number) => {
-    if (head <= cache.length) return;
-    const more = await fetchQledgerEntries(rdk.rest, { ...env, from: cache.length, to: head, accFrom: cacheAcc });
-    cacheAcc = qledgerAccumulate({ ...env, from: cache.length, accFrom: cacheAcc, entries: more });
-    cache = cache.concat(more);
+  // Serialized: the websocket and the judges both extend the cache, and two reads from the same position must not
+  // both append.
+  let queue: Promise<void> = Promise.resolve();
+  const extend = (head: number): Promise<void> => {
+    const run = queue.then(async () => {
+      if (head <= cache.length) return;
+      const more = await fetchQledgerEntries(rdk.rest, { ...env, from: cache.length, to: head, accFrom: cacheAcc });
+      cacheAcc = qledgerAccumulate({ ...env, from: cache.length, accFrom: cacheAcc, entries: more });
+      cache = cache.concat(more);
+    });
+    queue = run.catch(() => undefined);
+    return run;
   };
   type Claim = { batchIndex: string; inboxEnd: number; stateRoot: Uint8Array | string; prevStateRoot: Uint8Array | string; dataHash: Uint8Array | string; withdrawalsRoot: Uint8Array | string };
   const judge = async (c: Claim, how: string, tSeen: number, startAt?: number) => {
@@ -300,7 +307,48 @@ if (process.argv.includes("--watch-minutes") && minutes > 0) {
       return challenge(c.batchIndex, proof, `${how}, judged ${Date.now() - tSeen} ms after it was seen`);
     }
   };
-  log(`watching the mempool for setoff-1 batches for ${minutes} min`);
+  // Block path over the consensus websocket (no REST polling): a new post extends the inbox cache at once, a new
+  // MsgSubmitBatch is read and judged the moment its block commits, in case the mempool poll missed it.
+  {
+    const sub = await createSubscriptionClient(client.network.endpoints.rpc.replace(/^http/, "ws"));
+    const str = (x: unknown) => (x instanceof Uint8Array ? new TextDecoder().decode(x) : String(x));
+    const attrsOf = (ev: { result?: unknown }) =>
+      (((ev.result as { events?: { type: string; attributes: { key: unknown; value: unknown }[] }[] })?.events) ?? [])
+        .map((e) => ({ type: e.type, a: Object.fromEntries(e.attributes.map((x) => [str(x.key), str(x.value)])) as Record<string, string> }));
+    sub.subscribeTx(`tm.event='Tx' AND rdk_data_posted.rollup_id='${ROLLUP}'`).subscribe({
+      next: (ev) => {
+        for (const { type, a } of attrsOf(ev)) if (type === "rdk_data_posted" && a.rollup_id === ROLLUP && a.sequence) void extend(Number(a.sequence)).catch(() => undefined);
+      },
+      error: (err) => log(`websocket (posts): ${String(err).slice(0, 80)}`),
+    });
+    for (const q of [`rdk_inbox_consumed.rollup_id='${ROLLUP}'`, `rdk_inbox_rolled_back.rollup_id='${ROLLUP}'`]) {
+      sub.subscribeTx(`tm.event='Tx' AND ${q}`).subscribe({
+        next: (ev) => {
+          for (const { type, a } of attrsOf(ev)) {
+            if (a.rollup_id !== ROLLUP) continue;
+            if (type === "rdk_inbox_consumed" && a.inbox_end) consumed = Number(a.inbox_end);
+            if (type === "rdk_inbox_rolled_back" && a.consumed_sequence) consumed = Number(a.consumed_sequence);
+          }
+        },
+        error: (err) => log(`websocket (inbox): ${String(err).slice(0, 80)}`),
+      });
+    }
+    sub.subscribeTx("tm.event='Tx' AND message.action='/qorechain.rdk.v1.MsgSubmitBatch'").subscribe({
+      next: (ev) => {
+        const t = Date.now();
+        const hit = attrsOf(ev).find((x) => x.a.rollup_id === ROLLUP && x.a.batch_index !== undefined);
+        if (!hit) return;
+        void (async () => {
+          const raw = await rawBatch(Number(hit.a.batch_index));
+          if (!raw || raw.status !== "submitted") return log(`block: batch ${hit.a.batch_index} already ${raw?.status ?? "gone"} when read`);
+          // A batch on chain starts at its own inbox_start (the consumed position already includes it).
+          await judge({ batchIndex: raw.batch_index, inboxEnd: Number(raw.inbox_end), stateRoot: raw.state_root, prevStateRoot: raw.prev_state_root, dataHash: raw.data_hash, withdrawalsRoot: raw.withdrawals_root }, "block", t, Number(raw.inbox_start));
+        })().catch((e) => log(`block judge failed: ${(e as Error).message.slice(0, 120)}`));
+      },
+      error: (err) => log(`websocket (batches): ${String(err).slice(0, 80)}`),
+    });
+  }
+  log(`watching the mempool and new blocks for setoff-1 batches for ${minutes} min`);
   for (let i = 0; Date.now() < until; i++) {
     try {
       const j = (await (await fetch(`${client.network.endpoints.rpc}/unconfirmed_txs?limit=100`)).json()) as { result?: { txs?: string[] | null } };
@@ -317,24 +365,16 @@ if (process.argv.includes("--watch-minutes") && minutes > 0) {
           await judge({ ...m, batchIndex: String(m.batchIndex), inboxEnd: Number(m.inboxEnd) }, "mempool", tSeen).catch((e) => log(`mempool judge failed: ${(e as Error).message.slice(0, 120)}`));
         }
       }
-      // Odd loops: the inbox head (keeps the cache current). Every tenth: the latest batch, the block path for a batch
-      // that never showed in a mempool poll.
-      if (i % 2 === 1) {
+      // Every 20th loop, a safety read of the inbox (the websocket keeps the cache current between them).
+      if (i % 20 === 19) {
         const ib = await rdk.rest.getInbox(ROLLUP);
         consumed = Number(ib.consumedSequence);
         await extend(Number(ib.headSequence));
-      } else if (i % 10 === 0) {
-        const lb = (await getJson<{ batch?: RawBatch }>(`/qorechain/rdk/v1/latest_batch/${ROLLUP}`))?.batch;
-        if (lb?.status === "submitted") {
-          // A batch on chain starts at its own inbox_start (the consumed position already includes it).
-          await judge({ batchIndex: lb.batch_index, inboxEnd: Number(lb.inbox_end), stateRoot: lb.state_root, prevStateRoot: lb.prev_state_root, dataHash: lb.data_hash, withdrawalsRoot: lb.withdrawals_root }, "block", Date.now(), Number(lb.inbox_start))
-            .catch((e) => log(`block judge failed: ${(e as Error).message.slice(0, 120)}`));
-        }
       }
     } catch (e) {
       log(`watch loop: ${(e as Error).message.slice(0, 80)}`);
     }
-    await sleep(400);
+    await sleep(50); // the request spacing (SETOFF_MAX_RPS) sets the pace
   }
 }
 
