@@ -87,6 +87,24 @@ export const ROWS: Row[] = [
   },
 ];
 
+/** Beyond the six and the STARK, also on chain and printed by `npm run judge`: one line each, with its transaction. */
+export const EXTRA_ROWS: Row[] = [
+  {
+    req: "IBC exit (beyond the six)",
+    what: "Withdrawn QOR leaves QoreChain for Osmosis testnet over IBC channel-1 (ICS-20 MsgTransfer); npm run judge lists every such exit from any address of the deployments file.",
+    tx: { hash: "FD7E260C798383E21C0453DDF845D2D5F95C5B2DA5DA93D7600E85D709E6A9DE", label: "member-d sends 1 QOR of its withdrawal to Osmosis testnet" },
+    judge: "IBC exits of withdrawn QOR",
+    live: { href: "#/court", label: "Margins in the live court" },
+  },
+  {
+    req: "Key rotation (beyond the six)",
+    what: `member-f rotated its ML-DSA-87 key on QoreChain, and MemberKeys re-pins it for court ${LIVE_COURT.name} from epoch 44, signed by the old key; ${verifier} and the court then refuse the old key.`,
+    tx: { hash: "0x34afe44a7300af90622b6c8cd2bacd5c6a252eb7737d4110f765f0d2fb7434f8", label: "MemberKeys re-pins member-f's rotated key from epoch 44" },
+    judge: "Key rotation",
+    live: { href: "#/proofs", label: "The old key refused, on the Proofs page" },
+  },
+];
+
 /** In the order `npm run judge` checks them (and JUDGES.md lists them), the STARK last. */
 const ORDERED = [...ROWS].sort((a, b) => (Number.parseInt(a.judge) || 99) - (Number.parseInt(b.judge) || 99));
 
@@ -173,7 +191,7 @@ export function Verify() {
             </tr>
           </thead>
           <tbody>
-            {ORDERED.map((r) => (
+            {[...ORDERED, ...EXTRA_ROWS].map((r) => (
               <tr key={r.req}>
                 <th scope="row" data-label="Requirement">{r.req}</th>
                 <td data-label="What we do">{r.what}</td>
@@ -186,7 +204,7 @@ export function Verify() {
                   )}
                 </td>
                 <td data-label="npm run judge">
-                  <code className="req-judge">{r.judge.startsWith("Netting") ? r.judge : `PASS  ${r.judge}`}</code>
+                  <code className="req-judge">{/^\d/.test(r.judge) ? `PASS  ${r.judge}` : r.judge}</code>
                 </td>
                 <td data-label="See it live">
                   <a href={r.live.href}>{r.live.label} →</a>
