@@ -1286,7 +1286,7 @@
   {
    "id": "C84",
    "requirement": "receipt",
-   "claim": "NettingVerifierV4 deployed: v3's AIR with salted Merkle leaves, 120 distinct queries (128 bits classically; quantum heuristic: the classical proven FRI term halved, \u2248 102.5, capped at \u2248 85 by Keccak-256) and its chain id and address in the seed, bound to court v9",
+   "claim": "NettingVerifierV4 deployed: v3's AIR with salted Merkle leaves, 120 distinct queries (128 bits classically; quantum heuristic \u2248 84: the classical proven FRI term halved, \u2248 102.5, capped by BHT on Keccak-256, \u2248 85, and by the Poseidon binding of C, \u2248 84; docs/SECURITY.md) and its chain id and address in the seed, bound to court v9",
    "lane": "evm",
    "tx": "0xca00649deb2eea81cf34aadbe87e4f1dd8c57eb4cc0d9ab2673afcf3e4a40c71",
    "evidence": "stark-onchain.md",
@@ -1459,7 +1459,7 @@
   {
    "id": "C94",
    "requirement": "receipt",
-   "claim": "A forged v4 proof with every commitment consistent (1,320 Merkle paths open, 120 distinct positions; nets moved by 1 uqor; operator and members signing) refused by NettingVerifierV4 at the out-of-domain AIR check: InvalidProof via ProofProbeV4",
+   "claim": "A forged v4 proof with every commitment consistent (1,320 Merkle paths open, 120 distinct positions; nets moved by 1 uqor; operator and members signing) refused by NettingVerifierV4: the chain records ProveRefused(InvalidProof) via ProofProbeV4; the TypeScript and Python verifiers, run on the same calldata, place the failure at the out-of-domain check",
    "lane": "evm",
    "tx": "0x4ffb21ec5d028660d6903801db90a11462b7edb6553ebb2c5fb57c61f1f920c9",
    "evidence": "stark-onchain.md",
@@ -1471,6 +1471,89 @@
      "name": "ProveRefused",
      "args": {
       "selector": "0x09bde339"
+     }
+    }
+   }
+  },
+  {
+   "id": "C95",
+   "requirement": "court",
+   "claim": "Court v9 locks epoch 40's payment 1 (debtor member-d, the other member enrolled with its own seed) after its netting is proven",
+   "lane": "evm",
+   "tx": "0x7ab2fb607326a997d00b4a59758c8cb20330f6272dbd7a2900e9decd6217ca03",
+   "evidence": "stark-onchain.md",
+   "check": {
+    "to": "0x2090ef4f11dc71d3966c1b0ce52c8da6abf2bc4f",
+    "function": "lock(bytes,bytes,bytes,uint8)",
+    "from": "0xf0bb13b306db54a66c6289a5b6c3189848875080",
+    "event": {
+     "name": "MarginLocked",
+     "args": {
+      "index": "1",
+      "debtor": "0x8bbc2a6b178f881fe7c096d86663ffe873c29854",
+      "statementHash": "0xe4c2795efe4aae8f8ecc34c9a8e33dd86ad68756a32b23588e16e78a8ffc5798"
+     }
+    }
+   }
+  },
+  {
+   "id": "C96",
+   "requirement": "court",
+   "claim": "Court v9 locks epoch 40's payment 2 (debtor member-b) after its netting is proven",
+   "lane": "evm",
+   "tx": "0xb3ef20977b8df81a955c56c4884390f7b605571d2adc54bc5478ea7d16c37a6d",
+   "evidence": "stark-onchain.md",
+   "check": {
+    "to": "0x2090ef4f11dc71d3966c1b0ce52c8da6abf2bc4f",
+    "function": "lock(bytes,bytes,bytes,uint8)",
+    "from": "0xf0bb13b306db54a66c6289a5b6c3189848875080",
+    "event": {
+     "name": "MarginLocked",
+     "args": {
+      "index": "2",
+      "debtor": "0x971baba8f4fe400091475629ff4385d18786679c",
+      "statementHash": "0xe4c2795efe4aae8f8ecc34c9a8e33dd86ad68756a32b23588e16e78a8ffc5798"
+     }
+    }
+   }
+  },
+  {
+   "id": "C97",
+   "requirement": "court",
+   "claim": "Court v9 locks epoch 40's payment 3 (debtor member-b) after its netting is proven",
+   "lane": "evm",
+   "tx": "0x7a40f11633c9956b5d17f861992dbc7f152e38cccfc752bd8b393c92c492948d",
+   "evidence": "stark-onchain.md",
+   "check": {
+    "to": "0x2090ef4f11dc71d3966c1b0ce52c8da6abf2bc4f",
+    "function": "lock(bytes,bytes,bytes,uint8)",
+    "from": "0xf0bb13b306db54a66c6289a5b6c3189848875080",
+    "event": {
+     "name": "MarginLocked",
+     "args": {
+      "index": "3",
+      "debtor": "0x971baba8f4fe400091475629ff4385d18786679c",
+      "statementHash": "0xe4c2795efe4aae8f8ecc34c9a8e33dd86ad68756a32b23588e16e78a8ffc5798"
+     }
+    }
+   }
+  },
+  {
+   "id": "C98",
+   "requirement": "receipt",
+   "claim": "Demo epoch 33, 5 obligations, netting proven by NettingVerifierV2 with all three members' cosign2 (record rebuilt from the chain by tools/epoch_record.py)",
+   "lane": "evm",
+   "tx": "0x054ff584e14d169463b40332697d1bec808a5f9100ec1222dd616b4153a2eaf8",
+   "evidence": "stark-onchain.md",
+   "check": {
+    "to": "0xa1dda7ed9f0a4af7b1c42f59e11c0e082321b733",
+    "function": "proveStaged(bytes,address[4],int256[4],uint256,bytes,bytes[4],bytes32)",
+    "from": "0xf0bb13b306db54a66c6289a5b6c3189848875080",
+    "event": {
+     "name": "NettingProven",
+     "args": {
+      "epoch": "33",
+      "count": "5"
      }
     }
    }

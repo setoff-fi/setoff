@@ -257,7 +257,7 @@ e("receipt", "Epoch 35, 20 obligations, netting proven by NettingVerifierV3: the
   "0xbe0143f8951040bc3e717b2be293461211fa9e6afed3ff7046edb192dfc8aa8b", "stark-onchain.md", NV3, PROVE3, ("NettingProven", {"epoch": "35", "count": "20"}))
 e("court", "Court v8 then locks epoch 35's payment 0 with the debtor's cosign3 read from the verifier's record",
   "0x2d6fca1f14a294589ab5ed45e5f405d5a771a52885f734dad41b661b1f819708", "stark-onchain.md", V8, LOCK, ("MarginLocked", {"index": "0", "statementHash": "0x73cacbfe4b2d6b92e219d0692f64ecf910d38b9d592f7826eebad9a7c55ed9e6"}))
-e("receipt", "NettingVerifierV4 deployed: v3's AIR with salted Merkle leaves, 120 distinct queries (128 bits classically; quantum heuristic: the classical proven FRI term halved, ≈ 102.5, capped at ≈ 85 by Keccak-256) and its chain id and address in the seed, bound to court v9",
+e("receipt", "NettingVerifierV4 deployed: v3's AIR with salted Merkle leaves, 120 distinct queries (128 bits classically; quantum heuristic ≈ 84: the classical proven FRI term halved, ≈ 102.5, capped by BHT on Keccak-256, ≈ 85, and by the Poseidon binding of C, ≈ 84; docs/SECURITY.md) and its chain id and address in the seed, bound to court v9",
   "0xca00649deb2eea81cf34aadbe87e4f1dd8c57eb4cc0d9ab2673afcf3e4a40c71", "stark-onchain.md", None, None)
 e("court", "Court v9 deployed with NettingVerifierV4, firstEpoch 37",
   "0xdca1b1f465962b5fafd117c31146dc04c788a1133f90ec5de2e3692c3307d9d6", "stark-onchain.md", None, None)
@@ -278,8 +278,18 @@ e("receipt", "Epoch 40, 5 trading members and 36 obligations, netting proven by 
   "0xd07ad708dc4ad222681280555c3cc24d9d3a69733ba6b7c7b57ea9a2b4d25c60", "stark-onchain.md", NV4, PROVE3, ("NettingProven", {"epoch": "40", "count": "36"}))
 e("court", "Court v9 locks epoch 40's payment 0, whose debtor is member-e, one of the two members enrolled with their own seeds",
   "0xc4f4a283be097f2b539cd5c36c51587ead3395d62011620f4d11aaf3f1326112", "stark-onchain.md", V9, LOCK, ("MarginLocked", {"index": "0", "debtor": "0x2197a68c2771d0550d09ae656e5ddd81b2afbd14", "statementHash": "0xe4c2795efe4aae8f8ecc34c9a8e33dd86ad68756a32b23588e16e78a8ffc5798"}))
-e("receipt", "A forged v4 proof with every commitment consistent (1,320 Merkle paths open, 120 distinct positions; nets moved by 1 uqor; operator and members signing) refused by NettingVerifierV4 at the out-of-domain AIR check: InvalidProof via ProofProbeV4",
+e("receipt", "A forged v4 proof with every commitment consistent (1,320 Merkle paths open, 120 distinct positions; nets moved by 1 uqor; operator and members signing) refused by NettingVerifierV4: the chain records ProveRefused(InvalidProof) via ProofProbeV4; the TypeScript and Python verifiers, run on the same calldata, place the failure at the out-of-domain check",
   "0x4ffb21ec5d028660d6903801db90a11462b7edb6553ebb2c5fb57c61f1f920c9", "stark-onchain.md", PROBE4, PROBE3_FN, ("ProveRefused", {"selector": INVALID_PROOF}))
+
+D40 = "0xe4c2795efe4aae8f8ecc34c9a8e33dd86ad68756a32b23588e16e78a8ffc5798"
+for tx, idx, debtor, who in (
+        ("0x7ab2fb607326a997d00b4a59758c8cb20330f6272dbd7a2900e9decd6217ca03", 1, "0x8bbc2a6b178f881fe7c096d86663ffe873c29854", "member-d, the other member enrolled with its own seed"),
+        ("0xb3ef20977b8df81a955c56c4884390f7b605571d2adc54bc5478ea7d16c37a6d", 2, "0x971baba8f4fe400091475629ff4385d18786679c", "member-b"),
+        ("0x7a40f11633c9956b5d17f861992dbc7f152e38cccfc752bd8b393c92c492948d", 3, "0x971baba8f4fe400091475629ff4385d18786679c", "member-b")):
+    e("court", f"Court v9 locks epoch 40's payment {idx} (debtor {who}) after its netting is proven",
+      tx, "stark-onchain.md", V9, LOCK, ("MarginLocked", {"index": str(idx), "debtor": debtor, "statementHash": D40}))
+e("receipt", "Demo epoch 33, 5 obligations, netting proven by NettingVerifierV2 with all three members' cosign2 (record rebuilt from the chain by tools/epoch_record.py)",
+  "0x054ff584e14d169463b40332697d1bec808a5f9100ec1222dd616b4153a2eaf8", "stark-onchain.md", NV2, PROVE2, ("NettingProven", {"epoch": "33", "count": "5"}))
 
 out = [{"id": f"C{i + 1}", **c} for i, c in enumerate(claims)]
 with open("evidence/claims.json", "w") as f:
