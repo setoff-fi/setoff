@@ -3,17 +3,17 @@
     "tests": {
       "core": 59,
       "ops": 6,
-      "web": 82,
+      "web": 83,
       "contracts": 284,
       "tools": 38,
-      "total": 469
+      "total": 470
     },
     "claims": {
-      "total": 94,
-      "holding": 94,
-      "checked": 94,
-      "height": 10974278,
-      "at": "2026-11-29 14:35 UTC"
+      "total": 99,
+      "holding": 99,
+      "checked": 99,
+      "height": 10975297,
+      "at": "2026-11-29 15:00 UTC"
     },
     "fleet": {
       "reproduced": 2263,

@@ -75,6 +75,28 @@ export function repoNumbers(): RepoNumbers {
 }
 
 const n = (x: number) => x.toLocaleString("en");
+
+/** [1, 2, 3, 5] → "1–3, 5". */
+export function ranges(xs: number[]): string {
+  const v = [...new Set(xs)].sort((a, b) => a - b);
+  const out: string[] = [];
+  for (let i = 0; i < v.length; ) {
+    let j = i;
+    while (j + 1 < v.length && v[j + 1] === v[j] + 1) j++;
+    out.push(j === i ? `${v[i]}` : `${v[i]}–${v[j]}`);
+    i = j + 1;
+  }
+  return out.join(", ");
+}
+
+/** The epochs up to the latest proven one that no verifier proved. */
+export function notProven(proven: number[]): number[] {
+  const have = new Set(proven);
+  const top = Math.max(0, ...proven.filter((e) => e < 1_000_000)); // drill epochs (1,000,000 up) are not settled epochs
+  const out: number[] = [];
+  for (let e = 1; e < top; e++) if (!have.has(e)) out.push(e);
+  return out;
+}
 const qor = (x: number) => `${n(x)} QOR`;
 
 /** Every inline value a doc can quote, by key. */
@@ -113,6 +135,8 @@ export function inlineValues(v: Numbers): Record<string, string> {
     "withdrawals": String(c.withdrawalsExecuted),
     "netting.proven": String(c.netting.proven),
     "netting.epochs": c.netting.epochs.join(", "),
+    "netting.ranges": ranges(c.netting.epochs),
+    "netting.notProven": ranges(notProven(c.netting.epochs)),
     "court.bond": qor(c.court.bondQor),
     "court.margins": sameMargin ? `${qor(margins[0])} each` : margins.map(qor).join(", "),
   };
@@ -126,7 +150,7 @@ export function block(v: Numbers): string {
     ["`setoff-1` batches", `${n(c.rollup.batches)} submitted, ${n(c.rollup.finalized)} finalized; ${n(c.rollup.anchors)} ML-DSA-87 anchors on L1`],
     ["AnchorVerifier (Solidity, `pqcVerify`)", `${n(c.anchorVerifier.recorded)} \`setoff-1\` anchors recorded (\`${c.anchorVerifier.address.slice(0, 10)}…\`)`],
     ["AnchorRegistry (any rollup)", `${n(c.anchorRegistry.recorded)} anchors of ${c.anchorRegistry.recordedRollups} rollups recorded; ${n(c.anchorRegistry.final)} (${c.anchorRegistry.finalRollups} rollups) attested final by a watchtower quorum`],
-    ["Netting proven on chain (every `NettingVerifier`)", `${c.netting.proven} statements: ${c.netting.verifiers.map((v) => `${v.key.replace(/^nettingVerifier/, "") || "V1"} epoch${v.epochs.length === 1 ? "" : "s"} ${v.epochs.join(", ") || "none"}`).join("; ")} ([evidence](${rel("evidence/stark-onchain.md")}))`],
+    ["Netting proven on chain (every `NettingVerifier`)", `${c.netting.proven} statements (epochs not proven: ${ranges(notProven(c.netting.epochs))}): ${c.netting.verifiers.map((v) => `${v.key.replace(/^nettingVerifier/, "") || "V1"} epoch${v.epochs.length === 1 ? "" : "s"} ${v.epochs.join(", ") || "none"}`).join("; ")} ([evidence](${rel("evidence/stark-onchain.md")}))`],
     ["Epochs opened", `${c.epochs.total} (latest ${c.epochs.latest}): ${c.epochs.demo} demo (readable with the published observer key), ${c.epochs.confidential} confidential`],
     ["Daemon cycles logged", `${c.daemon.cycles} in [\`evidence/operations.jsonl\`](${rel("evidence/operations.jsonl")}) (epochs ${c.daemon.firstEpoch}–${c.daemon.lastEpoch})`],
     ["Withdrawals executed on L1", `${c.withdrawalsExecuted} \`MsgExecuteWithdrawal\` for \`setoff-1\``],
