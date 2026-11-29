@@ -56,6 +56,13 @@ const ATTEST_GAS = 1_500_000n;
 const WINDOW_TXS = 200;
 const PER_ROUND = Number(process.env.ATTEST_BATCHES ?? 2);
 const qor = (wei: bigint) => Number(wei) / 1e18;
+let lane: Promise<unknown> = Promise.resolve();
+/** Runs `fn` after every transaction this process started before it: the account has one sequence for both lanes. */
+function serial<T>(fn: () => Promise<T>): Promise<T> {
+  const run = lane.then(fn);
+  lane = run.catch(() => undefined);
+  return run;
+}
 const h0x = (b: Uint8Array) => `0x${bytesToHex(b)}` as Hex;
 
 // ---------------------------------------------------------------- arguments
@@ -124,7 +131,7 @@ async function ensurePqc(acc: UnifiedAccount) {
   // can register a key they do not hold. Classical signature: the account has no ML-DSA key on chain yet.
   const proof = signProofOfPossession({ chainId: CHAIN_ID, account: acc.cosmos, algorithmId: 1, keypair: acc.pqc });
   const msg = buildRegisterPqcKeyMsg(acc.cosmos, { pqcKeypair: acc.pqc, ecdsaPubkey: hexToBytes(acc.publicKey.slice(2)), proofOfPossession: proof });
-  const tx = await sendNative(acc, [msg], "classical");
+  const tx = await serial(() => sendNative(acc, [msg], "classical"));
   log(`ML-DSA-87 key registered with proof of possession: ${tx}`);
   return { already: false, tx };
 }
@@ -141,7 +148,7 @@ async function ensureWindow(acc: UnifiedAccount, needUqor: bigint, needTxs = 1) 
   const bal = BigInt(Math.floor((await balanceQor(acc.cosmos)) * 1e6));
   const maxValue = needUqor + fees < bal ? needUqor + fees : bal;
   const msg = openEvmWindowMsg({ sender: acc.cosmos, blocks: 17_280, maxTxs: WINDOW_TXS, maxValue: String(maxValue), allowedTargets: [bondAddress()] });
-  const tx = await sendNative(acc, [msg], "hybrid");
+  const tx = await serial(() => sendNative(acc, [msg], "hybrid"));
   log(`EVM window opened by your ML-DSA-87 key, scoped to WatchtowerBond ${bondAddress()} (${WINDOW_TXS} txs, ${Number(maxValue) / 1e6} QOR, 17,280 blocks): ${tx}`);
   await sleep(2_000);
   return tx;
@@ -150,10 +157,12 @@ async function ensureWindow(acc: UnifiedAccount, needUqor: bigint, needTxs = 1) 
 function wallet(acc: UnifiedAccount) {
   const w = createWalletClient({ chain, transport: http(EVM_RPC, { retryCount: 4, retryDelay: 1_000 }), account: privateKeyToAccount(acc.privateKey as Hex) });
   return async (functionName: string, args: unknown[], gas: bigint, value?: bigint) => {
-    const gasPrice = await pub.getGasPrice();
-    const hash = await w.writeContract({ address: bondAddress(), abi: watchtowerBondAbi, functionName, args, gas, gasPrice, chain, ...(value ? { value } : {}) } as never);
-    const rc = await pub.waitForTransactionReceipt({ hash });
-    return { tx: hash, status: rc.status, block: Number(rc.blockNumber), gasUsed: String(rc.gasUsed) };
+    return serial(async () => {
+      const gasPrice = await pub.getGasPrice();
+      const hash = await w.writeContract({ address: bondAddress(), abi: watchtowerBondAbi, functionName, args, gas, gasPrice, chain, ...(value ? { value } : {}) } as never);
+      const rc = await pub.waitForTransactionReceipt({ hash });
+      return { tx: hash, status: rc.status, block: Number(rc.blockNumber), gasUsed: String(rc.gasUsed) };
+    });
   };
 }
 
@@ -212,10 +221,14 @@ async function attestNewest(acc: UnifiedAccount, label: string) {
 
 /** A native MsgChallengeBatch signed by your account (hybrid: secp256k1 + your ML-DSA-87 key). */
 function challenger(acc: UnifiedAccount, label: string) {
+  const sent = new Set<string>();
   return async (rollupId: string, index: string, proof: Uint8Array) => {
+    const id = `${rollupId}/${index}/${bytesToHex(proof.slice(0, 64))}/${proof.length}`;
+    if (sent.has(id)) return; // the block feed and the round may both find the same wrong batch
+    sent.add(id);
     const gas = 3_000_000 + 15 * proof.length; // the chain charges 10 gas per tx byte before executing anything
     try {
-      const tx = await sendNative(acc, [challengeBatchMsg({ challenger: acc.cosmos, rollupId, batchIndex: index, proof })], "hybrid", gas);
+      const tx = await serial(() => sendNative(acc, [challengeBatchMsg({ challenger: acc.cosmos, rollupId, batchIndex: index, proof })], "hybrid", gas));
       const t = await getJson<{ tx_response?: { events?: { type: string; attributes: { key: string; value: string }[] }[] } }>(`/cosmos/tx/v1beta1/txs/${tx}`);
       const up = t?.tx_response?.events?.find((e) => e.type === "rdk_fraud_upheld");
       const by = up?.attributes.find((a) => a.key === "challenger")?.value;
