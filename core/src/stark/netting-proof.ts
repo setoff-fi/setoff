@@ -12,6 +12,7 @@ import { PARAMS, prove, verify, type Proof, type PublicInputs, type StarkParams 
 
 export * from "./stark.ts";
 export { SLOTS, MEMBERS } from "./air.ts";
+export { feBytes } from "./field.ts";
 
 export const SALT_TAG = enc.encode("SETOFF/v1/stark-salt");
 export const NETPROOF_TAG = enc.encode("SETOFF/v1/netproof");
