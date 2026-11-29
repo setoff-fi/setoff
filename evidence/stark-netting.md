@@ -113,7 +113,8 @@ local build and a re-build on another machine may differ. `prover/host` has a te
 
 Tests: `cargo test --release -p setoff-netting --features mldsa` (11 relation tests on the shared vector, including the
 Poseidon commitment computed by core), `cargo test --release -p setoff-stark -- --ignored` (proves a small epoch for
-real, verifies it, and refuses a forged journal and a wrong image), `core/test/stark.test.ts`.
+real, verifies it, and refuses a forged journal and a wrong image; passed on 29 Nov in 847 s), `core/test/stark.test.ts`,
+`web/test/stark.test.ts` (the browser-side journal checks).
 
 ## Limits
 
