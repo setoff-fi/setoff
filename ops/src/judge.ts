@@ -153,6 +153,21 @@ await check("6. Threat model", "—", async () => {
   return `${rows.length} threats, each with what stops it and an evidence link to an existing file (THREAT_MODEL.md); LIMITS.md; live court ${court} (firstEpoch ${first}) reads ${verifierKey} ${verifier.address} on chain, which names it back: lock/claim only for proven statements`;
 });
 
+// Not a requirement, stated so no one reads more into it: key re-pinning (MemberKeys, PROTOCOL §3.14) is recorded on
+// chain but not yet enforced. The live court and its verifier pin keys themselves (a rotated key is refused with
+// KeyChanged); neither holds MemberKeys' address in its code, so neither can read it.
+if (dep.memberKeys?.address) {
+  const mk = String(dep.memberKeys.address).toLowerCase().slice(2);
+  const court = String(dep.clearingCourt).toLowerCase();
+  const pair = Object.values(dep).find((v) => String((v as { court?: string })?.court ?? "").toLowerCase() === court && /^0x/.test(String((v as { address?: string })?.address))) as { address: string } | undefined;
+  const reads: string[] = [];
+  for (const a of [court, pair?.address].filter(Boolean) as string[]) {
+    const code = ((await evm.getCode({ address: a as Hex })) ?? "0x").toLowerCase();
+    if (code.includes(mk)) reads.push(a);
+  }
+  console.log(`\nKey rotation: MemberKeys ${dep.memberKeys.address} records re-pins; ${reads.length ? `read by ${reads.join(", ")}` : `NOT ENFORCED yet: the live court ${court} and its verifier ${pair?.address ?? "?"} do not reference it (their code holds no MemberKeys address) and refuse a rotated key with KeyChanged`} (LIMITS §16)`);
+}
+
 const failed = results.filter((r) => !r.pass).length;
 console.log(`\n${6 - failed}/6 requirements pass. Long forms: npm run verify, npm run proof:check, PROOF.md.`);
 process.exit(failed ? 1 : 0);
