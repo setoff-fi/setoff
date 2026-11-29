@@ -53,7 +53,9 @@
     "docs:coherence": "tsx src/docs-coherence.ts",
     "attest": "tsx src/attest.ts",
     "attest:deploy": "tsx src/deploy-watchtower-bond.ts",
-    "join": "tsx src/join.ts"
+    "join": "tsx src/join.ts",
+    "applied": "tsx src/applied.ts",
+    "repay": "tsx src/repay.ts"
   },
   "dependencies": {
     "@cosmjs/crypto": "^0.39.0",
