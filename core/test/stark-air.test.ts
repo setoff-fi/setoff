@@ -8,7 +8,9 @@ import {
   transitionConstraints, type AirPublic,
 } from "../src/stark/air.ts";
 import { saltedSponge } from "../src/stark/poseidon.ts";
-import { prove, verify, type Proof } from "../src/stark/stark.ts";
+import { PARAMS_V1, PARAMS_V2, paramDigest, prove, securityOf, seedBytes, verify, type Proof } from "../src/stark/stark.ts";
+import { rootOfUnity, inv, pow } from "../src/stark/field.ts";
+import { keccak_256 } from "@noble/hashes/sha3";
 import { proofFromWords, proofWords } from "../src/stark/netting-proof.ts";
 
 const obligations = [
@@ -90,16 +92,79 @@ test("tampered proofs and public inputs fail", () => {
   assert.equal(verify({ ...pub, members: [members[1], members[0], members[2], members[3]] }, proof).ok, false);
 });
 
-test("a malicious prover's proof (trace violating the final-sum rule, consistently committed) is rejected", async () => {
-  // contracts/test/vectors/stark-malicious.json, written by scripts/stark-malicious-vector.ts.
+const vectorPub = async (file: string) => {
   const { readFileSync } = await import("node:fs");
-  const v = JSON.parse(readFileSync(new URL("../../contracts/test/vectors/stark-malicious.json", import.meta.url), "utf8"));
+  const v = JSON.parse(readFileSync(new URL(`../../contracts/test/vectors/${file}`, import.meta.url), "utf8"));
   const hexBytes = (h: string) => Uint8Array.from(Buffer.from(h.slice(2), "hex"));
   const pub = {
     statementHash: hexBytes(v.statementHash), commitment: BigInt(v.commitment), count: v.count,
     nets: v.nets.map(BigInt), members: v.members.map(hexBytes),
   };
-  const res = verify(pub, proofFromWords(v.proof.map(BigInt)));
-  assert.equal(res.ok, false);
-  assert.match((res as { reason: string }).reason, /out-of-domain/);
+  return { v, pub, proof: proofFromWords(v.proof.map(BigInt)) };
+};
+
+test("a malicious prover's proof (trace violating the final-sum rule, consistently committed) is rejected, v1 and v2", async () => {
+  // contracts/test/vectors/stark-malicious{,-v2}.json, written by scripts/stark-malicious-vector.ts [--v1].
+  for (const [file, params] of [["stark-malicious.json", PARAMS_V1], ["stark-malicious-v2.json", PARAMS_V2]] as const) {
+    const { pub, proof } = await vectorPub(file);
+    const res = verify(pub, proof, params);
+    assert.equal(res.ok, false, file);
+    assert.match((res as { reason: string }).reason, /out-of-domain/, file);
+  }
+});
+
+test("the shared vectors verify under their own parameters only", async () => {
+  const v1 = await vectorPub("stark.json");
+  const v2 = await vectorPub("stark-v2.json");
+  assert.deepEqual(verify(v1.pub, v1.proof, PARAMS_V1), { ok: true });
+  assert.deepEqual(verify(v2.pub, v2.proof, PARAMS_V2), { ok: true });
+  assert.equal(verify(v1.pub, v1.proof, PARAMS_V2).ok, false);
+  assert.equal(verify(v2.pub, v2.proof, PARAMS_V1).ok, false);
+});
+
+test("audit H-1: a relabelled member list keeps C and the STARK; only the members' cosign2 over the order catches it", async () => {
+  const { cosign2Message } = await import("../src/messages.ts");
+  const honest = await vectorPub("stark-v2.json");
+  const rel = await vectorPub("stark-relabel-v2.json");
+  assert.equal(rel.pub.commitment, honest.pub.commitment);
+  assert.deepEqual(verify(rel.pub, rel.proof, PARAMS_V2), { ok: true }); // the finding
+  const court = "0x1b7aad7641a6417006fb50d74eddaf2978726bc1";
+  const img = new Uint8Array(32);
+  // what a member signs (opening order) differs from what the relabelled proof would need
+  assert.notDeepEqual(
+    cosign2Message(honest.pub.statementHash, court, honest.pub.commitment, honest.pub.members, img),
+    cosign2Message(honest.pub.statementHash, court, honest.pub.commitment, rel.pub.members, img),
+  );
+});
+
+test("v2 parameters: the security figures, the seed tag and parameter digest, and the domain constants of NettingStarkV2.sol", async () => {
+  const s = securityOf(PARAMS_V2);
+  assert.equal(s.conjectured, 266);
+  assert.equal(s.qromConjectured, 133);
+  assert.ok(s.proven >= 145 && s.proven < 146);
+  assert.ok(s.qromProven >= 72.5 && s.qromProven < 73);
+  assert.deepEqual(s.capped, { conjectured: 128, proven: 128, qromConjectured: 85, qromProven: s.qromProven });
+  const v1 = securityOf(PARAMS_V1);
+  assert.equal(v1.capped.conjectured, 128);
+  assert.ok(v1.proven > 75 && v1.proven < 76);
+  // zero knowledge budget: 2·queries + 2 evaluations per column ≤ 1024 random rows
+  assert.ok(2 * PARAMS_V2.queries + 2 <= 1024);
+  const pub = { statementHash: new Uint8Array(32), commitment: 1n, count: 1, nets: [0n, 0n, 0n, 0n], members: [0, 0, 0, 0].map(() => new Uint8Array(20)) };
+  const seed2 = seedBytes(pub, PARAMS_V2);
+  assert.deepEqual(seed2.subarray(0, 23), new TextEncoder().encode("SETOFF/v2/stark-netting"));
+  assert.deepEqual(seed2.subarray(23, 55), paramDigest(PARAMS_V2));
+  assert.notDeepEqual(paramDigest(PARAMS_V2), paramDigest({ ...PARAMS_V2, grindingBits: 25 }));
+  assert.deepEqual(seedBytes(pub, PARAMS_V1).subarray(0, 23), new TextEncoder().encode("SETOFF/v1/stark-netting"));
+  // every hard-coded constant of NettingStarkV2.sol, recomputed
+  const { readFileSync } = await import("node:fs");
+  const sol = readFileSync(new URL("../../contracts/src/NettingStarkV2.sol", import.meta.url), "utf8");
+  const constant = (name: string) => BigInt(sol.match(new RegExp(`constant ${name} = (0x[0-9a-f]+|\\d+)`))![1]);
+  const wLde = rootOfUnity(15), wRows = rootOfUnity(10);
+  const expected: Record<string, bigint> = {
+    OMEGA_LDE: wLde, OMEGA_LDE_INV: inv(wLde), OMEGA_ROWS: wRows, ROW_LAST_POINT: pow(wRows, BigInt(ROWS - 1)),
+    ROW_COMMIT_POINT: pow(wRows, BigInt(COMMIT_ROW)), OMEGA_BLOCK: rootOfUnity(7), SHIFT_INV: inv(3n), REM_SHIFT: pow(3n, 128n),
+    OMEGA_REM: rootOfUnity(8), INV_BLOCK: inv(128n), INV_2: inv(2n), QUERIES: 80n, GRINDING_BITS: 26n,
+  };
+  for (const [k, v] of Object.entries(expected)) assert.equal(constant(k), v, k);
+  assert.ok(keccak_256); // noble keccak is what the digest uses (merkle.ts)
 });
