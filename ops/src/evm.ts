@@ -21,7 +21,7 @@ export async function relayerAccount(): Promise<UnifiedAccount> {
   return deriveUnifiedAccount(loadMnemonic(), RELAYER_INDEX);
 }
 
-async function accountSeq(address: string) {
+export async function accountSeq(address: string) {
   const j = await getJson<{ account?: Record<string, unknown> }>(`/cosmos/auth/v1beta1/accounts/${address}`);
   const a = (j?.account ?? {}) as Record<string, unknown>;
   const base = (a.base_account ?? a) as { account_number?: string; sequence?: string };
@@ -32,7 +32,7 @@ async function transport() {
   return StargateClient.connect(client.network.endpoints.rpc);
 }
 
-async function sendNative(acc: UnifiedAccount, messages: Parameters<EthNativeSigner["sign"]>[0]["messages"], mode: "hybrid" | "classical", gas = 600_000) {
+export async function sendNative(acc: UnifiedAccount, messages: Parameters<EthNativeSigner["sign"]>[0]["messages"], mode: "hybrid" | "classical", gas = 600_000) {
   const signer = new EthNativeSigner(acc, { rest: REST, signMode: mode });
   const { accountNumber, sequence } = await accountSeq(acc.cosmos);
   const fee = { amount: [{ denom: "uqor", amount: String(Math.ceil(gas * 0.2)) }], gas: String(gas) };

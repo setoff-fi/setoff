@@ -438,7 +438,7 @@ async function watch() {
 }
 
 /** Active optimistic rollups (zk batches are proven at submission and cannot be challenged). */
-async function watchedRollups(): Promise<RawRollup[]> {
+export async function watchedRollups(): Promise<RawRollup[]> {
   const j = await getJson<{ rollups: (RawRollup & { settlement_mode?: string })[] }>(`/qorechain/rdk/v1/rollups?pagination.limit=200`);
   const only = process.env.FLEET_ONLY?.split(",");
   return (j?.rollups ?? []).filter((r) => r.status === "active" && r.settlement_mode === "optimistic" && (r.execution_vm === "qledger-v1" || r.execution_vm === "") && (!only || only.includes(r.rollup_id)));
@@ -465,7 +465,7 @@ async function judgeCanonical(m: SubmitMsg): Promise<{ wrong: boolean; proof?: U
 }
 
 /** Batches still inside their challenge window, judged from the caches (ascending, so each cache replays forward). */
-async function scanWindows(caches: Map<string, RollupCache>, vms: Map<string, string>, challenge: (rollupId: string, index: string, proof: Uint8Array) => Promise<void>) {
+export async function scanWindows(caches: Map<string, RollupCache>, vms: Map<string, string>, challenge: (rollupId: string, index: string, proof: Uint8Array) => Promise<void>) {
   let judged = 0, wrong = 0;
   for (const c of caches.values()) {
     if (vms.get(c.id) !== "qledger-v1") continue;
@@ -556,7 +556,9 @@ class AnchorBook {
   }
 }
 
-const cmd = process.argv[2];
-if (cmd === "audit") await audit();
-else if (cmd === "watch") await watch();
-else console.error("usage: fleet.ts audit | watch");
+if (import.meta.url === `file://${process.argv[1]}`) {
+  const cmd = process.argv[2];
+  if (cmd === "audit") await audit();
+  else if (cmd === "watch") await watch();
+  else console.error("usage: fleet.ts audit | watch");
+}
