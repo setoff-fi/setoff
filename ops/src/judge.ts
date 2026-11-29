@@ -11,7 +11,7 @@ import { bytesToHex, equalBytes, hexToBytes, replay } from "@setoff/core";
 import { QledgerLedger, executeQledger } from "@qorechain/rdk";
 import { CHAIN_ID, REST, getJson, rdk } from "./chain.ts";
 import { pqcKey, readInboxOrArchive } from "./inbox.ts";
-import { allBatches, loadReceipt, verifyReceiptPruneSafe } from "./batches.ts";
+import { allBatches, loadReceipt, receiptVsRegistry, registryEntry, verifyReceiptPruneSafe } from "./batches.ts";
 import { anchorVerifierAbi } from "./abi/AnchorVerifier.ts";
 import { clearingCourtAbi } from "./abi/ClearingCourt.ts";
 import { buildSettlementReceipt } from "@qorechain/rdk";
@@ -151,7 +151,28 @@ await check("3. Verified settlement receipt", "C41, C46", async () => {
   const bad = await verifyReceiptPruneSafe(tampered);
   must(!bad.valid, "the tampered receipt verified");
   const n = (await evm.readContract({ address: dep.anchorVerifier.address, abi: [{ type: "function", name: "recordedCount", inputs: [], outputs: [{ type: "uint64" }], stateMutability: "view" }], functionName: "recordedCount" })) as bigint;
-  return `batch 0 receipt ${Object.values(ok.checks).filter(Boolean).length}/${Object.keys(ok.checks).length} checks${ok.pruned ? " (record pruned, root from the anchor)" : ""}; tampered copy refused; ${n} anchors also recorded in Solidity (AnchorVerifier, after pqcVerify; it records behind the chain, so the newest anchors may not be recorded yet)`;
+  // The notary: the root the public AnchorRegistry recorded on chain (after its own pqcVerify) for the receipt's batch
+  // must be the receipt's, and the tampered copy's root must not be. Then the newest setoff-1 batch the registry holds,
+  // rebuilt as a receipt and checked the same way, with how far it is behind the latest anchor.
+  const reg = await receiptVsRegistry(rc);
+  must(reg.ok, `batch 0 vs AnchorRegistry: ${reg.reason}`);
+  must(!(await receiptVsRegistry(tampered)).ok, "the tampered receipt's root matches the AnchorRegistry");
+  const a = ((await getJson<{ anchors: RawAnchor[] }>(`/qorechain/multilayer/v1/anchors/${ROLLUP}`))?.anchors ?? []).map((x) => Number(x.layer_height)).sort((x, y) => y - x);
+  let newest: { h: number; final: boolean } | undefined;
+  for (const h of a.slice(0, 16)) {
+    const b = finalized.find((x) => x.batchIndex === h && x.onChain);
+    if (!b) continue;
+    const e = await registryEntry(ROLLUP, rc.creator, h);
+    if (!e?.recorded) continue;
+    const r = await buildSettlementReceipt(rdk, ROLLUP, h);
+    must((await verifyReceiptPruneSafe(r)).valid, `batch ${h} receipt invalid`);
+    const v = await receiptVsRegistry(r);
+    must(v.ok, `batch ${h} vs AnchorRegistry: ${v.reason}`);
+    newest = { h, final: e.isFinal };
+    break;
+  }
+  const r0 = reg.entry!;
+  return `batch 0 receipt ${Object.values(ok.checks).filter(Boolean).length}/${Object.keys(ok.checks).length} checks${ok.pruned ? " (record pruned, root from the anchor)" : ""}; tampered copy refused; its root equals the one AnchorRegistry ${r0.registry.slice(0, 10)}… recorded on chain${r0.isFinal ? " (attested final by both watchtowers)" : ""}, the tampered root does not${newest ? `; newest registered batch #${newest.h} (latest anchor #${a[0]}): receipt valid, root equal to the registry's${newest.final ? ", final" : ""}` : "; no recent batch registered"}; ${n} anchors also recorded in AnchorVerifier (after pqcVerify; it records behind the chain, so the newest anchors may not be recorded yet)`;
 });
 
 await check("4. Watchtower", "C17", async () => {

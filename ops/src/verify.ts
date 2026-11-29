@@ -11,7 +11,7 @@ import { readFileSync, readdirSync } from "node:fs";
 import { TOOLS, toolContext } from "@qorechain/mcp";
 import { sealKeysFromSeed } from "@qorechain/qoreseal";
 import { QledgerLedger, buildSettlementReceipt, executeQledger } from "@qorechain/rdk";
-import { allBatches, anchorFor, loadReceipt, verifyReceiptPruneSafe } from "./batches.ts";
+import { allBatches, anchorFor, loadReceipt, receiptVsRegistry, verifyReceiptPruneSafe } from "./batches.ts";
 import { evmAddress, bytesToHex, equalBytes, hexToBytes, nettingSavings, replay } from "@setoff/core";
 import { CHAIN_ID, getJson, rdk } from "./chain.ts";
 import { createPublicClient, http, formatEther } from "viem";
@@ -79,7 +79,8 @@ for (const b of batches) {
   }
 }
 
-console.log("\n4. Settlement receipts (ML-DSA-87 anchors, checked against chain state)");
+console.log("\n4. Settlement receipts (ML-DSA-87 anchors, checked against chain state and the AnchorRegistry)");
+const unregistered: number[] = [];
 for (const b of batches.filter((x) => x.status === "finalized")) {
   if (!(await anchorFor(ROLLUP_ID, b.batchIndex))) {
     console.log(`  - batch ${b.batchIndex}: no anchor, so no receipt (submitted by the standby while the operator was down; evidence/failover.md, qorechain-rdk#4)`);
@@ -90,7 +91,12 @@ for (const b of batches.filter((x) => x.status === "finalized")) {
   const res = await verifyReceiptPruneSafe(rc, { assumePruned: simulated.has(b.batchIndex) });
   const n = `${Object.entries(res.checks).filter(([, v]) => v).length}/${Object.keys(res.checks).length} checks`;
   ok(res.valid, `batch ${b.batchIndex}: receipt valid (${n})${res.pruned ? ", record pruned: state root from the chain's anchor" : ""}`);
+  // The notary: where the AnchorRegistry recorded this batch's anchor, its on-chain root must be the receipt's.
+  const reg = await receiptVsRegistry(rc);
+  if (reg.entry?.recorded) ok(reg.ok, `batch ${b.batchIndex}: root equal to the AnchorRegistry's on-chain record${reg.entry.isFinal ? " (attested final)" : ""}${reg.reason ? `: ${reg.reason}` : ""}`);
+  else unregistered.push(b.batchIndex);
 }
+console.log(`  - not (yet) in the AnchorRegistry: ${unregistered.length ? unregistered.map((i) => `#${i}`).join(", ") : "none"}`);
 
 console.log("\n5. ClearingCourt (EVM, read only)");
 const evm = createPublicClient({ transport: http("https://evm-testnet.qore.host") });
