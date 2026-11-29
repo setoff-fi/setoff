@@ -98,7 +98,7 @@ At the default segment size (2^20) r0vm used 6.5 GB, so every proof here uses 2^
 cd prover && cargo build --release        # builds the guest and the CLI; prints nothing new if up to date
 ./target/release/setoff-stark image-id    # f11b9e32782afecc9ab4d1771d4f3a38a2123565f0ba06ad654201d6a2a84c6e (prover/IMAGE_ID)
 cd ../ops
-npm run stark -- verify ../evidence/stark/epoch-19.json      # anyone, no key; STARK_VERIFIER=wasm for the WASM verifier
+npm run stark -- verify ../evidence/stark/epoch-19-nosig.json      # anyone, no key; STARK_VERIFIER=wasm for the WASM verifier
 npm run stark -- execute 19               # the operator (or a member): the relation without proving, cycle count and C
 npm run stark -- prove 19 --no-signatures # the operator: a new receipt without keys (15 min here)
 npm run stark -- prove 19                 # the operator: with the debtors' signatures checked inside (hours)
