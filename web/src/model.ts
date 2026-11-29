@@ -6,12 +6,12 @@ import type { ChainEntry } from "./chain.ts";
 
 export type EntryKind =
   | "opening" | "epoch key" | "sealed obligation" | "statement" | "co-signature" | "payment attestation" | "alert"
-  | "proof commitment" | "ledger transfer" | "ledger withdrawal" | "deposit" | "other";
+  | "proof commitment" | "netting commitment" | "ledger transfer" | "ledger withdrawal" | "deposit" | "other";
 
 const KIND_NAMES: Record<number, EntryKind> = {
   [KIND.open]: "opening", [KIND.epochKey]: "epoch key", [KIND.sealed]: "sealed obligation", [KIND.statement]: "statement",
   [KIND.cosign]: "co-signature", [KIND.paid]: "payment attestation", [KIND.alert]: "alert",
-  [KIND.proof]: "proof commitment",
+  [KIND.proof]: "proof commitment", [KIND.cosign2]: "co-signature", [KIND.netproof]: "netting commitment",
 };
 
 export function entryKind(e: Pick<ChainEntry, "poster" | "payload">): EntryKind {
