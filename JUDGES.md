@@ -23,7 +23,7 @@ It checks the six requirements from the chain (exit 0 when all pass), verifies *
 | 5 | `3EEB1806A79CAC972644AB194E956D083BB980BBB43235A62D27BCEF1DABB5C3` | A sealed obligation: unreadable without the epoch key, which is sealed to each member's registered ML-KEM-1024 key |
 | 6 | `561B7C12B59A944966231F5F7ADA6E7BD0A8F50A7913430F49290345AFEF51C6` | Batch 0 with the operator's ML-DSA-87 anchor; its settlement receipt passes 6/6 checks, a tampered copy fails |
 
-**Which epochs are proven** (`NettingProven` events; `npm run judge` prints them): <!-- n:netting.proven -->15<!-- /n --> so far, epochs <!-- n:netting.ranges -->19–20, 24–29, 31, 33–37, 39<!-- /n -->; from epoch 29 every member's co-signature is checked on chain. **Not proven** (<!-- n:netting.notProven -->1–18, 21–23, 30, 32, 38<!-- /n -->): 1–18 (before the first verifier),
+**Which epochs are proven** (`NettingProven` events; `npm run judge` prints them): <!-- n:netting.proven -->17<!-- /n --> so far, epochs <!-- n:netting.ranges -->19–20, 24–29, 31, 33–37, 39–41<!-- /n -->; from epoch 29 every member's co-signature is checked on chain. **Not proven** (<!-- n:netting.notProven -->1–18, 21–23, 30, 32, 38<!-- /n -->): 1–18 (before the first verifier),
 21–23 (not proven under court v5), 30 (two co-signatures in the older form V2 refuses), 32 (no statement) and 38 (its
 cosign3 name court v8, which V4 refuses). Largest on chain: demo epoch 40, 5 trading members and 36 obligations
 (`0xd07ad708dc4ad222681280555c3cc24d9d3a69733ba6b7c7b57ea9a2b4d25c60`, five cosign3), then its four payments locked.

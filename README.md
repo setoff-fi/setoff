@@ -112,20 +112,20 @@ Every count below is generated, never typed: values in [`docs/numbers.json`](doc
 
 <!-- numbers:start -->
 
-Measured at native height 10,973,245 (EVM block 10,973,245), 2026-11-29 14:10 UTC, by `npm run docs:numbers`; repo numbers re-counted by `npm run docs:check` in CI.
+Measured at native height 10,975,779 (EVM block 10,975,779), 2026-11-29 15:12 UTC, by `npm run docs:numbers`; repo numbers re-counted by `npm run docs:check` in CI.
 
 | What | Value |
 |---|---|
-| `setoff-1` batches | 68 submitted, 62 finalized; 67 ML-DSA-87 anchors on L1 |
-| AnchorVerifier (Solidity, `pqcVerify`) | 67 `setoff-1` anchors recorded (`0xfb592327…`) |
+| `setoff-1` batches | 70 submitted, 68 finalized; 69 ML-DSA-87 anchors on L1 |
+| AnchorVerifier (Solidity, `pqcVerify`) | 69 `setoff-1` anchors recorded (`0xfb592327…`) |
 | AnchorRegistry (any rollup) | 41 anchors of 16 rollups recorded; 35 (14 rollups) attested final by a watchtower quorum |
-| Netting proven on chain (every `NettingVerifier`) | 15 statements (epochs not proven: 1–18, 21–23, 30, 32, 38): V1 epochs 19, 20, 24, 25, 26, 27, 28; V2 epochs 29, 31, 33, 34; V3 epochs 35, 36; V4 epochs 37, 39 ([evidence](evidence/stark-onchain.md)) |
-| Epochs opened | 40 (latest 40): 24 demo (readable with the published observer key), 16 confidential |
-| Daemon cycles logged | 23 in [`evidence/operations.jsonl`](evidence/operations.jsonl) (epochs 8–36) |
+| Netting proven on chain (every `NettingVerifier`) | 17 statements (epochs not proven: 1–18, 21–23, 30, 32, 38): V1 epochs 19, 20, 24, 25, 26, 27, 28; V2 epochs 29, 31, 33, 34; V3 epochs 35, 36; V4 epochs 37, 39, 40, 41 ([evidence](evidence/stark-onchain.md)) |
+| Epochs opened | 42 (latest 42): 26 demo (readable with the published observer key), 16 confidential |
+| Daemon cycles logged | 25 in [`evidence/operations.jsonl`](evidence/operations.jsonl) (epochs 8–39) |
 | Withdrawals executed on L1 | 32 `MsgExecuteWithdrawal` for `setoff-1` |
 | ClearingCourt v9 (live) | `lock`/`claim` only for netting-proven statements; bond 300 QOR; margins member-a 40, member-b 40, member-c 40 QOR; 2-of-3 watchtowers; `firstEpoch` 37 |
 | Fleet audit | 2,263/2,263 batches of 16 qledger-v1 rollups reproduced (2,235 of 15 other rollups), 2026-11-28T20:01 UTC ([audit](evidence/fleet-audit.md)) |
-| Claims | 99/99 hold at height 10,975,297, 2026-11-29 15:00 UTC ([PROOF.md](PROOF.md)) |
+| Claims | 99/99 hold at height 10,975,776, 2026-11-29 15:12 UTC ([PROOF.md](PROOF.md)) |
 | Tests (declared in the test files) | core 59, ops 6, web 83, contracts 284 (Foundry), tools 38 (Python); 470 in all |
 
 <!-- numbers:end -->
