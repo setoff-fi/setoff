@@ -270,6 +270,17 @@ e("receipt", "Confidential epoch 37, 18 obligations, netting proven by NettingVe
 e("court", "Court v9 then locks epoch 37's payment 0 with the debtor's cosign3",
   "0x6dbd6b1b466182f9114ba7bd422ecd17577cf6b49aa81356ff9149bcb39294ba", "stark-onchain.md", V9, LOCK, ("MarginLocked", {"index": "0", "statementHash": "0xddf077815ad6109154bfdc8d4cf176749c47b9cd671fb415d0507474b63907a9"}))
 
+e("receipt", "The daemon proves its own epochs on NettingVerifierV4: epoch 39 netting proven in its cycle",
+  "0x2772c7439370f869b80fc990eef787eca3febaa8c657033e1d47888a536c4df9", "stark-onchain.md", NV4, PROVE3, ("NettingProven", {"epoch": "39"}))
+e("court", "Court v9 refuses epoch 40's lock (5 trading members, 36 obligations) before its netting is proven",
+  "0x9c05fbca1a7f634a537c45be629016f6bb71793f67750b2e8fe3a92cd3134345", "stark-onchain.md", V9, LOCK, reverted=True)
+e("receipt", "Epoch 40, 5 trading members and 36 obligations, netting proven by NettingVerifierV4 with all five members' cosign3, 22.0M gas",
+  "0xd07ad708dc4ad222681280555c3cc24d9d3a69733ba6b7c7b57ea9a2b4d25c60", "stark-onchain.md", NV4, PROVE3, ("NettingProven", {"epoch": "40", "count": "36"}))
+e("court", "Court v9 locks epoch 40's payment 0, whose debtor is member-e, one of the two members enrolled with their own seeds",
+  "0xc4f4a283be097f2b539cd5c36c51587ead3395d62011620f4d11aaf3f1326112", "stark-onchain.md", V9, LOCK, ("MarginLocked", {"index": "0", "debtor": "0x2197a68c2771d0550d09ae656e5ddd81b2afbd14", "statementHash": "0xe4c2795efe4aae8f8ecc34c9a8e33dd86ad68756a32b23588e16e78a8ffc5798"}))
+e("receipt", "A forged v4 proof with every commitment consistent (1,320 Merkle paths open, 120 distinct positions; nets moved by 1 uqor; operator and members signing) refused by NettingVerifierV4 at the out-of-domain AIR check: InvalidProof via ProofProbeV4",
+  "0x4ffb21ec5d028660d6903801db90a11462b7edb6553ebb2c5fb57c61f1f920c9", "stark-onchain.md", PROBE4, PROBE3_FN, ("ProveRefused", {"selector": INVALID_PROOF}))
+
 out = [{"id": f"C{i + 1}", **c} for i, c in enumerate(claims)]
 with open("evidence/claims.json", "w") as f:
     json.dump({"chainId": "qorechain-diana", "rollupId": "setoff-1", "claims": out}, f, indent=1)
