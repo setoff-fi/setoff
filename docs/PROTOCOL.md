@@ -197,6 +197,9 @@ cannot re-pin in this version.
 - `requestWithdrawal(member, amountWei, nonce, sig)` with the member's `withdraw` signature (§3.8), then
   `withdrawMargin(member)`: margin leaves to `member` after `withdrawalDelay`, only when no claim against it is open
   and after `lockedUntil(member)`. Margin stays claimable during the delay.
+**Netting proof required (v6).** `lock` and `claim` revert `NettingNotProven` unless the `NettingVerifier` fixed at
+deployment has marked the statement netting proven (§3.13).
+
 - `lock(statement, operatorSig, debtorCosig, index)`: anyone, once the debtor has co-signed and until the claim window
   closes, sets `lockedUntil(debtor)` to `settleBy + claimWindow` (never shortening a longer lock), so the margin backing
   a payment cannot leave before the creditor can claim. Creditors or the watchtowers lock right after co-signatures.
@@ -357,10 +360,14 @@ also pinned there), then verifies the STARK, and records `proven(H(statement)) =
 (5,991 words, 191,712 bytes) is uploaded in chunks first (`stage`), since the public RPC takes about 64 KB per
 transaction; the staged proof stays readable on chain (`stagedProof`).
 
-**The court consumes it.** `NettingGate` ([`contracts/src/NettingGate.sol`](../contracts/src/NettingGate.sol))
-forwards `lock` and `claim` to the ClearingCourt only for a statement with `proven(H(statement))`, and reverts
-`NettingNotProven` otherwise. Court v5 itself still accepts both directly (it predates the proof); a later court
-version would read `proven` itself.
+**The court requires it (v6).** ClearingCourt v6 takes the `NettingVerifier` address as an immutable constructor
+argument (`nettingVerifier()`), and its `lock` and `claim` revert `NettingNotProven(H(statement))` unless
+`proven(H(statement))` is true, checked before any signature. A proof is for exact statement bytes: proving one
+statement of an epoch opens no other. `slashEquivocation`, `disprove`, `execute` and withdrawals do not depend on the
+proof (an unproven equivocation still slashes). Every v5 rule is kept. The operations daemon proves every epoch on
+chain right after the co-signatures and before the locks; a cycle whose proof fails goes on and its locks are refused.
+`NettingGate` ([`contracts/src/NettingGate.sol`](../contracts/src/NettingGate.sol)), which forwarded `lock`/`claim` to
+court v5 only for proven statements, is retired: it stays in front of v5 for the epoch-19 evidence.
 
 **Proof system.** DEEP-ALI + FRI ([`core/src/stark/stark.ts`](../core/src/stark/stark.ts), mirrored line by line by
 [`NettingStark.sol`](../contracts/src/NettingStark.sol)): 40 columns, 1024 constrained rows interleaved with 1024
