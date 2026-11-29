@@ -60,8 +60,10 @@ You need macOS or Linux, Node.js 22 and git. No Docker, no account with us.
   ([LIMITS §19 (b)](LIMITS.md)). We list this as a limit of the contract.
 - **Getting the bond back** (unbonding, then a 3-day wait) is not in this tool yet; it is tested in the contract's
   test suite only ([LIMITS §19 (d)](LIMITS.md)).
-- **Another watcher may challenge first.** Others on the network are fast; then the chain refuses your late
-  challenge. That is fine: the wrong batch was still caught.
+- **Another watcher may challenge first.** Others on the network watch the mempool and are often faster. Yours
+  judges each batch the moment its block arrives and logs it as wrong. If another challenge has already won, it
+  sends nothing, because the chain would refuse a late challenge and still charge the fee. That is fine: the wrong
+  batch was still caught.
 
 ## What it sends, all signed by your keys
 

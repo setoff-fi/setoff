@@ -37,7 +37,7 @@ export async function sendNative(acc: UnifiedAccount, messages: Parameters<EthNa
   const { accountNumber, sequence } = await accountSeq(acc.cosmos);
   const fee = { amount: [{ denom: "uqor", amount: String(Math.ceil(gas * 0.2)) }], gas: String(gas) };
   const res = await signer.signAndBroadcast(await transport(), { chainId: CHAIN_ID, messages, fee, accountNumber, sequence });
-  if (res.code !== 0) throw new Error(`native tx failed (${res.code}): ${res.rawLog}`);
+  if (res.code !== 0) throw new Error(`native tx ${res.transactionHash} failed (${res.code}): ${res.rawLog}`);
   return res.transactionHash;
 }
 

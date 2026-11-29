@@ -238,7 +238,8 @@ function challenger(acc: UnifiedAccount, label: string) {
     } catch (e) {
       const msg = (e as Error).message.slice(0, 200);
       log(`challenge of ${rollupId} batch ${index} not accepted (another watcher may have won the race): ${msg}`);
-      journal(label, { what: "challenge", rollup: rollupId, batch: Number(index), result: `not accepted: ${msg}` });
+      const onChain = /native tx ([0-9A-F]{64}) failed/.exec(msg)?.[1]; // included in a block and refused there
+      journal(label, { what: "challenge", rollup: rollupId, batch: Number(index), ...(onChain ? { tx: onChain } : {}), result: `not accepted: ${msg}` });
     }
   };
 }
@@ -255,15 +256,38 @@ function watchBlocks(ids: () => Set<string>, caches: Map<string, RollupCache>, c
   const judge = async (id: string, index: string) => {
     type Raw = { status: string; inbox_start: string; inbox_end: string; data_hash: string; prev_state_root: string; state_root: string; withdrawals_root: string };
     const b = (await getJson<{ batch: Raw }>(`/qorechain/rdk/v1/batch/${id}/${index}`))?.batch;
-    if (!b || b.status !== "submitted") return;
+    if (!b || (b.status !== "submitted" && b.status !== "rejected")) return log(`${id} batch ${index}: ${b ? b.status : "no record"}, not judged`);
     if (!caches.has(id)) caches.set(id, new RollupCache(id));
     const c = caches.get(id)!;
     await c.extendTo(Number(b.inbox_end));
     const v = c.judge({ inboxStart: Number(b.inbox_start), inboxEnd: Number(b.inbox_end), dataHash: b.data_hash, prevStateRoot: b.prev_state_root, stateRoot: b.state_root, withdrawalsRoot: b.withdrawals_root });
-    log(`${id} batch ${index} committed: ${v.fraud ? "WRONG, challenging with your key" : "honest"} (published ${b.state_root.slice(0, 12)}…, re-executed ${bytesToHex(v.honest.stateRoot).slice(0, 12)}…)`);
+    const verdict = v.fraud ? "WRONG" : "honest";
+    const roots = `(published ${b.state_root.slice(0, 12)}…, re-executed ${bytesToHex(v.honest.stateRoot).slice(0, 12)}…)`;
+    if (b.status === "rejected") {
+      // Another watcher's challenge was upheld first. A late challenge is refused by the chain and costs a fee, so it
+      // is sent only on request (JOIN_CHALLENGE_LATE=1, to see the challenge path end to end on chain).
+      log(`${id} batch ${index}: ${verdict} ${roots}, already rejected on another watcher's challenge`);
+      if (v.fraud && process.env.JOIN_CHALLENGE_LATE === "1") await challenge(id, index, v.proof);
+      return;
+    }
+    log(`${id} batch ${index} committed: ${v.fraud ? "WRONG, challenging with your key" : "honest"} ${roots}`);
     if (v.fraud) await challenge(id, index, v.proof);
   };
-  return blockFeed((blk) => {
+  // The node drops a subscription whose client falls behind (a round's re-execution keeps this process busy for
+  // seconds) without closing the socket: when no block arrives for 30 s, the feed is opened again. Blocks missed in
+  // between are covered by the rounds' scan of every batch still in its challenge window.
+  let last = Date.now();
+  let feed = blockFeed(onBlock);
+  setInterval(() => {
+    if (Date.now() - last < 30_000) return;
+    log("block feed silent for 30 s, reconnecting");
+    feed.close();
+    last = Date.now();
+    feed = blockFeed(onBlock);
+  }, 10_000);
+  function onBlock(blk: Parameters<Parameters<typeof blockFeed>[0]>[0]) {
+    last = Date.now();
+    if (process.env.JOIN_DEBUG && blk.height % 20 === 0) log(`block ${blk.height}: ${blk.txs.length} txs`);
     for (const t of blk.txs) {
       if (t.code !== 0) continue;
       let body: TxBody;
@@ -278,10 +302,11 @@ function watchBlocks(ids: () => Set<string>, caches: Map<string, RollupCache>, c
         const key = `${m.rollupId}/${m.batchIndex}/${t.hash}`;
         if (!ids().has(m.rollupId) || done.has(key)) continue;
         done.add(key);
+        log(`block ${blk.height}: ${m.rollupId} batch ${m.batchIndex} submitted, judging`);
         queue = queue.then(() => judge(m.rollupId, String(m.batchIndex))).catch((e) => log(`judging ${m.rollupId} batch ${m.batchIndex}: ${(e as Error).message.slice(0, 160)}`));
       }
     }
-  });
+  }
 }
 
 // ---------------------------------------------------------------- status and list
