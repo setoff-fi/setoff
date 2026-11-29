@@ -1058,6 +1058,118 @@
      }
     }
    }
+  },
+  {
+   "id": "C70",
+   "requirement": "receipt",
+   "claim": "NettingVerifierV2 deployed: STARK with 80 queries and 26 bits (133 bits conjectured, \u2248 73 proven in the QROM), every listed member's ML-DSA-87 cosign2 over C and the member order required, bound to court v7",
+   "lane": "evm",
+   "tx": "0x2a36bd10afdaeb3927931ba8811c75b2f012ebbeca63b24a9c86f2cefa94dc31",
+   "evidence": "stark-onchain.md",
+   "check": {
+    "to": null,
+    "function": null,
+    "from": "0xf0bb13b306db54a66c6289a5b6c3189848875080"
+   }
+  },
+  {
+   "id": "C71",
+   "requirement": "court",
+   "claim": "Court v7 deployed: v6 with NettingVerifierV2 (which must name it, same operator, chain and rollup); the debtor's co-signature is the verifier's cosign2, firstEpoch 29",
+   "lane": "evm",
+   "tx": "0x982a6d0e9957eb397b3ea6cfa68bab12ae69f5efe3060f3a502dc0237fce8026",
+   "evidence": "stark-onchain.md",
+   "check": {
+    "to": null,
+    "function": null,
+    "from": "0xf0bb13b306db54a66c6289a5b6c3189848875080"
+   }
+  },
+  {
+   "id": "C72",
+   "requirement": "statement",
+   "claim": "Epoch 29: member-a co-signs with cosign2 the commitment C it recomputed from the obligations it opened (equal to the operator's announced C) and the opening's member order",
+   "lane": "native",
+   "tx": "E760E207F9B62B2FE5FD836502C73AC869C8D1B622FD5FD3C8482CC88527CA17",
+   "evidence": "stark-onchain.md",
+   "check": {
+    "type": "/qorechain.rdk.v1.MsgPostRollupData",
+    "signer": "qor1hzlg85ctzu07v874mwjr0qmgtwtfzqxjz9q4ts",
+    "stf1Kind": 10
+   }
+  },
+  {
+   "id": "C73",
+   "requirement": "court",
+   "claim": "Court v7 refuses confidential epoch 29's lock before its netting is proven (NettingNotProven, simulated first)",
+   "lane": "evm",
+   "tx": "0x7938816dc2ddfd3bc024515b1c9304d869925aad963d726f9e89361b84dbc6d5",
+   "evidence": "stark-onchain.md",
+   "check": {
+    "to": "0x815ccb6498c58b9ef67ea8bec1a542cd9ded1a37",
+    "function": "lock(bytes,bytes,bytes,uint8)",
+    "from": "0xf0bb13b306db54a66c6289a5b6c3189848875080",
+    "status": "reverted"
+   }
+  },
+  {
+   "id": "C74",
+   "requirement": "receipt",
+   "claim": "Confidential epoch 29 netting proven by NettingVerifierV2: the v2 STARK, the operator's statement signature and all three members' cosign2 over C, checked with pqcVerify",
+   "lane": "evm",
+   "tx": "0x3d2569bb1c3dac6c4bd12d07b8e79f05428947fd24b6f3d9c29133b9c31c7146",
+   "evidence": "stark-onchain.md",
+   "check": {
+    "to": "0xa1dda7ed9f0a4af7b1c42f59e11c0e082321b733",
+    "function": "proveStaged(bytes,address[4],int256[4],uint256,bytes,bytes[4],bytes32)",
+    "from": "0xf0bb13b306db54a66c6289a5b6c3189848875080",
+    "event": {
+     "name": "NettingProven",
+     "args": {
+      "epoch": "29",
+      "count": "6"
+     }
+    }
+   }
+  },
+  {
+   "id": "C75",
+   "requirement": "court",
+   "claim": "Court v7 then locks epoch 29's payment 0 with the debtor's cosign2 read from the verifier's record",
+   "lane": "evm",
+   "tx": "0x64b30aafd4701221e2e891f38d7d2752488ff1dfc23b29c128124d62c3d62ead",
+   "evidence": "stark-onchain.md",
+   "check": {
+    "to": "0x815ccb6498c58b9ef67ea8bec1a542cd9ded1a37",
+    "function": "lock(bytes,bytes,bytes,uint8)",
+    "from": "0xf0bb13b306db54a66c6289a5b6c3189848875080",
+    "event": {
+     "name": "MarginLocked",
+     "args": {
+      "index": "0",
+      "statementHash": "0x73c2748c003f404dc6bff088b58decef837263554aeb43aa1873e9a623985157"
+     }
+    }
+   }
+  },
+  {
+   "id": "C76",
+   "requirement": "receipt",
+   "claim": "A malicious prover's v2 proof (consistently committed, one constraint violated), signed by the operator and all three members, refused by the STARK on chain: InvalidProof recorded by ProofProbeV2",
+   "lane": "evm",
+   "tx": "0xa3681998aec8df024ab5658984b872de81dac4efbccdd4716625b02da11fc332",
+   "evidence": "stark-onchain.md",
+   "check": {
+    "to": "0x7ebb1a18c9af5a2b34c7a21a55d75041ce8089f6",
+    "function": "probe(bytes,address[4],int256[4],uint256,bytes,bytes[4],bytes32)",
+    "from": "0xf0bb13b306db54a66c6289a5b6c3189848875080",
+    "event": {
+     "name": "ProveRefused",
+     "args": {
+      "selector": "0x09bde339"
+     }
+    }
+   }
   }
  ]
 }

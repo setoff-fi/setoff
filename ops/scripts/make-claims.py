@@ -215,6 +215,26 @@ e("receipt", "The daemon proves epoch 26's netting on chain in its cycle (8 obli
 e("court", "Court v6 then locks epoch 26's payment 0, the same statement it refused before the proof",
   "0x87a7a58c62f9790c01e99e1ad4abe5f290de841a3fec9c12c06f6a253549bf63", "court.md", V6, LOCK, ("MarginLocked", {"index": "0", "statementHash": "0x2fd1a30d34093f5c049c8bdbaa07dd51d1c39d1265c38909d15331ad5792fe6f"}))
 
+V7 = "0x815ccb6498c58b9ef67ea8bec1a542cd9ded1a37"
+NV2 = "0xa1dda7ed9f0a4af7b1c42f59e11c0e082321b733"
+PROBE2 = "0x7ebb1a18c9af5a2b34c7a21a55d75041ce8089f6"
+PROVE2 = "proveStaged(bytes,address[4],int256[4],uint256,bytes,bytes[4],bytes32)"
+e("receipt", "NettingVerifierV2 deployed: STARK with 80 queries and 26 bits (133 bits conjectured, ≈ 73 proven in the QROM), every listed member's ML-DSA-87 cosign2 over C and the member order required, bound to court v7",
+  "0x2a36bd10afdaeb3927931ba8811c75b2f012ebbeca63b24a9c86f2cefa94dc31", "stark-onchain.md", None, None)
+e("court", "Court v7 deployed: v6 with NettingVerifierV2 (which must name it, same operator, chain and rollup); the debtor's co-signature is the verifier's cosign2, firstEpoch 29",
+  "0x982a6d0e9957eb397b3ea6cfa68bab12ae69f5efe3060f3a502dc0237fce8026", "stark-onchain.md", None, None)
+n("statement", "Epoch 29: member-a co-signs with cosign2 the commitment C it recomputed from the obligations it opened (equal to the operator's announced C) and the opening's member order",
+  "E760E207F9B62B2FE5FD836502C73AC869C8D1B622FD5FD3C8482CC88527CA17", "stark-onchain.md", "MsgPostRollupData", A, kind=10)
+e("court", "Court v7 refuses confidential epoch 29's lock before its netting is proven (NettingNotProven, simulated first)",
+  "0x7938816dc2ddfd3bc024515b1c9304d869925aad963d726f9e89361b84dbc6d5", "stark-onchain.md", V7, LOCK, reverted=True)
+e("receipt", "Confidential epoch 29 netting proven by NettingVerifierV2: the v2 STARK, the operator's statement signature and all three members' cosign2 over C, checked with pqcVerify",
+  "0x3d2569bb1c3dac6c4bd12d07b8e79f05428947fd24b6f3d9c29133b9c31c7146", "stark-onchain.md", NV2, PROVE2, ("NettingProven", {"epoch": "29", "count": "6"}))
+e("court", "Court v7 then locks epoch 29's payment 0 with the debtor's cosign2 read from the verifier's record",
+  "0x64b30aafd4701221e2e891f38d7d2752488ff1dfc23b29c128124d62c3d62ead", "stark-onchain.md", V7, LOCK, ("MarginLocked", {"index": "0", "statementHash": "0x73c2748c003f404dc6bff088b58decef837263554aeb43aa1873e9a623985157"}))
+e("receipt", "A malicious prover's v2 proof (consistently committed, one constraint violated), signed by the operator and all three members, refused by the STARK on chain: InvalidProof recorded by ProofProbeV2",
+  "0xa3681998aec8df024ab5658984b872de81dac4efbccdd4716625b02da11fc332", "stark-onchain.md", PROBE2,
+  "probe(bytes,address[4],int256[4],uint256,bytes,bytes[4],bytes32)", ("ProveRefused", {"selector": INVALID_PROOF}))
+
 out = [{"id": f"C{i + 1}", **c} for i, c in enumerate(claims)]
 with open("evidence/claims.json", "w") as f:
     json.dump({"chainId": "qorechain-diana", "rollupId": "setoff-1", "claims": out}, f, indent=1)
