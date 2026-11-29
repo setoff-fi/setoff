@@ -152,5 +152,11 @@
       "member-c": "0x274613d0d0831a3d0b9b914b9b37f0b27cfeeda0999a3dfda71b585c96bb9930"
     },
     "note": "court v6: lock and claim revert (NettingNotProven) unless NettingVerifier.proven(sha256(statement)); v5 rules kept"
+  },
+  "proofProbe": {
+    "address": "0x3582b8de9ce389acc473266abbe631aba590f99f",
+    "deployTx": "0x5d19ba44111053e12a10f34b73a4604e37abf82494b13d45511e5e8916d8a70b",
+    "verifier": "0x49e3f5bddb228d510a94b7311426dc5302b9d4b1",
+    "note": "calls NettingVerifier.proveStaged in try/catch and emits the revert selector (ProveRefused), so a refused proof's reason is recorded on chain"
   }
 }
