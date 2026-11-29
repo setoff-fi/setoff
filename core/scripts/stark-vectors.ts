@@ -6,11 +6,13 @@
 // With --v3 (PARAMS_V3, NettingVerifierV3): stark-v3.json at full capacity (8 trading members, 64 obligations, C over
 // 64 slots), stark-v3-small.json (v2's vector epoch: 3 members, 8 obligations, so C is the 16-slot C of v2, equal to
 // stark-v2.json's) and stark-relabel-v3.json (H-1 on the full vector). --only=small|full|relabel writes one of them.
-//   npx tsx scripts/stark-vectors.ts [--v1 | --v3 [--only=…]]
+// With --v4 (PARAMS_V4, NettingVerifierV4): the same three as stark-v4*.json / stark-relabel-v4.json, salted leaves and
+// distinct queries, bound to the test verifier at VECTOR_VERIFIER on Foundry's chain 31337.
+//   npx tsx scripts/stark-vectors.ts [--v1 | --v3 [--only=…] | --v4 [--only=…]]
 import { writeFileSync } from "node:fs";
 import { bytesToHex, encodeStatement, hexToBytes, paymentPlan, qorAddress, sha256, type Opening, type SignedObligation } from "../src/index.ts";
 import {
-  nettingCommitment, netproofMessage, proofWords, proveEpoch, verifyEpochProof, evmMember, securityOf, PARAMS_V1, PARAMS_V2, PARAMS_V3, starkSalt,
+  nettingCommitment, netproofMessage, proofWords, proveEpoch, verifyEpochProof, evmMember, securityOf, PARAMS_V1, PARAMS_V2, PARAMS_V3, PARAMS_V4, starkSalt,
   prove, verify, airOfParams, type EpochProof,
 } from "../src/stark/netting-proof.ts";
 import { addr } from "../src/bytes.ts";
@@ -53,8 +55,12 @@ const v3Obligations = Array.from({ length: 64 }, (_, i) => {
   return o(eight[d], eight[c], amount);
 });
 
-const v1 = process.argv.includes("--v1"), v3 = process.argv.includes("--v3");
-const params = v1 ? PARAMS_V1 : v3 ? PARAMS_V3 : PARAMS_V2;
+const v1 = process.argv.includes("--v1"), v4 = process.argv.includes("--v4"), v3 = v4 || process.argv.includes("--v3");
+const params = v1 ? PARAMS_V1 : v4 ? PARAMS_V4 : v3 ? PARAMS_V3 : PARAMS_V2;
+const tag = v4 ? "v4" : "v3";
+/** v4 vectors are for the verifier the Foundry tests place at this address (deployCodeTo) on chain 31337. */
+export const VECTOR_VERIFIER = "0x7e57000000000000000000000000000000000004";
+const domain = v4 ? { chainId: 31337n, verifier: hexToBytes(VECTOR_VERIFIER.slice(2)) } : undefined;
 const epochKey = new Uint8Array(32).fill(9);
 const imageId = hexToBytes("f11b9e32782afecc9ab4d1771d4f3a38a2123565f0ba06ad654201d6a2a84c6e"); // prover/IMAGE_ID
 const hex = (v: bigint) => "0x" + v.toString(16).padStart(64, "0");
@@ -74,7 +80,7 @@ const statementOf = (opening: Opening, count: number, net: Map<string, bigint>) 
 function vector(file: string, opening: Opening, obligations: SignedObligation[]): EpochProof {
   const statementBytes = statementOf(opening, obligations.length, netsOf(obligations));
   const t0 = Date.now();
-  const ep = proveEpoch({ opening, obligations, statementBytes, epochKey, params, onStep: (s) => console.log(s, Date.now() - t0, "ms") });
+  const ep = proveEpoch({ opening, obligations, statementBytes, epochKey, params, domain, onStep: (s) => console.log(s, Date.now() - t0, "ms") });
   const provingMs = Date.now() - t0;
   const ok = verifyEpochProof(ep);
   if (!ok.ok) throw new Error(`proof does not verify: ${ok.reason}`);
@@ -83,6 +89,7 @@ function vector(file: string, opening: Opening, obligations: SignedObligation[])
   const out = {
     note: "netting STARK vector (core/scripts/stark-vectors.ts); fictional members and amounts",
     params,
+    ...(domain ? { domain: { chainId: Number(domain.chainId), verifier: VECTOR_VERIFIER } } : {}),
     security: securityOf(params),
     ...(v3 ? { provingMs } : {}),
     statement: "0x" + bytesToHex(statementBytes),
@@ -114,6 +121,7 @@ function relabel(file: string, opening: Opening, obligations: SignedObligation[]
     obligations: obligations.map((x) => ({ debtor: slots.indexOf(x.debtor), creditor: slots.indexOf(x.creditor), amount: x.amount })),
     salt: starkSalt(epochKey), statementHash: sha256(relStatement), nets: slotNets,
     members: Array.from({ length: air.MEMBERS }, (_, i) => (i < relabelled.length ? addr(relabelled[i]) : new Uint8Array(20))),
+    ...(domain ? { domain } : {}),
   }, undefined, params);
   if (pub.commitment !== honest.pub.commitment) throw new Error("the relabelled proof should keep C");
   if (!verify(pub, proof, params).ok) throw new Error("the relabelled STARK should verify (that is the finding)");
@@ -135,14 +143,14 @@ function relabel(file: string, opening: Opening, obligations: SignedObligation[]
 
 if (v3) {
   const only = process.argv.find((a) => a.startsWith("--only="))?.slice(7);
-  if (!only || only === "small") vector("stark-v3-small.json", v2Opening, v2Obligations);
+  if (!only || only === "small") vector(`stark-${tag}-small.json`, v2Opening, v2Obligations);
   if (!only || only === "full") {
-    const ep = vector("stark-v3.json", v3Opening, v3Obligations);
-    if (!only) relabel("stark-relabel-v3.json", v3Opening, v3Obligations, ep);
+    const ep = vector(`stark-${tag}.json`, v3Opening, v3Obligations);
+    if (!only) relabel(`stark-relabel-${tag}.json`, v3Opening, v3Obligations, ep);
   }
   if (only === "relabel") {
     const statementBytes = statementOf(v3Opening, v3Obligations.length, netsOf(v3Obligations));
-    relabel("stark-relabel-v3.json", v3Opening, v3Obligations, proveEpoch({ opening: v3Opening, obligations: v3Obligations, statementBytes, epochKey, params }));
+    relabel(`stark-relabel-${tag}.json`, v3Opening, v3Obligations, proveEpoch({ opening: v3Opening, obligations: v3Obligations, statementBytes, epochKey, params, domain }));
   }
 } else {
   const ep = vector(v1 ? "stark.json" : "stark-v2.json", v2Opening, v2Obligations);

@@ -7,12 +7,14 @@
 // TypeScript (core/test/stark-air.test.ts) and Solidity (contracts/test/NettingVerifier.t.sol) must both reject it.
 // Default: PARAMS_V2, stark-malicious-v2.json; --v1: PARAMS_V1, stark-malicious.json; --v3: PARAMS_V3 with 20
 // obligations (C over 64 slots), stark-malicious-v3.json.
-//   npx tsx scripts/stark-malicious-vector.ts [--v1 | --v3]
+// --v4: PARAMS_V4 (salted leaves, distinct queries, bound to the tests' verifier address on chain 31337),
+// stark-malicious-v4.json.
+//   npx tsx scripts/stark-malicious-vector.ts [--v1 | --v3 | --v4]
 import { writeFileSync } from "node:fs";
 import { keccak_256 } from "@noble/hashes/sha3";
 import { privateKeyToAddress } from "viem/accounts";
 import { bytesToHex, encodeStatement, hexToBytes, paymentPlan, qorAddress, sha256, type Opening, type SignedObligation } from "../src/index.ts";
-import { evmMember, netproofMessage, proofWords, proveEpoch, verifyEpochProof, PARAMS_V1, PARAMS_V2, PARAMS_V3 } from "../src/stark/netting-proof.ts";
+import { evmMember, netproofMessage, proofWords, proveEpoch, verifyEpochProof, PARAMS_V1, PARAMS_V2, PARAMS_V3, PARAMS_V4 } from "../src/stark/netting-proof.ts";
 import { nets as netsOf } from "../src/netting.ts";
 
 const member = (b: number) => qorAddress(hexToBytes(b.toString(16).padStart(2, "0").repeat(20)));
@@ -28,7 +30,7 @@ const opening: Opening = {
   ],
 };
 const o = (debtor: string, creditor: string, amount: bigint) => ({ debtor, creditor, amount, bytes: sha256(new TextEncoder().encode(`${debtor}${creditor}${amount}`)) }) as unknown as SignedObligation;
-const v3 = process.argv.includes("--v3");
+const v4 = process.argv.includes("--v4"), v3 = v4 || process.argv.includes("--v3");
 const four = [o(alice, bob, 4_250_000n), o(bob, carol, 1_900_000n), o(carol, alice, 3_100_000n), o(alice, carol, 750_000n)];
 // v3: 20 obligations (five rounds of the four), so C is the 64-slot commitment and the large-epoch path is the one attacked
 const obligations = v3 ? Array.from({ length: 20 }, (_, i) => ({ ...four[i % 4], amount: four[i % 4].amount + BigInt(i) })) : four;
@@ -43,8 +45,9 @@ const epochKey = new Uint8Array(32).fill(7);
 const imageId = hexToBytes("f11b9e32782afecc9ab4d1771d4f3a38a2123565f0ba06ad654201d6a2a84c6e");
 const t0 = Date.now();
 const v1 = process.argv.includes("--v1");
-const params = v1 ? PARAMS_V1 : v3 ? PARAMS_V3 : PARAMS_V2;
-const ep = proveEpoch({ opening, obligations, statementBytes, epochKey, params, testOnlyForgedNets: forged, onStep: (s) => console.log(s, Date.now() - t0, "ms") });
+const params = v1 ? PARAMS_V1 : v4 ? PARAMS_V4 : v3 ? PARAMS_V3 : PARAMS_V2;
+const domain = v4 ? { chainId: 31337n, verifier: hexToBytes("7e57000000000000000000000000000000000004") } : undefined;
+const ep = proveEpoch({ opening, obligations, statementBytes, epochKey, params, domain, testOnlyForgedNets: forged, onStep: (s) => console.log(s, Date.now() - t0, "ms") });
 const res = verifyEpochProof(ep);
 if (res.ok) throw new Error("the TypeScript verifier accepted the malicious proof");
 console.log(`TypeScript verifier rejects it: ${res.reason}`);
@@ -54,6 +57,7 @@ const out = {
   note: "MALICIOUS netting STARK (core/scripts/stark-malicious-vector.ts): nets forged by 1 uqor, trace violates the final-sum rule, everything else consistent; must be rejected",
   tsRejection: res.reason,
   params,
+  ...(domain ? { domain: { chainId: 31337, verifier: "0x7e57000000000000000000000000000000000004" } } : {}),
   statement: "0x" + bytesToHex(statementBytes),
   statementHash: "0x" + bytesToHex(sha256(statementBytes)),
   members: ep.members.map(evmMember),
@@ -63,6 +67,6 @@ const out = {
   netproofMessage: "0x" + bytesToHex(netproofMessage(sha256(statementBytes), ep.pub.commitment, imageId)),
   proof: words.map(hex),
 };
-const path = new URL(`../../contracts/test/vectors/${v1 ? "stark-malicious.json" : v3 ? "stark-malicious-v3.json" : "stark-malicious-v2.json"}`, import.meta.url).pathname;
+const path = new URL(`../../contracts/test/vectors/${v1 ? "stark-malicious.json" : v4 ? "stark-malicious-v4.json" : v3 ? "stark-malicious-v3.json" : "stark-malicious-v2.json"}`, import.meta.url).pathname;
 writeFileSync(path, JSON.stringify(out) + "\n");
 console.log(`wrote ${path}: ${words.length} words`);
