@@ -33,10 +33,12 @@ def n(req, claim, tx, ev, typ, signer, kind=None, events=None, qledger=False):
     claims.append({"requirement": req, "claim": claim, "lane": "native", "tx": tx, "evidence": ev, "check": check})
 
 
-def e(req, claim, tx, ev, to, fn, event=None):
+def e(req, claim, tx, ev, to, fn, event=None, reverted=False):
     check = {"to": to, "function": fn, "from": RELAYER_EVM}
     if event:
         check["event"] = {"name": event[0], "args": event[1]}
+    if reverted:
+        check["status"] = "reverted"
     claims.append({"requirement": req, "claim": claim, "lane": "evm", "tx": tx, "evidence": ev, "check": check})
 
 
@@ -189,6 +191,15 @@ e("receipt", "Netting proven on chain for demo epoch 20 (8 obligations), whose o
   "0x4932e5cafbee1cdb08645a6e24ac4819134c6a51be41229a26fe0178b13e1593", "stark-onchain.md", NV, PROVE, ("NettingProven", {"epoch": "20", "count": "8"}))
 e("court", "NettingGate locks court v5 margin for epoch 19's netting-proven statement (an unproven epoch is refused, NettingNotProven)",
   "0x1275d57fc4632ebe2e4e8f1db8f91633adb32b893f4c8e86392bbf84b1eada2e", "stark-onchain.md", GATE, "lock(bytes,bytes,bytes,uint8)", ("MarginLocked", {}))
+
+V6 = "0x0c5cd829c6d65dbcf01bce0a826f085a10928e26"
+LOCK = "lock(bytes,bytes,bytes,uint8)"
+e("court", "Court v6 deployed: lock and claim require NettingVerifier.proven (verifier fixed at deployment), firstEpoch 25, watchtowers 3, 4 (own seeds) and 1 at quorum 2",
+  "0x423d4859b2d48a8c53f2a81bb9cb77bcfa5cc295511552a43584627e7a0f4cc7", "court.md", None, None)
+e("receipt", "The daemon proves every epoch on chain: confidential epoch 25 (7 obligations) netting proven by itself in the cycle, 156.4M gas with staging",
+  "0x8bde4195a3ef3abced0fab02c8850a416633f19e915d1e57db29e33da10da7ae", "stark-onchain.md", NV, PROVE, ("NettingProven", {"epoch": "25", "count": "7"}))
+e("court", "Court v6 locks epoch 25's payment 0 margin once its netting is proven (lock reads NettingVerifier.proven itself)",
+  "0x7720f0abf80cc1dcd031fc6e0e869e70c6bd31bdebda6ec068c6618168cebfa3", "court.md", V6, LOCK, ("MarginLocked", {"index": "0", "statementHash": "0x35bff24c378af8aa52b149f0d119d99112eaea6b628d2e6c6375dd772f2b473a"}))
 
 out = [{"id": f"C{i + 1}", **c} for i, c in enumerate(claims)]
 with open("evidence/claims.json", "w") as f:
