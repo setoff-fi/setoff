@@ -114,6 +114,23 @@ been there, its proof was the one in block 10,972,251, and the challenge window 
 enough when nobody else is watching. Its value is that it does not depend on our machine; speed is the job of the
 mempool sentinel next to the sequencer.
 
+## The race path, and a drill it could not run (29 Nov 2026, 17:24 UTC)
+
+Since drill 2, watch mode uses the race path of the fleet watcher ([fleet-races.md](fleet-races.md)) with its one
+key: for a wrong batch in the mempool, a challenge priced one uqor of fee below the batch (the chain orders a block by
+gas price, so it lands right after the batch, in the batch's block), and the next transaction in its sequence, at
+1 uqor/gas, signed at once and broadcast the moment the batch's block is committed (NewBlock over the websocket).
+Broadcasts bypass the 2-requests-a-second spacing of the CI runs and go over an open websocket as well as HTTP. With the
+fleet watcher of our machine pausing its challenges on setoff-1 (`~/.config/setoff/fleet-stand-down`), a drill for it is
+`npm run fleet:drill -- 1 --ci`: it dispatches this workflow in watch mode under `cycle.lock` and forges only once the
+run is watching.
+
+The first such drill did not happen: GitHub refused to start the dispatched run 46289452340 ("The job was not started
+because recent account payments have failed or your spending limit needs to be increased"), and the CI runs of the same
+minutes failed the same way, so the drill was stopped before anything was forged (the rogue's bond was posted and is
+still there). Until the organization's Actions billing is fixed, this watchtower is not running at all, scheduled or
+dispatched; the drill is ready to run again as soon as it is.
+
 ## Limits
 
 - GitHub runs scheduled workflows late under load (this repository's 6-hourly `verify-testnet` has started up to 80
