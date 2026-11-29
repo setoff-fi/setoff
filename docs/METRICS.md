@@ -17,11 +17,12 @@ Measured at native height 10,986,220 (EVM block 10,986,220), 2026-11-29 19:27 UT
 | Epochs opened | 49 (latest 49): 29 demo (readable with the published observer key), 20 confidential |
 | Daemon cycles logged | 28 in [`evidence/operations.jsonl`](../evidence/operations.jsonl) (epochs 8–46) |
 | Net payments applied by qledger | 95 of 99 (268.56 of 283.56 QOR), inbox re-executed entry by entry; not applied: 5#0, 5#1, 6#0, 47#1; 19 paid late ([late payments](../evidence/late-payments.md)) |
+| Fraud races on `setoff-1` | 13 batches rejected after a fraud proof: every forged batch is one of our drills; our watchers won 8 of 13, other watchers 5; since the gas-price ordering fix ours won 7 of 8 ([every race](../evidence/fleet-races.md)) |
 | Withdrawals executed on L1 | 55 `MsgExecuteWithdrawal` for `setoff-1` |
 | ClearingCourt v10 (live) | `lock`/`claim` only for netting-proven statements; bond 300 QOR; margins member-a 40, member-b 40, member-c 40, member-d 17.5, member-e 20, member-f 20 QOR (total 297.5 QOR); 2-of-4 watchtowers; `firstEpoch` 43 |
 | Fleet audit | 2,731/2,731 batches of 16 qledger-v1 rollups reproduced (2,660 of 15 other rollups), 2026-11-29T15:56 UTC ([audit](../evidence/fleet-audit.md)) |
 | Claims | 130/130 hold at height 10,986,219, 2026-11-29 19:27 UTC ([PROOF.md](../PROOF.md)) |
-| Tests (declared in the test files) | core 68, ops 8, web 118, contracts 328 (Foundry), tools 41 (Python); 563 in all |
+| Tests (declared in the test files) | core 68, ops 10, web 121, contracts 328 (Foundry), tools 41 (Python); 568 in all |
 
 <!-- numbers:end -->
 

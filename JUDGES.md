@@ -1,7 +1,11 @@
 # Setoff: the judge's page
 
-Payment companies record what they owe each other as encrypted **obligations** and pay only the net. A STARK checked on
-QoreChain's EVM shows the payments are the netting of those obligations, without revealing them. Live contracts: court
+No outsider sees the obligations. Anyone can verify the netting.
+The chain sees the net payments and each obligation's debtor; not the amounts, creditors or memos. The operator reads every obligation.
+
+Payment companies record what they owe each other as encrypted **obligations** and pay only the net. An honest-verifier
+zero-knowledge STARK (it hides amounts and creditors; debtors and nets are public), checked on QoreChain's EVM, shows
+the payments are the netting of those obligations. Live contracts: court
 v10 `0x0e057831…2a6f` and `NettingVerifierV5` `0x9bf73f42…d1b9` (`deployments/qorechain-diana.json`, `clearingCourt`).
 
 ```bash
@@ -13,10 +17,10 @@ Check a transaction: native `curl https://api-testnet.qore.host/cosmos/tx/v1beta
 
 | Requirement | What we do | One transaction | `npm run judge` line |
 |---|---|---|---|
-| ML-DSA-signed batches | Every `setoff-1` batch carries the operator's ML-DSA-87 anchor; `AnchorVerifier` re-checks each with `pqcVerify` | batch 0 anchored: `561B7C12B59A944966231F5F7ADA6E7BD0A8F50A7913430F49290345AFEF51C6` (native) | `1. ML-DSA-signed batches` |
+| ML-DSA-signed batches | Every `setoff-1` batch the operator submits carries its ML-DSA-87 anchor (<!-- n:rollup.anchored -->see `npm run verify`<!-- /n --> batches; the exception: <!-- n:rollup.unanchored -->see `npm run verify`<!-- /n -->, [failover](evidence/failover.md)); `AnchorVerifier` re-checks each with `pqcVerify` | batch 0 anchored: `561B7C12B59A944966231F5F7ADA6E7BD0A8F50A7913430F49290345AFEF51C6` (native) | `1. ML-DSA-signed batches` |
 | Withdrawal | Members withdraw from the rollup to L1 with a Merkle path after finality (<!-- n:withdrawals -->55<!-- /n --> paid so far) | batch 74, member-d's own key: `8401C1B83EC15A235DEC6983696E7B01B16F05973CFE5CF4900FA1A6E0E3FD34` (native) | `2. Withdrawal` (lists every one, and the IBC exits) |
 | Verified settlement receipt | The RDK receipt's six checks, its root equal to the one the `AnchorRegistry` recorded; a tampered copy fails | batch 0 recorded in the `AnchorRegistry`: `0x6c8fc7cc5e8597b85761564de34672ec6e8450bb9753247b74ab9b89b019e6b1` (EVM) | `3. Verified settlement receipt` |
-| Watchtower | A fraud drill against our own `rogue` submitter: its forged batch 8 overturned by our watchtower in the next block | the upheld challenge: `770E3EC1695F8AEEFC41D0009EDA193CFC3DFC491F80E561EDF926A1FFE79D95` (native) | `4. Watchtower` (also re-executes the latest batch) |
+| Watchtower | Fraud drills against our own `rogue` submitter, every one on the record: <!-- n:races.summary -->every forged batch is one of our drills; our watchers won 8 of 13, other watchers 5; since the gas-price ordering fix ours won 7 of 8<!-- /n --> ([every race](evidence/fleet-races.md), `npm run races`); batch 8 shown here | the upheld challenge: `770E3EC1695F8AEEFC41D0009EDA193CFC3DFC491F80E561EDF926A1FFE79D95` (native) | `4. Watchtower` (also re-executes the latest batch) |
 | ML-KEM data protection | Each epoch key sealed to every member's registered ML-KEM-1024 key (+ X25519 since epoch 19) | an epoch key envelope: `F4D1CEAF15C4CDBB62B4D54BBF4272947CF0ABD9B1672ACD17D9E1188AB514B9` (native) | `5. ML-KEM data protection` |
 | Threat model | [THREAT_MODEL.md](THREAT_MODEL.md): each threat with its defence and evidence; attacks run on testnet | a forged debtor signature refused (`BadDebtorSignature`): `0x90b6ca90c713c0ba298966e4ce86ca12fc58bc8b1eb1c5685f11e21a1114b8d0` (EVM) | `6. Threat model` (every row has a defence and an evidence link that resolves) |
 | STARK netting (beyond the six) | `NettingVerifierV5` checks the STARK, the operator's and every member's ML-DSA-87 signature and every debtor's; court v10 locks a payment only after | epoch 44, 6 members, 24 obligations: `0x0454c197ffa4d1dd0205c9dcffc674af1b2546f46dcba81ac19af5f0e0028f2d` (EVM) | `Netting proven on chain, per verifier` and `Debtor signatures` (<!-- n:netting.coverage -->25 of 49<!-- /n --> epochs) |
@@ -24,15 +28,22 @@ Check a transaction: native `curl https://api-testnet.qore.host/cosmos/tx/v1beta
 
 A second, separate implementation (Python, same team): `python3 tools/stark_verify.py --all` rebuilds every proof that
 emitted `NettingProven` on chain from its calldata and re-checks the STARK and every ML-DSA-87 signature. More
-transactions per requirement: [EVIDENCE.md](EVIDENCE.md); 130 claims re-read by `npm run proof:check`: [PROOF.md](PROOF.md).
+transactions per requirement: [EVIDENCE.md](EVIDENCE.md); <!-- n:claims.total -->130<!-- /n --> claims re-read by `npm run proof:check`: [PROOF.md](PROOF.md).
 
-## Five honest limits
+## Honest limits
 
 1. **The operator reads every obligation**, and nothing proves it relayed all of them ([LIMITS](LIMITS.md) §1, §5).
 2. **V5 reveals each obligation's debtor** (how many each member owes, not to whom or how much); nets are public (§2).
 3. **One team runs every role** (operator, members, watchtowers, the `rogue` submitter of the drills), except
-   `watchtower-ci` on GitHub's runners; the EVM relayer signs with secp256k1 and only carries data and QOR (§9, §19).
+   `watchtower-ci` on GitHub's runners; the EVM relayer signs with secp256k1 and carries data (§9, §19).
 4. **A claim pays only what the margin holds**, and a posted transfer is not always applied by qledger:
    <!-- n:payments.applied -->95 of 99<!-- /n --> payments applied, the rest listed by `npm run judge` (§6, §20).
+   - **5#0, 5#1, 6#0**: deliberate defaults in the early court drills (epochs 5 and 6, courts v3 and v4), left to the
+     court: member-a's unfunded 7 QOR executed from its margin (`0xc3412a8d…2a02`), member-c's unpaid 2 QOR claimed
+     (`0x9fb4972e…257d`), member-c's unpaid 3.5 QOR executed from its margin (`0x50af1ff1…4c0b`) ([court](evidence/court.md)).
+   - **47#1**: member-d's 2.5 QOR left unpaid on purpose to exercise court v10's claim, paid to member-e from member-d's
+     margin (`0x92e2f287…00b3`, [court v10](evidence/court-v10.md)).
+   - **The secp256k1 relayer holds QOR in transit**: it funds and forwards margins and watcher bonds, so a stolen relayer
+     key could take what is in transit, not what the court holds (§7, §19).
 5. **Security ≈ 125 bits classically, ≈ 83.6 quantum as a heuristic** ([derivation](docs/SECURITY.md)); reviewed
    internally, not audited; testnet only (§11). Earlier courts and verifiers: [History](docs/HISTORY.md).

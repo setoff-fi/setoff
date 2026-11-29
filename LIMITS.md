@@ -39,8 +39,8 @@ bug.
      **no revert data on chain**; `NettingNotProven` is what an `eth_call` replay at the block before returns
      ([command](evidence/stark-onchain.md#replaying-a-refused-lock); `npm run proof:check` replays each).
    - **Capacity is not usage.** The AIR has 8 member and 64 obligation slots (Foundry-tested at full capacity; the
-     operator opens no larger epoch and members refuse to co-sign past it); on chain so far, at most 6 trading members
-     (confidential epochs 43 and 44) and 36 obligations (demo epoch 40, `0xd07ad708…5c60`). For at most 16 obligations the commitment is v2's, so the
+     operator opens no larger epoch and members refuse to co-sign past it); on chain so far, at most <!-- n:members.max -->see `npm run judge`<!-- /n --> trading
+     members (epochs <!-- n:members.maxEpochs -->see `npm run judge`<!-- /n -->), and 36 obligations in demo epoch 40 (`0xd07ad708…5c60`). For at most 16 obligations the commitment is v2's, so the
      RISC Zero guest's `C` still composes; the member list is bound by every member's cosign3, not inside `C`.
    - **Security:** ≈ 125 bits classically: min(FRI ≈ 205, Keccak-256 128, the birthday bound on the one-field-element
      Poseidon commitment `C`, 2^(251/2) = 2^125.5); ≈ 83.6 bits against a quantum adversary as a heuristic, not a
@@ -95,8 +95,9 @@ bug.
 7. **Relayer-funded margin in the demo.** Members are coin-type-118 accounts that do not send EVM transactions, so the
    demo's margins were funded by the relayer on their behalf (`depositMargin(member)`). Withdrawals still require the
    member's ML-DSA-87 signature.
-8. **Who caught the forged batch.** In fraud drill 1 an outside watcher challenged in the next block, before ours; we
-   record it as it happened.
+8. **Who caught the forged batch.** Every forged batch was one of our drills, and not every race was ours. The full
+   record, generated from the chain by `npm run races`: <!-- n:races.summary -->every forged batch is one of our drills; our watchers won 8 of 13, other watchers 5; since the gas-price ordering fix ours won 7 of 8<!-- /n -->
+   ([every race](evidence/fleet-races.md)).
 9. **One operator, a standby submitter, five watchtowers, testnet parameters.** On our machine: `watchtower`,
    `watchtower-2`, `watchtower-3` and `watchtower-4`, of which courts v6 to v10 seat `watchtower-3`, `watchtower-4` and
    `watchtower` (§4); on GitHub's runners: `watchtower-ci`, court v10's fourth seat. A bonded standby keeps batches moving when the
