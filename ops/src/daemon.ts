@@ -12,7 +12,7 @@
 // net transfers → batch → one member withdraws to L1 → pay finalized withdrawals → both watchtowers' rounds →
 // record new anchors in the AnchorVerifier. Results are appended to evidence/operations.jsonl.
 //
-//   tsx src/daemon.ts                 every 2 h (CYCLE_MINUTES)
+//   tsx src/daemon.ts                 every CYCLE_MINUTES (default 120; the testnet deployment runs with 30)
 //   tsx src/daemon.ts --once
 import { execFileSync } from "node:child_process";
 import { appendFileSync, rmSync, writeFileSync } from "node:fs";
