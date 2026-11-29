@@ -28,6 +28,92 @@
     "0x81b4821feb2a02325e1eb8947ba9985207504b4474047ccbce2cadadf2c54ac8"
    ],
    "revertData": "0xb832f8a981b4821feb2a02325e1eb8947ba9985207504b4474047ccbce2cadadf2c54ac8"
+  },
+  "claim-47-0": {
+   "epoch": 47,
+   "index": 0,
+   "statementHash": "0x81b4821feb2a02325e1eb8947ba9985207504b4474047ccbce2cadadf2c54ac8",
+   "claimId": "0xecc5e3e71bffa394ea718df216e064825480df57848f32da5371da4957af3f06",
+   "debtor": "qor1tesrcgtpmf88qdc0eyexy7h8lagy37hgpxv079",
+   "creditor": "qor1yxt6drp8w8g92rgf4ejkuhwasxe2l0g5f2yjzm",
+   "amountUqor": "1250000",
+   "settleBy": 1795975021,
+   "tx": "0xe0a4c095de65468d996b883fc098530fe03da132ed31f793446aad10296b0492",
+   "block": "10982679",
+   "time": 1795975285,
+   "gasUsed": "1500000",
+   "events": [
+    {
+     "name": "ClaimOpened",
+     "args": {
+      "claimId": "0xecc5e3e71bffa394ea718df216e064825480df57848f32da5371da4957af3f06",
+      "statementHash": "0x81b4821feb2a02325e1eb8947ba9985207504b4474047ccbce2cadadf2c54ac8",
+      "debtor": "0x5e603c2161Da4E70370Fc932627ae7ff5048fAE8",
+      "index": 0,
+      "epoch": "47",
+      "creditor": "0x2197a68c2771D0550D09Ae656E5DDd81B2AfBD14",
+      "amountWei": "1250000000000000000",
+      "unlockAt": "1795979485"
+     }
+    }
+   ]
+  },
+  "claim-47-1": {
+   "epoch": 47,
+   "index": 1,
+   "statementHash": "0x81b4821feb2a02325e1eb8947ba9985207504b4474047ccbce2cadadf2c54ac8",
+   "claimId": "0x115772eb35a70f917ba0ff99cfaf1f6206bf634ff2c22c26f3f77a1ce4579984",
+   "debtor": "qor13w7z56ch37yple7qjmvxvcllapeu9xz5xhxj3p",
+   "creditor": "qor1yxt6drp8w8g92rgf4ejkuhwasxe2l0g5f2yjzm",
+   "amountUqor": "2500000",
+   "settleBy": 1795975021,
+   "tx": "0x210c55df9e1e5a72758ba4443643f5b269d553ff790d5520dcc82aae80243e8e",
+   "block": "10982696",
+   "time": 1795975310,
+   "gasUsed": "1500000",
+   "events": [
+    {
+     "name": "ClaimOpened",
+     "args": {
+      "claimId": "0x115772eb35a70f917ba0ff99cfaf1f6206bf634ff2c22c26f3f77a1ce4579984",
+      "statementHash": "0x81b4821feb2a02325e1eb8947ba9985207504b4474047ccbce2cadadf2c54ac8",
+      "debtor": "0x8Bbc2a6b178F881FE7c096D86663FFe873C29854",
+      "index": 1,
+      "epoch": "47",
+      "creditor": "0x2197a68c2771D0550D09Ae656E5DDd81B2AfBD14",
+      "amountWei": "2500000000000000000",
+      "unlockAt": "1795979510"
+     }
+    }
+   ]
+  },
+  "probeExecute-47-1": {
+   "what": "execute inside the dispute window",
+   "epoch": 47,
+   "index": 1,
+   "claimId": "0x115772eb35a70f917ba0ff99cfaf1f6206bf634ff2c22c26f3f77a1ce4579984",
+   "tx": "0x1dce78e9823479f36dd48941c25074b690b2b14276d24e618a042bb0581fb56e",
+   "block": "10982715",
+   "time": 1795975337,
+   "gasUsed": "750000",
+   "events": [
+    {
+     "name": "CallRefused",
+     "args": {
+      "target": "0x0e057831c8Bf899a1006f30E8EcD73b51D6e2A6f",
+      "selector": "0xe751f271",
+      "reason": "0x14a30b86",
+      "revertData": "0x14a30b86000000000000000000000000000000000000000000000000000000006b0c78f6",
+      "gasBefore": "1477084"
+     }
+    }
+   ],
+   "via": "0x9fae786877834f2bdb31f763e8ff584a162e2478",
+   "error": "DisputeWindowOpen",
+   "errorArgs": [
+    "1795979510"
+   ],
+   "revertData": "0x14a30b86000000000000000000000000000000000000000000000000000000006b0c78f6"
   }
  }
 }
