@@ -378,9 +378,11 @@ remainder of degree < 32, 36 queries, 22 bits of proof of work. Fiat–Shamir: `
 out-of-domain values → γ, each FRI root → β_i, remainder, nonce, queries.
 
 **Security.** Conjectured 36·log2(8) + 22 = **130 bits** (the ethSTARK conjecture on FRI); the field adds nothing
-(out-of-domain and batching errors stay below 2^−200). Keccak-256 is the only assumption, so the bound holds against a
-quantum adversary up to the usual square-root loss on the hash. Proven (Johnson-bound) soundness at these parameters
-is lower, about 36·1.5 + 22 = 76 bits; more queries raise it linearly.
+(out-of-domain and batching errors stay below 2^−200). Proven (Johnson-bound) soundness at these parameters is lower,
+about 36·1.5 + 22 = 76 bits; more queries raise it linearly. Keccak-256 is the only assumption, but against a quantum
+adversary in the quantum random-oracle model, Grover search gives a square-root speed-up on Fiat–Shamir itself
+(re-drawing the queries and the grinding), so the bounds roughly halve: **≈ 65 bits conjectured, ≈ 38 bits proven**
+under the QROM. Raising the queries (and the grinding) raises both linearly.
 
 **Zero knowledge.** The verifier learns trace values at the 36 query points, their row-successors (through H) and z,
 ωz, i.e. at most 74 evaluations of each column; each column has 1024 uniformly random rows, so those evaluations are

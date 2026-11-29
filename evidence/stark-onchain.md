@@ -127,7 +127,7 @@ window (same targets) when fewer than 40 transactions, 3,000 blocks or 300 QOR r
 | **Conjectured security** | **36·log2(8) + 22 = 130 bits** (ethSTARK conjecture: each query of a rate-1/8 code costs a cheating prover 3 bits) |
 | Proven security | about 36·1.5 + 22 = **76 bits** (Johnson-bound list decoding, ≈ log2(1/√ρ) = 1.5 bits per query) |
 | Field-side errors | out-of-domain sampling and random-linear-combination batching: below 2^−200 |
-| Quantum | the only assumption is Keccak-256 as a random oracle; a quantum adversary gains at most a square root on hash search (grinding and collision finding), not on the FRI query bound |
+| Quantum (QROM) | the only assumption is Keccak-256 as a random oracle; in the quantum random-oracle model Grover gives a square-root speed-up on Fiat–Shamir, including the query soundness and the grinding, so the bounds roughly halve: **≈ 65 bits conjectured, ≈ 38 bits proven** (against 130 / 76 classically) |
 
 The bounds are for the protocol as specified; the code is ours, tested (below) but not audited.
 

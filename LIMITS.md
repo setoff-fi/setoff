@@ -19,7 +19,7 @@ bug.
      the operator's ML-DSA-87 signature over (statement, `C`, RISC Zero image). Court v6 (`0x0c5cd829…8e26`, from
      epoch 25) reads `NettingVerifier.proven` in `lock` and `claim` and reverts `NettingNotProven` otherwise; courts
      v2–v5 (epochs 1–24) predate the rule. The AIR covers at most 4
-     trading members and 16 obligations; its soundness is conjectured (130 bits, ethSTARK conjecture; about 76 bits
+     trading members and 16 obligations; its soundness is conjectured (130 bits, ethSTARK conjecture; ≈ 65 bits against a quantum adversary in the QROM; about 76 bits
      proven), and the verifier is our own code, not audited.
    - **Off chain** (§3.12, [`evidence/stark-netting.md`](evidence/stark-netting.md)): a RISC Zero succinct receipt that
      the same plan nets obligations that fold to `obligationsHash`, each well formed and signed ML-DSA-87 by its

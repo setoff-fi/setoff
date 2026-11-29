@@ -43,7 +43,7 @@ EVM lane enforces every promise, moved only by post-quantum signatures checked w
 | | |
 |---|---|
 | The idea | firms owe each other all day; they record it **sealed** (ML-KEM-1024; hybrid ML-KEM-1024 + X25519 epoch keys since epoch 19), **co-sign** the net (ML-DSA-87), and only the net settles on a fraud-proof rollup |
-| What proves the netting | a zero-knowledge, hash-based STARK (Keccak-256 FRI over Stark252, no elliptic curve, no trusted setup; 130 bits conjectured, about 76 proven), verified on chain by `NettingVerifier`: confidential epoch 19 `0x79af99f6…1016` (18.0M gas), and **every epoch from 25, proven by the daemon in its cycle** (epoch 25 `0x8bde4195…a7ae`); a tampered proof reverts |
+| What proves the netting | a zero-knowledge, hash-based STARK (Keccak-256 FRI over Stark252, no elliptic curve, no trusted setup; 130 bits conjectured, about 76 proven classically; ≈ 65 / ≈ 38 against a quantum adversary in the QROM), verified on chain by `NettingVerifier`: confidential epoch 19 `0x79af99f6…1016` (18.0M gas), and **every epoch from 25, proven by the daemon in its cycle** (epoch 25 `0x8bde4195…a7ae`); a tampered proof reverts |
 | What you can check | the six requirements: `npm run judge` → **6/6 PASS** in about 10 s with no key; <!-- n:claims.holding -->64/64<!-- /n --> numbered claims re-read from the chain (`npm run proof:check`) |
 | What enforces it | ClearingCourt v6 on the EVM lane, moved only by ML-DSA-87 signatures (`pqcVerify`) and **refusing `lock`/`claim` on any statement whose netting is not proven** (`NettingNotProven`): margins, claims, a 2-of-3 watchtower quorum, an equivocation slash (90% burned) |
 | What watches it | our watchtower won a fraud race from the mempool, and re-executes every batch of every qledger-v1 rollup on the testnet (<!-- n:fleet.reproduced -->2,263/2,263<!-- /n --> in the last audit) |
@@ -118,7 +118,7 @@ SHA-256, modexp and `pqcVerify`): no elliptic curve, no pairing, no trusted setu
 | Confidential epoch 25, proven **by the daemon in its cycle**: `proveStaged` | `0x8bde4195a3ef3abced0fab02c8850a416633f19e915d1e57db29e33da10da7ae` | netting proven, 17,992,638 gas (156.4M with staging, 102 s, 17.6 QOR) |
 | Court v6 `lock`, epoch 25 payment 0 | `0x7720f0abf80cc1dcd031fc6e0e869e70c6bd31bdebda6ec068c6618168cebfa3` | margin locked |
 
-Security: 36 FRI queries at blowup 8 and 22 bits of grinding, 130 bits conjectured (ethSTARK), about 76 bits proven;
+Security: 36 FRI queries at blowup 8 and 22 bits of grinding, 130 bits conjectured (ethSTARK), about 76 bits proven; against a quantum adversary (QROM, Grover on Fiat–Shamir) ≈ 65 conjectured, ≈ 38 proven;
 the verifier is our code, tested, not audited. What it does not prove on chain (the link from `C` to the signed
 obligations, which an off-chain RISC Zero receipt and the members cover; inclusion) is in [LIMITS §3](LIMITS.md).
 Full record, gas and the zero-knowledge argument: [`evidence/stark-onchain.md`](evidence/stark-onchain.md);
