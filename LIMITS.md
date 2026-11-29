@@ -7,7 +7,22 @@ bug.
    public and against non-members, not against the operator.
 2. **Nets are public.** The payment plan and the settlement transfers are on chain (post-trade transparency). Gross
    flows, counterparties and memos are not.
-3. **The netting is verified on chain by a STARK; the link to the signed obligations is shown off chain.**
+3. **The netting of the obligations every member attested to is verified on chain; inclusion and the debtors'
+   signatures are not.** Since epoch 29 (court v7, `NettingVerifierV2` `0xa1dda7ed…b733`): a statement is netting
+   proven only with a zero-knowledge STARK (80 queries, 26 bits; 133 bits conjectured and ≈ 73 proven in the QROM,
+   128 classically, capped by Keccak-256) that the plan is the netting of the obligations committed by `C`, **every**
+   listed member's ML-DSA-87 cosign2 over `C` (recomputed by that member from the obligations it opened) and the
+   member order, checked with `pqcVerify`, and the operator's statement signature
+   (confidential epoch 29: `0x3d2569bb1c3dac6c4bd12d07b8e79f05428947fd24b6f3d9c29133b9c31c7146`; a malicious
+   prover's proof signed by everyone refused with `InvalidProof`, `0xa3681998…c332`). So what the chain shows is that
+   the netting of the obligations every member attested to is correct. It does **not** show that the operator relayed
+   every obligation it received or listed every trading member (§5; an omitted member co-signs nothing and sees the
+   mismatch from its own replay), nor the debtors' signatures on the obligations (members check them; the RISC Zero
+   receipt below binds `C` to `obligationsHash` off chain, for epoch 19). Liveness: one member withholding its
+   co-signature blocks that epoch's enforcement in court v7. Capacity: at most 16 obligations and 4 trading members per
+   epoch, enforced by the operator's tools and by members refusing to co-sign beyond it. Rotating a member's or the
+   operator's ML-DSA-87 key is refused by both contracts (no re-pin in this version). Earlier, under v1 (epochs 19–28):
+   **The netting is verified on chain by a STARK; the link to the signed obligations is shown off chain.**
    `qledger-v1` fraud proofs cover the ledger only. Netting is checked by every member before it co-signs and by the
    watchtowers; a statement nobody co-signed has no effect in the court. Two STARKs add to that, both hash-based (no
    Groth16, no pairing, no elliptic curve). On chain so far: confidential epoch 19
