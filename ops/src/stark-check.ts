@@ -1,12 +1,16 @@
-// The member side of the netting proof (docs/PROTOCOL.md §3.13): for every statement NettingVerifier marked proven,
+// The member side of the netting proof (docs/PROTOCOL.md §3.13): for every statement a NettingVerifier marked proven,
 // a reader holding the epoch key recomputes the salted Poseidon commitment from the obligations it opened and compares
-// it with the commitment the operator signed and the STARK was verified against.
+// it with the commitment the STARK was verified against, AND compares the proof's member slots with the opening's
+// trading members in opening order (audit H-1: C fixes slot indices, the member list says which address each slot is).
+// v1 (court v6): the members are read from the proveStaged calldata; v2 (court v7): from the verifier's record, which
+// every listed member co-signed (cosign2).
 //   npm run stark:check [-- <role>]      (default watchtower-3, which has its own seed)
-import { readFileSync } from "node:fs";
-import { createPublicClient, defineChain, http, type Hex } from "viem";
+import { existsSync, readFileSync } from "node:fs";
+import { createPublicClient, decodeFunctionData, defineChain, http, type Hex } from "viem";
 import { bytesToHex } from "@setoff/core";
-import { nettingCommitment } from "@setoff/core/stark";
+import { evmMember, memberSlots, nettingCommitment } from "@setoff/core/stark";
 import { nettingVerifierAbi } from "./abi/NettingVerifier.ts";
+import { nettingVerifierV2Abi } from "./abi/NettingVerifierV2.ts";
 import { replayAs } from "./epoch.ts";
 import { EVM_RPC } from "./evm.ts";
 import type { Role } from "./keys.ts";
@@ -15,8 +19,20 @@ const root = new URL("../../", import.meta.url).pathname;
 const dep = JSON.parse(readFileSync(`${root}deployments/qorechain-diana.json`, "utf8"));
 const chain = defineChain({ id: 9800, name: "qorechain-diana", nativeCurrency: { name: "QOR", symbol: "QOR", decimals: 18 }, rpcUrls: { default: { http: [EVM_RPC] } } });
 const pub = createPublicClient({ chain, transport: http(EVM_RPC) });
-const address = dep.nettingVerifier?.address as Hex | undefined;
-if (!address) throw new Error("no NettingVerifier deployed");
+const verifiers = [
+  { version: 1, address: dep.nettingVerifier?.address as Hex | undefined, abi: nettingVerifierAbi as readonly unknown[] },
+  { version: 2, address: dep.nettingVerifierV2?.address as Hex | undefined, abi: nettingVerifierV2Abi as readonly unknown[] },
+].filter((x) => x.address);
+if (!verifiers.length) throw new Error("no NettingVerifier deployed");
+
+/** The member slots a v1 proof was verified with: the `members` argument of its proveStaged transaction. */
+async function v1Members(epoch: bigint): Promise<string[] | undefined> {
+  const f = `${root}evidence/stark/onchain-epoch-${epoch}.json`;
+  if (!existsSync(f)) return undefined;
+  const tx = await pub.getTransaction({ hash: JSON.parse(readFileSync(f, "utf8")).verifyTx as Hex });
+  const { args } = decodeFunctionData({ abi: nettingVerifierAbi, data: tx.input });
+  return (args![1] as readonly string[]).map((a) => a.toLowerCase());
+}
 
 const role = (process.argv[2] ?? "watchtower-3") as Role;
 const r = await replayAs(role);
@@ -24,19 +40,29 @@ let checked = 0, bad = 0;
 for (const [epoch, v] of [...r.epochs].sort((a, b) => Number(a[0] - b[0]))) {
   if (!v.agreed || !v.opening) continue;
   const id = `0x${bytesToHex(v.agreed.hash)}` as Hex;
-  const [ok, commitment] = (await pub.readContract({ address, abi: nettingVerifierAbi, functionName: "proven", args: [id] })) as readonly [boolean, bigint, bigint, number, bigint];
-  if (!ok) continue;
-  const key = r.epochKeys.find((k) => k.epoch === epoch)?.key;
-  if (!key) {
-    console.log(`· epoch ${epoch}: proven on chain, but ${role} holds no key for it`);
-    continue;
-  }
-  const mine = nettingCommitment(v.opening, v.obligations.filter((o) => o.status === "valid").map((o) => o.obligation), key);
-  checked++;
-  if (mine === commitment) console.log(`✓ epoch ${epoch}: the proven commitment is the one ${role} recomputes from the obligations it opened`);
-  else {
-    bad++;
-    console.log(`✗ epoch ${epoch}: the operator signed a commitment that does not match the obligations`);
+  for (const nv of verifiers) {
+    const [ok, commitment] = (await pub.readContract({ address: nv.address!, abi: nv.abi as never, functionName: "proven" as never, args: [id] as never })) as readonly [boolean, bigint, bigint, number, bigint];
+    if (!ok) continue;
+    const key = r.epochKeys.find((k) => k.epoch === epoch)?.key;
+    if (!key) {
+      console.log(`· epoch ${epoch}: proven on chain (v${nv.version}), but ${role} holds no key for it`);
+      continue;
+    }
+    const mine = nettingCommitment(v.opening, v.obligations.filter((o) => o.status === "valid").map((o) => o.obligation), key);
+    const slots = memberSlots(v.opening);
+    const expected = [0, 1, 2, 3].map((i) => evmMember(slots[i] ?? "").toLowerCase());
+    const proven = nv.version === 2
+      ? ((await pub.readContract({ address: nv.address!, abi: nettingVerifierV2Abi, functionName: "provenDetail", args: [id] })) as unknown as readonly [readonly string[]])[0].map((a) => a.toLowerCase())
+      : await v1Members(epoch);
+    checked++;
+    const sameC = mine === commitment;
+    const sameMembers = proven ? JSON.stringify(proven) === JSON.stringify(expected) : undefined;
+    if (sameC && sameMembers) console.log(`✓ epoch ${epoch} (v${nv.version}): the proven commitment is the one ${role} recomputes from the obligations it opened, and the proof's member slots are the opening's`);
+    else if (sameC && sameMembers === undefined) console.log(`✓ epoch ${epoch} (v${nv.version}): the proven commitment matches; member slots not checked (no record of the proving transaction here)`);
+    else {
+      bad++;
+      console.log(`✗ epoch ${epoch} (v${nv.version}): ${sameC ? "" : "the commitment does not match the obligations; "}${sameMembers === false ? `the proof's member slots ${proven!.join(",")} are not the opening's ${expected.join(",")}` : ""}`);
+    }
   }
 }
 console.log(`${checked} proven statement(s) checked by ${role}, ${bad} mismatch(es)`);
