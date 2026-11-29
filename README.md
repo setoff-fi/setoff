@@ -144,11 +144,11 @@ Every count below is generated, never typed: values in [`docs/numbers.json`](doc
 
 <!-- numbers:start -->
 
-Measured at native height 10,978,358 (EVM block 10,978,358), 2026-11-29 16:15 UTC, by `npm run docs:numbers`; repo numbers re-counted by `npm run docs:check` in CI.
+Measured at native height 10,978,649 (EVM block 10,978,649), 2026-11-29 16:22 UTC, by `npm run docs:numbers`; repo numbers re-counted by `npm run docs:check` in CI.
 
 | What | Value |
 |---|---|
-| `setoff-1` batches | 71 submitted, 70 finalized; 70 ML-DSA-87 anchors on L1 |
+| `setoff-1` batches | 71 submitted, 71 finalized; 70 ML-DSA-87 anchors on L1 |
 | AnchorVerifier (Solidity, `pqcVerify`) | 69 `setoff-1` anchors recorded (`0xfb592327…`) |
 | AnchorRegistry (any rollup) | 41 anchors of 16 rollups recorded; 35 (14 rollups) attested final by a watchtower quorum |
 | Netting proven on chain (every `NettingVerifier`) | 20 statements (epochs not proven: 1–18, 21–23, 30, 32, 38): V1 epochs 19, 20, 24, 25, 26, 27, 28; V2 epochs 29, 31, 33, 34; V3 epochs 35, 36; V4 epochs 37, 39, 40, 41, 42; V5 epochs 43, 44 ([evidence](evidence/stark-onchain.md)) |
