@@ -1,19 +1,19 @@
 {
   "repo": {
     "tests": {
-      "core": 68,
+      "core": 69,
       "ops": 10,
-      "web": 126,
+      "web": 127,
       "contracts": 328,
       "tools": 41,
-      "total": 573
+      "total": 575
     },
     "claims": {
       "total": 130,
       "holding": 130,
       "checked": 130,
-      "height": 10991311,
-      "at": "2026-11-29 21:31 UTC"
+      "height": 10995420,
+      "at": "2026-11-29 23:11 UTC"
     },
     "fleet": {
       "reproduced": 2731,
@@ -26,13 +26,13 @@
     }
   },
   "chain": {
-    "nativeHeight": 10991312,
-    "evmBlock": 10991312,
-    "at": "2026-11-29 21:31 UTC",
+    "nativeHeight": 10995421,
+    "evmBlock": 10995421,
+    "at": "2026-11-29 23:11 UTC",
     "rollup": {
-      "batches": 94,
-      "finalized": 94,
-      "anchors": 93,
+      "batches": 96,
+      "finalized": 96,
+      "anchors": 95,
       "unanchored": [
         {
           "batch": 15,
@@ -44,18 +44,18 @@
     },
     "anchorVerifier": {
       "address": "0xfb59232790d3ed23117c59e61d3d10c8bce35984",
-      "recorded": 93
+      "recorded": 95
     },
     "anchorRegistry": {
-      "recorded": 60,
+      "recorded": 62,
       "recordedRollups": 16,
-      "final": 54,
+      "final": 56,
       "finalRollups": 15
     },
     "epochs": {
       "total": 52,
-      "demo": 30,
-      "confidential": 22,
+      "demo": 31,
+      "confidential": 21,
       "latest": 52,
       "demoList": [
         2,
@@ -87,7 +87,8 @@
         46,
         47,
         48,
-        50
+        50,
+        52
       ],
       "trading": [
         [
@@ -301,10 +302,10 @@
       ]
     },
     "daemon": {
-      "cycles": 31,
+      "cycles": 32,
       "firstEpoch": 8,
-      "lastEpoch": 51,
-      "lastAt": "2026-11-29T19:49:28.825Z"
+      "lastEpoch": 52,
+      "lastAt": "2026-11-29T21:28:08.452Z"
     },
     "ibcExits": [
       {
@@ -318,12 +319,12 @@
         "role": "members.member-d"
       }
     ],
-    "withdrawalsExecuted": 59,
+    "withdrawalsExecuted": 63,
     "payments": {
-      "payments": 106,
-      "applied": 102,
-      "plannedQor": 303.76,
-      "appliedQor": 288.76,
+      "payments": 111,
+      "applied": 107,
+      "plannedQor": 328.3,
+      "appliedQor": 313.3,
       "unapplied": [
         "5#0",
         "5#1",
@@ -332,8 +333,170 @@
       ],
       "late": 19
     },
+    "settlement": {
+      "payments": 111,
+      "ledger": 107,
+      "late": 19,
+      "court": [
+        {
+          "payment": "47#1",
+          "qor": 2.5,
+          "path": "court",
+          "steps": [
+            {
+              "court": "0x0e057831c8bf899a1006f30e8ecd73b51d6e2a6f",
+              "version": "v10",
+              "claimTx": "0x210c55df9e1e5a72758ba4443643f5b269d553ff790d5520dcc82aae80243e8e",
+              "outcome": "executed",
+              "tx": "0x92e2f287d1e06880f4828c5352b67f1079e3c15f0c1f27070896460028d200b3",
+              "paidQor": 2.5,
+              "shortfallQor": 0
+            }
+          ]
+        }
+      ],
+      "drills": [
+        {
+          "payment": "5#0",
+          "qor": 2,
+          "path": "drill",
+          "steps": [
+            {
+              "court": "0x1b7aad7641a6417006fb50d74eddaf2978726bc1",
+              "version": "v3",
+              "claimTx": "0x9fb4972edb06ed159e2c6ec306981f55951f624ad85468bddbf994cea313257d",
+              "outcome": "executed",
+              "tx": "0xd54033c201aacb870721299b392eb2c48233e9f3f04480b0370c671332b5fe0c",
+              "paidQor": 2,
+              "shortfallQor": 0
+            }
+          ]
+        },
+        {
+          "payment": "5#1",
+          "qor": 7,
+          "path": "drill",
+          "steps": [
+            {
+              "court": "0x1b7aad7641a6417006fb50d74eddaf2978726bc1",
+              "version": "v3",
+              "claimTx": "0x50bf1f1a06e2c057c2d40194b3e01835e3c724e9692d3db36f362a646b7a27b5",
+              "outcome": "executed",
+              "tx": "0xc3412a8d73e2d7e976db7fa2e83081ffb8c5bb1bb6b340e63897372b38362a02",
+              "paidQor": 7,
+              "shortfallQor": 0
+            },
+            {
+              "court": "0xced7212d62f89582f2c13c8cc0c0c8c0eb19a5ab",
+              "version": "v4",
+              "claimTx": "0xf0b251fac8aa258fb5b7da3620479ebca447c457ca23800e9684c646e7574541",
+              "outcome": "executed",
+              "tx": "0x5b57d3e29e22e86833da261722f50a18120b128a6c61d12c739c78ddd992be77",
+              "paidQor": 7,
+              "shortfallQor": 0
+            }
+          ]
+        },
+        {
+          "payment": "6#0",
+          "qor": 3.5,
+          "path": "drill",
+          "steps": [
+            {
+              "court": "0xced7212d62f89582f2c13c8cc0c0c8c0eb19a5ab",
+              "version": "v4",
+              "claimTx": "0x9dc7f3b41858e2e3a89bc3e6843f58f440ea2243340ab54c1fba1657ca2999b9",
+              "outcome": "executed",
+              "tx": "0x50af1ff17f5288954899e66ea19e530a02cf40f8f9b00b9260b0162058f4bc0b",
+              "paidQor": 3.5,
+              "shortfallQor": 0
+            }
+          ]
+        }
+      ],
+      "unaccounted": [],
+      "text": "111 of 111 net payments accounted for: 107 on the ledger (19 of them late), 1 by the court from margin (47#1: court v10 0x92e2f287…00b3), 3 drill defaults (court drills, each claim executed from the debtor's margin: 5#0 by court v3 0xd54033c2…fe0c; 5#1 by court v3 0xc3412a8d…2a02 and again court v4 0x5b57d3e2…be77; 6#0 by court v4 0x50af1ff1…bc0b)"
+    },
+    "posting": {
+      "epochs": [
+        {
+          "epoch": 43,
+          "slots": 30,
+          "byDebtor": 0,
+          "relayedPosts": 30,
+          "memberPosts": 0
+        },
+        {
+          "epoch": 44,
+          "slots": 24,
+          "byDebtor": 0,
+          "relayedPosts": 24,
+          "memberPosts": 0
+        },
+        {
+          "epoch": 45,
+          "slots": 5,
+          "byDebtor": 0,
+          "relayedPosts": 5,
+          "memberPosts": 0
+        },
+        {
+          "epoch": 46,
+          "slots": 6,
+          "byDebtor": 0,
+          "relayedPosts": 6,
+          "memberPosts": 0
+        },
+        {
+          "epoch": 47,
+          "slots": 3,
+          "byDebtor": 0,
+          "relayedPosts": 3,
+          "memberPosts": 0
+        },
+        {
+          "epoch": 48,
+          "slots": 22,
+          "byDebtor": 0,
+          "relayedPosts": 22,
+          "memberPosts": 0
+        },
+        {
+          "epoch": 49,
+          "slots": 8,
+          "byDebtor": 0,
+          "relayedPosts": 8,
+          "memberPosts": 0
+        },
+        {
+          "epoch": 50,
+          "slots": 8,
+          "byDebtor": 0,
+          "relayedPosts": 8,
+          "memberPosts": 0
+        },
+        {
+          "epoch": 51,
+          "slots": 10,
+          "byDebtor": 0,
+          "relayedPosts": 10,
+          "memberPosts": 0
+        },
+        {
+          "epoch": 52,
+          "slots": 28,
+          "byDebtor": 28,
+          "relayedPosts": 0,
+          "memberPosts": 28
+        }
+      ],
+      "since": 52,
+      "obligations": 28,
+      "posted": 28,
+      "text": "since epoch 52 each debtor posts its own obligation (28 of 28 proven obligations posted by their own debtor, read from each sealed post's poster)"
+    },
     "netting": {
-      "proven": 27,
+      "proven": 28,
       "epochs": [
         19,
         20,
@@ -361,7 +524,8 @@
         48,
         49,
         50,
-        51
+        51,
+        52
       ],
       "verifiers": [
         {
@@ -413,7 +577,7 @@
         {
           "key": "nettingVerifierV5",
           "address": "0x9bf73f4289a65eff580be16469386e862571d1b9",
-          "proven": 9,
+          "proven": 10,
           "epochs": [
             43,
             44,
@@ -423,13 +587,14 @@
             48,
             49,
             50,
-            51
+            51,
+            52
           ]
         }
       ]
     },
     "races": {
-      "height": 10991366,
+      "height": 10995480,
       "rejected": 13,
       "ours": 8,
       "others": 5,
@@ -626,9 +791,9 @@
         "member-c": 40,
         "member-d": 17.5,
         "member-e": 20,
-        "member-f": 20
+        "member-f": 35
       },
-      "totalMarginQor": 297.5,
+      "totalMarginQor": 312.5,
       "watchtowers": 4,
       "quorum": 2,
       "firstEpoch": 43

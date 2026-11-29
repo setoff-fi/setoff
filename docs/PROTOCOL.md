@@ -422,7 +422,9 @@ statement signature, scope and plan) on [`NettingStarkV5`](../contracts/src/Nett
 **What the chain then proves:** the netting of the obligations that every member attested to, **each obligation signed
 by its debtor with ML-DSA-87** under the key MemberKeys assigns it for the epoch, is correct. What the chain learns
 beyond V4: each slot's leaf (hiding) and its debtor, i.e. how many obligations each member owes in the epoch (not to
-whom, not how much). Not proven: that the operator relayed every obligation it received (inclusion).
+whom, not how much). Not proven on chain: inclusion (that the proven obligations are all of the epoch's). Each debtor posts its own
+sealed obligation (§3) and members co-sign only a statement that includes every one posted; `npm run judge` checks
+with no key that each proven slot's debtor posted a sealed obligation of that epoch.
 
 **Court v10** ([`ClearingCourtV10.sol`](../contracts/src/ClearingCourtV10.sol)) is the ClearingCourt rules with every
 signature (statement, cosign3, withdrawals, bond-out, payment attestations, equivocation) judged against

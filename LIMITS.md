@@ -3,8 +3,9 @@
 What Setoff does not do, or does only under an assumption. Each is a design choice for this version, not a hidden
 bug.
 
-1. **The operator reads every obligation.** It relays them and holds every epoch key. Confidentiality is against the
-   public and against non-members, not against the operator.
+1. **The operator reads every obligation** (it computes the proof and holds every epoch key);
+   <!-- n:posting.text -->since epoch 52 each debtor posts its own obligation (28 of 28 proven obligations posted by their own debtor, read from each sealed post's poster)<!-- /n -->, and members co-sign only a statement that includes every obligation they sent or received.
+   Confidentiality is against the public and against non-members, not against the operator.
 2. **Nets are public.** The payment plan and the settlement transfers are on chain (post-trade transparency). Gross
    flows, counterparties and memos are not.
 3. **The netting, and since epoch 43 each obligation's debtor signature, are verified on chain; inclusion is not.**
@@ -49,8 +50,12 @@ bug.
      The derivation, for every version, is in [`docs/SECURITY.md`](docs/SECURITY.md). The verifier is our code,
      reviewed internally ([audit](evidence/stark-audit.md)), not externally audited.
      A V6 that hides debtors and raises the figures to 128/85 is designed and tested on the `v6-prototype` branch ([docs/V6-DESIGN.md there](https://github.com/setoff-fi/setoff/blob/v6-prototype/docs/V6-DESIGN.md)); not deployed.
-   - **Not shown on chain:** that the operator relayed every obligation it received or listed every trading member (§5;
-     an omitted member co-signs nothing and sees the mismatch from its own replay); the validity rules outside
+   - **Not shown on chain:** that the proven obligations are all of the epoch's. Since epoch
+     <!-- n:posting.since -->52<!-- /n --> each debtor posts its own from its own account, and `npm run judge` checks with no key that
+     every proven slot's debtor posted a sealed obligation of that epoch before the statement; which post holds which
+     leaf needs the epoch key, so it is the members who check that the statement includes every obligation they sent
+     or received, and refuse to co-sign otherwise (§5). Nor that the operator listed every trading member (§5; an
+     omitted member co-signs nothing and sees the mismatch from its own replay); the validity rules outside
      arithmetic (`(debtor, seq)` freshness, the epoch's gross cap, scope): members check them (a debtor's signature
      covers them through `L`); nor that the proven obligations are the bytes inside the sealed posts (the epoch key is
      not on chain). Before epoch 43 the debtors' signatures were checked by members only.
@@ -92,9 +97,14 @@ bug.
    44 (until epoch 43 they derived from the operator's shared seed); all still run on our machine. The daemon's
    epochs trade among all six (<!-- n:members.latest -->6<!-- /n --> trading members in every epoch since
    <!-- n:members.since -->51<!-- /n -->, read from the openings).
-5. **Censorship of obligations.** The operator could refuse to relay an obligation. The debtor and creditor both know
-   it is missing and can refuse to co-sign, but the protocol cannot force its inclusion. (Direct posting by members is
-   possible on a based rollup but would reveal the poster.)
+5. **Censorship of obligations.** Since epoch <!-- n:posting.since -->52<!-- /n --> each debtor posts its own sealed obligation from its
+   own account, so the operator relays none and cannot drop one unseen: every member's replay reads every sealed post
+   of the epoch, and a member co-signs only the statement (and the commitment C) it recomputes from all of them. A
+   statement that leaves one out gets no co-signature and is never enforceable: the operator can still stall an epoch
+   (not open it, not publish a statement, publish it before a late post), not hide an omission. Before that epoch the
+   operator relayed every obligation and could have refused one; its debtor and creditor would have seen it missing
+   and refused to co-sign. The poster of a sealed post shows that a member owes in the epoch, which V5's public
+   inputs show anyway (§3); not to whom or how much.
 6. **Margin bounds the default.** A creditor recovers at most the debtor's margin.
 7. **Relayer-funded margin in the demo.** Members are coin-type-118 accounts that do not send EVM transactions, so the
    demo's margins were funded by the relayer on their behalf (`depositMargin(member)`). Withdrawals still require the
@@ -150,8 +160,8 @@ bug.
     is published, so anyone can open it; a **confidential** epoch is opened with `OBSERVERS=` (no observer) and stays
     private to its members and the watchtowers ([`evidence/confidential-epoch.md`](evidence/confidential-epoch.md)).
     Read from the chain (`npm run judge` and `npm run docs:numbers` classify every opening by whether the published key
-    opens it): <!-- n:epochs.demo -->30<!-- /n --> demo epochs (<!-- n:epochs.demoRanges -->2–6, 8, 10, 12, 14, 16–18, 20, 22, 24, 26, 28, 30, 32–36, 38, 40, 42, 46–48, 50<!-- /n -->) and
-    <!-- n:epochs.confidential -->22<!-- /n --> confidential (<!-- n:epochs.confidentialRanges -->1, 7, 9, 11, 13, 15, 19, 21, 23, 25, 27, 29, 31, 37, 39, 41, 43–45, 49, 51–52<!-- /n -->). The daemon opens
+    opens it): <!-- n:epochs.demo -->31<!-- /n --> demo epochs (<!-- n:epochs.demoRanges -->2–6, 8, 10, 12, 14, 16–18, 20, 22, 24, 26, 28, 30, 32–36, 38, 40, 42, 46–48, 50, 52<!-- /n -->) and
+    <!-- n:epochs.confidential -->21<!-- /n --> confidential (<!-- n:epochs.confidentialRanges -->1, 7, 9, 11, 13, 15, 19, 21, 23, 25, 27, 29, 31, 37, 39, 41, 43–45, 49, 51<!-- /n -->). The daemon opens
     the odd-numbered epochs it runs as confidential and the even ones as demo; an epoch opened by hand chose per run
     (so the lists above, not the parity, are the record: 17, the court v5 equivocation drill, 33 and 35 are odd and
     demo). **Epoch 9 is confidential on chain (the published key does not open it), but its obligations are public
@@ -202,7 +212,7 @@ bug.
     ([`evidence/late-payments.md`](evidence/late-payments.md)). The court drill epochs 2, 5, 6 and 17 were not paid late:
     their defaults were the drills, and their courts are retired. Every payment's end, read from the chain (the
     ledger, then each court's claims on the payment's statement and index; `npm run judge`):
-    <!-- n:payments.accounted -->106 of 106 net payments accounted for: 102 on the ledger (19 of them late), 1 by the court from margin (47#1: court v10 `0x92e2f287…00b3`), 3 drill defaults (court drills, each claim executed from the debtor's margin: 5#0 by court v3 `0xd54033c2…fe0c`; 5#1 by court v3 `0xc3412a8d…2a02` and again court v4 `0x5b57d3e2…be77`; 6#0 by court v4 `0x50af1ff1…bc0b`)<!-- /n -->. A
+    <!-- n:payments.accounted -->111 of 111 net payments accounted for: 107 on the ledger (19 of them late), 1 by the court from margin (47#1: court v10 `0x92e2f287…00b3`), 3 drill defaults (court drills, each claim executed from the debtor's margin: 5#0 by court v3 `0xd54033c2…fe0c`; 5#1 by court v3 `0xc3412a8d…2a02` and again court v4 `0x5b57d3e2…be77`; 6#0 by court v4 `0x50af1ff1…bc0b`)<!-- /n -->. A
     replay checks an obligation against the debtor's current ML-DSA-87 key, so after member-f's rotation epoch 43's
     member-f obligations replay as badly signed; their payments are counted under the statement NettingVerifierV5
     proved (`evidence/stark/onchain-epoch-43.json`).
