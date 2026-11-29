@@ -11,14 +11,14 @@ bug.
    `qledger-v1` fraud proofs cover the ledger only. Netting is checked by every member before it co-signs and by the
    watchtowers; a statement nobody co-signed has no effect in the court. Two STARKs add to that, both hash-based (no
    Groth16, no pairing, no elliptic curve). On chain so far: confidential epoch 19
-   (`0x79af99f63c2542a2cc9ec86ad1b98b4a1fdeb88926025250669d07cd86471016`) and demo epoch 20; a tampered proof reverted
-   and `NettingGate` refused unproven epoch 18.
+   (`0x79af99f63c2542a2cc9ec86ad1b98b4a1fdeb88926025250669d07cd86471016`), demo epoch 20, and every epoch the
+   daemon runs from 25; a tampered proof reverted, and court v6 refuses `lock` and `claim` on an unproven statement.
    - **On chain** (`docs/PROTOCOL.md` §3.13, [`evidence/stark-onchain.md`](evidence/stark-onchain.md)): `NettingVerifier`
      on the EVM lane verifies a zero-knowledge STARK that the statement's plan is the netting of `count` obligations
      between distinct listed members with amounts in range, committed by a salted Poseidon commitment `C`, and checks
-     the operator's ML-DSA-87 signature over (statement, `C`, RISC Zero image). `NettingGate` forwards court `lock` and
-     `claim` only for such statements, but the deployed court v5 still accepts them directly; a court that requires
-     the proof itself is in progress, not deployed. The AIR covers at most 4
+     the operator's ML-DSA-87 signature over (statement, `C`, RISC Zero image). Court v6 (`0x0c5cd829…8e26`, from
+     epoch 25) reads `NettingVerifier.proven` in `lock` and `claim` and reverts `NettingNotProven` otherwise; courts
+     v2–v5 (epochs 1–24) predate the rule. The AIR covers at most 4
      trading members and 16 obligations; its soundness is conjectured (130 bits, ethSTARK conjecture; about 76 bits
      proven), and the verifier is our own code, not audited.
    - **Off chain** (§3.12, [`evidence/stark-netting.md`](evidence/stark-netting.md)): a RISC Zero succinct receipt that
@@ -34,18 +34,19 @@ bug.
    arithmetic (signatures, `(debtor, seq)` freshness, the epoch's gross cap). Neither proof shows that the operator
    included every obligation it was given (§5), nor that the proven obligations are the bytes inside the inbox's sealed
    posts (the epoch key is not on chain): members still check both, and only
-   members (who hold the epoch key, hence the salt) can recompute `C`. Proofs are made after the fact, for the epochs
-   listed in the evidence, not yet by the daemon for every epoch.
+   members (who hold the epoch key, hence the salt) can recompute `C`. The daemon proves every epoch from 25 right after the
+   co-signatures (about 2 minutes and 55 QOR of relayer gas each); if a proof fails, that epoch's payments cannot be
+   locked or claimed in court v6, and the cycle goes on. Equivocation slashing does not depend on the proof.
 4. **The court trusts a quorum of watchtowers for payment attestations.** An EVM contract cannot read the rollup's
    ledger, so a claim is cancelled with ML-DSA-87 attestations from `quorum` distinct watchtowers that the payment is in
-   a finalized batch. Court v5 has three watchtower keys and a quorum of two (v3–v4: two of two): a single dishonest key cannot
+   a finalized batch. Courts v5 and v6 have three watchtower keys and a quorum of two (v3–v4: two of two): a single dishonest key cannot
    cancel a valid claim (shown on chain: `QuorumNotMet`), but two colluding ones could. (The first court, v2, trusted
    one.) **Every watchtower, like every other role in this testnet deployment, is run by us on one machine.** Court
-   v5's set is `watchtower` and `watchtower-2`, both derived from the shared testnet seed (`ops/src/keys.ts`), and
-   `watchtower-3` (`qor1hy8yxz6e…eldr`), which has its **own seed**, not derived from the shared one, and is a member of
-   every epoch from 10 ([evidence](evidence/watchtower-3.md)). `watchtower-4` (`qor1l9mfl5mq…w86h`) also has its own
-   seed and is a member of every epoch from 23, but it is not in v5's set, which is fixed at deployment. So the quorum
-   demonstrates the mechanism, not independence. Real independence means separate operators with their own seeds; a
+   v6's set is `watchtower-3` (`qor1hy8yxz6e…eldr`) and `watchtower-4` (`qor1l9mfl5mq…w86h`), which have their **own
+   seeds**, not derived from the shared one, and `watchtower` (shared testnet seed, `ops/src/keys.ts`): every 2-of-3
+   quorum includes at least one independently seeded key. (Court v5's set was `watchtower`, `watchtower-2`, both from
+   the shared seed, and `watchtower-3`; [evidence](evidence/watchtower-3.md).) Separate seeds on one machine still
+   demonstrate the mechanism, not independence. Real independence means separate operators with their own seeds; a
    role takes its own seed from `~/.config/setoff/<role>.mnemonic` with no other change. Anyone can still check every
    watchtower verdict without a key (`npm run verify`).
 5. **Censorship of obligations.** The operator could refuse to relay an obligation. The debtor and creditor both know
@@ -57,7 +58,7 @@ bug.
    member's ML-DSA-87 signature.
 8. **Who caught the forged batch.** In fraud drill 1 an outside watcher challenged in the next block, before ours; we
    record it as it happened.
-9. **One operator, a standby submitter, four watchtowers (two in courts v3–v4, three in v5), testnet parameters.** A bonded standby keeps batches moving when
+9. **One operator, a standby submitter, four watchtowers (two in courts v3–v4, three in v5 and v6), testnet parameters.** A bonded standby keeps batches moving when
    the operator is down ([`evidence/failover.md`](evidence/failover.md)), but its batches are not anchored: the RDK takes
    anchors only from the rollup creator. Challenge window 3,600 s (the mainnet default is 7
    days); dispute window 4,200 s; no operator failover.
@@ -74,7 +75,7 @@ bug.
     is open; members should not trade while `pendingBondWithdrawal` is set. (Red-team L12.)
 15. **Claims on paid payments are public to open.** Statements and co-signatures are public, so anyone can open a
     claim on a paid payment, which the debtor must disprove; the claim deadline bounds when. (Red-team L16.)
-16. **No key re-pinning.** Courts v4 and v5 pin each key on first use; a member that rotates its ML-DSA-87 key can no longer
+16. **No key re-pinning.** Courts v4 to v6 pin each key on first use; a member that rotates its ML-DSA-87 key can no longer
     use that court and needs a new one.
 17. **Demo epochs are readable by anyone, on purpose.** The observer's seal seed is published so that judges can open
     the demo epochs (2–6, 8, every even epoch from 10, and 17, the court v5 equivocation drill). Confidential epochs (1,
