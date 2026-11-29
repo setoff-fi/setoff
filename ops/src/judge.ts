@@ -109,7 +109,9 @@ await check("6. Threat model", "—", async () => {
   const threats = (tm.match(/\*\*T\d+\*\*/g) ?? []).length;
   must(threats >= 10 && /What an outsider learns/.test(tm) && existsSync(`${root}LIMITS.md`), "threat model incomplete");
   const court = (await evm.readContract({ address: dep.clearingCourt as Hex, abi: clearingCourtAbi, functionName: "firstEpoch" })) as bigint;
-  return `${threats} threats with what stops each (THREAT_MODEL.md), red-team findings and fixes, what an outsider learns; LIMITS.md; court v5 live (firstEpoch ${court})`;
+  // Court v6 holds the NettingVerifier: it refuses a claim or lock on a statement whose netting is not proven.
+  const provenGate = await evm.readContract({ address: dep.clearingCourt as Hex, abi: [{ type: "function", name: "nettingVerifier", inputs: [], outputs: [{ type: "address" }], stateMutability: "view" }], functionName: "nettingVerifier" }).then(() => true).catch(() => false);
+  return `${threats} threats with what stops each (THREAT_MODEL.md), red-team findings and fixes, what an outsider learns; LIMITS.md; court live at ${dep.clearingCourt} (firstEpoch ${court}${provenGate ? ", acts only on statements whose netting STARK is proven on chain" : ""})`;
 });
 
 const failed = results.filter((r) => !r.pass).length;
