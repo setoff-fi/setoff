@@ -49,6 +49,8 @@ export const retryableStatus = (status: number) => status === 429 || status >= 5
 // nothing is shown to the reader, and the recorded figures stay, labelled as recorded, until the live answer lands.
 
 export const RATE = 2;
+/** The second RATE applies to, with a margin for timer and network jitter. */
+const WINDOW_MS = 1100;
 const HEADLINE = /\/rdk\/v1\/(?:rollup|inbox|batches)\/setoff-1(?:$|\?)|\/multilayer\/v1\/anchors\/setoff-1$|\/blocks\/latest$|"eth_blockNumber"/;
 /** A headline read (setoff-1's rollup, inbox, batches and anchors, the latest block): it jumps the queue. */
 export const isHeadline = (url: string, body?: unknown) => HEADLINE.test(url) || (typeof body === "string" && HEADLINE.test(body));
@@ -65,7 +67,7 @@ const queued = () => typeof window !== "undefined" && mode.kind === "proxy";
 function pump(): void {
   pumpTimer = undefined;
   const now = Date.now();
-  recent = recent.filter((t) => t > now - 1000);
+  recent = recent.filter((t) => t > now - WINDOW_MS);
   while (waiting.length && recent.length < RATE && now >= pausedUntil) {
     const i = waiting.findIndex((w) => w.headline);
     const next = waiting.splice(i >= 0 ? i : 0, 1)[0];
@@ -73,7 +75,7 @@ function pump(): void {
     next.go();
   }
   if (!waiting.length) return;
-  const slot = recent.length < RATE ? now : recent[0] + 1000;
+  const slot = recent.length < RATE ? now : recent[0] + WINDOW_MS;
   pumpTimer = setTimeout(pump, Math.max(pausedUntil, slot) - now + 1);
 }
 
