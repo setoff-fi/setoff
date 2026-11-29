@@ -2,6 +2,8 @@ import { useState } from "react";
 import type { EpochView } from "@setoff/core";
 import { ALERT } from "@setoff/core";
 import type { ChainEntry } from "../chain.ts";
+import { cosignVerdict } from "../cosign.ts";
+import { courtOfEpoch } from "../deployment.ts";
 import { replayAs, useChain } from "../data.tsx";
 import { DEMO_READER } from "../demo-reader.ts";
 import { forgeStatement, type StatementForgery } from "../forge.ts";
@@ -20,6 +22,7 @@ function EpochDetail({ v, member }: { v: EpochView; member?: EpochView }) {
   const n = epochNumbers(member ?? v);
   const s = v.statements[0];
   const holders = positions(v);
+  const settling = courtOfEpoch(Number(v.epoch));
   return (
     <div className="epoch-detail">
       <div className="netting" aria-label="Netting">
@@ -111,15 +114,19 @@ function EpochDetail({ v, member }: { v: EpochView; member?: EpochView }) {
             <p className="muted">None yet.</p>
           ) : (
             <ul className="plain">
-              {[...v.cosigns].map(([m, c]) => (
-                <li key={m}>
-                  <Who address={m} /> <Check ok={c.valid} yes="ML-DSA-87 valid" no="Invalid signature" />
-                </li>
-              ))}
+              {[...v.cosigns].map(([m, c]) => {
+                const verdict = cosignVerdict(c, v.epoch);
+                return (
+                  <li key={m} title={verdict.detail}>
+                    <Who address={m} /> <Check ok={verdict.ok} yes={verdict.label} no={verdict.label} />
+                  </li>
+                );
+              })}
             </ul>
           )}
           <p className="muted">
-            {[...v.cosigns.values()].filter((c) => c.valid).length} of {holders} members agreed to pay their part.
+            {[...v.cosigns.values()].filter((c) => cosignVerdict(c, v.epoch).ok).length} of {holders} members agreed to pay their part
+            {settling ? ` (co-signatures for court ${settling.name}, which settles this epoch)` : ""}.
           </p>
         </div>
         <div>

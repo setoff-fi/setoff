@@ -15,12 +15,19 @@ import { DEMO_READER } from "../src/demo-reader.ts";
 import { readRegistry } from "../src/registry.ts";
 import { readStarkStrip } from "../src/landing.ts";
 import { seedBytes } from "../src/data.tsx";
+import { cosignVerdict } from "../src/cosign.ts";
 
 const responses = startRecording();
 const snap = await readSnapshot();
 const entries = await readInbox(snap.inbox);
 const base = { chainId: CHAIN_ID, rollupId: ROLLUP_ID, operator: snap.rollup.creator, watchtower: WATCHTOWER, watchtowers: WATCHTOWERS, court: COSIGN_COURT, courts: EARLIER_COURTS, pqcKey };
 const r = await replay(base, entries);
+// The epochs page's verdict on each co-signature: print the ones that do not count for their epoch's court.
+for (const v of r.epochs.values())
+  for (const [m, c] of v.cosigns) {
+    const verdict = cosignVerdict(c, v.epoch);
+    if (!verdict.ok) console.log(`epoch ${v.epoch}: ${m} ${verdict.label}`);
+  }
 const accounts = new Set<string>([...Object.keys(ROLES), ...entries.map((e) => e.poster).filter((p) => p.startsWith("qor1"))]);
 for (const v of r.epochs.values()) for (const m of v.members) accounts.add(m);
 for (const a of accounts) await pqcKey(a);
@@ -55,7 +62,7 @@ for (const c of await readCourts()) {
 // The Network page: the AnchorRegistry's counters and events.
 const reg = await readRegistry();
 console.log(`registry: ${reg.recorded} anchors of ${reg.rollups.length} rollups, ${reg.final} final, ${reg.conflicts} conflicts`);
-// The landing's live strip: NettingProven events of both NettingVerifiers and the latest proof's receipt.
+// The landing's live strip: NettingProven events of every NettingVerifier and the latest proof's receipt.
 const strip = await readStarkStrip();
 console.log(`stark: ${strip.epochsProven} epochs proven on chain, latest epoch ${strip.latest.epoch} (${strip.latest.tx}, ${strip.latest.gas} gas)`);
 const out = join(dirname(fileURLToPath(import.meta.url)), "..", "public", "snapshot.json");
