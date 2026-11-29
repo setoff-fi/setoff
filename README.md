@@ -130,7 +130,7 @@ Measured at native height 10,961,641 (EVM block 10,961,641), 2026-11-29 09:26 UT
 | ClearingCourt v6 | `lock`/`claim` only for netting-proven statements; bond 300 QOR; margins member-a 40, member-b 40, member-c 40 QOR; 2-of-3 watchtowers; `firstEpoch` 25 |
 | Fleet audit | 2,263/2,263 batches of 16 qledger-v1 rollups reproduced (2,235 of 15 other rollups), 2026-11-28T20:01 UTC ([audit](evidence/fleet-audit.md)) |
 | Claims | 76/76 hold at height 10,965,502, 2026-11-29 11:01 UTC ([PROOF.md](PROOF.md)) |
-| Tests (declared in the test files) | core 39, ops 6, web 68, contracts 199 (Foundry), tools 32 (Python); 344 in all |
+| Tests (declared in the test files) | core 49, ops 6, web 68, contracts 226 (Foundry), tools 35 (Python); 384 in all |
 
 <!-- numbers:end -->
 
@@ -268,11 +268,11 @@ bytecode is checked against the source in CI.
 
 | Path | What | Tests (declared in the test files) |
 |---|---|---|
-| [`core/`](core) | the protocol: encodings, ML-DSA-87 signing, netting, sealed posts, inbox replay | <!-- n:tests.core -->39<!-- /n -->, shared vectors |
-| [`contracts/`](contracts) | `ClearingCourt`, `AnchorVerifier`, `AnchorRegistry`, fail-closed `pqcVerify` / `pqcKeyStatus` | <!-- n:tests.contracts -->199<!-- /n --> Foundry, incl. invariants and fuzzing |
+| [`core/`](core) | the protocol: encodings, ML-DSA-87 signing, netting, sealed posts, inbox replay | <!-- n:tests.core -->49<!-- /n -->, shared vectors |
+| [`contracts/`](contracts) | `ClearingCourt`, `AnchorVerifier`, `AnchorRegistry`, fail-closed `pqcVerify` / `pqcKeyStatus` | <!-- n:tests.contracts -->226<!-- /n --> Foundry, incl. invariants and fuzzing |
 | [`ops/`](ops) | operator, members, watchtowers, mempool sentinel, fleet watch, court client, drills, `verify`, `proof`, `docs:numbers`, daemon, MCP | <!-- n:tests.ops -->6<!-- /n --> + live checks |
 | [`web/`](web) | the app | <!-- n:tests.web -->68<!-- /n --> |
-| [`tools/`](tools) | the independent Python check, with qledger-v1 re-executed in Python | <!-- n:tests.tools -->32<!-- /n --> unit (RDK vectors) + live checks |
+| [`tools/`](tools) | the independent Python check, with qledger-v1 re-executed in Python | <!-- n:tests.tools -->35<!-- /n --> unit (RDK vectors) + live checks |
 | [`docs/`](docs) | [protocol](docs/PROTOCOL.md), [metrics](docs/METRICS.md), [numbers](docs/numbers.json), [CBOM](docs/cbom.cdx.json) | |
 | [`evidence/`](evidence) | every drill and deployment ([index](EVIDENCE.md)), [`claims.json`](evidence/claims.json), the checked inbox archive | <!-- n:claims.total -->76<!-- /n --> claims |
 </details>

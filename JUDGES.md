@@ -56,6 +56,6 @@ quantum adversary (QROM) ≈ 85 bits conjectured and ≈ 73 proven
 ([audit](evidence/stark-audit.md)), not externally audited.
 
 What is attacked and what stays open: [THREAT_MODEL.md](THREAT_MODEL.md), [LIMITS.md](LIMITS.md). Tests:
-<!-- n:tests.total -->344<!-- /n --> declared, <!-- n:tests.contracts -->199<!-- /n --> of them Foundry. Earlier courts
+<!-- n:tests.total -->384<!-- /n --> declared, <!-- n:tests.contracts -->226<!-- /n --> of them Foundry. Earlier courts
 (v6 and NettingVerifier v1, epochs 19–28) and drills: [docs/HISTORY.md](docs/HISTORY.md),
 [stark-onchain](evidence/stark-onchain.md).
