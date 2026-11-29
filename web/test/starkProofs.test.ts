@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
 import { encodeFunctionData, keccak256, type Hex } from "viem";
 import { generatePqcKeypair } from "@qorechain/sdk";
-import { cosign2Message, hexToBytes, sha256, sign } from "@setoff/core";
+import { cosign2Message, cosign3Message, hexToBytes, sha256, sign } from "@setoff/core";
 import { netproofMessage } from "@setoff/core/stark";
 import { ABI, TOPIC, assembleStaged, decodeProveCall, probeStagingKey, type RawLog, type RawTx, type StageInput } from "../src/stark-chain.ts";
 import { CHECKS, flipOneByte, runChecks, type CheckEvent, type CheckId, type ProofCase } from "../src/stark-verify.ts";
@@ -168,5 +168,41 @@ describe("one flipped byte is caught at the step that checks it", () => {
     let seed = 7;
     const rand = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
     for (let i = 0; i < 3; i++) expect(run(flipOneByte(caseV1(), "random", rand).case).out.ok).toBe(false);
+  });
+});
+
+// v3 and v4: eight member slots and cosign3; v4 also salted leaves, distinct queries and the deployment in the seed
+// (its vectors are bound to the tests' verifier 0x7e57…0004 on chain 31337).
+const COURT8 = "0x5110226596f0365961902737a0cd34f43e4176d5";
+function case8(file: string, version: 3 | 4): ProofCase {
+  const v = vec(file);
+  const statement = hexToBytes(v.statement);
+  const imageId = hexToBytes("f11b9e32782afecc9ab4d1771d4f3a38a2123565f0ba06ad654201d6a2a84c6e");
+  const members = (v.members as string[]).map(hexToBytes);
+  const commitment = BigInt(v.commitment);
+  const msg = cosign3Message(sha256(statement), COURT8, commitment, members, imageId);
+  const k8 = members.map(() => generatePqcKeypair());
+  return {
+    version, statement, members, nets: v.nets.map(BigInt), commitment, operatorSignature: sign(op.secretKey, statement),
+    memberSigs: members.map((m, i) => (m.every((b) => b === 0) ? new Uint8Array() : sign(k8[i].secretKey, msg))),
+    words: (v.proof as string[]).map((w) => BigInt(w)), scope: { chainId: "qorechain-diana", rollupId: "setoff-1" }, imageId, court: COURT8,
+    operatorKey: op.publicKey, operatorKeyHash: kh(op.publicKey), memberKeys: k8.map((k) => k.publicKey), memberKeyHashes: k8.map((k) => kh(k.publicKey)),
+    ...(version === 4 ? { verifier: "0x7e57000000000000000000000000000000000004", evmChainId: 31337n } : {}),
+  };
+}
+
+describe("v3 and v4 (8 members, 64 obligations)", () => {
+  it("accepts a v3 vector (eight slots, cosign3) with every listed member's signature", () => {
+    const { out, passed } = run(case8("stark-v3-small.json", 3));
+    expect(out).toMatchObject({ ok: true });
+    expect(passed).toEqual(CHECKS.map((c) => c.id));
+  });
+  it("accepts the v4 vector bound to its verifier, and refuses it for another verifier or chain", () => {
+    expect(run(case8("stark-v4-small.json", 4)).out).toMatchObject({ ok: true });
+    expect(run({ ...case8("stark-v4-small.json", 4), verifier: "0x7e57000000000000000000000000000000000005" }).out).toMatchObject({ ok: false, failedAt: "constraints" });
+    expect(run({ ...case8("stark-v4-small.json", 4), evmChainId: 9800n }).out.ok).toBe(false);
+  });
+  it("a changed trace value (after the v4 salt) is caught at the Merkle paths", () => {
+    expect(run(flipOneByte(case8("stark-v4-small.json", 4), "trace", () => 0.5).case).out).toMatchObject({ ok: false, failedAt: "merkle" });
   });
 });

@@ -1,13 +1,13 @@
 // Every check NettingVerifier ran before marking a statement netting proven (docs/PROTOCOL.md §3.13), re-run here in
 // the order the contract runs them, reporting each as it passes: the statement binding, the operator's ML-DSA-87
-// signature, every member's cosign2 (v2), then the STARK with core's TypeScript verifier (core/src/stark), step by step.
+// signature, every member's cosign2 (v2) or cosign3 (v3, v4: eight member slots), then the STARK with core's TypeScript verifier (core/src/stark), step by step.
 // Pure and synchronous: the page runs it in a Web Worker (stark-worker.ts); the tests run it directly.
 import { keccak256 } from "viem";
 import {
-  bytesToHex, cosign2Message, decodeStatement, paymentPlan, qorAddress, sha256, verify as mlDsaVerify,
+  bytesToHex, cosign2Message, cosign3Message, decodeStatement, hexToBytes, paymentPlan, qorAddress, sha256, verify as mlDsaVerify,
 } from "@setoff/core";
 import {
-  PARAMS_V1, PARAMS_V2, netproofMessage, proofFromWords, verify as starkVerify, type PublicInputs, type VerifyStep,
+  PARAMS_V1, PARAMS_V2, PARAMS_V3, PARAMS_V4, netproofMessage, proofFromWords, proofWordCount, verify as starkVerify, type PublicInputs, type VerifyStep,
 } from "@setoff/core/stark";
 
 export type CheckId = "binding" | "operator" | "members" | "format" | "transcript" | "constraints" | "pow" | "merkle" | "fri";
@@ -15,19 +15,19 @@ export type CheckId = "binding" | "operator" | "members" | "format" | "transcrip
 export const CHECKS: { id: CheckId; label: string; why: string; v2only?: boolean }[] = [
   { id: "binding", label: "Statement binding", why: "scope qorechain-diana / setoff-1, H(statement), the proven count, and the payment plan recomputed from the proven nets (§3.3)" },
   { id: "operator", label: "Operator's ML-DSA-87 signature", why: "under the key the verifier pinned at deployment (keccak256 of the registered key)" },
-  { id: "members", label: "Every member's cosign2 (ML-DSA-87)", why: "each listed member signed C and the member order for court v7, under the key the verifier pinned", v2only: true },
+  { id: "members", label: "Every member's co-signature (ML-DSA-87)", why: "each listed member signed C and the member order (cosign2 for court v7, cosign3 for courts v8 and v9), under the key the verifier pinned", v2only: true },
   { id: "format", label: "Proof well formed", why: "the verifier's proof length, every value a canonical Stark252 element" },
-  { id: "transcript", label: "Fiat–Shamir transcript", why: "Keccak-256 seeded with the public inputs (and, v2, the parameter digest): challenges α, z, γ and the 7 FRI β" },
-  { id: "constraints", label: "Constraints at z", why: "the AIR's 78 transition and 13 boundary constraints at the out-of-domain point equal H(z)" },
+  { id: "transcript", label: "Fiat–Shamir transcript", why: "Keccak-256 seeded with the public inputs (since v2 the parameter digest; v4 also the chain id and the verifier's address): challenges α, z, γ and the FRI β" },
+  { id: "constraints", label: "Constraints at z", why: "the AIR's transition and boundary constraints (78 + 13 for v1/v2, 114 + 23 for v3/v4) at the out-of-domain point equal H(z)" },
   { id: "pow", label: "Proof of work", why: "keccak256(transcript ‖ nonce) starts with the required zero bits" },
-  { id: "merkle", label: "Merkle paths", why: "per query: the trace row, (H, R) and the 7 FRI layers open against their committed roots" },
-  { id: "fri", label: "FRI layers", why: "per query: the DEEP value, 7 folds by 2 and the remainder polynomial (degree < 32) agree" },
+  { id: "merkle", label: "Merkle paths", why: "per query: the trace row, (H, R) (v4: salted leaves, distinct positions) and the FRI layers open against their committed roots" },
+  { id: "fri", label: "FRI layers", why: "per query: the DEEP value, the folds by 2 (7 for v1/v2, 9 for v3/v4) and the remainder polynomial (degree < 32) agree" },
 ];
 
 export interface ProofCase {
-  version: 1 | 2;
+  version: 1 | 2 | 3 | 4;
   statement: Uint8Array;
-  members: Uint8Array[]; // 4 × 20 bytes
+  members: Uint8Array[]; // 4 (v1, v2) or 8 (v3, v4) × 20 bytes
   nets: bigint[];
   commitment: bigint;
   operatorSignature: Uint8Array;
@@ -36,7 +36,11 @@ export interface ProofCase {
   /** What the verifier contract is configured with (read from it). */
   scope: { chainId: string; rollupId: string };
   imageId: Uint8Array;
-  court?: string; // v2: 0x
+  court?: string; // v2+: 0x
+  /** v4: the verifier contract (0x) the proof is bound to, on chain 9800. */
+  verifier?: string;
+  /** v4: the EVM chain id in the seed (9800 by default; the test vectors use 31337). */
+  evmChainId?: bigint;
   operatorKey?: Uint8Array; // registered ML-DSA-87 key
   operatorKeyHash: string; // pinned (0x)
   memberKeys: (Uint8Array | undefined)[]; // per slot
@@ -78,7 +82,8 @@ export function stepOfReason(reason: string): CheckId {
 function binding(c: ProofCase): string {
   const st = decodeStatement(c.statement);
   if (st.chainId !== c.scope.chainId || st.rollupId !== c.scope.rollupId) throw new Refused("binding", `WrongScope: ${st.chainId}/${st.rollupId}`);
-  if (c.members.length !== 4 || c.nets.length !== 4) throw new Refused("binding", "BadMembers: four member slots expected");
+  const slots = c.version >= 3 ? 8 : 4;
+  if (c.members.length !== slots || c.nets.length !== slots) throw new Refused("binding", `BadMembers: ${slots} member slots expected`);
   const seen = new Set<string>();
   const positions = new Map<string, bigint>();
   c.members.forEach((m, i) => {
@@ -103,16 +108,17 @@ function operator(c: ProofCase): string {
   if (!c.operatorKey) throw new Refused("operator", "the operator's registered key could not be read");
   if (kHash(c.operatorKey) !== c.operatorKeyHash.toLowerCase()) throw new Refused("operator", "KeyChanged: the registered key is not the one the verifier pinned");
   const h = sha256(c.statement);
-  const msg = c.version === 2 ? c.statement : netproofMessage(h, c.commitment, c.imageId);
-  if (!mlDsaVerify(c.operatorKey, msg, c.operatorSignature)) throw new Refused("operator", c.version === 2 ? "BadOperatorSignature: not over these statement bytes" : "BadOperatorSignature: not over SETOFF/v1/netproof | H(statement) | C | imageId");
-  return c.version === 2 ? "over the statement bytes, as posted in the inbox" : `over "SETOFF/v1/netproof" | H(statement) | C | image ${bytesToHex(c.imageId).slice(0, 8)}…`;
+  const msg = c.version >= 2 ? c.statement : netproofMessage(h, c.commitment, c.imageId);
+  if (!mlDsaVerify(c.operatorKey, msg, c.operatorSignature)) throw new Refused("operator", c.version >= 2 ? "BadOperatorSignature: not over these statement bytes" : "BadOperatorSignature: not over SETOFF/v1/netproof | H(statement) | C | imageId");
+  return c.version >= 2 ? "over the statement bytes, as posted in the inbox" : `over "SETOFF/v1/netproof" | H(statement) | C | image ${bytesToHex(c.imageId).slice(0, 8)}…`;
 }
 
 function members(c: ProofCase): string {
   if (!c.court) throw new Refused("members", "the court the verifier names could not be read");
-  const msg = cosign2Message(sha256(c.statement), c.court, c.commitment, c.members, c.imageId);
+  const v3 = c.version >= 3;
+  const msg = (v3 ? cosign3Message : cosign2Message)(sha256(c.statement), c.court, c.commitment, c.members, c.imageId);
   let n = 0;
-  for (let i = 0; i < 4; i++) {
+  for (let i = 0; i < c.members.length; i++) {
     const m = c.members[i], sig = c.memberSigs[i] ?? new Uint8Array();
     if (ZERO(m)) {
       if (sig.length) throw new Refused("members", `UnexpectedSignature: slot ${i} is unused`);
@@ -126,7 +132,7 @@ function members(c: ProofCase): string {
     if (!mlDsaVerify(key, msg, sig)) throw new Refused("members", `BadMemberSignature: ${who}`);
     n++;
   }
-  return `${n} of ${n} listed members signed "SETOFF/v1/cosign2" | court v7 | H(statement) | C | members | image`;
+  return `${n} of ${n} listed members signed "SETOFF/v1/${v3 ? "cosign3" : "cosign2"}" | court | H(statement) | C | members | image`;
 }
 
 /** Runs every check in the contract's order; `emit` sees each one pass (or the one that fails). */
@@ -142,11 +148,14 @@ export function runChecks(c: ProofCase, emit: (e: CheckEvent) => void = () => {}
   try {
     pass("binding", binding(c));
     pass("operator", operator(c));
-    if (c.version === 2) pass("members", members(c));
+    if (c.version >= 2) pass("members", members(c));
 
-    const params = c.version === 2 ? PARAMS_V2 : PARAMS_V1;
-    const pub: PublicInputs = { statementHash: sha256(c.statement), commitment: c.commitment, count: decodeStatement(c.statement).count, nets: c.nets, members: c.members };
-    const expectWords = c.version === 2 ? 13163 : 5991;
+    const params = [PARAMS_V1, PARAMS_V2, PARAMS_V3, PARAMS_V4][c.version - 1];
+    const pub: PublicInputs = {
+      statementHash: sha256(c.statement), commitment: c.commitment, count: decodeStatement(c.statement).count, nets: c.nets, members: c.members,
+      ...(c.version === 4 && c.verifier ? { domain: { chainId: c.evmChainId ?? 9800n, verifier: hexToBytes(c.verifier.replace(/^0x/, "")) } } : {}),
+    };
+    const expectWords = proofWordCount(params);
     if (c.words.length !== expectWords) throw new Refused("format", `the proof has ${c.words.length} words, this verifier's have ${expectWords}`);
     if (c.words.some((w) => w < 0n || w >= 1n << 256n)) throw new Refused("format", "a word is not a uint256");
     const proof = proofFromWords(c.words, params);
@@ -208,7 +217,9 @@ const flipWord = (w: bigint, byte: number) => w ^ (1n << BigInt(8 * byte)); // b
  */
 export function flipOneByte(c: ProofCase, target: FlipTarget, rand: () => number = Math.random): { case: ProofCase; where: string } {
   const words = c.words.slice();
-  const q0 = 2 + 7 + 81 + 32 + 1;
+  const v3 = c.version >= 3;
+  const q0 = v3 ? 165 : 2 + 7 + 81 + 32 + 1;
+  const salt = c.version === 4 ? 1 : 0; // v4: each query starts with its trace leaf's salt
   const pickByte = () => Math.floor(rand() * 4);
   const flipAt = (i: number, what: string) => {
     const b = pickByte();
@@ -222,9 +233,9 @@ export function flipOneByte(c: ProofCase, target: FlipTarget, rand: () => number
   };
   switch (target) {
     case "root": return flipAt(0, "trace Merkle root");
-    case "ood": return flipAt(9, "out-of-domain value T₀(z)");
+    case "ood": return flipAt(v3 ? 11 : 9, "out-of-domain value T₀(z)");
     case "nonce": return flipAt(q0 - 1, "proof-of-work nonce");
-    case "trace": return flipAt(q0, "trace value, query 0, column 0");
+    case "trace": return flipAt(q0 + salt, "trace value, query 0, column 0");
     case "statement": {
       const i = c.statement.length - 1;
       return { case: { ...c, statement: bytesFlip(c.statement, i) }, where: `statement byte ${i} (the last payment's amount, lowest byte)` };
