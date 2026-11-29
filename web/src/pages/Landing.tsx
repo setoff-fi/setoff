@@ -4,18 +4,27 @@ import { REPO, evidenceUrl, evmReceiptCurl } from "../config.ts";
 import { useChain } from "../data.tsx";
 import { dataSource } from "../net.ts";
 import { HeroSequence, useHeroPhase } from "../HeroSequence.tsx";
-import { REFUSED_PROOF_TX, VERIFIERS, gasLabel, readStarkStrip, recordedStrip, type StarkStrip } from "../landing.ts";
+import { REFUSED_PROOF_TX, VERIFIERS, epochRanges, gasLabel, readStarkStrip, recordedStrip, unproven, type StarkStrip } from "../landing.ts";
 import { LIVE_COURT, LIVE_VERIFIER, verifierFacts, type DeployedVerifier } from "../deployment.ts";
 import { proofRecords } from "../stark-facts.ts";
 import { shortHash } from "../format.ts";
 import { TourButton } from "../Tour.tsx";
 import { TxLink } from "../ui.tsx";
+import numbers from "../../../docs/numbers.json";
 import "../landing.css";
 
 const BASE = import.meta.env.BASE_URL;
 
-/** The newest committed proof record: shown until the chain answers. */
-const RECORDED = recordedStrip(proofRecords());
+/** The newest committed proof record and the proven epochs docs:numbers last read from the chain: shown until the chain answers. */
+const RECORDED = recordedStrip(proofRecords(), numbers.chain.netting.epochs);
+
+/** "16 epochs so far; epochs before 19 predate the first verifier, and 21–23, 30, 32, 38 have no proof", from the proven list. */
+function provenLine(strip: StarkStrip): string {
+  const { before, gaps } = unproven(strip.proven);
+  const head = `${strip.epochsProven} epochs so far, up to epoch ${strip.latest.epoch}`;
+  if (!before) return head;
+  return `${head}; not every epoch: ${before > 1 ? `epochs 1–${before - 1} predate the first verifier` : ""}${gaps.length ? `${before > 1 ? ", and " : ""}${epochRanges(gaps)} have no proof` : ""}`;
+}
 
 /** The verifier that proved an epoch (by version), else the one the live court reads. */
 const verifierOf = (version: number) => VERIFIERS.find((v) => v.version === version) ?? LIVE_VERIFIER ?? VERIFIERS[VERIFIERS.length - 1];
@@ -90,8 +99,8 @@ function Hero({ strip }: { strip: StarkStrip }) {
           </h1>
           <p className="lp-lede">
             Halden Pay, Corvid Remit and Tessel Wallet owe each other all day. They record every obligation sealed, co-sign
-            the net with ML-DSA-87, and the netting of every epoch is proven by an honest-verifier zero-knowledge STARK that
-            QoreChain's EVM verifies on chain. Only the difference moves. The operator relays the obligations and reads them;
+            the net with ML-DSA-87, and an honest-verifier zero-knowledge STARK that QoreChain's EVM verifies on chain proves the
+            netting ({provenLine(strip)}). Only the difference moves. The operator relays the obligations and reads them;
             the public, the chain and non-members do not.
           </p>
           <p className="lp-ctas">
@@ -217,7 +226,7 @@ function HowItWorks() {
     <section className="lp-sec" aria-labelledby="lp-how">
       <header className="lp-sec-head">
         <p className="lp-eyebrow">How it works</p>
-        <h2 id="lp-how">Four steps, one epoch every two hours</h2>
+        <h2 id="lp-how">Four steps, one epoch every 30 minutes</h2>
       </header>
       <ol className="lp-steps">
         {STEPS.map((s, i) => (
@@ -255,7 +264,7 @@ function VerifyYourself({ strip }: { strip: StarkStrip }) {
       </header>
       <div className="lp-verify">
         <article>
-          <h3><span className="lp-tag">10 s</span> The six requirements</h3>
+          <h3><span className="lp-tag">under a minute</span> The six requirements</h3>
           <p>One command re-reads every requirement from the public testnet and prints PASS or FAIL for each.</p>
           <Code lines={["git clone https://github.com/setoff-fi/setoff", "cd setoff && npm ci", "cd ops && npm run judge", "# exit code 0 when all six pass"]} copy={judge} />
           <a href={`${REPO}/blob/main/JUDGES.md`} target="_blank" rel="noreferrer">JUDGES.md →</a>

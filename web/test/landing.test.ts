@@ -1,6 +1,6 @@
 import { readFileSync, readdirSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { CYCLE_MS, DRILL_EPOCH, PHASES, VERIFIERS, friRows, gasLabel, phaseAt, provenEpochs, recordedStrip, type ProofRecord, type ProvenLog } from "../src/landing.ts";
+import { CYCLE_MS, DRILL_EPOCH, PHASES, VERIFIERS, epochRanges, friRows, gasLabel, phaseAt, provenEpochs, recordedStrip, unproven, type ProofRecord, type ProvenLog } from "../src/landing.ts";
 
 const deployments = JSON.parse(readFileSync(new URL("../../deployments/qorechain-diana.json", import.meta.url), "utf8"));
 
@@ -53,6 +53,16 @@ describe("the landing's proven epochs", () => {
     expect(s.latest.verifier).toBe(VERIFIERS.find((v) => v.address === newest.verifier.toLowerCase())!.version);
     expect(s.source).toBe("record");
     expect(s.epochsProven).toBe(records.length);
+    expect(s.proven).toEqual(records.map((r) => r.epoch).sort((a, b) => a - b));
+    expect(recordedStrip(records, [37, 19, 39, 19]).proven).toEqual([19, 37, 39]);
+  });
+
+  it("names the epochs that are not proven", () => {
+    const proven = [19, 20, 24, 25, 26, 27, 28, 29, 31, 33, 34, 35, 36, 37, 39, 40];
+    expect(unproven(proven)).toEqual({ before: 19, gaps: [21, 22, 23, 30, 32, 38] });
+    expect(epochRanges(unproven(proven).gaps)).toBe("21–23, 30, 32, 38");
+    expect(epochRanges([1, 2, 3, 5])).toBe("1–3, 5");
+    expect(unproven([])).toEqual({ before: 0, gaps: [] });
   });
 
   it("labels gas", () => {

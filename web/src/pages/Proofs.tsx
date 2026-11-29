@@ -22,6 +22,8 @@ import { DEPLOYED_COURTS, DEPLOYED_VERIFIERS, courtByAddress, cosignFormOf } fro
 import type { WorkerMessage } from "../stark-worker.ts";
 import { Check, ErrorNote, Hash, Section } from "../ui.tsx";
 import { DEMO_READER } from "../demo-reader.ts";
+import { epochRanges, unproven } from "../landing.ts";
+import numbers from "../../../docs/numbers.json";
 import type { Replay } from "@setoff/core";
 import "./proofs.css";
 
@@ -122,6 +124,16 @@ function useProofs() {
   }, []);
   useEffect(() => void load(), [load]);
   return { data, error, reload: load };
+}
+
+/** "16 are, up to epoch 40; epochs 1–18 predate the first verifier, and 21–23, 30, 32, 38 have no proof". */
+function notProvenLine(proven: number[]): string {
+  const { before, gaps } = unproven(proven);
+  const n = new Set(proven).size;
+  const parts = [`${n} ${n === 1 ? "is" : "are"}${n ? `, up to epoch ${Math.max(...proven)}` : ""}`];
+  if (before > 1) parts.push(`epochs 1–${before - 1} predate the first verifier`);
+  if (gaps.length) parts.push(`${epochRanges(gaps)} have no proof (LIMITS §3 says why)`);
+  return parts.join("; ");
 }
 
 // ---------------------------------------------------------------- the verifier
@@ -571,6 +583,8 @@ export function Proofs() {
     requestAnimationFrame(() => document.getElementById("verify")?.scrollIntoView({ block: "start", behavior: "smooth" }));
   };
   const e19 = data?.epochs.find((e) => e.epoch === 19);
+  // Until the chain answers: the proven epochs docs:numbers last read from it.
+  const provenList = data ? data.epochs.map((e) => e.epoch) : numbers.chain.netting.epochs;
   const byVerifier = DEPLOYED_VERIFIERS.map((v) => ({ name: v.name, n: data?.epochs.filter((e) => e.verifier.version === v.version).length ?? 0 })).filter((x) => x.n > 0);
 
   return (
@@ -579,10 +593,11 @@ export function Proofs() {
         <p className="kicker seal">Post-quantum · hash-based · no trusted setup</p>
         <h1>The netting is proven on chain, and you can check it here</h1>
         <p className="lede">
-          For every epoch, confidential ones included, the operator proves with a STARK that the published payment plan is
-          exactly the netting of the epoch's obligations, without revealing one of them. NettingVerifier verifies it in
+          For a proven epoch, confidential ones included, the operator proves with a STARK that the published payment plan
+          is exactly the netting of the epoch's obligations, without revealing one of them. A NettingVerifier verifies it in
           Solidity on QoreChain's EVM lane, with Keccak-256 and ML-DSA-87 only, and the courts refuse to lock a payment until
-          it has. This page reads every proof back from the chain and runs the same checks in your browser.
+          it has. Not every epoch is proven: {notProvenLine(provenList)}. This page reads every proof back from the chain
+          and runs the same checks in your browser.
         </p>
         <p className="muted pf-limits">
           {FIRST_COSIGN ? `Since epoch ${FIRST_COSIGN.epoch} (${FIRST_COSIGN.verifier}, court ${FIRST_COSIGN.court}) every` : "Every"} member also signs C with ML-DSA-87, so what the chain proves is: the

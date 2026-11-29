@@ -54,6 +54,8 @@ export interface StarkStrip {
   latest: { epoch: number; tx: string; gas: bigint; block: bigint; verifier: number; count: number };
   /** Settled epochs proven on chain, every verifier. */
   epochsProven: number;
+  /** Those epochs, ascending. */
+  proven: number[];
   /** Whether the figures were read from the chain (or its recording), or are the recorded fallback. */
   source: "chain" | "record";
 }
@@ -65,16 +67,47 @@ export interface ProofRecord { epoch: number; count: number; verifier: string; v
  * The figures shown when the chain cannot be read: the newest committed proof record (evidence/stark/onchain-epoch-*.json,
  * listed in evidence/stark-onchain.md) and how many settled epochs have one.
  */
-export function recordedStrip(records: ProofRecord[]): StarkStrip {
+export function recordedStrip(records: ProofRecord[], provenList?: number[]): StarkStrip {
   const settled = records.filter((r) => typeof r.epoch === "number" && r.epoch < DRILL_EPOCH && r.verifyTx && r.verifyBlock && r.verifyGas);
   const top = [...settled].sort((a, b) => b.epoch - a.epoch)[0];
   if (!top) throw new Error("no committed proof record");
   const v = VERIFIERS.find((x) => x.address === top.verifier.toLowerCase());
   return {
     latest: { epoch: top.epoch, tx: top.verifyTx!, gas: BigInt(top.verifyGas!), block: BigInt(top.verifyBlock!), verifier: v?.version ?? 0, count: top.count },
-    epochsProven: new Set(settled.map((r) => r.epoch)).size,
+    ...provenOf(provenList ?? settled.map((r) => r.epoch)),
     source: "record",
   };
+}
+
+function provenOf(epochs: number[]): { epochsProven: number; proven: number[] } {
+  const proven = [...new Set(epochs)].sort((a, b) => a - b);
+  return { epochsProven: proven.length, proven };
+}
+
+/** [1, 2, 3, 5] → "1–3, 5". */
+export function epochRanges(epochs: number[]): string {
+  const xs = [...new Set(epochs)].sort((a, b) => a - b);
+  const out: string[] = [];
+  for (let i = 0; i < xs.length; ) {
+    let j = i;
+    while (j + 1 < xs.length && xs[j + 1] === xs[j] + 1) j++;
+    out.push(j === i ? `${xs[i]}` : `${xs[i]}–${xs[j]}`);
+    i = j + 1;
+  }
+  return out.join(", ");
+}
+
+/**
+ * Which epochs are not proven, from the proven list alone: the ones before the first proof (they predate the first
+ * NettingVerifier) and the gaps between the first and the latest proven epoch.
+ */
+export function unproven(proven: number[]): { before: number; gaps: number[] } {
+  const xs = [...new Set(proven)].sort((a, b) => a - b);
+  if (!xs.length) return { before: 0, gaps: [] };
+  const have = new Set(xs);
+  const gaps: number[] = [];
+  for (let e = xs[0] + 1; e < xs[xs.length - 1]; e++) if (!have.has(e)) gaps.push(e);
+  return { before: xs[0], gaps };
 }
 
 /** The forged proof NettingVerifierV2 refused on chain (`ProveRefused`, selector 0x09bde339 = InvalidProof). */
@@ -99,7 +132,7 @@ export async function readStarkStrip(): Promise<StarkStrip> {
   const receipt = await evmClient.getTransactionReceipt({ hash: top.tx as Hex });
   return {
     latest: { epoch: top.epoch, tx: top.tx, gas: receipt.gasUsed, block: top.block, verifier: top.verifier, count: top.count },
-    epochsProven: epochs.length,
+    ...provenOf(epochs.map((e) => e.epoch)),
     source: "chain",
   };
 }

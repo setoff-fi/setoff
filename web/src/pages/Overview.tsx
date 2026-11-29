@@ -84,7 +84,7 @@ export function Overview() {
           </article>
         ))}
         <p className="persona-note">
-          Fictional members, real testnet accounts: a daemon makes them trade every two hours, and every post they make
+          Fictional members, real testnet accounts: a daemon makes them trade every 30 minutes, and every post they make
           is on qorechain-diana.
         </p>
       </section>
