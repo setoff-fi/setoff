@@ -378,5 +378,6 @@ Every resolution above holds for v3, re-checked against the larger AIR:
   `test_aProofIsForOneDeploymentOnly`.
 - **L-1, the figures.** 120 queries, 26 bits: 386 / ≈ 205 classically, capped by Keccak-256 at 128 / 128. Against a
   quantum adversary, a heuristic (the classical terms halved, 193 / ≈ 102.5), not a derived QROM bound, capped at ≈ 85
-  by BHT on Keccak-256: the quantum heuristic is now set by the hash, not by FRI. The binding of `C` is a separate cap
-  (I-2: Poseidon, ≈ 128 bits).
+  by BHT on Keccak-256 and at ≈ 84 by the binding of `C` (I-2: Poseidon, ≈ 128 bits classically; one ≈ 252-bit field
+  element of capacity, so ≈ 84 under BHT): overall ≈ 84, set by the commitment and the hash, not by FRI
+  ([`docs/SECURITY.md`](../docs/SECURITY.md)).
