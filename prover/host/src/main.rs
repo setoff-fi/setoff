@@ -42,6 +42,11 @@ fn image_id_hex() -> String {
     hex::encode(risc0_zkvm::sha::Digest::from(SETOFF_NETTING_GUEST_ID).as_bytes())
 }
 
+/// Earlier image IDs of this same guest source whose receipts stay verifiable: `f11b9e32…` is the local (macOS, rzup)
+/// build pinned before the reproducible Docker build; the epoch 19 receipt and the on-chain verifiers' `imageId` name it.
+/// Every new receipt is proved with the Docker build (`prover/IMAGE_ID`).
+pub const EARLIER_IMAGE_IDS: &[&str] = &["f11b9e32782afecc9ab4d1771d4f3a38a2123565f0ba06ad654201d6a2a84c6e"];
+
 fn journal_json(j: &[u8]) -> serde_json::Value {
     let d = setoff_netting::decode_journal(j).expect("journal");
     serde_json::json!({
@@ -90,18 +95,19 @@ fn verify_bundle(path: &str) -> serde_json::Value {
     if !matches!(receipt.inner, InnerReceipt::Succinct(_)) {
         fail("not a succinct STARK receipt (this verifier accepts nothing else, in particular no Groth16)");
     }
-    if b.image_id != image_id_hex() {
-        fail(&format!("bundle names image {} but this verifier pins {}", b.image_id, image_id_hex()));
+    if b.image_id != image_id_hex() && !EARLIER_IMAGE_IDS.contains(&b.image_id.as_str()) {
+        fail(&format!("bundle names image {} but this verifier pins {} (or an earlier build {:?})", b.image_id, image_id_hex(), EARLIER_IMAGE_IDS));
     }
+    let id: [u8; 32] = hex::decode(&b.image_id).ok().and_then(|v| v.try_into().ok()).unwrap_or_else(|| fail("image id"));
     let t = Instant::now();
-    receipt.verify(SETOFF_NETTING_GUEST_ID).unwrap_or_else(|e| fail(&format!("STARK verification failed: {e}")));
+    receipt.verify(risc0_zkvm::sha::Digest::from(id)).unwrap_or_else(|e| fail(&format!("STARK verification failed: {e}")));
     let ms = t.elapsed().as_secs_f64() * 1000.0;
     if hex::encode(&receipt.journal.bytes) != b.journal {
         fail("the bundle's journal is not the receipt's journal");
     }
     let mut out = journal_json(&receipt.journal.bytes);
     out["valid"] = true.into();
-    out["imageId"] = image_id_hex().into();
+    out["imageId"] = b.image_id.clone().into();
     out["verifyMs"] = ms.into();
     out
 }
@@ -159,6 +165,20 @@ mod tests {
     #[test]
     fn pinned_image_id_is_this_build() {
         assert_eq!(include_str!("../../IMAGE_ID").trim(), super::image_id_hex());
+        assert!(!super::EARLIER_IMAGE_IDS.contains(&super::image_id_hex().as_str()));
+    }
+
+    /// The epoch 19 receipt, proved by the earlier local build, still verifies under that earlier image ID only.
+    #[test]
+    fn earlier_build_receipt_still_verifies() {
+        use base64::Engine;
+        let b: serde_json::Value = serde_json::from_str(include_str!("../../../evidence/stark/epoch-19-nosig.json")).unwrap();
+        assert_eq!(b["imageId"].as_str().unwrap(), super::EARLIER_IMAGE_IDS[0]);
+        let raw = base64::engine::general_purpose::STANDARD.decode(b["receipt"].as_str().unwrap()).unwrap();
+        let r: risc0_zkvm::Receipt = bincode::deserialize(&raw).unwrap();
+        let id: [u8; 32] = hex::decode(super::EARLIER_IMAGE_IDS[0]).unwrap().try_into().unwrap();
+        r.verify(risc0_zkvm::sha::Digest::from(id)).unwrap();
+        assert!(r.verify(super::SETOFF_NETTING_GUEST_ID).is_err());
     }
 
     /// Proves the shared vector's epoch (4 obligations; signatures left out to keep it to a few minutes), then verifies
