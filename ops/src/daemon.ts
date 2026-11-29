@@ -69,7 +69,8 @@ function obligations(epoch: number) {
 /** The live court's netting-proof capacity in obligations (src/epoch.ts PROOF_SLOTS: 64 with court v8, 16 before). */
 function courtCapacity(): number {
   const dep = JSON.parse(readFileSync(new URL("../../deployments/qorechain-diana.json", import.meta.url), "utf8"));
-  return String(dep.clearingCourtV8?.address ?? "").toLowerCase() === String(dep.clearingCourt).toLowerCase() ? 64 : 16;
+  const live = String(dep.clearingCourt).toLowerCase();
+  return [dep.clearingCourtV8, dep.clearingCourtV9].some((c) => String(c?.address ?? "").toLowerCase() === live) ? 64 : 16;
 }
 
 const cli = (args: string[], env: Record<string, string> = {}, timeout?: number) => {
@@ -117,7 +118,7 @@ async function proveOnChain(epoch: number) {
     const dir = new URL("../../evidence/stark/", import.meta.url).pathname;
     const refusedAlready = readdirSync(dir).some((f) => /^onchain-epoch-\d+\.json$/.test(f) && String(JSON.parse(readFileSync(dir + f, "utf8")).refusedBeforeProof?.court ?? "").toLowerCase() === String(dep.clearingCourt).toLowerCase());
     const isLive = (c?: { address?: string }) => c?.address?.toLowerCase() === String(dep.clearingCourt).toLowerCase();
-    const live = [dep.clearingCourtV8, dep.clearingCourtV7].find(isLive) ?? dep.clearingCourtV6;
+    const live = [dep.clearingCourtV9, dep.clearingCourtV8, dep.clearingCourtV7].find(isLive) ?? dep.clearingCourtV6;
     const first = !!live && epoch >= live.firstEpoch && !refusedAlready;
     const out = cli(["src/stark-onchain.ts", String(epoch), ...(first ? ["--refuse-first"] : [])], {}, 25 * 60_000);
     const seconds = Math.round((Date.now() - t) / 100) / 10;
