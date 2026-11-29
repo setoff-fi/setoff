@@ -50,6 +50,7 @@
     "rotate:deploy": "tsx src/deploy-member-keys.ts",
     "docs:numbers": "tsx src/numbers.ts",
     "docs:check": "tsx src/numbers.ts --check",
+    "docs:coherence": "tsx src/docs-coherence.ts",
     "attest": "tsx src/attest.ts",
     "attest:deploy": "tsx src/deploy-watchtower-bond.ts"
   },

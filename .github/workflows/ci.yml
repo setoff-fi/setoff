@@ -18,6 +18,8 @@ jobs:
       - run: npm run typecheck
       # The counts quoted in the docs (tests, claims, fleet audit) must match the repo: npm run docs:numbers regenerates them.
       - run: npm run docs:check
+      # No .md may call a court or verifier live that is not deployments.clearingCourt / its verifier, nor say MemberKeys is unread while the live court reads it.
+      - run: npm run docs:coherence --workspace ops
       - run: npm test --workspace core
       - run: npm test --workspace ops
       - run: npm run test --workspace web --if-present
