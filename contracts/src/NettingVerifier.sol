@@ -18,7 +18,9 @@ import {SetoffCodec} from "./SetoffCodec.sol";
 ///         the public plan. It does not prove that they are the real, debtor-signed obligations behind obligationsHash:
 ///         that link rests on the operator's ML-DSA-87 signature over the commitment (a wrong one is a signed,
 ///         attributable lie), on every member recomputing the commitment from the obligations it opened (it holds the
-///         epoch key, hence the salt), and, once published, on the RISC Zero receipt of §3.12 (none is published yet).
+///         epoch key, hence the salt), and on the RISC Zero receipt of §3.12 where one is published (epoch 19: its
+///         journal's C equals the one proven here; it binds C to obligationsHash and the plan, not the debtors'
+///         signatures). v1 is court v6's; court v7 uses NettingVerifierV2, where every member co-signs C (cosign2).
 ///         The obligations themselves never reach the chain: the proof reveals nothing about them beyond the nets.
 contract NettingVerifier {
     bytes internal constant NETPROOF_PREFIX = "SETOFF/v1/netproof";
