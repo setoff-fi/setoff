@@ -73,7 +73,7 @@ function ClaimStatusCell({ row, now, quorum }: { row: ClaimRow; now: number; quo
 }
 
 function Facts({ c }: { c: CourtState }) {
-  const v4 = c.info.version === "v4" || c.info.version === "v5";
+  const v4 = c.info.version === "v4" || c.info.version === "v5" || c.info.version === "v6";
   return (
     <dl className="facts">
       <div>
@@ -175,8 +175,8 @@ function Slashes({ c, statementSeq }: { c: CourtState; statementSeq: (h: string)
 }
 
 function Margins({ c, now }: { c: CourtState; now: number }) {
-  const v4 = c.info.version === "v4" || c.info.version === "v5";
-  const v5 = c.info.version === "v5";
+  const v4 = c.info.version === "v4" || c.info.version === "v5" || c.info.version === "v6";
+  const v5 = c.info.version === "v5" || c.info.version === "v6";
   return (
     <table className="split-table court-table">
       <thead>
