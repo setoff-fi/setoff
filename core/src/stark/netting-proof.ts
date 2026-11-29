@@ -7,12 +7,15 @@ import type { Opening, SignedObligation } from "../messages.ts";
 import { nets as netsOf } from "../netting.ts";
 import { bytesToBig, feBytes } from "./field.ts";
 import { PARAMS, airOfParams, domainOf, isV4, prove, verify, type Proof, type PublicInputs, type StarkParams } from "./stark.ts";
+import { leafBlind, leafX } from "./leaf.ts";
+import { SIG_LEN } from "../messages.ts";
 import { memberSlots, slotObligations, starkSalt } from "./commitment.ts";
 
 export * from "./commitment.ts";
 
 export * from "./stark.ts";
-export { SLOTS, MEMBERS, SLOTS_V3, MEMBERS_V3, SMALL_SLOTS, AIR_V2, AIR_V3 } from "./air.ts";
+export { SLOTS, MEMBERS, SLOTS_V3, MEMBERS_V3, SMALL_SLOTS, AIR_V2, AIR_V3, AIR_V5 } from "./air.ts";
+export * from "./leaf.ts";
 export { feBytes } from "./field.ts";
 
 const ZERO20 = new Uint8Array(20);
@@ -43,7 +46,11 @@ export function proveEpoch(args: {
   const members = [...slots, ...new Array(air.MEMBERS - slots.length).fill("")];
   const { proof, pub } = prove(
     {
-      obligations: slotObligations(slots, args.obligations, air.SLOTS),
+      // v5: each obligation's leaf input x, from its unsigned body and the epoch key (leaf.ts)
+      obligations: slotObligations(slots, args.obligations, air.SLOTS, air.leaves ? args.obligations.map((o) => {
+        const body = o.bytes.subarray(0, o.bytes.length - SIG_LEN);
+        return leafX(leafBlind(args.epochKey, body), body);
+      }) : undefined),
       salt: starkSalt(args.epochKey),
       statementHash: sha256(args.statementBytes),
       nets: members.map((m) => (m ? net.get(m) ?? 0n : 0n)),

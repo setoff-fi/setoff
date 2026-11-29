@@ -2,6 +2,8 @@
 import { pqcSign, pqcVerify } from "@qorechain/sdk";
 import { keccak_256 } from "@noble/hashes/sha3";
 import { Reader, addr, concat, enc, sha256, str8, u32, u64, u8 } from "./bytes.ts";
+import { obligationLeaf, type LeafContext } from "./stark/leaf.ts";
+import { feBytes } from "./stark/field.ts";
 
 export const SIG_LEN = 4627;
 export const ML_DSA_87_PK_LEN = 2592;
@@ -9,6 +11,9 @@ export const ML_DSA_87_PK_LEN = 2592;
 export const TAG = {
   open: enc.encode("SETOFF/v1/open"),
   oblig: enc.encode("SETOFF/v1/oblig"),
+  /** v2 obligation (court v10, NettingVerifierV5): the debtor signs the obligation's leaf message, not the body. */
+  oblig2: enc.encode("SETOFF/v2/oblig"),
+  leaf: enc.encode("SETOFF/v2/leaf"),
   stmt: enc.encode("SETOFF/v1/stmt"),
   cosign: enc.encode("SETOFF/v1/cosign"),
   paid: enc.encode("SETOFF/v1/paid"),
@@ -104,6 +109,8 @@ export interface SignedObligation extends Obligation {
   sig: Uint8Array;
   /** The exact encoded bytes (unsigned part + signature). */
   bytes: Uint8Array;
+  /** 2: a v2 obligation ("SETOFF/v2/oblig"), whose signature covers leafMessage(L) (§3.2); absent: v1. */
+  version?: 2;
 }
 
 /** Largest obligation amount (10^9 QOR in uqor): far below u64, so a statement can never overflow. */
@@ -111,11 +118,11 @@ export const MAX_OBLIGATION_UQOR = 10n ** 15n;
 /** Largest gross volume of valid obligations in one epoch. */
 export const MAX_EPOCH_GROSS_UQOR = 2n ** 63n - 1n;
 
-export function obligationBody(o: Obligation): Uint8Array {
+export function obligationBody(o: Obligation, version: 1 | 2 = 1): Uint8Array {
   if (o.amount <= 0n) throw new RangeError("amount must be positive");
   if (o.amount > MAX_OBLIGATION_UQOR) throw new RangeError("amount above MAX_OBLIGATION_UQOR");
   return concat(
-    TAG.oblig, str8(o.chainId), str8(o.rollupId), u64(o.epoch), u64(o.seq),
+    version === 2 ? TAG.oblig2 : TAG.oblig, str8(o.chainId), str8(o.rollupId), u64(o.epoch), u64(o.seq),
     addr(o.debtor), addr(o.creditor), u64(o.amount), str8(o.memo),
   );
 }
@@ -130,9 +137,35 @@ export function signObligation(o: Obligation, debtorSecretKey: Uint8Array): Sign
  * Decodes an obligation. With `padded`, the encoding may be followed by zero bytes only (a sealed obligation is padded
  * to SEALED_OBLIGATION_LEN so its size does not reveal its memo); any non-zero byte after the signature is refused.
  */
+/**
+ * "SETOFF/v2/leaf" | str8 chainId | str8 rollupId | epoch u64 | L (32 bytes): what the debtor of a v2 obligation signs
+ * (§3.2), and what NettingVerifierV5 checks with pqcVerify for every obligation slot of a proof.
+ */
+export function leafMessage(scope: Scope, epoch: bigint, leaf: bigint): Uint8Array {
+  return concat(TAG.leaf, str8(scope.chainId), str8(scope.rollupId), u64(epoch), feBytes(leaf));
+}
+
+/**
+ * A v2 obligation: the same fields as v1 under the tag "SETOFF/v2/oblig", signed by the debtor over
+ * leafMessage(L), L the obligation's leaf (stark/leaf.ts), which needs the opening's trading members and the epoch key.
+ */
+export function signObligationV2(o: Obligation, debtorSecretKey: Uint8Array, ctx: LeafContext): SignedObligation & { leaf: bigint } {
+  const body = obligationBody(o, 2);
+  const { leaf } = obligationLeaf(o, body, ctx);
+  const sig = pqcSign(debtorSecretKey, leafMessage(o, o.epoch, leaf));
+  return { ...o, sig, bytes: concat(body, sig), version: 2, leaf };
+}
+
+/** The leaf of a v2 obligation (§3.2) in its epoch. */
+export function leafOfObligation(o: SignedObligation, ctx: LeafContext): bigint {
+  if (o.version !== 2) throw new Error("only a v2 obligation has a leaf");
+  return obligationLeaf(o, o.bytes.subarray(0, o.bytes.length - SIG_LEN), ctx).leaf;
+}
+
 export function decodeObligation(b: Uint8Array, opts: { padded?: boolean } = {}): SignedObligation {
   const r = new Reader(b);
-  r.expect(TAG.oblig, "obligation");
+  const v2 = b.length >= TAG.oblig2.length && TAG.oblig2.every((x, i) => b[i] === x);
+  r.expect(v2 ? TAG.oblig2 : TAG.oblig, "obligation");
   const chainId = r.str8(), rollupId = r.str8(), epoch = r.u64(), seq = r.u64();
   const debtor = r.addr(), creditor = r.addr(), amount = r.u64(), memo = r.str8();
   const bodyLen = r.offset;
@@ -142,10 +175,21 @@ export function decodeObligation(b: Uint8Array, opts: { padded?: boolean } = {})
     if (tail.some((x) => x !== 0)) throw new Error("obligation: non-zero padding");
   } else r.done("obligation");
   if (amount === 0n) throw new Error("zero obligation");
-  return { chainId, rollupId, epoch, seq, debtor, creditor, amount, memo, sig, bytes: b.slice(0, bodyLen + SIG_LEN) };
+  return { chainId, rollupId, epoch, seq, debtor, creditor, amount, memo, sig, bytes: b.slice(0, bodyLen + SIG_LEN), ...(v2 ? { version: 2 as const } : {}) };
 }
 
-export function verifyObligation(o: SignedObligation, debtorPublicKey: Uint8Array): boolean {
+/** v1: the signature over the body. v2: over leafMessage(L), which needs the epoch's slots and key (false without). */
+export function verifyObligation(o: SignedObligation, debtorPublicKey: Uint8Array, ctx?: LeafContext): boolean {
+  if (o.version === 2) {
+    if (!ctx) return false;
+    let leaf: bigint;
+    try {
+      leaf = leafOfObligation(o, ctx);
+    } catch {
+      return false;
+    }
+    return pqcVerify(debtorPublicKey, leafMessage(o, o.epoch, leaf), o.sig);
+  }
   return pqcVerify(debtorPublicKey, o.bytes.subarray(0, o.bytes.length - SIG_LEN), o.sig);
 }
 

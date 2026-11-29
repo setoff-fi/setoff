@@ -18,7 +18,7 @@
 import {
   P, add, batchInv, bytesToBig, evalPoly, evaluateOnCoset, fe, feBytes, interpolateOnCoset, inv, mul, pow, rootOfUnity, sub,
 } from "./field.ts";
-import { AIR_V2, AIR_V3, AMOUNT_BITS, MAX_AMOUNT, SMALL_SLOTS, airOf, type Air, type AirPublic, type SlotObligation } from "./air.ts";
+import { AIR_V2, AIR_V3, AIR_V5, AMOUNT_BITS, MAX_AMOUNT, SMALL_SLOTS, airOf, type Air, type AirPublic, type SlotObligation } from "./air.ts";
 import { MerkleTree, Transcript, equal, keccak, leafHash, verifyPath } from "./merkle.ts";
 import { ROUNDS } from "./poseidon.ts";
 
@@ -35,13 +35,18 @@ export const SEED_TAG_V3 = new TextEncoder().encode("SETOFF/v3/stark-netting");
  * and address in the seed), followed by v4's parameter digest.
  */
 export const SEED_TAG_V4 = new TextEncoder().encode("SETOFF/v4/stark-netting");
+/**
+ * The v5 seed tag (v4's transcript on AIR_V5: a leaf permutation per obligation slot, every slot's leaf and debtor
+ * public), followed by v5's parameter digest, the deployment, the v4 public inputs, then the 64 leaves and 64 debtors.
+ */
+export const SEED_TAG_V5 = new TextEncoder().encode("SETOFF/v5/stark-netting");
 
 /** The two soundness knobs and the transcript version; the version also fixes the AIR's shape. */
 export interface StarkParams {
   queries: number;
   grindingBits: number;
   /** 1: seed = SEED_TAG ‖ …; 2: seed = SEED_TAG_V2 ‖ paramDigest ‖ …; 3: SEED_TAG_V3 ‖ paramDigest ‖ … (v3 AIR) */
-  version: 1 | 2 | 3 | 4;
+  version: 1 | 2 | 3 | 4 | 5;
   /**
    * BENCHMARKS ONLY: another AIR shape on the v3 transcript (e.g. 8 members and 128 obligations), to measure what a
    * larger verifier would cost. No deployed verifier takes such a proof (the shape is in the parameter digest).
@@ -67,9 +72,16 @@ export const PARAMS_V3: StarkParams = Object.freeze({ queries: 80, grindingBits:
  * the verifier's address (a proof is for one deployment only).
  */
 export const PARAMS_V4: StarkParams = Object.freeze({ queries: 120, grindingBits: 26, version: 4 });
+/**
+ * NettingVerifierV5 (court v10): v4's transcript (120 distinct queries, 26 bits, salted Merkle leaves, the deployment
+ * in the seed) on AIR_V5, which also proves, for every obligation slot, its leaf L = hades(v, x, 0)[0] and its debtor
+ * slot, both public, so the verifier checks each debtor's ML-DSA-87 signature over its obligation's L on chain.
+ */
+export const PARAMS_V5: StarkParams = Object.freeze({ queries: 120, grindingBits: 26, version: 5 });
 export const PARAMS = PARAMS_V4;
-/** v4's hardenings: salted leaves, distinct queries, the deployment in the seed. */
-export const isV4 = (p: StarkParams): boolean => p.version === 4;
+/** v4's hardenings (also v5's): salted leaves, distinct queries, the deployment in the seed. */
+export const isV4 = (p: StarkParams): boolean => p.version >= 4;
+export const isV5 = (p: StarkParams): boolean => p.version === 5;
 export const QUERIES = PARAMS.queries;
 export const GRINDING_BITS = PARAMS.grindingBits;
 
@@ -88,7 +100,7 @@ export interface Domain {
 }
 const domains = new Map<Air, Domain>();
 export const airOfParams = (p: StarkParams): Air =>
-  p.version >= 3 ? (p.benchShape ? airOf(p.benchShape.members, p.benchShape.slots) : AIR_V3) : AIR_V2;
+  p.version === 5 ? AIR_V5 : p.version >= 3 ? (p.benchShape ? airOf(p.benchShape.members, p.benchShape.slots) : AIR_V3) : AIR_V2;
 export function domainOf(p: StarkParams): Domain {
   const air = airOfParams(p);
   const hit = domains.get(air);
@@ -99,7 +111,7 @@ export function domainOf(p: StarkParams): Domain {
   const d: Domain = {
     air, LOG_FRI_BOUND, LOG_LDE, LDE: 1 << LOG_LDE, FRI_LAYERS: LOG_FRI_BOUND - LOG_REMAINDER,
     OMEGA_LDE: rootOfUnity(LOG_LDE), OMEGA_ROWS, LAST_ROW_POINT: pow(OMEGA_ROWS, BigInt(air.ROWS - 1)),
-    NEXT_OFFSET: (1 << LOG_LDE) >> air.LOG_ROWS, ALPHA_COUNT: air.TRANSITION_COUNT + air.BOUNDARY_COUNT,
+    NEXT_OFFSET: (1 << LOG_LDE) >> air.LOG_ROWS, ALPHA_COUNT: air.TRANSITION_COUNT + air.BOUNDARY_COUNT + air.LEAF_COUNT,
   };
   domains.set(air, d);
   return d;
@@ -180,6 +192,9 @@ export interface PublicInputs {
   members: Uint8Array[]; // 20-byte addresses per slot; all zero = unused slot
   /** v4: the verifier contract the proof is for (EVM chain id and 20-byte address), bound into the seed. */
   domain?: { chainId: bigint; verifier: Uint8Array };
+  /** v5: per obligation slot, its leaf L (0 if inactive) and its debtor's member slot + 1 (0 if inactive). */
+  leaves?: bigint[];
+  debtors?: number[];
 }
 
 export function airPublic(pi: PublicInputs, air: Air = AIR_V2): AirPublic {
@@ -189,6 +204,7 @@ export function airPublic(pi: PublicInputs, air: Air = AIR_V2): AirPublic {
     nets: pi.nets.map(fe),
     valid: pi.members.map((m) => (m.some((b) => b !== 0) ? 1n : 0n)),
     ...(air.twoLength ? { small: pi.count <= SMALL_SLOTS ? 1n : 0n } : {}),
+    ...(air.leaves ? { leaves: pi.leaves ?? [], debtors: (pi.debtors ?? []).map(BigInt) } : {}),
   };
 }
 
@@ -201,17 +217,22 @@ const word = (v: bigint): Uint8Array => feBytes(v < 0n ? (1n << 256n) + v : v);
  */
 export function seedBytes(pi: PublicInputs, params: StarkParams = PARAMS): Uint8Array {
   let head: Uint8Array[];
-  if (params.version === 4) {
+  if (params.version >= 4) {
     if (!pi.domain || pi.domain.verifier.length !== 20) throw new RangeError("v4: the verifier's chain id and address are part of the seed");
     const v = new Uint8Array(32);
     v.set(pi.domain.verifier, 12);
-    head = [SEED_TAG_V4, paramDigest(params), word(pi.domain.chainId), v];
+    head = [params.version === 5 ? SEED_TAG_V5 : SEED_TAG_V4, paramDigest(params), word(pi.domain.chainId), v];
   } else head = params.version === 3 ? [SEED_TAG_V3, paramDigest(params)] : params.version === 2 ? [SEED_TAG_V2, paramDigest(params)] : [SEED_TAG];
   const parts = [...head, pi.statementHash, feBytes(pi.commitment), word(BigInt(pi.count)), ...pi.nets.map(word)];
   for (const m of pi.members) {
     const w = new Uint8Array(32);
     w.set(m, 12);
     parts.push(w);
+  }
+  if (params.version === 5) {
+    const air = airOfParams(params);
+    if (pi.leaves?.length !== air.SLOTS || pi.debtors?.length !== air.SLOTS) throw new RangeError("v5: a leaf and a debtor per slot are part of the seed");
+    parts.push(...pi.leaves.map(word), ...pi.debtors.map((d) => word(BigInt(d))));
   }
   const out = new Uint8Array(parts.reduce((n, p) => n + p.length, 0));
   let o = 0;
@@ -282,7 +303,7 @@ export function drawQueries(tx: Transcript, count: number, lde: number, distinct
 const domainPoint = (logN: number, shift: bigint, i: number): bigint => mul(shift, pow(rootOfUnity(logN), BigInt(i)));
 
 /** Combines constraint values at one point into Σ α^k C_k / Z_k. */
-function compose(tr: bigint[], bd: bigint[][], alphaPows: bigint[], invTransitionZ: bigint, invBoundary: bigint[]): bigint {
+function compose(tr: bigint[], bd: bigint[][], alphaPows: bigint[], invTransitionZ: bigint, invBoundary: bigint[], leaf?: { values: bigint[]; invZ: bigint }): bigint {
   let acc = 0n;
   for (let k = 0; k < tr.length; k++) acc = add(acc, mul(alphaPows[k], tr[k]));
   let h = mul(acc, invTransitionZ);
@@ -292,7 +313,33 @@ function compose(tr: bigint[], bd: bigint[][], alphaPows: bigint[], invTransitio
     for (const v of bd[g]) s = add(s, mul(alphaPows[k++], v));
     h = add(h, mul(s, invBoundary[g]));
   }
+  if (leaf) {
+    // v5: the leaf constraints vanish on the leaf rows LEAF_SHIFT·⟨LEAF_GEN⟩, Z(x) = (x / LEAF_SHIFT)^BLOCKS − 1
+    let s = 0n;
+    for (const v of leaf.values) s = add(s, mul(alphaPows[k++], v));
+    h = add(h, mul(s, leaf.invZ));
+  }
   return h;
+}
+
+/**
+ * v5: the public interpolants at a point x: for slot parity 0 and 1, the polynomial of degree < BLOCKS through the
+ * slots' leaves (resp. debtor values) on the leaf rows LEAF_SHIFT·LEAF_GEN^b, by Lagrange; and 1 / Z_leaf(x).
+ */
+export function leafInterpAt(air: Air, cols: bigint[][], x: bigint): { interp: bigint[]; invZ: bigint } {
+  const n = air.BLOCKS;
+  const u = mul(x, inv(air.LEAF_SHIFT));
+  const zl = sub(pow(u, BigInt(n)), 1n);
+  const roots: bigint[] = [];
+  for (let b = 0, w = 1n; b < n; b++, w = mul(w, air.LEAF_GEN)) roots.push(w);
+  const invs = batchInv(roots.map((w) => sub(u, w)));
+  const scale = mul(zl, inv(BigInt(n)));
+  const interp = cols.map(() => 0n);
+  for (let b = 0; b < n; b++) {
+    const l = mul(scale, mul(roots[b], invs[b]));
+    for (let c = 0; c < cols.length; c++) if (cols[c][b] !== 0n) interp[c] = add(interp[c], mul(cols[c][b], l));
+  }
+  return { interp, invZ: inv(zl) };
 }
 
 const powers = (x: bigint, n: number): bigint[] => {
@@ -323,9 +370,11 @@ export function prove(input: ProveInput, onStep: (s: string) => void = () => {},
   const { ROWS, WIDTH, TRACE_LEN } = air;
   if (input.nets.length !== air.MEMBERS || input.members.length !== air.MEMBERS) throw new RangeError(`${air.MEMBERS} member slots expected`);
   const rows = air.buildRows(input.obligations, input.salt);
+  const lv = air.leaves ? air.leavesOf(rows) : undefined;
   const pub: PublicInputs = {
     statementHash: input.statementHash, commitment: air.commitmentOf(rows, input.obligations.length), count: input.obligations.length,
     nets: input.nets, members: input.members, ...(input.domain ? { domain: input.domain } : {}),
+    ...(lv ? { leaves: lv.leaves, debtors: lv.debtors.map(Number) } : {}),
   };
   const ap = airPublic(pub, air);
   const tx = new Transcript(seedBytes(pub, params));
@@ -362,6 +411,14 @@ export function prove(input: ProveInput, onStep: (s: string) => void = () => {},
   const period = LDE / ROWS;
   const zPeriod = batchInv(Array.from({ length: period }, (_, i) => sub(pow(xs[i], BigInt(ROWS)), 1n)));
   const bInv = air.BOUNDARY_GROUP_ROWS.map((r) => batchInv(xs.map((x) => sub(x, pow(OMEGA_ROWS, BigInt(r))))));
+  // v5: the public interpolants on the LDE (degree < BLOCKS, from their values on the leaf rows) and 1 / Z_leaf, whose
+  // values repeat with period LDE / BLOCKS
+  let leafLde: bigint[][] = [], leafInvZ: bigint[] = [];
+  if (air.leaves) {
+    leafLde = air.leafColumns(ap).map((vals) => evaluateOnCoset(interpolateOnCoset(vals, air.LEAF_SHIFT), LDE, SHIFT));
+    const lp = LDE / air.BLOCKS, sInv = pow(inv(air.LEAF_SHIFT), BigInt(air.BLOCKS));
+    leafInvZ = batchInv(Array.from({ length: lp }, (_, i) => sub(mul(pow(xs[i], BigInt(air.BLOCKS)), sInv), 1n)));
+  }
   const hEvals = new Array<bigint>(LDE);
   for (let i = 0; i < LDE; i++) {
     const cur = lde.map((c) => c[i]);
@@ -369,7 +426,8 @@ export function prove(input: ProveInput, onStep: (s: string) => void = () => {},
     const pv = per.map((c) => c[i]);
     const tr = air.transitionConstraints(cur, nxt, pv, ap);
     const bd = air.boundaryConstraints(cur, ap);
-    hEvals[i] = compose(tr, bd, alphaPows, mul(sub(xs[i], LAST_ROW_POINT), zPeriod[i % period]), bInv.map((b) => b[i]));
+    const leaf = air.leaves ? { values: air.leafConstraints(cur, leafLde.map((c) => c[i])), invZ: leafInvZ[i % leafInvZ.length] } : undefined;
+    hEvals[i] = compose(tr, bd, alphaPows, mul(sub(xs[i], LAST_ROW_POINT), zPeriod[i % period]), bInv.map((b) => b[i]), leaf);
   }
   bInv.length = 0;
   let hCoeffs = interpolateOnCoset(hEvals, SHIFT);
@@ -504,6 +562,12 @@ export function verify(
   if (pub.count < 0 || pub.count > air.SLOTS || pub.commitment < 0n || pub.commitment >= P) return fail("public input range");
   if (pub.nets.some((n) => n >= 1n << 128n || n <= -(1n << 128n))) return fail("public input range");
   if (isV4(params) && (!pub.domain || pub.domain.verifier.length !== 20)) return fail("shape: a v4 proof is for one verifier (chain id and address)");
+  if (air.leaves) {
+    if (pub.leaves?.length !== air.SLOTS || pub.debtors?.length !== air.SLOTS) return fail("shape: v5 has a leaf and a debtor per slot");
+    if (pub.leaves.some((l) => l < 0n || l >= P) || pub.debtors.some((d) => !Number.isInteger(d) || d < 0 || d > air.MEMBERS)) return fail("public input range");
+    // canonical public inputs: an inactive slot (debtor 0) has leaf 0
+    if (pub.debtors.some((d, i) => d === 0 && pub.leaves![i] !== 0n)) return fail("public input range");
+  }
   const ap = airPublic(pub, air);
   const tx = new Transcript(seedBytes(pub, params));
   tx.absorb(proof.traceRoot);
@@ -522,8 +586,10 @@ export function verify(
   const bd = air.boundaryConstraints(proof.oodZ, ap);
   const bInv = air.BOUNDARY_GROUP_ROWS.map((r) => inv(sub(z, pow(OMEGA_ROWS, BigInt(r)))));
   const invTransitionZ = mul(sub(z, LAST_ROW_POINT), inv(sub(pow(z, BigInt(ROWS)), 1n))); // (z − ω^(R−1)) / (z^R − 1)
-  if (compose(tr, bd, alphaPows, invTransitionZ, bInv) !== proof.oodH) return fail("out-of-domain constraint check");
-  onStep({ step: "constraints", transition: tr.length, boundary: bd.reduce((n, g) => n + g.length, 0) });
+  const li = air.leaves ? leafInterpAt(air, air.leafColumns(ap), z) : undefined;
+  const leaf = li ? { values: air.leafConstraints(proof.oodZ, li.interp), invZ: li.invZ } : undefined;
+  if (compose(tr, bd, alphaPows, invTransitionZ, bInv, leaf) !== proof.oodH) return fail("out-of-domain constraint check");
+  onStep({ step: "constraints", transition: tr.length, boundary: bd.reduce((n, g) => n + g.length, 0) + (leaf?.values.length ?? 0) });
 
   const betas: bigint[] = [];
   for (const r of proof.friRoots) {

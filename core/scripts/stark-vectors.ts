@@ -8,14 +8,19 @@
 // stark-v2.json's) and stark-relabel-v3.json (H-1 on the full vector). --only=small|full|relabel writes one of them.
 // With --v4 (PARAMS_V4, NettingVerifierV4): the same three as stark-v4*.json / stark-relabel-v4.json, salted leaves and
 // distinct queries, bound to the test verifier at VECTOR_VERIFIER on Foundry's chain 31337.
-//   npx tsx scripts/stark-vectors.ts [--v1 | --v3 [--only=…] | --v4 [--only=…]]
+// With --v5 (PARAMS_V5, NettingVerifierV5): stark-v5.json (64 obligations) and stark-v5-small.json (8), whose obligations
+// are real v2 obligation bodies (zero signature bytes: the STARK does not read them), with every slot's leaf and debtor
+// public, bound to the test verifier at VECTOR_VERIFIER_V5 on chain 31337.
+//   npx tsx scripts/stark-vectors.ts [--v1 | --v3 [--only=…] | --v4 [--only=…] | --v5 [--only=…]]
 import { writeFileSync } from "node:fs";
 import { bytesToHex, encodeStatement, hexToBytes, paymentPlan, qorAddress, sha256, type Opening, type SignedObligation } from "../src/index.ts";
 import {
-  nettingCommitment, netproofMessage, proofWords, proveEpoch, verifyEpochProof, evmMember, securityOf, PARAMS_V1, PARAMS_V2, PARAMS_V3, PARAMS_V4, starkSalt,
+  nettingCommitment, netproofMessage, proofWords, proveEpoch, verifyEpochProof, evmMember, securityOf, PARAMS_V1, PARAMS_V2, PARAMS_V3, PARAMS_V4, PARAMS_V5, starkSalt,
+  memberSlots, obligationLeaf,
   prove, verify, airOfParams, type EpochProof,
 } from "../src/stark/netting-proof.ts";
-import { addr } from "../src/bytes.ts";
+import { addr, concat } from "../src/bytes.ts";
+import { obligationBody, SIG_LEN } from "../src/messages.ts";
 
 import { keccak_256 } from "@noble/hashes/sha3";
 import { privateKeyToAddress } from "viem/accounts";
@@ -55,13 +60,23 @@ const v3Obligations = Array.from({ length: 64 }, (_, i) => {
   return o(eight[d], eight[c], amount);
 });
 
-const v1 = process.argv.includes("--v1"), v4 = process.argv.includes("--v4"), v3 = v4 || process.argv.includes("--v3");
-const params = v1 ? PARAMS_V1 : v4 ? PARAMS_V4 : v3 ? PARAMS_V3 : PARAMS_V2;
-const tag = v4 ? "v4" : "v3";
+const v1 = process.argv.includes("--v1"), v5 = process.argv.includes("--v5"), v4 = v5 || process.argv.includes("--v4"), v3 = v4 || process.argv.includes("--v3");
+const params = v1 ? PARAMS_V1 : v5 ? PARAMS_V5 : v4 ? PARAMS_V4 : v3 ? PARAMS_V3 : PARAMS_V2;
+const tag = v5 ? "v5" : v4 ? "v4" : "v3";
 /** v4 vectors are for the verifier the Foundry tests place at this address (deployCodeTo) on chain 31337. */
-export const VECTOR_VERIFIER = "0x7e57000000000000000000000000000000000004";
+export const VECTOR_VERIFIER = v5 ? "0x7e57000000000000000000000000000000000005" : "0x7e57000000000000000000000000000000000004";
 const domain = v4 ? { chainId: 31337n, verifier: hexToBytes(VECTOR_VERIFIER.slice(2)) } : undefined;
 const epochKey = new Uint8Array(32).fill(9);
+/** v5: the same obligations as real v2 bodies (seq per debtor, a memo), with zero signature bytes. */
+const asV2 = (opening: Opening, list: SignedObligation[]): SignedObligation[] => {
+  const seq = new Map<string, bigint>();
+  return list.map((x, i) => {
+    const s = (seq.get(x.debtor) ?? 0n) + 1n;
+    seq.set(x.debtor, s);
+    const body = obligationBody({ chainId: opening.chainId, rollupId: opening.rollupId, epoch: opening.epoch, seq: s, debtor: x.debtor, creditor: x.creditor, amount: x.amount, memo: `vector ${i}` }, 2);
+    return { ...x, chainId: opening.chainId, rollupId: opening.rollupId, epoch: opening.epoch, seq: s, memo: `vector ${i}`, sig: new Uint8Array(SIG_LEN), bytes: concat(body, new Uint8Array(SIG_LEN)), version: 2 } as SignedObligation;
+  });
+};
 const imageId = hexToBytes("f11b9e32782afecc9ab4d1771d4f3a38a2123565f0ba06ad654201d6a2a84c6e"); // prover/IMAGE_ID
 const hex = (v: bigint) => "0x" + v.toString(16).padStart(64, "0");
 const netsOf = (obligations: SignedObligation[]) => {
@@ -86,6 +101,13 @@ function vector(file: string, opening: Opening, obligations: SignedObligation[])
   if (!ok.ok) throw new Error(`proof does not verify: ${ok.reason}`);
   if (nettingCommitment(opening, obligations, epochKey) !== ep.pub.commitment) throw new Error("commitment mismatch");
   const words = proofWords(ep.proof);
+  if (v5) {
+    // every proven leaf is the obligation's leaf as a debtor computes it (leaf.ts)
+    const slots = memberSlots(opening);
+    obligations.forEach((x, i) => {
+      if (obligationLeaf(x, x.bytes.subarray(0, x.bytes.length - SIG_LEN), { slots, epochKey }).leaf !== ep.pub.leaves![i]) throw new Error(`leaf ${i} differs`);
+    });
+  }
   const out = {
     note: "netting STARK vector (core/scripts/stark-vectors.ts); fictional members and amounts",
     params,
@@ -100,6 +122,7 @@ function vector(file: string, opening: Opening, obligations: SignedObligation[])
     commitment: hex(ep.pub.commitment),
     imageId: "0x" + bytesToHex(imageId),
     netproofMessage: "0x" + bytesToHex(netproofMessage(sha256(statementBytes), ep.pub.commitment, imageId)),
+    ...(v5 ? { epoch: Number(opening.epoch), leaves: ep.pub.leaves!.map(hex), debtors: ep.pub.debtors } : {}),
     proof: words.map(hex),
   };
   const path = new URL(`../../contracts/test/vectors/${file}`, import.meta.url).pathname;
@@ -141,7 +164,11 @@ function relabel(file: string, opening: Opening, obligations: SignedObligation[]
   console.log(`wrote ${relPath} (C unchanged, STARK verifies with relabelled members; ${air.SLOTS} slots)`);
 }
 
-if (v3) {
+if (v5) {
+  const only = process.argv.find((a) => a.startsWith("--only="))?.slice(7);
+  if (!only || only === "small") vector(`stark-v5-small.json`, v2Opening, asV2(v2Opening, v2Obligations));
+  if (!only || only === "full") vector(`stark-v5.json`, v3Opening, asV2(v3Opening, v3Obligations));
+} else if (v3) {
   const only = process.argv.find((a) => a.startsWith("--only="))?.slice(7);
   if (!only || only === "small") vector(`stark-${tag}-small.json`, v2Opening, v2Obligations);
   if (!only || only === "full") {

@@ -11,7 +11,7 @@ import { obligationsHash, nets, paymentPlan } from "./netting.ts";
 import { decodeProofCommitment, type ProofCommitment } from "./stark.ts";
 import { KIND, openEpochKeyPost, openSealedObligation, parseCosign2Body, parseCosign3Body, parseCosignBody, parseEpochKeyBody, parsePost, splitSigned } from "./posts.ts";
 import { cosign2Message, cosign3Message } from "./messages.ts";
-import { decodeNetproof, nettingCommitment } from "./stark/commitment.ts";
+import { decodeNetproof, memberSlots, nettingCommitment } from "./stark/commitment.ts";
 
 export interface InboxEntry {
   seq: bigint;
@@ -211,7 +211,15 @@ export async function replay(ctx: ReplayContext, entries: InboxEntry[]): Promise
           else if (seen.has(key)) status = "duplicate-seq";
           else {
             const dk = await pk(o.debtor);
-            if (!dk || !verifyObligation(o, dk)) status = "bad-signature";
+            // v2 (§3.2): the debtor signed the obligation's leaf, which needs the trading members and the epoch key
+            const ek = keys.find((k) => k.epoch === opened.epoch)?.key;
+            let ctx;
+            try {
+              ctx = o.version === 2 && v.opening && ek ? { slots: memberSlots(v.opening), epochKey: ek } : undefined;
+            } catch {
+              ctx = undefined;
+            }
+            if (!dk || !verifyObligation(o, dk, ctx)) status = "bad-signature";
           }
           if (status === "valid") {
             const gross = (grossOf.get(opened.epoch) ?? 0n) + o.amount;

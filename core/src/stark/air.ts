@@ -52,12 +52,20 @@ export interface AirPublic {
   valid: bigint[];
   /** Two-length commitment (v3) only: 1 if count ≤ 16 (C after 16 slots), else 0 (C after all slots). */
   small?: bigint;
+  /**
+   * v5 (leaves) only, per obligation slot: the slot's leaf L = hades(v, x, 0)[0] (0 for an inactive slot) and its debtor
+   * as member slot + 1 (0 for an inactive slot). Public: the verifier checks each debtor's ML-DSA-87 signature over L.
+   */
+  leaves?: bigint[];
+  debtors?: bigint[];
 }
 
 export interface SlotObligation {
   debtor: number; // member slot 0..M−1
   creditor: number;
   amount: bigint;
+  /** v5 (leaves): the private second input of the slot's leaf permutation (obligationLeafX in commitment.ts). */
+  leafX?: bigint;
 }
 
 export interface Cols {
@@ -73,6 +81,10 @@ export interface Cols {
   s: (j: number) => number;
   q: (j: number) => number;
   w: (j: number) => number;
+  /** v5 (leaves): slot x's leaf permutation state, its squares and cubes (lanes j = 0..2). */
+  ls: (x: number, j: number) => number;
+  lq: (x: number, j: number) => number;
+  lw: (x: number, j: number) => number;
 }
 
 export interface Air {
@@ -103,13 +115,25 @@ export interface Air {
   commitmentOf: (rows: bigint[][], count?: number) => bigint;
   periodicAt: (x: bigint) => bigint[];
   periodicOnCoset: (n: number, shift: bigint) => bigint[][];
+  /** v5: per-slot leaves, proven by a leaf permutation per slot and bound to public values on the leaf rows. */
+  leaves: boolean;
+  /** v5: number of leaf constraints (4), on the rows b·128 + ROUNDS (the coset LEAF_SHIFT·⟨LEAF_GEN⟩ of size BLOCKS). */
+  LEAF_COUNT: number;
+  LEAF_SHIFT: bigint;
+  LEAF_GEN: bigint;
+  /** v5: the 4 leaf constraints at a row, given the public interpolants [IL0, ID0, IL1, ID1] at that point. */
+  leafConstraints: (r: bigint[], interp: bigint[]) => bigint[];
+  /** v5: the public leaf/debtor values of slot x (0, 1) over the blocks: [leaves of x, debtors of x]. */
+  leafColumns: (pub: AirPublic) => bigint[][];
+  /** v5: the leaves and debtor values the trace proves (per slot, inactive = 0). */
+  leavesOf: (rows: bigint[][]) => { leaves: bigint[]; debtors: bigint[] };
 }
 
 const cache = new Map<string, Air>();
 
-/** The AIR for M member slots and S obligation slots (S even, a power of two, ≥ 16). */
-export function airOf(members: number, slots: number): Air {
-  const key = `${members}/${slots}`;
+/** The AIR for M member slots and S obligation slots (S even, a power of two, ≥ 16); `leaves`: v5's per-slot leaves. */
+export function airOf(members: number, slots: number, leaves = false): Air {
+  const key = `${members}/${slots}${leaves ? "/leaves" : ""}`;
   const hit = cache.get(key);
   if (hit) return hit;
   if (slots < SMALL_SLOTS || slots & (slots - 1)) throw new RangeError("slots: a power of two, at least 16");
@@ -134,8 +158,11 @@ export function airOf(members: number, slots: number): Air {
     s: (j) => base + M + 1 + j,
     q: (j) => base + M + 4 + j,
     w: (j) => base + M + 7 + j,
+    ls: (x, j) => base + M + 10 + 9 * x + j,
+    lq: (x, j) => base + M + 13 + 9 * x + j,
+    lw: (x, j) => base + M + 16 + 9 * x + j,
   };
-  const WIDTH = base + M + 10;
+  const WIDTH = base + M + 10 + (leaves ? 18 : 0);
   const COMMIT_ROW = (BLOCKS - 1) * BLOCK + ROUNDS;
   const twoLength = slots > SMALL_SLOTS;
   const SMALL_COMMIT_ROW = (SMALL_SLOTS / 2 - 1) * BLOCK + ROUNDS;
@@ -163,7 +190,12 @@ export function airOf(members: number, slots: number): Air {
   };
   const countStep = (r: bigint[]): bigint => mul(INV_BLOCK, add(slotActive(r, 0), slotActive(r, 1)));
 
-  const TRANSITION_COUNT = 2 * (2 * M + 4 + 8 + 2 * M + 1) + 15 + M + 1;
+  const TRANSITION_COUNT = 2 * (2 * M + 4 + 8 + 2 * M + 1) + 15 + M + 1 + (leaves ? 28 : 0);
+  const debtorValue = (r: bigint[], x: number): bigint => {
+    let e = 0n;
+    for (let m = 0; m < M; m++) e = add(e, mul(BigInt(m + 1), r[col.d(x, m)]));
+    return e;
+  };
 
   /** Transition constraints on (row, next row); all vanish on rows 0..ROWS−2 of a valid trace. */
   function transitionConstraints(c: bigint[], n: bigint[], per: bigint[], pub: AirPublic): bigint[] {
@@ -214,18 +246,38 @@ export function airOf(members: number, slots: number): Air {
     out.push(mul(per[PER.last], sub(n[col.s(2)], c[col.s(2)])));
     for (let m = 0; m < M; m++) out.push(sub(n[col.bal(m)], add(c[col.bal(m)], balanceStep(c, m))));
     out.push(sub(n[col.cnt], add(c[col.cnt], countStep(c))));
+    if (leaves) {
+      // v5: per slot, the leaf permutation hades(v, x, 0) on the block's round rows, held on its idle rows, and
+      // restarted at the next block's first row from that block's packed slot value (lane 1, the private x, is free)
+      for (let x = 0; x < 2; x++) {
+        const ly = [0, 1, 2].map((j) => add(c[col.ls(x, j)], per[PER.k0 + j]));
+        for (let j = 0; j < 3; j++) out.push(sub(c[col.lq(x, j)], mul(ly[j], ly[j])));
+        for (let j = 0; j < 3; j++) out.push(sub(c[col.lw(x, j)], mul(c[col.lq(x, j)], ly[j])));
+        const lu = [
+          add(mul(per[PER.rf], c[col.lw(x, 0)]), mul(per[PER.rp], ly[0])),
+          add(mul(per[PER.rf], c[col.lw(x, 1)]), mul(per[PER.rp], ly[1])),
+          mul(roundSel, c[col.lw(x, 2)]),
+        ];
+        const lm = mds(lu);
+        for (let j = 0; j < 3; j++) out.push(sub(mul(roundSel, n[col.ls(x, j)]), lm[j]));
+        for (let j = 0; j < 3; j++) out.push(mul(per[PER.idle], sub(n[col.ls(x, j)], c[col.ls(x, j)])));
+        out.push(mul(per[PER.last], sub(n[col.ls(x, 0)], slotPacked(n, x))));
+        out.push(mul(per[PER.last], n[col.ls(x, 2)]));
+      }
+    }
     return out;
   }
 
   // Boundary groups by row: [row 0], [COMMIT_ROW (1)], (v3: [SMALL_COMMIT_ROW (1)], [SMALL_END_ROW (1)]), [last row].
   const BOUNDARY_GROUP_ROWS = twoLength ? [0, COMMIT_ROW, SMALL_COMMIT_ROW, SMALL_END_ROW, ROWS - 1] : [0, COMMIT_ROW, ROWS - 1];
-  const BOUNDARY_COUNT = 3 + M + 1 + (twoLength ? 2 : 0) + M + 1;
+  const BOUNDARY_COUNT = 3 + M + 1 + (twoLength ? 2 : 0) + M + 1 + (leaves ? 4 : 0);
 
   /** Boundary constraints: per group of BOUNDARY_GROUP_ROWS, values that vanish at that real row of a valid trace. */
   function boundaryConstraints(r: bigint[], pub: AirPublic): bigint[][] {
     const first = [sub(r[col.s(0)], slotPacked(r, 0)), sub(r[col.s(1)], slotPacked(r, 1))];
     for (let m = 0; m < M; m++) first.push(r[col.bal(m)]);
     first.push(r[col.cnt]);
+    if (leaves) for (let x = 0; x < 2; x++) first.push(sub(r[col.ls(x, 0)], slotPacked(r, x)), r[col.ls(x, 2)]);
     const last: bigint[] = [];
     for (let m = 0; m < M; m++) last.push(sub(add(r[col.bal(m)], balanceStep(r, m)), pub.nets[m]));
     last.push(sub(add(r[col.cnt], countStep(r)), pub.count));
@@ -248,6 +300,7 @@ export function airOf(members: number, slots: number): Air {
     const bal = new Array<bigint>(M).fill(0n);
     let cnt = 0n;
     let s = [0n, 0n, salt];
+    let ls: bigint[][] = [];
     for (let b = 0; b < BLOCKS; b++) {
       const pair = [obligations[2 * b], obligations[2 * b + 1]];
       for (const o of pair) {
@@ -258,6 +311,7 @@ export function airOf(members: number, slots: number): Air {
       }
       const vs = pair.map((o) => (o ? packed(o.amount, o.debtor, o.creditor) : 0n));
       s = [add(s[0], vs[0]), add(s[1], vs[1]), s[2]];
+      ls = pair.map((o, x) => [vs[x], o?.leafX ?? 0n, 0n]);
       for (let r = 0; r < BLOCK; r++) {
         const row = rows[b * BLOCK + r];
         for (let x = 0; x < 2; x++) {
@@ -284,9 +338,22 @@ export function airOf(members: number, slots: number): Air {
           row[col.q(j)] = mul(yj, yj);
           row[col.w(j)] = mul(row[col.q(j)], yj);
         }
+        if (leaves) {
+          for (let x = 0; x < 2; x++) {
+            for (let j = 0; j < 3; j++) {
+              row[col.ls(x, j)] = ls[x][j];
+              const yj = add(ls[x][j], k[j]);
+              row[col.lq(x, j)] = mul(yj, yj);
+              row[col.lw(x, j)] = mul(row[col.lq(x, j)], yj);
+            }
+          }
+        }
         for (let m = 0; m < M; m++) bal[m] = add(bal[m], balanceStep(row, m));
         cnt = add(cnt, countStep(row));
-        if (r < ROUNDS) s = round(s, r);
+        if (r < ROUNDS) {
+          s = round(s, r);
+          if (leaves) ls = ls.map((l) => round(l, r));
+        }
       }
     }
     return rows;
@@ -327,11 +394,44 @@ export function airOf(members: number, slots: number): Air {
     });
   }
 
+  // ---- v5 leaves: the rows b·128 + ROUNDS form the coset LEAF_SHIFT·⟨LEAF_GEN⟩ (LEAF_GEN of order BLOCKS) ----
+  const OMEGA_R = rootOfUnity(LOG_ROWS);
+  const LEAF_SHIFT = pow(OMEGA_R, BigInt(ROUNDS));
+  const LEAF_GEN = pow(OMEGA_R, BigInt(BLOCK));
+  function leafConstraints(r: bigint[], interp: bigint[]): bigint[] {
+    const out: bigint[] = [];
+    for (let x = 0; x < 2; x++) {
+      out.push(mul(slotActive(r, x), sub(r[col.ls(x, 0)], interp[2 * x])));
+      out.push(sub(debtorValue(r, x), interp[2 * x + 1]));
+    }
+    return out;
+  }
+  function leafColumns(pub: AirPublic): bigint[][] {
+    if (!pub.leaves || !pub.debtors || pub.leaves.length !== slots || pub.debtors.length !== slots) throw new RangeError("v5: a leaf and a debtor per slot");
+    const out: bigint[][] = [];
+    for (let x = 0; x < 2; x++) {
+      out.push(Array.from({ length: BLOCKS }, (_, b) => pub.leaves![2 * b + x]));
+      out.push(Array.from({ length: BLOCKS }, (_, b) => pub.debtors![2 * b + x]));
+    }
+    return out;
+  }
+  function leavesOf(rows: bigint[][]): { leaves: bigint[]; debtors: bigint[] } {
+    const lv: bigint[] = [], db: bigint[] = [];
+    for (let i = 0; i < slots; i++) {
+      const row = rows[(i >> 1) * BLOCK + ROUNDS], x = i & 1;
+      const active = slotActive(row, x) !== 0n;
+      lv.push(active ? row[col.ls(x, 0)] : 0n);
+      db.push(debtorValue(row, x));
+    }
+    return { leaves: lv, debtors: db };
+  }
+
   const air: Air = {
     MEMBERS: M, SLOTS: slots, BLOCKS, ROWS, LOG_ROWS, LOG_TRACE, TRACE_LEN: 1 << LOG_TRACE, SLOT_WIDTH: SW, WIDTH,
     COMMIT_ROW, ...(twoLength ? { SMALL_COMMIT_ROW, SMALL_END_ROW } : {}), twoLength, col,
     TRANSITION_COUNT, BOUNDARY_COUNT, BOUNDARY_GROUP_ROWS, PERIODIC_EXP, packed,
     transitionConstraints, boundaryConstraints, buildRows, commitmentOf, periodicAt, periodicOnCoset,
+    leaves, LEAF_COUNT: leaves ? 4 : 0, LEAF_SHIFT, LEAF_GEN, leafConstraints, leafColumns, leavesOf,
   };
   cache.set(key, air);
   return air;
@@ -350,6 +450,8 @@ export const AIR_V2 = airOf(4, 16);
 export const MEMBERS_V3 = 8;
 export const SLOTS_V3 = 64;
 export const AIR_V3 = airOf(MEMBERS_V3, SLOTS_V3);
+/** v5 (NettingVerifierV5): v3's shape plus a leaf permutation per slot (78 columns), the leaves and debtors public. */
+export const AIR_V5 = airOf(MEMBERS_V3, SLOTS_V3, true);
 
 // v2's names, kept for the callers that predate the shapes.
 export const MEMBERS = AIR_V2.MEMBERS;

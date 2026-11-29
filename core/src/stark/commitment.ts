@@ -26,12 +26,12 @@ export function memberSlots(opening: Opening, max: number = AIR_V3.MEMBERS): str
   return parties;
 }
 
-export function slotObligations(slots: string[], obligations: Pick<SignedObligation, "debtor" | "creditor" | "amount">[], max: number = AIR_V3.SLOTS): SlotObligation[] {
+export function slotObligations(slots: string[], obligations: Pick<SignedObligation, "debtor" | "creditor" | "amount">[], max: number = AIR_V3.SLOTS, leafXs?: bigint[]): SlotObligation[] {
   if (obligations.length > max) throw new RangeError(`the netting proof covers at most ${max} obligations`);
-  return obligations.map((o) => {
+  return obligations.map((o, i) => {
     const debtor = slots.indexOf(o.debtor), creditor = slots.indexOf(o.creditor);
     if (debtor < 0 || creditor < 0) throw new Error("obligation party is not a trading member");
-    return { debtor, creditor, amount: o.amount };
+    return { debtor, creditor, amount: o.amount, ...(leafXs ? { leafX: leafXs[i] } : {}) };
   });
 }
 
