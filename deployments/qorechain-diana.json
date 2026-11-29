@@ -3,8 +3,8 @@
   "evmChainId": 9800,
   "rollupId": "setoff-1",
   "rollupCreatedHeight": 10915679,
-  "clearingCourt": "0x0c5cd829c6d65dbcf01bce0a826f085a10928e26",
-  "clearingCourtDeployTx": "0x423d4859b2d48a8c53f2a81bb9cb77bcfa5cc295511552a43584627e7a0f4cc7",
+  "clearingCourt": "0x815ccb6498c58b9ef67ea8bec1a542cd9ded1a37",
+  "clearingCourtDeployTx": "0x982a6d0e9957eb397b3ea6cfa68bab12ae69f5efe3060f3a502dc0237fce8026",
   "clearingCourtParams": {
     "disputeWindow": 4200,
     "withdrawalDelay": 4200,
@@ -12,7 +12,7 @@
     "watchtowers": 3,
     "quorum": 2,
     "firstEpoch": 13,
-    "version": "v6 (lock and claim require NettingVerifier.proven; v5's firstEpoch, one slash per epoch, per-payment locks, pinned keys)"
+    "version": "v7 (NettingVerifierV2: every member's cosign2 over C; v6's proof requirement and v5's rules)"
   },
   "retiredClearingCourt": {
     "address": "0x00aeb54b291ff49d92b920b798f7513521a8d847",
@@ -151,12 +151,79 @@
       "member-b": "0x88aa884fb92c1657a1355bab27a8fcacbe2374874115e6a5eb86c9592628dd28",
       "member-c": "0x274613d0d0831a3d0b9b914b9b37f0b27cfeeda0999a3dfda71b585c96bb9930"
     },
-    "note": "court v6: lock and claim revert (NettingNotProven) unless NettingVerifier.proven(sha256(statement)); v5 rules kept"
+    "note": "court v6: lock and claim revert (NettingNotProven) unless NettingVerifier.proven(sha256(statement)); v5 rules kept",
+    "lastEpoch": 28
   },
   "proofProbe": {
     "address": "0x3582b8de9ce389acc473266abbe631aba590f99f",
     "deployTx": "0x5d19ba44111053e12a10f34b73a4604e37abf82494b13d45511e5e8916d8a70b",
     "verifier": "0x49e3f5bddb228d510a94b7311426dc5302b9d4b1",
     "note": "calls NettingVerifier.proveStaged in try/catch and emits the revert selector (ProveRefused), so a refused proof's reason is recorded on chain"
-  }
+  },
+  "nettingVerifierV2": {
+    "address": "0xa1dda7ed9f0a4af7b1c42f59e11c0e082321b733",
+    "deployTx": "0x2a36bd10afdaeb3927931ba8811c75b2f012ebbeca63b24a9c86f2cefa94dc31",
+    "block": 10965030,
+    "gasUsed": "4690406",
+    "imageId": "0xf11b9e32782afecc9ab4d1771d4f3a38a2123565f0ba06ad654201d6a2a84c6e",
+    "court": "0x815ccb6498c58b9ef67ea8bec1a542cd9ded1a37",
+    "starkParams": {
+      "blowup": 8,
+      "friLayers": 7,
+      "queries": 80,
+      "grindingBits": 26,
+      "seedTag": "SETOFF/v2/stark-netting",
+      "paramDigest": true,
+      "version": 2,
+      "logTrace": 11
+    },
+    "security": {
+      "conjectured": 266,
+      "proven": 145.4,
+      "qromConjectured": 133,
+      "qromProven": 72.7,
+      "capped": {
+        "conjectured": 128,
+        "proven": 128,
+        "qromConjectured": 85,
+        "qromProven": 72.7
+      }
+    },
+    "note": "NettingVerifierV2: STARK with 80 queries and 26 bits (v2 seed with parameter digest), proofs staged as data contracts; requires the operator's statement signature and every listed member's ML-DSA-87 cosign2 over (court v7, H(statement), C, members, imageId)"
+  },
+  "clearingCourtV7": {
+    "address": "0x815ccb6498c58b9ef67ea8bec1a542cd9ded1a37",
+    "deployTx": "0x982a6d0e9957eb397b3ea6cfa68bab12ae69f5efe3060f3a502dc0237fce8026",
+    "block": 10965031,
+    "gasUsed": "3806951",
+    "firstEpoch": 29,
+    "watchtowers": [
+      "0xb90e430b5984d97b6f9695d365ae44a83982ab50",
+      "0xf9769fd36058bdde2694ff2abae5fde964519c90",
+      "0xdd9b4b26bc7fc3eccfe2dc5db8c3dee3a7488d16"
+    ],
+    "watchtowerRoles": [
+      "watchtower-3",
+      "watchtower-4",
+      "watchtower"
+    ],
+    "quorum": 2,
+    "nettingVerifier": "0xa1dda7ed9f0a4af7b1c42f59e11c0e082321b733",
+    "bondTx": "0x2b99174459378474214391c9cc455e3e57e11bdea6448674d6f27fedcea186ea",
+    "margins": {
+      "member-a": "0x58f7ae3d5b6cb1b87aa0631d7cc0829c1984b2f840bc94ba838f1ef234c3fbe3",
+      "member-b": "0xc6ae0494cbca112e3581224ccf5cadc78904aa5a963291ce7b9483875688246c",
+      "member-c": "0x4754b805a6af0c29eaa4b78620777f759b045d46dae334b5f854d7957894df20"
+    },
+    "note": "court v7: v6 with NettingVerifierV2 (immutable, must name this court with the same operator, chain and rollup); the debtor's co-signature is the cosign2 of the verifier's record, the v4 form is refused"
+  },
+  "proofProbeV2": {
+    "address": "0x7ebb1a18c9af5a2b34c7a21a55d75041ce8089f6",
+    "deployTx": "0xf8eef9d2d9210a0af8b33420f4c5eb26027d5a0f83647bd01b5e77c8ce05506b",
+    "block": 10965032,
+    "gasUsed": "1000000",
+    "verifier": "0xa1dda7ed9f0a4af7b1c42f59e11c0e082321b733",
+    "note": "ProofProbeV2: records why NettingVerifierV2 refused a proof (ProveRefused with the selector) in a successful transaction"
+  },
+  "relayerWindowNote": "the EVM window allows at most 16 targets: every contract of this file except retiredClearingCourt (court v1, retired, never called)"
 }
