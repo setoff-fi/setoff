@@ -1,7 +1,7 @@
 // Proves an epoch's netting with the zero-knowledge STARK (docs/PROTOCOL.md §3.13) and verifies it on chain:
 //   npm run stark:onchain -- <epoch>            prove, stage the proof, NettingVerifier.proveStaged
 //   npm run stark:onchain -- <epoch> --dry      prove and verify locally only
-//   … --tamper   also stage the proof with one word flipped and send proveStaged, which must revert
+//   … --tamper   FIRST stage the proof with one word flipped through ProofProbe; the probe must record InvalidProof
 //   … --gate     also lock payment 0 through NettingGate (proven) and try the previous epoch (unproven: reverts)
 //   … --refuse-first  first send court v6 `lock` for payment 0 before the proof exists (must revert NettingNotProven)
 // The operator reads the epoch (it holds every epoch key), signs "SETOFF/v1/netproof" | H(statement) | C with its
@@ -10,7 +10,7 @@
 // the transactions.
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
-import { createPublicClient, createWalletClient, defineChain, http, type Hex } from "viem";
+import { createPublicClient, createWalletClient, decodeEventLog, defineChain, http, toFunctionSelector, type Hex } from "viem";
 import { privateKeyToAccount } from "viem/accounts";
 import { deriveNativeAccount, derivePqcCanonical } from "@qorechain/sdk";
 import { bytesToHex, concat, hexToBytes, sha256, sign } from "@setoff/core";
@@ -21,6 +21,7 @@ import {
 import { nettingVerifierAbi } from "./abi/NettingVerifier.ts";
 import { nettingGateAbi } from "./abi/NettingGate.ts";
 import { clearingCourtAbi } from "./abi/ClearingCourt.ts";
+import { proofProbeAbi } from "./abi/ProofProbe.ts";
 import { replayAs } from "./epoch.ts";
 import { EVM_RPC, relayerAccount } from "./evm.ts";
 import { roleSeed } from "./keys.ts";
@@ -154,6 +155,32 @@ if (!dry) {
     // The refusal is evidence, not a step of the proof: the proof still goes on chain.
     log(`  ! refusal before the proof not recorded: ${(e as Error).message.slice(0, 200)}`);
   }
+  if (process.argv.includes("--tamper")) {
+    // FIRST, while the statement is not proven yet: the same proof with one trace value of the first query flipped,
+    // staged through ProofProbe, which calls proveStaged in try/catch and emits the revert selector. Only InvalidProof
+    // (the STARK itself refused it) counts; any other reason (AlreadyProven, a signature, the plan) fails loudly.
+    if (!dep.proofProbe?.address) throw new Error("no ProofProbe in deployments (tsx src/deploy-proof-probe.ts)");
+    const probe = dep.proofProbe.address as Hex;
+    const bad = words.slice();
+    bad[TAMPERED_WORD] ^= 1n;
+    const badId = hx(sha256(concat(new TextEncoder().encode("tampered"), statementHash)));
+    const already = Number((await pub.readContract({ address: probe, abi: proofProbeAbi, functionName: "stagedLength", args: [acc.evm as Hex, badId] })) as bigint);
+    const badStages = [];
+    for (let i = already; i < bad.length; i += CHUNK) {
+      const chunk = bad.slice(i, i + CHUNK);
+      const s1 = await send(probe, [badId, chunk], "stage", proofProbeAbi, stageGas(chunk.length) + 100_000n);
+      log(`  staged tampered words ${i}..${Math.min(i + CHUNK, bad.length)} ${s1.tx} (gas ${s1.gasUsed})`);
+      badStages.push(s1);
+    }
+    const t = await send(probe, proveArgs(badId), "probe", proofProbeAbi, PROVE_GAS);
+    const rc = await pub.getTransactionReceipt({ hash: t.tx });
+    const refused = rc.logs.map((l) => { try { return decodeEventLog({ abi: proofProbeAbi, data: l.data, topics: l.topics }); } catch { return undefined; } })
+      .find((d) => d?.eventName === "ProveRefused") as { args: { selector: Hex } } | undefined;
+    const invalidProof = toFunctionSelector("InvalidProof()");
+    if (refused?.args.selector !== invalidProof) throw new Error(`tampered proof: expected ProveRefused(InvalidProof ${invalidProof}), got ${refused ? refused.args.selector : "no refusal"} (${t.tx})`);
+    log(`tampered proof (word ${TAMPERED_WORD} flipped), statement not yet proven: refused with InvalidProof ${t.tx} gas ${t.gasUsed}`);
+    out.tampered = { word: TAMPERED_WORD, what: "trace value of column 12 at the first query", probe, id: badId, stageTxs: badStages, ...t, refusedWith: "InvalidProof", selector: invalidProof, beforeHonestProof: true };
+  }
   const stages = await stageAll(id, words);
   const p = await send(address, proveArgs(id), "proveStaged", abi, PROVE_GAS);
   log(`NettingVerifier.proveStaged ${p.tx} block ${p.block} gas ${p.gasUsed}`);
@@ -163,17 +190,6 @@ if (!dry) {
     verifier: address, imageId: hx(imageId), stageTxs: stages, verifyTx: p.tx, verifyBlock: p.block, verifyGas: p.gasUsed,
     operatorSignatureSha256: hx(sha256(opSig)),
   });
-
-  if (process.argv.includes("--tamper")) {
-    // The same proof with one trace value of the first query flipped, staged under its own id: the call must revert.
-    const bad = words.slice();
-    bad[TAMPERED_WORD] ^= 1n;
-    const badId = hx(sha256(concat(new TextEncoder().encode("tampered"), statementHash)));
-    const badStages = await stageAll(badId, bad);
-    const t = await expectRevert(address, proveArgs(badId), "proveStaged", abi, PROVE_GAS);
-    log(`tampered proof (word ${TAMPERED_WORD} flipped): proveStaged reverted ${t.tx} gas ${t.gasUsed}`);
-    out.tampered = { word: TAMPERED_WORD, what: "trace value of column 12 at the first query", id: badId, stageTxs: badStages, ...t };
-  }
 
   if (process.argv.includes("--gate")) {
     if (!dep.nettingGate?.address) throw new Error("no NettingGate in deployments");
