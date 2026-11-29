@@ -802,7 +802,10 @@ def check_onchain(record, tampered=False, signature=True):
     params = params_for(verifier=verifier)
     pub = pub_of(call["statement"], call["members"], call["nets"], call["commitment"])
     sig = None
-    seconds = verify_all(call["statement"], pub, words, params, scope)
+    try:
+        seconds = verify_all(call["statement"], pub, words, params, scope)
+    except Reject as e:
+        raise Reject(f"{e}; on chain: {chain_verdict}, block {block}") from None
     if signature:
         sig = check_operator_signature(verifier, call)
     return {"words": words, "verifier": verifier, "chainVerdict": chain_verdict, "block": block, "params": params,
