@@ -128,7 +128,9 @@ if (CHECK) {
     process.exit(1);
   }
   for (const k of Object.keys(repo) as (keyof typeof repo)[]) {
-    if (JSON.stringify(repo[k]) !== JSON.stringify(saved.repo[k])) problems.push(`${k}: repo now ${JSON.stringify(repo[k])}, docs/numbers.json has ${JSON.stringify(saved.repo[k])}`);
+    // Compare the counts only: when they were measured (height, time) is not a drift.
+    const strip = (v: unknown) => JSON.stringify(v, (key, val) => (key === "height" || key === "at" ? undefined : val));
+    if (strip(repo[k]) !== strip(saved.repo[k])) problems.push(`${k}: repo now ${JSON.stringify(repo[k])}, docs/numbers.json has ${JSON.stringify(saved.repo[k])}`);
   }
 }
 if (repo.claims.total !== repo.claims.checked) problems.push(`PROOF.md checks ${repo.claims.checked} claims, evidence/claims.json has ${repo.claims.total}: run \`npm run proof\``);
