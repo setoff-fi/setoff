@@ -1,5 +1,6 @@
-// Enrolls extra trading members (member-d, member-e) for epochs past four trading members (NettingVerifierV3/V4 cover
-// up to 8): each gets its OWN seed (~/.config/setoff/<role>.mnemonic, mode 600, created here and never printed), a
+// Enrolls trading members with their OWN seeds: member-d, member-e (epochs past four trading members), member-f (the
+// key-rotation member), and since court v10 member-a, member-b and member-c, which until then derived from the
+// operator's shared testnet seed (a role with its own seed file derives from it at index 0: new addresses). Each gets its OWN seed (~/.config/setoff/<role>.mnemonic, mode 600, created here and never printed), a
 // minimal L1 balance from the operator, its ML-DSA-87 key registered (connectRole), its ML-KEM-1024 key in the KEM
 // registry, a seal card (hybrid X25519), and a margin in the live court through the relayer. Idempotent.
 //   tsx src/enroll.ts member-d member-e        (between clearing cycles: operator and relayer transactions)
@@ -13,7 +14,7 @@ import { log } from "./util.ts";
 
 if (existsSync(`${homedir()}/.config/setoff/cycle.lock`) && readFileSync(`${homedir()}/.config/setoff/cycle.lock`, "utf8").trim() !== process.env.SETOFF_LOCK_OWNER) throw new Error("a clearing cycle is running (cycle.lock): enroll after it");
 const roles = process.argv.slice(2) as Role[];
-if (!roles.length || roles.some((r) => !/^member-[d-h]$/.test(r))) throw new Error("usage: enroll.ts member-d [member-e …]");
+if (!roles.length || roles.some((r) => !/^member-[a-h]$/.test(r))) throw new Error("usage: enroll.ts member-d [member-e …]");
 const L1_QOR = Number(process.env.L1_QOR ?? 25);
 const MARGIN_QOR = process.env.MARGIN_QOR ?? "20";
 

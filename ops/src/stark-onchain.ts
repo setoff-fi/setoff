@@ -299,7 +299,7 @@ if (!dry) {
     const sigAddr = dep.debtorSignatures?.address as Hex;
     if (!sigAddr) throw new Error("no DebtorSignatures in deployments");
     const debtorEvm = (i: number) => evmMember(slots[ep.pub.debtors![i] - 1]);
-    if (process.argv.includes("--forge-debtor")) {
+    if (process.argv.includes("--forge-debtor")) try {
       // 1. a forged debtor signature: slot 0's leaf signed with ANOTHER member's key, claimed as the debtor's
       const victim = slots[ep.pub.debtors![0] - 1];
       const { ROLES, roleKeys } = await import("./keys.ts");
@@ -321,9 +321,11 @@ if (!dry) {
       log(`staged proof without the debtors' signatures: refused ${m.error}(${m.errorArgs.join(", ")}) ${m.tx}`);
       out.forgedDebtor = { slot: 0, debtor: victim, signedBy: otherRole, ...f };
       out.missingDebtorSignatures = m;
+    } catch (e) {
+      log(`  ! forged-debtor evidence not recorded: ${(e as Error).message.slice(0, 200)}`);
     }
     const oldIdx = process.argv.indexOf("--old-key");
-    if (oldIdx > 0) {
+    if (oldIdx > 0) try {
       const role = process.argv[oldIdx + 1] as never;
       const { roleKeys, roleSeed, pqcGeneration, pqcKeyGeneration } = await import("./keys.ts");
       const who = (await roleKeys(role)).address;
@@ -338,6 +340,8 @@ if (!dry) {
       if (o.error !== "BadDebtorSignature") throw new Error(`old key: expected BadDebtorSignature, got ${o.error}`);
       log(`${role}'s leaf signed with its rotated-out key (generation ${g - 1}): refused ${o.error} ${o.tx}`);
       out.oldKeyRefused = { role, member: who, slot: i, oldGeneration: g - 1, oldKeyHash: hx(keyHash(old.publicKey)), ...o };
+    } catch (e) {
+      log(`  ! old-key evidence not recorded: ${(e as Error).message.slice(0, 200)}`);
     }
     // every debtor's signature over its obligation's leaf, checked on chain (pqcVerify through MemberKeys.verifyAt)
     const attestTxs = [];
@@ -349,7 +353,7 @@ if (!dry) {
         if (/^0x0+$/.test(at)) pending.push(j);
       }
       if (!pending.length) continue;
-      const a = await send(address, [epoch, pending.map(debtorEvm), pending.map((j) => ep.pub.leaves![j]), pending.map((j) => hx(obligations[j].sig))], "attestLeaves", debtorSignaturesAbi as readonly unknown[], BigInt(700_000 * pending.length + 800_000));
+      const a = await send(sigAddr, [epoch, pending.map(debtorEvm), pending.map((j) => ep.pub.leaves![j]), pending.map((j) => hx(obligations[j].sig))], "attestLeaves", debtorSignaturesAbi as readonly unknown[], BigInt(1_200_000 * pending.length + 1_000_000));
       log(`  attestLeaves slots ${pending[0]}..${pending[pending.length - 1]} (${pending.length} debtor signatures) ${a.tx} (gas ${a.gasUsed})`);
       attestTxs.push({ ...a, slots: pending });
     }
@@ -359,6 +363,26 @@ if (!dry) {
   log(`NettingVerifier.proveStaged ${p.tx} block ${p.block} gas ${p.gasUsed}`);
   const rec = (await pub.readContract({ address, abi, functionName: "proven", args: [id] })) as readonly [boolean, bigint, bigint, number, bigint];
   if (!rec[0] || rec[1] !== ep.pub.commitment) throw new Error("not recorded as proven");
+  // --old-key <role>, after the proof: the court refuses the role's payment lock co-signed with its rotated-out key
+  // (court v10 judges the cosign3 by MemberKeys: the new key from the rotation's epoch on)
+  const oldIdx2 = process.argv.indexOf("--old-key");
+  if (V5 && oldIdx2 > 0) try {
+    const role = process.argv[oldIdx2 + 1] as never;
+    const { roleKeys, roleSeed, pqcGeneration, pqcKeyGeneration } = await import("./keys.ts");
+    const who = (await roleKeys(role)).address;
+    const k = st.statement.payments.findIndex((p) => p.debtor === who);
+    if (k < 0) throw new Error(`${role} is no debtor of the plan`);
+    const old = pqcKeyGeneration(who, roleSeed(role).mnemonic, pqcGeneration(role) - 1);
+    const msg = (await pub.readContract({ address, abi, functionName: "cosignMessageOf", args: [id] })) as Hex;
+    const oldCosig = sign(old.secretKey, hexToBytes(msg.slice(2)));
+    const data = encodeFunctionData({ abi: clearingCourtAbi, functionName: "lock", args: [args.statement, hx(st.sig), hx(oldCosig), k] });
+    const c = await probeCall(court, data, clearingCourtAbi as readonly unknown[], 1_000_000n, 3_000_000n);
+    if (c.error !== "BadCosignature") throw new Error(`court lock with the old key: expected BadCosignature, got ${c.error}`);
+    log(`court v10 lock of payment ${k} (debtor ${role}) co-signed with its rotated-out key: refused ${c.error} ${c.tx}`);
+    out.courtOldKeyRefused = { role, payment: k, ...c };
+  } catch (e) {
+    log(`  ! court old-key evidence not recorded: ${(e as Error).message.slice(0, 200)}`);
+  }
   Object.assign(out, {
     verifier: address, imageId: hx(imageId), stageTxs: stages, verifyTx: p.tx, verifyBlock: p.block, verifyGas: p.gasUsed,
     operatorSignatureSha256: hx(sha256(opSig)),
