@@ -159,6 +159,33 @@ contract NettingVerifierTest is Base {
         assertTrue(accepted);
     }
 
+    // ------------------------------------------------------------ a malicious prover
+
+    /// test/vectors/stark-malicious.json (core/scripts/stark-malicious-vector.ts): the public nets move 1 uqor, the
+    /// trace (from the real obligations) violates the final-sum rule only, and the prover committed to the low-degree
+    /// part of the composition, so roots, openings, FRI and the proof of work are all consistent. The statement's plan
+    /// matches the forged nets and the operator signs, so only the STARK can refuse it: InvalidProof.
+    function test_rejectsAMaliciousProverWithAConsistentlyCommittedBadTrace() public {
+        string memory json = vm.readFile("test/vectors/stark-malicious.json");
+        bytes memory st = vm.parseJsonBytes(json, ".statement");
+        bytes32 h = vm.parseJsonBytes32(json, ".statementHash");
+        address[] memory ms = vm.parseJsonAddressArray(json, ".members");
+        int256[] memory ns = vm.parseJsonIntArray(json, ".nets");
+        address[4] memory m;
+        int256[4] memory n;
+        for (uint256 i = 0; i < 4; i++) {
+            m[i] = ms[i];
+            n[i] = ns[i];
+        }
+        uint256 c = vm.parseJsonUint(json, ".commitment");
+        uint256[] memory pr = vm.parseJsonUintArray(json, ".proof");
+        assertEq(pr.length, NettingStark.PROOF_WORDS);
+        assertFalse(nv.verifyStark(h, c, vm.parseJsonUint(json, ".count"), n, m, pr));
+        bytes memory sig = sign(operator, nv.netproofMessage(h, c));
+        vm.expectRevert(NettingVerifier.InvalidProof.selector);
+        nv.prove(st, m, n, c, sig, pr);
+    }
+
     // ------------------------------------------------------------ tampered proofs
 
     function tampered(uint256 i, uint256 delta) internal view returns (uint256[] memory pr) {
