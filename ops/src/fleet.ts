@@ -366,7 +366,13 @@ async function watch() {
   // Preload every inbox, then scan each rollup's batches still in their challenge window, then repeat the scan and
   // pick up new rollups every 10 minutes.
   void (async () => {
-    for (const c of first) await preload(c);
+    // Smallest inboxes first: a rollup of a few hundred entries is ready in a second, the 26,000-entry one last.
+    const heads = new Map<string, number>();
+    for (const c of first) {
+      heads.set(c.id, Number((await rdk.rest.getInbox(c.id).catch(() => undefined))?.headSequence ?? 0));
+      await sleep(500);
+    }
+    for (const c of [...first].sort((x, y) => heads.get(x.id)! - heads.get(y.id)!)) await preload(c);
     for (;;) {
       await scanWindows(caches, vms, async (rollupId, index, proof) => {
         const t = await keyB.signChallenge(rollupId, index, proof, HIGH_GAS_PRICE);
