@@ -12,12 +12,12 @@ that a confidential epoch's plan nets its committed obligations, without reveali
 
 ## 0. In 30 seconds
 
-Open [`0x79af99f6…1016`](https://explore.qore.network/tx/0x79af99f63c2542a2cc9ec86ad1b98b4a1fdeb88926025250669d07cd86471016):
+Open [`0x79af99f6…1016`](evidence/stark-onchain.md):
 `NettingVerifier.proveStaged` verified the STARK of confidential epoch 19's netting (8 obligations, 18.0M gas) and
 emitted `NettingProven`. The same proof with one word changed reverted
-([`0x140d3051…3de1`](https://explore.qore.network/tx/0x140d30511c7c2c803e356ce4839488488a6f15c0a8c9f6a6076bbada32e73de1)),
+([`0x140d3051…3de1`](evidence/stark-onchain.md)),
 and `NettingGate` refused to lock margin for unproven epoch 18
-([`0x5e049813…cac3`](https://explore.qore.network/tx/0x5e049813b2b6cc86266be50e759681f380c10894b4961307c38298928484cac3),
+([`0x5e049813…cac3`](evidence/stark-onchain.md),
 `NettingNotProven`). With no key, `cd ops && npm run proof:check` re-reads them (claims C59–C61). A member holding the
 epoch key recomputes the commitment the proof was checked against with `npm run stark:check` (it needs that member's
 seed). Details and what the proof does not cover: [`evidence/stark-onchain.md`](evidence/stark-onchain.md),

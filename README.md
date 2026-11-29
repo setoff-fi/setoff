@@ -1,10 +1,10 @@
 <p align="center">
-  <img src="docs/img/cover.png" alt="Setoff: payment firms owe each other all day. Only the difference settles." width="100%">
+  <img src="docs/img/cover.png" alt="Setoff, the confidential STARK rollup on QoreChain: nobody sees the obligations, anyone can verify the netting." width="100%">
 </p>
 
 <p align="center">
   <b>Setoff — the confidential STARK rollup on QoreChain.</b> Nobody sees the obligations. Anyone can verify the netting.<br>
-  <sub>Netting proven on chain by a post-quantum STARK: confidential epoch 19, <a href="https://explore.qore.network/tx/0x79af99f63c2542a2cc9ec86ad1b98b4a1fdeb88926025250669d07cd86471016"><code>0x79af99f6…1016</code></a>, verified by <code>NettingVerifier</code> on QoreChain's EVM (chain 9800)</sub>
+  <sub>Netting proven on chain by a post-quantum STARK: confidential epoch 19, <a href="evidence/stark-onchain.md"><code>0x79af99f6…1016</code></a>, verified by <code>NettingVerifier</code> on QoreChain's EVM (chain 9800)</sub>
 </p>
 
 <p align="center">

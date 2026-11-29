@@ -5,7 +5,7 @@ the zero-knowledge STARK of confidential epoch 19's netting was verified by `Net
 `0x79af99f63c2542a2cc9ec86ad1b98b4a1fdeb88926025250669d07cd86471016` ([evidence](evidence/stark-onchain.md)).
 
 Everything ran on `qorechain-diana`. Native transactions: `https://api-testnet.qore.host/cosmos/tx/v1beta1/txs/<hash>`
-or `https://explore.qore.network/tx/<hash>` (switch to testnet). EVM: `https://explore.qore.network/tx/0x…`.
+or `https://explore.qore.network/tx/<hash>` (switch to testnet). EVM: `cast receipt <0x hash> --rpc-url https://evm-testnet.qore.host` (or `eth_getTransactionReceipt` on that JSON-RPC).
 
 Re-check it yourself without any key: `cd ops && npm run verify`. Every claim is also numbered in
 [`PROOF.md`](PROOF.md) (from [`evidence/claims.json`](evidence/claims.json)) and re-read from the chain by
