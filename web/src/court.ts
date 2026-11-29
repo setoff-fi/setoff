@@ -1,13 +1,14 @@
 // Reads the ClearingCourts on the EVM lane (chain 9800) through the app's transport (proxy, snapshot or direct).
-// v6 is the live court (epochs from 25, lock and claim only for netting-proven statements); v5, v4, v3 and v2 keep the
-// history of epochs 1–24 (see deployments/qorechain-diana.json).
+// v7 is the live court (epochs from 29: lock and claim only for statements whose netting STARK NettingVerifierV2 verified
+// with every member's ML-DSA-87 co-signature over the commitment); v6, v5, v4, v3 and v2 keep the history of epochs 1–28
+// (see deployments/qorechain-diana.json).
 import { createPublicClient, custom, type Address, type Hex } from "viem";
 import { evmAddress } from "@setoff/core";
 import { clearingCourtAbi } from "./courtAbi.ts";
 import { claimsFrom, qorOf, slashesFrom, type ClaimRow, type CourtLog, type Slash } from "./courtModel.ts";
 import { evmRpc } from "./net.ts";
 
-export type CourtVersion = "v6" | "v5" | "v4" | "v3" | "v2";
+export type CourtVersion = "v7" | "v6" | "v5" | "v4" | "v3" | "v2";
 
 export interface CourtInfo {
   version: CourtVersion;
@@ -20,8 +21,12 @@ export interface CourtInfo {
 
 export const COURTS: CourtInfo[] = [
   {
-    version: "v6", address: "0x0c5cd829c6d65dbcf01bce0a826f085a10928e26", fromBlock: 10_959_355n, live: true,
-    summary: "Settles epochs from 25: lock and claim are refused (NettingNotProven) unless NettingVerifier verified the epoch's netting STARK on chain; watchtowers 3, 4 and 1 with a quorum of two (3 and 4 have their own seeds); every v5 rule kept.",
+    version: "v7", address: "0x815ccb6498c58b9ef67ea8bec1a542cd9ded1a37", fromBlock: 10_965_031n, live: true,
+    summary: "Settles epochs from 29: lock and claim are refused (NettingNotProven) unless NettingVerifierV2 verified the epoch's netting STARK on chain together with the operator's and every member's ML-DSA-87 co-signature over the commitment and the ordered member list; watchtowers 3, 4 and 1 with a quorum of two; every v6 rule kept.",
+  },
+  {
+    version: "v6", address: "0x0c5cd829c6d65dbcf01bce0a826f085a10928e26", fromBlock: 10_959_355n, live: false,
+    summary: "Settled epochs 25–28: lock and claim are refused (NettingNotProven) unless NettingVerifier verified the epoch's netting STARK on chain; watchtowers 3, 4 and 1 with a quorum of two (3 and 4 have their own seeds); every v5 rule kept.",
   },
   {
     version: "v5", address: "0x9f4ab698bc49af261aec930a070ab687a6d5d535", fromBlock: 10_927_535n, live: false,
@@ -125,7 +130,7 @@ const ZERO_HASH = `0x${"0".repeat(64)}`;
 export async function readCourt(info: CourtInfo = COURTS[0], nowSec = Math.floor(Date.now() / 1000)): Promise<CourtState> {
   const read = <T,>(functionName: string, args: readonly unknown[] = []) =>
     evmClient.readContract({ address: info.address, abi: clearingCourtAbi, functionName: functionName as never, args: args as never }) as Promise<T>;
-  const v5 = info.version === "v5" || info.version === "v6"; // v5 reads exist in v6 too
+  const v5 = info.version === "v5" || info.version === "v6" || info.version === "v7"; // v5 reads exist in v6 and v7 too
   const v4 = info.version === "v4" || v5; // v4 reads exist in v5 too
   const [operator, disputeWindow, withdrawalDelay, bondWei, totalMarginWei] = await Promise.all([
     read<string>("operator"), read<bigint>("disputeWindow"), read<bigint>("withdrawalDelay"), read<bigint>("bond"), read<bigint>("totalMargin"),

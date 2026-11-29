@@ -24,10 +24,11 @@ export const WATCHTOWER = "qor1mkd5kf4u0lp7enlzm3wm3s77uwn53rgkzwe9lv";
 /** Watchtower 3 has its own seed (not derived from the shared testnet seed); a member of every epoch from cycle 10. */
 export const WATCHTOWER_3 = "qor1hy8yxz6esnvhkmukjhfkttjy4quc926sqyeldr";
 export const WATCHTOWERS = [WATCHTOWER, "qor1m6cfrk2uvqdayyndaqdquzp80wp8vnmlxx0lhj", WATCHTOWER_3, "qor1l9mfl5mqtz7auf55lu4t4e0aa9j9r8yszyw86h"];
-/** The ClearingCourt co-signatures name (deployments/qorechain-diana.json `clearingCourt`, v6 from epoch 25). */
-export const COSIGN_COURT = "0x0c5cd829c6d65dbcf01bce0a826f085a10928e26";
+/** The ClearingCourt co-signatures name (deployments/qorechain-diana.json `clearingCourt`, v7 from epoch 29). */
+export const COSIGN_COURT = "0x815ccb6498c58b9ef67ea8bec1a542cd9ded1a37";
 /** Earlier courts whose co-signatures are still read (`clearingCourtV5`, `V4`, `V3`, `V2`). */
 export const EARLIER_COURTS = [
+  "0x0c5cd829c6d65dbcf01bce0a826f085a10928e26",
   "0x9f4ab698bc49af261aec930a070ab687a6d5d535",
   "0xCed7212d62f89582f2C13C8cc0c0C8c0EB19a5Ab",
   "0x1b7aad7641a6417006fb50d74eddaf2978726bc1",
