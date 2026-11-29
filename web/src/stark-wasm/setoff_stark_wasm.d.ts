@@ -4,23 +4,35 @@
 export function imageId(): string;
 
 /**
+ * Every image ID this verifier accepts, the pinned one first.
+ */
+export function imageIds(): string[];
+
+/**
  * SHA-256 of the receipt bytes (the bundle's `receiptSha256`).
  */
 export function receiptSha256(receipt: Uint8Array | number[]): string;
 
 /**
- * Verifies `receipt` (bincode bytes, as in the bundle's `receipt` field once base64-decoded). Returns the journal as
- * hex; throws if the receipt is not a valid succinct STARK receipt of the pinned image.
+ * Verifies `receipt` (bincode bytes, as in the bundle's `receipt` field once base64-decoded) for the pinned image.
+ * Returns the journal as hex; throws if the receipt is not a valid succinct STARK receipt of that image.
  */
 export function verify(receipt: Uint8Array | number[]): string;
+
+/**
+ * The same for the image a bundle names, which must be one of `imageIds()`.
+ */
+export function verifyImage(receipt: Uint8Array | number[], image_id: string): string;
 
 export type InitInput = RequestInfo | URL | Response | BufferSource | WebAssembly.Module;
 
 export interface InitOutput {
     readonly memory: WebAssembly.Memory;
     readonly imageId: () => [number, number];
+    readonly imageIds: () => [number, number];
     readonly receiptSha256: (a: number, b: number) => [number, number];
     readonly verify: (a: number, b: number) => [number, number, number, number];
+    readonly verifyImage: (a: number, b: number, c: number, d: number) => [number, number, number, number];
     readonly sys_verify_integrity: (a: number, b: number) => void;
     readonly sys_verify_integrity2: (a: number, b: number) => void;
     readonly sys_cycle_count: () => bigint;
@@ -67,7 +79,9 @@ export interface InitOutput {
     readonly syscall_5_nr: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number) => void;
     readonly __wbindgen_externrefs: WebAssembly.Table;
     readonly __wbindgen_free: (a: number, b: number, c: number) => void;
+    readonly __externref_drop_slice: (a: number, b: number) => void;
     readonly __wbindgen_malloc: (a: number, b: number) => number;
+    readonly __wbindgen_realloc: (a: number, b: number, c: number, d: number) => number;
     readonly __externref_table_dealloc: (a: number) => void;
     readonly __wbindgen_start: () => void;
 }

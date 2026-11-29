@@ -24,7 +24,9 @@ export interface BrowserStarkVerdict {
   valid: boolean;
 }
 
-type Wasm = { verify(receipt: Uint8Array): string; imageId(): string; receiptSha256(receipt: Uint8Array): string };
+type Wasm = {
+  verifyImage(receipt: Uint8Array, imageId: string): string; imageId(): string; imageIds(): string[]; receiptSha256(receipt: Uint8Array): string;
+};
 let wasm: Promise<Wasm> | undefined;
 async function loadWasm(): Promise<Wasm> {
   wasm ??= import("./stark-wasm/setoff_stark_wasm.js").then(async (m) => {
@@ -49,6 +51,8 @@ function b64(s: string): Uint8Array {
 
 /** The NettingVerifier on the EVM lane (deployments/qorechain-diana.json, docs/PROTOCOL.md §3.13). */
 export const NETTING_VERIFIER = "0x49e3f5bddb228d510a94b7311426dc5302b9d4b1";
+/** Every NettingVerifier (v1, v2, v3; same `proven` view): a receipt's statement is looked up in each, in this order. */
+export const NETTING_VERIFIERS = [NETTING_VERIFIER, "0xa1dda7ed9f0a4af7b1c42f59e11c0e082321b733", "0xcceee0453a1984243d7469c178c5f810e3f83f8b"] as const;
 const provenAbi = [{
   type: "function", name: "proven", stateMutability: "view", inputs: [{ name: "statementHash", type: "bytes32" }],
   outputs: [{ name: "", type: "bool" }, { name: "commitment", type: "uint256" }, { name: "epoch", type: "uint64" }, { name: "count", type: "uint32" }, { name: "provenAt", type: "uint64" }],
@@ -56,12 +60,17 @@ const provenAbi = [{
 
 /** Whether NettingVerifier proved this statement, and with this commitment (read-only call). */
 async function nettingVerified(statementHash: string, commitment: string): Promise<{ proven: boolean; sameCommitment: boolean } | undefined> {
-  try {
-    const [proven, c] = (await evmClient.readContract({ address: NETTING_VERIFIER, abi: provenAbi, functionName: "proven", args: [`0x${statementHash}`] })) as readonly [boolean, bigint, bigint, number, bigint];
-    return { proven, sameCommitment: proven && c === BigInt(`0x${commitment}`) };
-  } catch {
-    return undefined;
+  let last: { proven: boolean; sameCommitment: boolean } | undefined;
+  for (const address of NETTING_VERIFIERS) {
+    try {
+      const [proven, c] = (await evmClient.readContract({ address, abi: provenAbi, functionName: "proven", args: [`0x${statementHash}`] })) as readonly [boolean, bigint, bigint, number, bigint];
+      last = { proven, sameCommitment: proven && c === BigInt(`0x${commitment}`) };
+      if (proven) return last;
+    } catch {
+      // try the next verifier
+    }
   }
+  return last;
 }
 
 /** Pure part: the journal against an epoch of the outsider replay. */
@@ -94,7 +103,8 @@ export async function verifyInBrowser(
   const t = performance.now();
   try {
     if (w.receiptSha256(receipt) !== bundle.receiptSha256) throw new Error("receiptSha256 does not match the receipt");
-    stark = w.verify(receipt) === bundle.journal;
+    if (!w.imageIds().includes(bundle.imageId)) throw new Error(`bundle names image ${bundle.imageId}, not one this verifier pins`);
+    stark = w.verifyImage(receipt, bundle.imageId) === bundle.journal;
     if (!stark) starkError = "the bundle's journal is not the receipt's journal";
   } catch (e) {
     starkError = e instanceof Error ? e.message : String(e);
@@ -103,9 +113,9 @@ export async function verifyInBrowser(
   const { check, view } = await checkAgainstChain(bundle.journal, epochs, pqcKey);
   const jh = bytesToHex(sha256(hexToBytes(bundle.journal)));
   const committed = !!view?.proofs.some(({ proof: p }) =>
-    bytesToHex(p.imageId) === w.imageId() && bytesToHex(p.journalHash) === jh && bytesToHex(p.receiptHash) === bundle.receiptSha256);
+    bytesToHex(p.imageId) === bundle.imageId && bytesToHex(p.journalHash) === jh && bytesToHex(p.receiptHash) === bundle.receiptSha256);
   const j = decodeStarkJournal(hexToBytes(bundle.journal));
   const commitment = j.flags & STARK_FLAG_COMMITMENT ? bytesToHex(j.commitment) : undefined;
   const onChain = view && commitment ? await nettingVerified(bytesToHex(j.statementHash), commitment) : undefined;
-  return { stark, starkError, verifyMs, imageId: w.imageId(), commitment, onChain, journal: check, committed, valid: stark && check.ok };
+  return { stark, starkError, verifyMs, imageId: bundle.imageId, commitment, onChain, journal: check, committed, valid: stark && check.ok };
 }

@@ -2,8 +2,10 @@
 /* eslint-disable */
 export const memory: WebAssembly.Memory;
 export const imageId: () => [number, number];
+export const imageIds: () => [number, number];
 export const receiptSha256: (a: number, b: number) => [number, number];
 export const verify: (a: number, b: number) => [number, number, number, number];
+export const verifyImage: (a: number, b: number, c: number, d: number) => [number, number, number, number];
 export const sys_verify_integrity: (a: number, b: number) => void;
 export const sys_verify_integrity2: (a: number, b: number) => void;
 export const sys_cycle_count: () => bigint;
@@ -50,6 +52,8 @@ export const syscall_5: (a: number, b: number, c: number, d: number, e: number, 
 export const syscall_5_nr: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number) => void;
 export const __wbindgen_externrefs: WebAssembly.Table;
 export const __wbindgen_free: (a: number, b: number, c: number) => void;
+export const __externref_drop_slice: (a: number, b: number) => void;
 export const __wbindgen_malloc: (a: number, b: number) => number;
+export const __wbindgen_realloc: (a: number, b: number, c: number, d: number) => number;
 export const __externref_table_dealloc: (a: number) => void;
 export const __wbindgen_start: () => void;
