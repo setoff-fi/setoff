@@ -24,7 +24,9 @@
   "members": {
     "member-a": "qor1hzlg85ctzu07v874mwjr0qmgtwtfzqxjz9q4ts",
     "member-b": "qor1jud6h285leqqpy282c5l7su96xrcveuuvutpue",
-    "member-c": "qor1rega5keerdjfqr7rguvf2e80nenp5k8m6ppp7f"
+    "member-c": "qor1rega5keerdjfqr7rguvf2e80nenp5k8m6ppp7f",
+    "member-d": "qor13w7z56ch37yple7qjmvxvcllapeu9xz5xhxj3p",
+    "member-e": "qor1yxt6drp8w8g92rgf4ejkuhwasxe2l0g5f2yjzm"
   },
   "relayer": {
     "native": "qor17za38vcxmd22vmrz3xjmdsccnpygw5yqtgyegr",
