@@ -1,19 +1,19 @@
 {
   "repo": {
     "tests": {
-      "core": 64,
+      "core": 68,
       "ops": 6,
-      "web": 105,
-      "contracts": 309,
-      "tools": 38,
-      "total": 522
+      "web": 109,
+      "contracts": 325,
+      "tools": 41,
+      "total": 549
     },
     "claims": {
-      "total": 99,
-      "holding": 99,
-      "checked": 99,
-      "height": 10977931,
-      "at": "2026-11-29 16:05 UTC"
+      "total": 111,
+      "holding": 111,
+      "checked": 111,
+      "height": 10978491,
+      "at": "2026-11-29 16:18 UTC"
     },
     "fleet": {
       "reproduced": 2263,
@@ -26,9 +26,9 @@
     }
   },
   "chain": {
-    "nativeHeight": 10977936,
-    "evmBlock": 10977936,
-    "at": "2026-11-29 16:05 UTC",
+    "nativeHeight": 10978358,
+    "evmBlock": 10978358,
+    "at": "2026-11-29 16:15 UTC",
     "rollup": {
       "batches": 71,
       "finalized": 70,
@@ -85,7 +85,7 @@
     },
     "withdrawalsExecuted": 32,
     "netting": {
-      "proven": 18,
+      "proven": 20,
       "epochs": [
         19,
         20,
@@ -104,7 +104,9 @@
         39,
         40,
         41,
-        42
+        42,
+        43,
+        44
       ],
       "verifiers": [
         {
@@ -152,24 +154,34 @@
             41,
             42
           ]
+        },
+        {
+          "key": "nettingVerifierV5",
+          "address": "0x9bf73f4289a65eff580be16469386e862571d1b9",
+          "proven": 2,
+          "epochs": [
+            43,
+            44
+          ]
         }
       ]
     },
     "court": {
-      "address": "0x2090ef4f11dc71d3966c1b0ce52c8da6abf2bc4f",
-      "version": "v9",
+      "address": "0x0e057831c8bf899a1006f30e8ecd73b51d6e2a6f",
+      "version": "v10",
       "bondQor": 300,
       "marginQor": {
         "member-a": 40,
         "member-b": 40,
         "member-c": 40,
         "member-d": 20,
-        "member-e": 20
+        "member-e": 20,
+        "member-f": 20
       },
-      "totalMarginQor": 160,
-      "watchtowers": 3,
+      "totalMarginQor": 300,
+      "watchtowers": 4,
       "quorum": 2,
-      "firstEpoch": 37
+      "firstEpoch": 43
     }
   }
 }
