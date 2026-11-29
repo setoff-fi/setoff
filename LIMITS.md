@@ -149,3 +149,19 @@ bug.
     cited as JUDGES tx 5 (`3EEB1806…B5C3`, epoch 1) is a 4,850-byte post, and epochs 12 and 13 range from 4,841 to
     4,898 bytes ([`evidence/confidential-epoch.md`](evidence/confidential-epoch.md#padding-one-size-for-every-sealed-obligation-from-epoch-14)).
     Those sizes stay on chain.
+19. **Watcher bonds: slashable, but every bond so far is ours, and rule (b) trusts the creator's anchor.**
+    [`WatchtowerBond`](contracts/src/WatchtowerBond.sol) is open to any account with a registered ML-DSA-87 key, and
+    one equivocating throwaway watcher was slashed on chain ([`evidence/watchtower-bonds.md`](evidence/watchtower-bonds.md)).
+    What it does not give: (a) **independent people.** The bonded watchers are watchtower-3, watchtower-4 and
+    watchtower-ci, all run by our team: their seeds are on our machine, and watchtower-ci's is also a GitHub secret. A
+    bond stops a key from signing two verdicts for free. It does not make our watchers different people. (b) **Rule (b)
+    makes the creator's anchor the reference.** For setoff-1 the creator is our operator, and an anchor is signed when a
+    batch is submitted, before its challenge window ends. A watcher that rightly says "wrong" to a fraudulent root the
+    creator anchored can be slashed under (b), and one that says "honest" to it cannot be. A fraudulent batch is
+    answered on the RDK with a fraud proof (`MsgChallengeBatch`), and the EVM cannot read that outcome. Rule (a),
+    equivocation, needs no reference. (c) **Bonds go through our relayer.** Native watchers send no EVM transactions,
+    so the watcher's `MsgSend` pays the relayer, which then calls `bond`. Between the two transactions the relayer holds
+    the funds. (d) **Not shown on chain:** unbonding, withdrawal to a native watcher's address, and a rule-(b) slash.
+    These are Foundry-tested only. (e) **Relaying.** watchtower-ci's inbox attestations reach the contract when
+    watchtower-3 (or anyone) relays them. Its bond is slashable from the first signature, whether or not that
+    attestation was relayed. (f) Nothing reads these attestations yet: no court or verifier gates on them.
