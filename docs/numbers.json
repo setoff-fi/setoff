@@ -2,18 +2,18 @@
   "repo": {
     "tests": {
       "core": 68,
-      "ops": 6,
+      "ops": 8,
       "web": 113,
       "contracts": 328,
       "tools": 41,
-      "total": 556
+      "total": 558
     },
     "claims": {
-      "total": 111,
-      "holding": 111,
-      "checked": 111,
-      "height": 10981382,
-      "at": "2026-11-29 17:29 UTC"
+      "total": 120,
+      "holding": 120,
+      "checked": 120,
+      "height": 10983217,
+      "at": "2026-11-29 18:14 UTC"
     },
     "fleet": {
       "reproduced": 2731,
@@ -26,29 +26,29 @@
     }
   },
   "chain": {
-    "nativeHeight": 10981384,
-    "evmBlock": 10981384,
-    "at": "2026-11-29 17:29 UTC",
+    "nativeHeight": 10983218,
+    "evmBlock": 10983218,
+    "at": "2026-11-29 18:14 UTC",
     "rollup": {
-      "batches": 80,
-      "finalized": 71,
-      "anchors": 79
+      "batches": 84,
+      "finalized": 78,
+      "anchors": 83
     },
     "anchorVerifier": {
       "address": "0xfb59232790d3ed23117c59e61d3d10c8bce35984",
       "recorded": 79
     },
     "anchorRegistry": {
-      "recorded": 48,
+      "recorded": 52,
       "recordedRollups": 16,
-      "final": 38,
+      "final": 41,
       "finalRollups": 15
     },
     "epochs": {
-      "total": 46,
-      "demo": 27,
+      "total": 48,
+      "demo": 29,
       "confidential": 19,
-      "latest": 46,
+      "latest": 48,
       "demoList": [
         2,
         3,
@@ -76,17 +76,53 @@
         38,
         40,
         42,
-        46
+        46,
+        47,
+        48
       ]
     },
     "daemon": {
-      "cycles": 27,
+      "cycles": 28,
       "firstEpoch": 8,
-      "lastEpoch": 45
+      "lastEpoch": 46
     },
-    "withdrawalsExecuted": 32,
+    "withdrawalsExecuted": 53,
+    "payments": {
+      "payments": 97,
+      "applied": 72,
+      "plannedQor": 277.51,
+      "appliedQor": 185.19,
+      "unapplied": [
+        "5#0",
+        "5#1",
+        "6#0",
+        "11#1",
+        "35#0",
+        "35#1",
+        "37#0",
+        "37#1",
+        "40#0",
+        "40#1",
+        "40#2",
+        "40#3",
+        "43#0",
+        "43#1",
+        "43#2",
+        "43#3",
+        "43#4",
+        "44#0",
+        "44#1",
+        "44#2",
+        "44#3",
+        "44#4",
+        "47#1",
+        "48#0",
+        "48#1"
+      ],
+      "late": 0
+    },
     "netting": {
-      "proven": 22,
+      "proven": 23,
       "epochs": [
         19,
         20,
@@ -109,7 +145,8 @@
         43,
         44,
         45,
-        46
+        46,
+        47
       ],
       "verifiers": [
         {
@@ -161,12 +198,13 @@
         {
           "key": "nettingVerifierV5",
           "address": "0x9bf73f4289a65eff580be16469386e862571d1b9",
-          "proven": 4,
+          "proven": 5,
           "epochs": [
             43,
             44,
             45,
-            46
+            46,
+            47
           ]
         }
       ]

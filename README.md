@@ -41,7 +41,7 @@ since epoch 19).
 
 **What the chain proves:** the netting of the obligations every member attested to, each signed by its debtor with
 ML-DSA-87 (checked on chain since epoch 43, court v10), is correct, for
-<!-- n:netting.coverage -->22 of 46<!-- /n --> epochs so far (`npm run judge` lists them; why the others are not:
+<!-- n:netting.coverage -->23 of 48<!-- /n --> epochs so far (`npm run judge` lists them; why the others are not:
 [History](docs/HISTORY.md#epochs-not-proven-and-why)). **What it does not:** that the operator relayed every
 obligation (LIMITS §5); before epoch 43 (verifiers V1 to V4) the debtors' signatures were checked by members only
 ([LIMITS §3](LIMITS.md)). V5 makes public who the debtor of each obligation is (not the creditor or the amount).
@@ -98,7 +98,7 @@ throwaway of the bond demo, and `team-test-1`, our own end-to-end test of `npm r
 | Requirement | How Setoff meets it | Best transaction | Check it yourself |
 |---|---|---|---|
 | **ML-DSA-signed batches** | every `setoff-1` batch anchored with the operator's ML-DSA-87 key in its own submission (the standby submitter's batch is not anchored, see [failover](evidence/failover.md)) | batch 0 `561B7C12…51C6` | `npm run verify` §3–4 · [AnchorVerifier](evidence/anchor-verifier.md) |
-| **Withdrawal** | a member's `qledger-v1` withdrawal paid on L1 after finality with its withdrawal proof against the batch's withdrawals root (<!-- n:withdrawals -->32<!-- /n --> paid so far; `npm run judge` lists every one); margin leaves the court only with the member's ML-DSA-87 signature | `4D7A9C05…A4B1` | [withdrawal](evidence/withdrawal.md) · [court](evidence/court.md) |
+| **Withdrawal** | a member's `qledger-v1` withdrawal paid on L1 after finality with its withdrawal proof against the batch's withdrawals root (<!-- n:withdrawals -->53<!-- /n --> paid so far; `npm run judge` lists every one); margin leaves the court only with the member's ML-DSA-87 signature | `4D7A9C05…A4B1` | [withdrawal](evidence/withdrawal.md) · [court](evidence/court.md) |
 | **Verified settlement receipt** | three verifiers: the RDK against chain state, the browser, and Solidity (`AnchorVerifier` records every anchored batch after `pqcVerify`, with a conflict latch); and the netting behind the settlement, verified on chain by the live court's `NettingVerifierV5` from an honest-verifier zero-knowledge STARK, with every obligation's debtor signature | `0x94285fa7…144d` · STARK `0x56de493f…6964` (epoch 43) | `npm run verify` §4–5 · [`evidence/receipts/`](evidence/receipts) (tampered copies fail) · [netting STARK](evidence/stark-onchain.md) |
 | **Watchtower** | fraud proofs on the ledger (ours won the race from the mempool), statement checks on the private layer no outsider can do, signed alerts, payment attestations for court v10's 2-of-4 quorum; plus **`watchtower-ci` on GitHub's runners**, its own seed (a GitHub Actions secret; a local copy stays on our machine), no epoch key, every 30 min: re-checks every batch, anchor, statement and netting proof and challenges with its own key; plus the **fleet watcher** on all 17 active optimistic rollups of the chain (all qledger-v1): the chain orders a block by gas price, so a challenge priced just below a wrong batch lands right after it, in the same block | challenge `770E3EC1…9D95` (500 QOR reward); fleet watcher: 3 of 3 race drills on setoff-1 won in the forged batch's own block (`C85E6679…`, `F4C2189D…`, `24CC498D…`, 500 QOR each), 1 lost before that fix; watchtower-ci's alerts `5B005CF9…38AF`, `2382027A…7A02` and its challenge in a drill `E3F80784…FDDA` (one block behind a network watcher) | [drill 3](evidence/fraud-drill-3.md) · [fleet races](evidence/fleet-races.md) · [statement drill](evidence/statement-drill.md) · [watchtower-ci](evidence/watchtower-ci.md) |
 | **ML-KEM data protection** | every obligation sealed under an epoch key sealed to each member's **registered** ML-KEM-1024 key (hybrid with X25519 since epoch 19); removed members cannot read new epochs; confidential epochs have no published reader; sealed posts have one size since epoch 14 (earlier ones were not padded, LIMITS §18) | epoch key `F4D1CEAF…14B9` | `npm run verify` §1–2 · [member removal](evidence/member-removal.md) · [confidential epochs](evidence/confidential-epoch.md) |
@@ -167,21 +167,22 @@ Every count below is generated, never typed: values in [`docs/numbers.json`](doc
 
 <!-- numbers:start -->
 
-Measured at native height 10,981,384 (EVM block 10,981,384), 2026-11-29 17:29 UTC, by `npm run docs:numbers`; repo numbers re-counted by `npm run docs:check` in CI.
+Measured at native height 10,983,218 (EVM block 10,983,218), 2026-11-29 18:14 UTC, by `npm run docs:numbers`; repo numbers re-counted by `npm run docs:check` in CI.
 
 | What | Value |
 |---|---|
-| `setoff-1` batches | 80 submitted, 71 finalized; 79 ML-DSA-87 anchors on L1 |
+| `setoff-1` batches | 84 submitted, 78 finalized; 83 ML-DSA-87 anchors on L1 |
 | AnchorVerifier (Solidity, `pqcVerify`) | 79 `setoff-1` anchors recorded (`0xfb592327…`) |
-| AnchorRegistry (any rollup) | 48 anchors of 16 rollups recorded; 38 (15 rollups) attested final by a watchtower quorum |
-| Netting proven on chain (every `NettingVerifier`) | 22 of 46 epochs proven, 22 statements (not proven: 1–18, 21–23, 30, 32, 38): V1 epochs 19, 20, 24, 25, 26, 27, 28; V2 epochs 29, 31, 33, 34; V3 epochs 35, 36; V4 epochs 37, 39, 40, 41, 42; V5 epochs 43, 44, 45, 46 ([evidence](evidence/stark-onchain.md)) |
-| Epochs opened | 46 (latest 46): 27 demo (readable with the published observer key), 19 confidential |
-| Daemon cycles logged | 27 in [`evidence/operations.jsonl`](evidence/operations.jsonl) (epochs 8–45) |
-| Withdrawals executed on L1 | 32 `MsgExecuteWithdrawal` for `setoff-1` |
+| AnchorRegistry (any rollup) | 52 anchors of 16 rollups recorded; 41 (15 rollups) attested final by a watchtower quorum |
+| Netting proven on chain (every `NettingVerifier`) | 23 of 48 epochs proven, 23 statements (not proven: 1–18, 21–23, 30, 32, 38): V1 epochs 19, 20, 24, 25, 26, 27, 28; V2 epochs 29, 31, 33, 34; V3 epochs 35, 36; V4 epochs 37, 39, 40, 41, 42; V5 epochs 43, 44, 45, 46, 47 ([evidence](evidence/stark-onchain.md)) |
+| Epochs opened | 48 (latest 48): 29 demo (readable with the published observer key), 19 confidential |
+| Daemon cycles logged | 28 in [`evidence/operations.jsonl`](evidence/operations.jsonl) (epochs 8–46) |
+| Net payments applied by qledger | 72 of 97 (185.19 of 277.51 QOR), inbox re-executed entry by entry; not applied: 5#0, 5#1, 6#0, 11#1, 35#0, 35#1, 37#0, 37#1, 40#0, 40#1, 40#2, 40#3, 43#0, 43#1, 43#2, 43#3, 43#4, 44#0, 44#1, 44#2, 44#3, 44#4, 47#1, 48#0, 48#1 |
+| Withdrawals executed on L1 | 53 `MsgExecuteWithdrawal` for `setoff-1` |
 | ClearingCourt v10 (live) | `lock`/`claim` only for netting-proven statements; bond 300 QOR; margins member-a 40, member-b 40, member-c 40, member-d 20, member-e 20, member-f 20 QOR (total 300 QOR); 2-of-4 watchtowers; `firstEpoch` 43 |
 | Fleet audit | 2,731/2,731 batches of 16 qledger-v1 rollups reproduced (2,660 of 15 other rollups), 2026-11-29T15:56 UTC ([audit](evidence/fleet-audit.md)) |
-| Claims | 111/111 hold at height 10,981,382, 2026-11-29 17:29 UTC ([PROOF.md](PROOF.md)) |
-| Tests (declared in the test files) | core 68, ops 6, web 113, contracts 328 (Foundry), tools 41 (Python); 556 in all |
+| Claims | 120/120 hold at height 10,983,217, 2026-11-29 18:14 UTC ([PROOF.md](PROOF.md)) |
+| Tests (declared in the test files) | core 68, ops 8, web 113, contracts 328 (Foundry), tools 41 (Python); 558 in all |
 
 <!-- numbers:end -->
 
@@ -278,8 +279,8 @@ Stated plainly in [`LIMITS.md`](LIMITS.md). The main ones:
 - **[`AnchorRegistry`](evidence/anchor-registry.md): a notary for any rollup.** Anyone can record any rollup's anchor:
   the contract rebuilds the v2 anchor bytes and checks the creator's ML-DSA-87 signature with `pqcVerify`. A
   watchtower quorum then attests that the batch **finalized**, so a contract can tell "signed" from "final"; a creator
-  that signed two roots for one height is latched as conflicted. Recorded so far: <!-- n:registry.recorded -->48<!-- /n -->
-  anchors of <!-- n:registry.rollups -->16<!-- /n --> rollups, <!-- n:registry.final -->38<!-- /n --> of them
+  that signed two roots for one height is latched as conflicted. Recorded so far: <!-- n:registry.recorded -->52<!-- /n -->
+  anchors of <!-- n:registry.rollups -->16<!-- /n --> rollups, <!-- n:registry.final -->41<!-- /n --> of them
   (<!-- n:registry.finalRollups -->15<!-- /n --> rollups) attested final by our watchtowers. Every record so far was
   sent by our relayer; the contract is open to anyone.
 - **Our watchtower checks the rest of the network.** In the [last audit](evidence/fleet-audit.md), the batches of the
@@ -336,11 +337,11 @@ bytecode is checked against the source in CI.
 |---|---|---|
 | [`core/`](core) | the protocol: encodings, ML-DSA-87 signing, netting, sealed posts, inbox replay | <!-- n:tests.core -->68<!-- /n -->, shared vectors |
 | [`contracts/`](contracts) | `ClearingCourt`, `AnchorVerifier`, `AnchorRegistry`, `MemberKeys` (ML-DSA-87 key re-pinning, read by court v10 and `NettingVerifierV5`), fail-closed `pqcVerify` / `pqcKeyStatus` | <!-- n:tests.contracts -->328<!-- /n --> Foundry, incl. invariants and fuzzing |
-| [`ops/`](ops) | operator, members, watchtowers, mempool sentinel, fleet watch, court client, drills, `verify`, `proof`, `docs:numbers`, daemon, MCP | <!-- n:tests.ops -->6<!-- /n --> + live checks |
+| [`ops/`](ops) | operator, members, watchtowers, mempool sentinel, fleet watch, court client, drills, `verify`, `proof`, `docs:numbers`, daemon, MCP | <!-- n:tests.ops -->8<!-- /n --> + live checks |
 | [`web/`](web) | the app | <!-- n:tests.web -->113<!-- /n --> |
 | [`tools/`](tools) | a second implementation in Python by the same team (no shared code): the signature and anchor check with qledger-v1 re-executed, and the netting STARK verifier | <!-- n:tests.tools -->41<!-- /n --> unit (RDK vectors) + live checks |
 | [`docs/`](docs) | [protocol](docs/PROTOCOL.md), [metrics](docs/METRICS.md), [numbers](docs/numbers.json), [CBOM](docs/cbom.cdx.json) | |
-| [`evidence/`](evidence) | every drill and deployment ([index](EVIDENCE.md)), [`claims.json`](evidence/claims.json), the checked inbox archive | <!-- n:claims.total -->111<!-- /n --> claims |
+| [`evidence/`](evidence) | every drill and deployment ([index](EVIDENCE.md)), [`claims.json`](evidence/claims.json), the checked inbox archive | <!-- n:claims.total -->120<!-- /n --> claims |
 </details>
 
 <details>

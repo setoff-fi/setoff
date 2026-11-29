@@ -135,7 +135,7 @@ bug.
     is published, so anyone can open it; a **confidential** epoch is opened with `OBSERVERS=` (no observer) and stays
     private to its members and the watchtowers ([`evidence/confidential-epoch.md`](evidence/confidential-epoch.md)).
     Read from the chain (`npm run judge` and `npm run docs:numbers` classify every opening by whether the published key
-    opens it): <!-- n:epochs.demo -->27<!-- /n --> demo epochs (<!-- n:epochs.demoRanges -->2–6, 8, 10, 12, 14, 16–18, 20, 22, 24, 26, 28, 30, 32–36, 38, 40, 42, 46<!-- /n -->) and
+    opens it): <!-- n:epochs.demo -->29<!-- /n --> demo epochs (<!-- n:epochs.demoRanges -->2–6, 8, 10, 12, 14, 16–18, 20, 22, 24, 26, 28, 30, 32–36, 38, 40, 42, 46–48<!-- /n -->) and
     <!-- n:epochs.confidential -->19<!-- /n --> confidential (<!-- n:epochs.confidentialRanges -->1, 7, 9, 11, 13, 15, 19, 21, 23, 25, 27, 29, 31, 37, 39, 41, 43–45<!-- /n -->). The daemon opens
     the odd-numbered epochs it runs as confidential and the even ones as demo; an epoch opened by hand chose per run
     (so the lists above, not the parity, are the record: 17, the court v5 equivocation drill, 33 and 35 are odd and
