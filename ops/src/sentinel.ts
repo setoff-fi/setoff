@@ -11,7 +11,7 @@ import { createSubscriptionClient } from "@qorechain/sdk";
 import { createRdkRegistry } from "@qorechain/rdk";
 import { TxRaw, TxBody } from "cosmjs-types/cosmos/tx/v1beta1/tx";
 import { bytesToHex } from "@setoff/core";
-import { CHAIN_ID, client, connectRole, getJson, rdk } from "./chain.ts";
+import { CHAIN_ID, challengeFee, client, connectRole, getJson, rdk } from "./chain.ts";
 import { ROLLUP_ID } from "./epoch.ts";
 import { log } from "./util.ts";
 
@@ -54,7 +54,7 @@ async function check(index: string, t0: number) {
   try {
     const res = await wt.rollup.challengeBatch(
       { rollupId: ROLLUP_ID, batchIndex: index, proof },
-      { fee: { amount: [{ denom: "uqor", amount: "300000" }], gas: "1500000" } },
+      challengeFee(proof),
     );
     log(`challenge ${res.transactionHash} code ${res.code} at height ${res.height} (${Date.now() - t0} ms after the batch event)`);
   } catch (e) {
@@ -94,7 +94,7 @@ async function judgePending(msg: { rollupId: string; batchIndex: bigint | number
   try {
     const res = await wt.rollup.challengeBatch(
       { rollupId: ROLLUP_ID, batchIndex: String(msg.batchIndex), proof },
-      { fee: { amount: [{ denom: "uqor", amount: "300000" }], gas: "1500000" } },
+      challengeFee(proof),
     );
     log(`challenge ${res.transactionHash} code ${res.code} at height ${res.height}`);
   } catch (e) {

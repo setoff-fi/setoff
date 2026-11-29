@@ -18,6 +18,16 @@ export const REST = client.network.endpoints.rest;
 export const CHAIN_ID = client.network.chainId;
 export const GAS_PRICE = "0.15uqor";
 
+/**
+ * A fixed fee for MsgChallengeBatch (no simulation round-trip), sized from the proof: the chain charges 10 gas per tx
+ * byte before executing anything, and a batch of sealed posts makes a proof of hundreds of KB (batch 62's was 227 KB;
+ * a flat 1.5M gas ran out at `txSize`).
+ */
+export function challengeFee(proof: Uint8Array) {
+  const gas = 3_000_000 + 15 * proof.length;
+  return { fee: { amount: [{ denom: "uqor", amount: String(Math.ceil(gas * 0.15)) }], gas: String(gas) } };
+}
+
 export interface Account {
   address: string;
   pqcKeypair: PqcKeypair;

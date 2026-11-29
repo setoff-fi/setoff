@@ -13,7 +13,7 @@ import { TxBody, TxRaw } from "cosmjs-types/cosmos/tx/v1beta1/tx";
 import { bytesToHex } from "@setoff/core";
 import { readInboxAnyWrapping, readInboxFrom } from "./inbox2.ts";
 import { createSubscriptionClient } from "@qorechain/sdk";
-import { CHAIN_ID, client, connectRole, getJson, rdk } from "./chain.ts";
+import { CHAIN_ID, challengeFee, client, connectRole, getJson, rdk } from "./chain.ts";
 import { log, sleep } from "./util.ts";
 
 const MAX_INBOX = Number(process.env.FLEET_MAX_INBOX ?? 100_000); // skip rollups whose public inbox is too long to fetch
@@ -200,7 +200,7 @@ async function watch() {
             const { fraud, proof } = cache.judge(claim);
             if (!fraud) return log(`${m.rollupId} batch ${m.batchIndex}: honest (${Date.now() - t0} ms${warm ? ", cache already current" : ""})`);
             log(`${m.rollupId} batch ${m.batchIndex}: WRONG, challenging from the mempool (${Date.now() - t0} ms)`);
-            const res = await wt.rollup.challengeBatch({ rollupId: m.rollupId, batchIndex: String(m.batchIndex), proof }, { fee: { amount: [{ denom: "uqor", amount: "300000" }], gas: "1500000" } });
+            const res = await wt.rollup.challengeBatch({ rollupId: m.rollupId, batchIndex: String(m.batchIndex), proof }, challengeFee(proof));
             log(`${m.rollupId}: challenge ${res.transactionHash} code ${res.code} height ${res.height}`);
           })().catch((e) => log(`${m.rollupId} batch ${m.batchIndex}: ${(e as Error).message.slice(0, 160)}`));
         }
