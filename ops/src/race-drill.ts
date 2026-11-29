@@ -52,8 +52,11 @@ async function dispatchCi() {
   if (!id) throw new Error("the dispatched watchtower-ci run did not appear");
   log(`watchtower-ci run ${id} dispatched; waiting for its round to finish`);
   for (let i = 0; i < 90; i++) {
-    const v = gh(["run", "view", id, "--json", "jobs"]);
-    const steps = (JSON.parse(v.stdout || "{}").jobs?.[0]?.steps ?? []) as { name: string; status: string; startedAt?: string }[];
+    const v = gh(["run", "view", id, "--json", "status,conclusion,jobs"]);
+    const run = JSON.parse(v.stdout || "{}") as { status?: string; conclusion?: string; jobs?: { steps?: { name: string; status: string; startedAt?: string }[] }[] };
+    // A run GitHub refuses to start (e.g. the Actions spending limit) completes at once with no steps: forge nothing.
+    if (run.status === "completed") throw new Error(`watchtower-ci run ${id} ended before its watch (${run.conclusion}); no batch forged`);
+    const steps = run.jobs?.[0]?.steps ?? [];
     const round = steps.find((s) => s.status === "in_progress" && /round/i.test(s.name));
     if (round?.startedAt && Date.now() - Date.parse(round.startedAt) > 150_000) break; // the round takes ~90 s
     await sleep(5000);
