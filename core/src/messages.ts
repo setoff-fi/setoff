@@ -395,3 +395,68 @@ export function signRotation(a: {
 function bytesEqual(x: Uint8Array, y: Uint8Array): boolean {
   return x.length === y.length && x.every((v, i) => v === y[i]);
 }
+
+// ---------- WatchtowerBond attestations (contracts/src/WatchtowerBond.sol) ----------
+
+export const ATTEST_TAG = enc.encode("SETOFF/v1/attest");
+export const UNBOND_TAG = enc.encode("SETOFF/v1/unbond");
+/** A watcher's verdict on a batch's state root: 1 = honest (the root is right), 2 = wrong. */
+export const VERDICT = { honest: 1, wrong: 2 } as const;
+export type Verdict = (typeof VERDICT)[keyof typeof VERDICT];
+
+export interface Attestation {
+  chainId: string;
+  rollupId: string;
+  batchIndex: bigint;
+  stateRoot: Uint8Array;
+  verdict: Verdict;
+}
+
+/**
+ * What a bonded watcher signs (ML-DSA-87) to post a verdict on a rollup batch:
+ * "SETOFF/v1/attest" | str8 chainId | str8 rollupId | u64 batchIndex | u8 len | stateRoot | u8 verdict.
+ * Two of these for one (rollup, batch) that differ in root or verdict slash the watcher's bond.
+ */
+export function attestMessage(a: Attestation): Uint8Array {
+  if (a.stateRoot.length > 255) throw new RangeError("state root longer than 255 bytes");
+  if (a.verdict !== VERDICT.honest && a.verdict !== VERDICT.wrong) throw new RangeError("verdict must be 1 (honest) or 2 (wrong)");
+  return concat(ATTEST_TAG, str8(a.chainId), str8(a.rollupId), u64(a.batchIndex), u8(a.stateRoot.length), a.stateRoot, u8(a.verdict));
+}
+
+/** Parses an attestation message strictly (tag, lengths, verdict, nothing after). */
+export function decodeAttestMessage(b: Uint8Array): Attestation {
+  const dec = new TextDecoder("utf-8", { fatal: true });
+  let p = ATTEST_TAG.length;
+  if (b.length < p + 12 || !bytesEqual(b.subarray(0, p), ATTEST_TAG)) throw new Error("not an attestation message");
+  const take = (n: number) => {
+    if (p + n > b.length) throw new Error("attestation message truncated");
+    const s = b.subarray(p, p + n);
+    p += n;
+    return s;
+  };
+  const chainId = dec.decode(take(take(1)[0]));
+  const rollupId = dec.decode(take(take(1)[0]));
+  const batchIndex = new DataView(b.buffer, b.byteOffset + p, 8).getBigUint64(0);
+  take(8);
+  const stateRoot = take(take(1)[0]).slice();
+  const verdict = take(1)[0];
+  if (p !== b.length) throw new Error("trailing bytes after the attestation");
+  if (verdict !== VERDICT.honest && verdict !== VERDICT.wrong) throw new Error(`bad verdict ${verdict}`);
+  return { chainId, rollupId, batchIndex, stateRoot, verdict: verdict as Verdict };
+}
+
+export function signAttestation(a: Attestation, secretKey: Uint8Array): { message: Uint8Array; signature: Uint8Array } {
+  const message = attestMessage(a);
+  return { message, signature: sign(secretKey, message) };
+}
+
+/** Whether two attestations are an equivocation: same chain, rollup and batch, different root or verdict. */
+export function isEquivocation(x: Attestation, y: Attestation): boolean {
+  return x.chainId === y.chainId && x.rollupId === y.rollupId && x.batchIndex === y.batchIndex &&
+    (x.verdict !== y.verdict || !bytesEqual(x.stateRoot, y.stateRoot));
+}
+
+/** A watcher's request to start unbonding `amountWei` from WatchtowerBond `bondContract`, signed with its ML-DSA-87 key. */
+export function unbondMessage(a: { chainId: string; bondContract: string; watcher: string; amountWei: bigint; nonce: bigint }): Uint8Array {
+  return concat(UNBOND_TAG, str8(a.chainId), addr(a.bondContract), addr(a.watcher), u256(a.amountWei), u64(a.nonce));
+}
