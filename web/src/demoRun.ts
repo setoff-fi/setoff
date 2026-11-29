@@ -1,6 +1,8 @@
 // The log of `npm run demo` (ops/src/demo.ts), turned into a timeline the Demo page can play, scrub and stream.
 // One run: open → epoch keys → sealed obligations → statement → co-signatures → net transfers → anchored batch.
 
+import { PERSONAS } from "./config.ts";
+
 export type Phase = "open" | "keys" | "obligations" | "statement" | "cosign" | "pay" | "batch" | "done";
 
 export const PHASES: { id: Phase; label: string }[] = [
@@ -13,11 +15,9 @@ export const PHASES: { id: Phase; label: string }[] = [
   { id: "batch", label: "Anchored batch" },
 ];
 
-/** The roles demo.ts names, with their scenario names (config.ts PERSONAS). */
+/** The roles demo.ts names, with their scenario names (config.ts PERSONAS, deployments/personas.json). */
 export const ROLE_NAMES: Record<string, string> = {
-  "member-a": "Halden Pay",
-  "member-b": "Corvid Remit",
-  "member-c": "Tessel Wallet",
+  ...Object.fromEntries(PERSONAS.map((p) => [p.member, p.name])),
   operator: "Operator",
   watchtower: "Watchtower",
   "watchtower-2": "Watchtower 2",
@@ -27,7 +27,7 @@ export const ROLE_NAMES: Record<string, string> = {
 
 export const roleName = (r: string) => ROLE_NAMES[r] ?? r;
 /** Replaces every role id in a sentence with its scenario name. */
-export const withNames = (s: string) => s.replace(/\b(member-[abc]|watchtower(?:-\d)?|observer)\b/g, (m) => roleName(m));
+export const withNames = (s: string) => s.replace(/\b(member-[a-h]|watchtower(?:-\d)?|observer)\b/g, (m) => roleName(m));
 
 export interface RecordedRun {
   /** ISO date of the run (the log's clock is UTC, time of day only). */

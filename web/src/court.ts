@@ -9,6 +9,7 @@ import { claimsFrom, qorOf, slashesFrom, type ClaimRow, type CourtLog, type Slas
 import { evmRpc, evmRpcFrom, fallbackActive, onFallback, type Source } from "./net.ts";
 import { DEPLOYED_COURTS, verifierByAddress, verifierFacts, type DeployedCourt } from "./deployment.ts";
 import dep from "../../deployments/qorechain-diana.json";
+import { PERSONAS } from "./config.ts";
 
 export interface CourtInfo {
   /** "v9" */
@@ -58,24 +59,16 @@ export const COURTS: CourtInfo[] = DEPLOYED_COURTS.filter((c) => c.block !== und
 }));
 
 export const COURT = COURTS.find((c) => c.live)!.address;
-export const MEMBERS = [
-  "qor1hzlg85ctzu07v874mwjr0qmgtwtfzqxjz9q4ts",
-  "qor1jud6h285leqqpy282c5l7su96xrcveuuvutpue",
-  "qor1rega5keerdjfqr7rguvf2e80nenp5k8m6ppp7f",
-];
+/** The members of the courts up to v9 and of epoch 43: member-a/b/c's accounts on the operator's shared seed. */
+export const MEMBERS = PERSONAS.flatMap((p) => p.addresses.filter((a) => a !== p.address));
 
 /**
- * The live court's trading members, from the deployments file: every account in `members` (from epoch 44 each on its
- * own seed), the ones the live court's entry lists a margin deposit for first. The shared-seed accounts of the earlier
- * epochs are read too and shown only while they still hold margin, claims or a withdrawal in the live court.
+ * The live court's trading members: the scenario's members (deployments/personas.json, config.ts PERSONAS) in opening
+ * order, each on its own seed from epoch 44, then any other account of the deployments `members`. The shared-seed
+ * accounts of the earlier epochs are read too and shown only while they still hold margin, claims or a withdrawal in
+ * the live court.
  */
-export const LIVE_MEMBERS: string[] = (() => {
-  const members = dep.members as Record<string, string>;
-  const liveKey = Object.keys(dep).find((k) => /^clearingCourtV\d+$/.test(k) && String((dep as Record<string, any>)[k].address).toLowerCase() === String(dep.clearingCourt).toLowerCase());
-  const margins = Object.keys(((liveKey ? (dep as Record<string, any>)[liveKey].margins : undefined) ?? {}) as Record<string, string>);
-  const first = margins.map((r) => members[r]).filter((a): a is string => !!a);
-  return [...new Set([...first, ...Object.values(members)])];
-})();
+export const LIVE_MEMBERS: string[] = [...new Set([...PERSONAS.map((p) => p.address), ...Object.values(dep.members as Record<string, string>)])];
 
 /** v2's single-watchtower getter, absent from the v3/v4 ABI. */
 const v2Abi = [{ type: "function", name: "watchtower", inputs: [], outputs: [{ name: "", type: "address" }], stateMutability: "view" }] as const;

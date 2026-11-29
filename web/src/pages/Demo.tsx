@@ -62,7 +62,7 @@ function useMemberReplay(entries: ChainEntry[] | undefined, operator: string | u
 }
 
 function personaByPrefix(prefix: string) {
-  return PERSONAS.find((p) => p.address.startsWith(prefix));
+  return PERSONAS.find((p) => p.addresses.some((a) => a.startsWith(prefix)));
 }
 
 function Cipher({ entry, bytes }: { entry?: ChainEntry; bytes: number }) {
