@@ -15,7 +15,9 @@
 // NettingVerifierV3, 8 members / 64 obligations, 80 queries, every member's cosign3 checked with pqcVerify; court v7's:
 // NettingVerifierV2; earlier: v1) → margin locks in the court (v8 checks the debtor's cosign3) →
 // net transfers → batch → one member withdraws to L1 → pay finalized withdrawals → both watchtowers' rounds →
-// record new anchors in the AnchorVerifier. Results are appended to evidence/operations.jsonl.
+// record new anchors in the AnchorVerifier → re-execute the inbox and record which net payments qledger APPLIED
+// (`settledQor` counts only those; a skipped transfer is recorded with its reason). Results are appended to
+// evidence/operations.jsonl.
 //
 //   tsx src/daemon.ts                 every CYCLE_MINUTES (default 30, as on the testnet deployment)
 //   tsx src/daemon.ts --once
@@ -147,6 +149,19 @@ async function proveOnChain(epoch: number) {
   }
 }
 
+/** The outcome of each payment of `epoch` on the ledger, re-read from the chain (retried: the node indexes posts late). */
+async function paymentsOf(epoch: number) {
+  const { outcomes } = await import("./applied.ts");
+  for (let i = 0; ; i++) {
+    try {
+      return (await outcomes()).filter((p) => p.epoch === BigInt(epoch));
+    } catch (e) {
+      if (i >= 3) throw e;
+      await sleep(20_000);
+    }
+  }
+}
+
 // While a cycle runs, ~/.config/setoff/cycle.lock exists, so another tool using the operator (a live demo run) can wait.
 const LOCK = `${homedir()}/.config/setoff/cycle.lock`;
 
@@ -217,7 +232,7 @@ async function runCycle() {
   const ms = ["member-a", "member-b", "member-c"] as Role[];
   const ws = [ms[next % 3], ms[(next + 1) % 3]];
   record.withdrawals = ws.map((w, k) => ({ member: PERSONAS[w], txs: txs(cli(["src/settle.ts", "withdraw", w, (1 + k + (next % 3) * 0.25).toFixed(2)])) }));
-  cli(["src/epoch.ts", "batch"]);
+  record.batchAfterWithdrawals = txs(cli(["src/epoch.ts", "batch"]));
   record.withdrawalsPaid = txs(cli(["src/settle.ts", "execute"]));
   cli(["src/watchtower.ts"]);
   cli(["src/watchtower.ts"], { WATCHTOWER_ROLE: "watchtower-2" });
@@ -226,9 +241,19 @@ async function runCycle() {
   record.anchors = txs(cli(["src/anchors.ts"]));
   if (v?.agreed) {
     const gross = v.obligations.filter((o) => o.status === "valid").reduce((s, o) => s + Number(o.obligation.amount), 0) / 1e6;
-    const settled = plan.reduce((s, p) => s + Number(p.amount), 0) / 1e6;
+    const planned = plan.reduce((s, p) => s + Number(p.amount), 0) / 1e6;
+    // A posted transfer is not a settled payment: qledger skips one it cannot apply (balance, nonce, signature) with
+    // no trace on chain. Re-execute the inbox and count as settled only the payments qledger APPLIED (src/payments.ts);
+    // the others are recorded with the reason.
+    const applied = await paymentsOf(next);
+    const ok = applied.filter((p) => p.applied);
+    const settled = Math.round(ok.reduce((s, p) => s + Number(p.amount), 0) / 1e4) / 100;
+    record.payments = applied.map((p) => (p.applied ? { index: p.index, qor: Number(p.amount) / 1e6, applied: true, inbox: Number(p.seq), batch: p.batch } : { index: p.index, qor: Number(p.amount) / 1e6, applied: false, reason: p.reason }));
+    const failed = applied.length - ok.length;
+    if (failed) log(`  ! epoch ${next}: ${failed} of ${plan.length} payments NOT applied by qledger: ${applied.filter((p) => !p.applied).map((p) => `#${p.index} (${p.reason})`).join(", ")}`);
     // The net plan is public on the ledger; the gross is not, for a confidential epoch.
-    record.netting = confidential ? { obligations: obls.length, payments: plan.length, settledQor: settled } : { obligations: obls.length, grossQor: gross, payments: plan.length, settledQor: settled };
+    const common = { payments: plan.length, plannedQor: Math.round(planned * 100) / 100, appliedPayments: ok.length, settledQor: settled };
+    record.netting = confidential ? { obligations: obls.length, ...common } : { obligations: obls.length, grossQor: gross, ...common };
   }
   record.minutes = Math.round((Date.now() - t0) / 600) / 100;
   appendFileSync(OUT, JSON.stringify(record) + "\n");
