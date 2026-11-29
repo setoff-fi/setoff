@@ -178,7 +178,7 @@ Measured at native height 10,981,384 (EVM block 10,981,384), 2026-11-29 17:29 UT
 | ClearingCourt v10 (live) | `lock`/`claim` only for netting-proven statements; bond 300 QOR; margins member-a 40, member-b 40, member-c 40, member-d 20, member-e 20, member-f 20 QOR (total 300 QOR); 2-of-4 watchtowers; `firstEpoch` 43 |
 | Fleet audit | 2,731/2,731 batches of 16 qledger-v1 rollups reproduced (2,660 of 15 other rollups), 2026-11-29T15:56 UTC ([audit](evidence/fleet-audit.md)) |
 | Claims | 111/111 hold at height 10,981,382, 2026-11-29 17:29 UTC ([PROOF.md](PROOF.md)) |
-| Tests (declared in the test files) | core 68, ops 6, web 109, contracts 328 (Foundry), tools 41 (Python); 552 in all |
+| Tests (declared in the test files) | core 68, ops 6, web 113, contracts 328 (Foundry), tools 41 (Python); 556 in all |
 
 <!-- numbers:end -->
 
@@ -334,7 +334,7 @@ bytecode is checked against the source in CI.
 | [`core/`](core) | the protocol: encodings, ML-DSA-87 signing, netting, sealed posts, inbox replay | <!-- n:tests.core -->68<!-- /n -->, shared vectors |
 | [`contracts/`](contracts) | `ClearingCourt`, `AnchorVerifier`, `AnchorRegistry`, `MemberKeys` (ML-DSA-87 key re-pinning, read by court v10 and `NettingVerifierV5`), fail-closed `pqcVerify` / `pqcKeyStatus` | <!-- n:tests.contracts -->328<!-- /n --> Foundry, incl. invariants and fuzzing |
 | [`ops/`](ops) | operator, members, watchtowers, mempool sentinel, fleet watch, court client, drills, `verify`, `proof`, `docs:numbers`, daemon, MCP | <!-- n:tests.ops -->6<!-- /n --> + live checks |
-| [`web/`](web) | the app | <!-- n:tests.web -->109<!-- /n --> |
+| [`web/`](web) | the app | <!-- n:tests.web -->113<!-- /n --> |
 | [`tools/`](tools) | a second implementation in Python by the same team (no shared code): the signature and anchor check with qledger-v1 re-executed, and the netting STARK verifier | <!-- n:tests.tools -->41<!-- /n --> unit (RDK vectors) + live checks |
 | [`docs/`](docs) | [protocol](docs/PROTOCOL.md), [metrics](docs/METRICS.md), [numbers](docs/numbers.json), [CBOM](docs/cbom.cdx.json) | |
 | [`evidence/`](evidence) | every drill and deployment ([index](EVIDENCE.md)), [`claims.json`](evidence/claims.json), the checked inbox archive | <!-- n:claims.total -->111<!-- /n --> claims |
