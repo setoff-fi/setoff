@@ -26,13 +26,13 @@
     }
   },
   "chain": {
-    "nativeHeight": 10995421,
-    "evmBlock": 10995421,
-    "at": "2026-11-29 23:11 UTC",
+    "nativeHeight": 10996354,
+    "evmBlock": 10996354,
+    "at": "2026-11-29 23:34 UTC",
     "rollup": {
-      "batches": 96,
+      "batches": 98,
       "finalized": 96,
-      "anchors": 95,
+      "anchors": 97,
       "unanchored": [
         {
           "batch": 15,
@@ -53,10 +53,10 @@
       "finalRollups": 15
     },
     "epochs": {
-      "total": 52,
+      "total": 53,
       "demo": 31,
-      "confidential": 21,
-      "latest": 52,
+      "confidential": 22,
+      "latest": 53,
       "demoList": [
         2,
         3,
@@ -298,6 +298,10 @@
         [
           52,
           6
+        ],
+        [
+          53,
+          6
         ]
       ]
     },
@@ -319,12 +323,12 @@
         "role": "members.member-d"
       }
     ],
-    "withdrawalsExecuted": 63,
+    "withdrawalsExecuted": 65,
     "payments": {
-      "payments": 111,
-      "applied": 107,
-      "plannedQor": 328.3,
-      "appliedQor": 313.3,
+      "payments": 116,
+      "applied": 112,
+      "plannedQor": 358.88,
+      "appliedQor": 343.88,
       "unapplied": [
         "5#0",
         "5#1",
@@ -334,8 +338,8 @@
       "late": 19
     },
     "settlement": {
-      "payments": 111,
-      "ledger": 107,
+      "payments": 116,
+      "ledger": 112,
       "late": 19,
       "court": [
         {
@@ -415,7 +419,7 @@
         }
       ],
       "unaccounted": [],
-      "text": "111 of 111 net payments accounted for: 107 on the ledger (19 of them late), 1 by the court from margin (47#1: court v10 0x92e2f287…00b3), 3 drill defaults (court drills, each claim executed from the debtor's margin: 5#0 by court v3 0xd54033c2…fe0c; 5#1 by court v3 0xc3412a8d…2a02 and again court v4 0x5b57d3e2…be77; 6#0 by court v4 0x50af1ff1…bc0b)"
+      "text": "116 of 116 net payments accounted for: 112 on the ledger (19 of them late), 1 by the court from margin (47#1: court v10 0x92e2f287…00b3), 3 drill defaults (court drills, each claim executed from the debtor's margin: 5#0 by court v3 0xd54033c2…fe0c; 5#1 by court v3 0xc3412a8d…2a02 and again court v4 0x5b57d3e2…be77; 6#0 by court v4 0x50af1ff1…bc0b)"
     },
     "posting": {
       "epochs": [
@@ -488,15 +492,22 @@
           "byDebtor": 28,
           "relayedPosts": 0,
           "memberPosts": 28
+        },
+        {
+          "epoch": 53,
+          "slots": 11,
+          "byDebtor": 11,
+          "relayedPosts": 0,
+          "memberPosts": 11
         }
       ],
       "since": 52,
-      "obligations": 28,
-      "posted": 28,
-      "text": "since epoch 52 each debtor posts its own obligation (28 of 28 proven obligations posted by their own debtor, read from each sealed post's poster)"
+      "obligations": 39,
+      "posted": 39,
+      "text": "since epoch 52 each debtor posts its own obligation (39 of 39 proven obligations posted by their own debtor, read from each sealed post's poster)"
     },
     "netting": {
-      "proven": 28,
+      "proven": 29,
       "epochs": [
         19,
         20,
@@ -525,7 +536,8 @@
         49,
         50,
         51,
-        52
+        52,
+        53
       ],
       "verifiers": [
         {
@@ -577,7 +589,7 @@
         {
           "key": "nettingVerifierV5",
           "address": "0x9bf73f4289a65eff580be16469386e862571d1b9",
-          "proven": 10,
+          "proven": 11,
           "epochs": [
             43,
             44,
@@ -588,13 +600,14 @@
             49,
             50,
             51,
-            52
+            52,
+            53
           ]
         }
       ]
     },
     "races": {
-      "height": 10995480,
+      "height": 10996412,
       "rejected": 13,
       "ours": 8,
       "others": 5,
@@ -786,14 +799,14 @@
       "version": "v10",
       "bondQor": 300,
       "marginQor": {
-        "member-a": 40,
+        "member-a": 54,
         "member-b": 40,
         "member-c": 40,
         "member-d": 17.5,
         "member-e": 20,
-        "member-f": 35
+        "member-f": 44
       },
-      "totalMarginQor": 312.5,
+      "totalMarginQor": 335.5,
       "watchtowers": 4,
       "quorum": 2,
       "firstEpoch": 43
