@@ -5,9 +5,10 @@ import {
   bytesToHex, checkStarkJournal, decodeStarkJournal, encodeOpening, hexToBytes, sha256, starkParties, STARK_FLAG_COMMITMENT,
   type EpochView, type JournalCheck, type StarkBundle,
 } from "@setoff/core";
+import { evmClient } from "./court.ts";
 
-/** Epochs with a published proof bundle (web/public/stark/epoch-<n>.json, copied from evidence/stark/). */
-export const PROVED_EPOCHS = [19];
+/** Published proof bundles (web/public/stark/, copied from evidence/stark/). */
+export const PROVED: { epoch: number; file: string; signatures: boolean }[] = [{ epoch: 19, file: "epoch-19-nosig.json", signatures: false }];
 
 export interface BrowserStarkVerdict {
   stark: boolean;
@@ -16,6 +17,8 @@ export interface BrowserStarkVerdict {
   imageId: string;
   /** The on-chain netting STARK's Poseidon commitment this receipt binds to the signed obligations (hex, §3.13). */
   commitment?: string;
+  /** NettingVerifier (on chain, §3.13) proved this statement, with this same commitment. */
+  onChain?: { proven: boolean; sameCommitment: boolean };
   journal: JournalCheck;
   committed: boolean;
   valid: boolean;
@@ -31,9 +34,9 @@ async function loadWasm(): Promise<Wasm> {
   return wasm;
 }
 
-export async function fetchBundle(epoch: number): Promise<StarkBundle & { commitment?: { tx: string } }> {
-  const res = await fetch(`${import.meta.env.BASE_URL}stark/epoch-${epoch}.json`);
-  if (!res.ok) throw new Error(`no proof bundle for epoch ${epoch} (HTTP ${res.status})`);
+export async function fetchBundle(file: string): Promise<StarkBundle & { commitment?: { tx: string } }> {
+  const res = await fetch(`${import.meta.env.BASE_URL}stark/${file}`);
+  if (!res.ok) throw new Error(`no proof bundle ${file} (HTTP ${res.status})`);
   return res.json();
 }
 
@@ -42,6 +45,23 @@ function b64(s: string): Uint8Array {
   const out = new Uint8Array(bin.length);
   for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
   return out;
+}
+
+/** The NettingVerifier on the EVM lane (deployments/qorechain-diana.json, docs/PROTOCOL.md §3.13). */
+export const NETTING_VERIFIER = "0x49e3f5bddb228d510a94b7311426dc5302b9d4b1";
+const provenAbi = [{
+  type: "function", name: "proven", stateMutability: "view", inputs: [{ name: "statementHash", type: "bytes32" }],
+  outputs: [{ name: "", type: "bool" }, { name: "commitment", type: "uint256" }, { name: "epoch", type: "uint64" }, { name: "count", type: "uint32" }, { name: "provenAt", type: "uint64" }],
+}] as const;
+
+/** Whether NettingVerifier proved this statement, and with this commitment (read-only call). */
+async function nettingVerified(statementHash: string, commitment: string): Promise<{ proven: boolean; sameCommitment: boolean } | undefined> {
+  try {
+    const [proven, c] = (await evmClient.readContract({ address: NETTING_VERIFIER, abi: provenAbi, functionName: "proven", args: [`0x${statementHash}`] })) as readonly [boolean, bigint, bigint, number, bigint];
+    return { proven, sameCommitment: proven && c === BigInt(`0x${commitment}`) };
+  } catch {
+    return undefined;
+  }
 }
 
 /** Pure part: the journal against an epoch of the outsider replay. */
@@ -86,5 +106,6 @@ export async function verifyInBrowser(
     bytesToHex(p.imageId) === w.imageId() && bytesToHex(p.journalHash) === jh && bytesToHex(p.receiptHash) === bundle.receiptSha256);
   const j = decodeStarkJournal(hexToBytes(bundle.journal));
   const commitment = j.flags & STARK_FLAG_COMMITMENT ? bytesToHex(j.commitment) : undefined;
-  return { stark, starkError, verifyMs, imageId: w.imageId(), commitment, journal: check, committed, valid: stark && check.ok };
+  const onChain = view && commitment ? await nettingVerified(bytesToHex(j.statementHash), commitment) : undefined;
+  return { stark, starkError, verifyMs, imageId: w.imageId(), commitment, onChain, journal: check, committed, valid: stark && check.ok };
 }
