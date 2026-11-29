@@ -2,7 +2,7 @@
 
 ## Since epoch 37: salted leaves, distinct queries, one deployment per proof (NettingVerifierV4, court v9)
 
-`NettingVerifierV4` is NettingVerifierV3 (8 members, 64 obligations, every rule above) on `NettingStarkV4`, which adds
+`NettingVerifierV4` is NettingVerifierV3 (capacity 8 members and 64 obligations, every rule below) on `NettingStarkV4`, which adds
 three hardenings reviewers asked for and raises the queries from 80 to **120**. Each changes the transcript, so v4 has
 its own seed tag (`SETOFF/v4/stark-netting`, and its own parameter digest) and v3 proofs are not v4 proofs.
 
@@ -53,15 +53,17 @@ the public plan), the count (in the statement) and C (salted Poseidon, opened on
 and not machine-checked; the bounds are for the protocol as specified.
 
 **Security (`securityOf(PARAMS_V4)`, 120 distinct queries, 26 bits, rate 1/8).** FRI terms: 120·3 + 26 = 386
-conjectured and 120·1.4928 + 26 ≈ 205.1 proven classically; in the QROM (Chiesa–Manohar–Spooner) 193 conjectured and
-**≈ 102.5 proven**, so the proven quantum FRI term passes 100 bits (v3: ≈ 72.7). Capped by Keccak-256's collision
-resistance: **128 / 128 classical** and **85 / 85 in the QROM** (BHT, which needs 2^85 quantum memory). So in v4 the
-quantum figure is set by the hash, no longer by FRI; going past 85 would need a wider hash than the EVM's Keccak-256
+conjectured and 120·1.4928 + 26 ≈ 205.1 proven classically, capped by Keccak-256's collision resistance at **128 /
+128**. Against a quantum adversary we state a **heuristic, not a derived QROM bound**: the classical terms halved
+(Fiat–Shamir loses at most a square in the QROM, Chiesa–Manohar–Spooner), 193 and ≈ 102.5 (v3: ≈ 72.7), capped at
+**≈ 85** by BHT collision search on Keccak-256 (which needs 2^85 quantum memory). The binding of `C` is a separate cap:
+Poseidon (Starknet parameters) at its ≈ 128-bit design level (audit I-2). So in v4 the quantum heuristic is set by the
+hash, no longer by FRI; going past 85 would need a wider hash than the EVM's Keccak-256
 for the Merkle trees and the transcript, not more queries. Salting adds nothing to soundness and takes nothing from it
 (the Merkle binding is still Keccak-256 collision resistance). Zero knowledge: 242 evaluations per column ≤ 4096
 random rows. What 120 queries cost: proof 27,045 words (+ 9,120), staging ≈ 190M gas per epoch instead of ≈ 127M,
 `proveStaged` 24,070,028 (21,426,559 on chain, epoch 37) in Foundry against v3's 16.3M, still under the 30M per-transaction cap; 160 queries
-(≈ 136 proven QROM FRI bits, still capped at 85) would put `proveStaged` at ≈ 31.4M in Foundry (≈ 0.18M per query),
+(≈ 136 for the halved proven FRI term, still capped at 85) would put `proveStaged` at ≈ 31.4M in Foundry (≈ 0.18M per query),
 at the 30M cap, for no gain in the capped figure.
 
 | Contract | Address | Deploy tx | Gas |
@@ -71,9 +73,14 @@ at the 30M cap, for no gain in the capped figure.
 | ProofProbeV4 (2,003 bytes, 26M floor) | `0x23dc5b4519b50771493b7133b8fb823dc215d9af` | `0x2a81e99851e51e0c6d83a7630f407a431467d68518e24d05973c043a325fc4e4` | 1,000,000 (minimum charge) |
 | Bond 300 QOR; margins 40 QOR each | court v9 | `0xb06c886e…46d5`; member-a `0x6d0391b0…f0d4`, member-b `0x2b07b080…db04`, member-c `0x81477898…1b1d` | |
 
-Court v8 proved epochs 35 (above) and 36 (the daemon's first v3 epoch: `0xa4099b09…56ad`, 141.4M gas, 15.9 QOR,
+Court v8 proved epochs 35 (below) and 36 (the daemon's first v3 epoch: `0xa4099b09…56ad`, 141.4M gas, 15.9 QOR,
 proving 174 s); v9 starts at 37. The relayer window stays at 16 targets (court v2, the second AnchorVerifier and
 ProofProbeV3 retired for these three).
+
+**Which verifier proved which epoch** (`NettingProven` events; `npm run judge` prints the current list): V2 29, 31,
+33, 34; V3 35, 36; V4 from 37. **Epoch 38 is not proven by any verifier**: `NettingVerifierV4.proven(0x0127051c…6576)`
+is false; its three cosign3 name court v8 (`0x5110…76d5`), which V4 refuses (cosign3 names the court), so our submitter
+sent no proof, and court v9 cannot lock its payments.
 
 **Confidential epoch 37 under v4: 3 trading members, 18 obligations** (opened 12:58 UTC, between daemon cycles):
 
@@ -84,8 +91,8 @@ ProofProbeV3 retired for these three).
 | the operator announces C (kind 11) | `20F6EF56CF6F5581B9EC389A3AD148C30C5C78137FF3130A77C693F46580BA97` | 4,746 B | `C = 0x043d2cc8…86bc` |
 | member-a / member-b / member-c cosign3 (kind 12), each C recomputed by the member | `B2AAFFA3…B494`, `4C6D87C5…85C2`, `B149966C…C772` | 4,908 B each | equal to the operator's |
 | court v9 `lock`, payment 0, before the proof | `0xa67f7a1717ddd8ded9180bf0d441fda82b84cff493e31dcd149562e88069e292` | 300,000 (minimum charge) | **reverted** (`NettingNotProven`, simulated first) |
-| a tampered copy (word 178: trace value of query 0, after its salt) through ProofProbeV4, 18 staging transactions | | 192,436,666 | stored |
-| **`ProofProbeV4.probe` → `proveStaged` on it, statement not yet proven** (block 10971051) | **`0xfb7b003e1a9fcde04d6edbe5e03ed0d06f39fd35da74e046bf40845915cea40f`** | 15,000,000 (minimum charge) | **`ProveRefused(InvalidProof)`** |
+| a tampered copy (one word changed: word 178, a trace value of query 0, after its salt) through ProofProbeV4, 18 staging transactions | | 192,436,666 | stored |
+| **`ProofProbeV4.probe` → `proveStaged` on it, statement not yet proven** (block 10971051) | **`0xfb7b003e1a9fcde04d6edbe5e03ed0d06f39fd35da74e046bf40845915cea40f`** | 15,000,000 (minimum charge) | **`ProveRefused(InvalidProof)`**: query 0's trace leaf no longer opens to the trace root, so the first Merkle path fails. This is a tamper, not a consistent false statement; the consistent false statement refused at the constraints is V2's (`0xa3681998…c332`, below) |
 | stage the honest proof: 18 transactions of two data contracts | `0x07545d41…7aeba` … `0x2efd8604…3053` | 192,128,870 | 36 data contracts, 27,045 words |
 | **`proveStaged`: STARK v4 + the operator's statement signature + 3 members' cosign3** (block 10971070) | **`0x5b425ebe8575c4d9cffbb06923c0bdf6bb55978c021954f9481ab4628e202af2`** | **21,426,559** | **statement `0xddf07781…07a9` netting proven, count 18** |
 | **court v9 `lock`, payment 0** | **`0x6dbd6b1b466182f9114ba7bd422ecd17577cf6b49aa81356ff9149bcb39294ba`** | 583,835 | `MarginLocked` |
@@ -102,11 +109,11 @@ the tampered copy. Per daemon epoch under v4: ≈ 214M gas (192M staging + 21.4M
 tests place at `0x7e57…0004` on chain 31337) and adds: the same proof, statement and signatures refused by a verifier
 of the same configuration at another address and by this one on chain 9800 (`test_aProofIsForOneDeploymentOnly`); the
 120 queries open 120 distinct leaves (`test_queriesOpenDistinctLeaves`); a changed trace or (H, R) salt is refused.
-`core/test/stark-v4.test.ts`: distinct positions where v3's 80 draws among 128 repeat; the v4 figures (≈ 102.5 proven QROM FRI bits, capped at 85); the vectors verify bound to their
+`core/test/stark-v4.test.ts`: distinct positions where v3's 80 draws among 128 repeat; the v4 figures (≈ 102.5 for the halved proven FRI term, capped at 85); the vectors verify bound to their
 verifier and fail for another address, another chain or none; a changed salt breaks the opened leaf; v4 is no v3; the
 seed layout. `tools/stark_verify.py` (class `V4`) and `web/test/starkProofs.test.ts` (v3 and v4) check the same.
 
-## Epochs 35–36: 8 members and 64 obligations (NettingVerifierV3, court v8)
+## Epochs 35–36: capacity 8 members and 64 obligations (NettingVerifierV3, court v8)
 
 **What changed.** The AIR of v1/v2 had 4 member slots and 16 obligation slots, so an epoch with a 5th trading member
 or a 17th obligation could not be proven, and courts v6/v7 could never enforce it (audit M-1; until now a cap enforced
@@ -117,7 +124,9 @@ pinned keys; the operator's signature over the statement bytes; scope, count and
 to the statement and a digest of every fixed parameter; v2's 80 queries and 26 bits of proof of work. Court v8 is the
 same `ClearingCourt` source as v7, deployed with this verifier: `lock` and `claim` check the debtor's cosign3 from the
 verifier's record. The statement on chain is unchanged: **the netting of the obligations that every member attested
-to with ML-DSA-87 is correct**, now for epochs of up to 8 trading members and 64 obligations.
+to with ML-DSA-87 is correct**, now for epochs of up to 8 trading members and 64 obligations (that capacity is
+Foundry-tested; the epochs proven on chain, 35 and 36 here and 37 under V4, have 3 trading members and at most 20
+obligations).
 
 **The RISC Zero guest is untouched.** For `count ≤ 16` the v3 commitment is v2's 16-slot `C` (the AIR commits at
 block 7 and requires every later slot to be empty), and the slot packing is v2's for the first four members, so for an
@@ -194,8 +203,8 @@ the largest size that fits comfortably. More than 8 members would push `proveSta
 ML-DSA-87 co-signature per member) past the RPC's ≈ 64 KB: 8 members take 43,460 bytes.
 
 **Security** (`securityOf(PARAMS_V3)`, tested equal to v2's): the FRI terms depend on the rate, the queries and the
-grinding, not on the trace length, so v3 keeps v2's figures: 266 conjectured / ≈ 145 proven classically, 133 / ≈ 72.7
-in the QROM, capped by Keccak-256 at **128 / 128** classically and **85 / ≈ 72.7** in the QROM. The commit-phase
+grinding, not on the trace length, so v3 keeps v2's figures: 266 conjectured / ≈ 145 proven classically, capped by
+Keccak-256 at **128 / 128**; the quantum heuristic (classical halved) 133 / ≈ 72.7, capped at **85 / ≈ 72.7**. The commit-phase
 list-decoding error at n = 2^17 is below 2^−166. Zero knowledge: 162 evaluations per column ≤ 4096 random rows.
 Degree budget: transition quotients 2·8191 − 4095 = 12,287 and the last-row boundary 16,381, both < 16,384.
 
@@ -289,14 +298,15 @@ and rejects it too (out-of-domain check). Record: [`evidence/stark/onchain-malic
 
 **Security of the v2 parameters** (`securityOf` in `core/src/stark/stark.ts`, tested):
 
-| | Classical | Quantum (QROM) |
+| | Classical | Quantum (heuristic: classical halved; not a derived QROM bound) |
 |---|---|---|
 | Field, AIR, FRI shape | as v1: Stark252, 2048 × 40 trace, blowup 8, LDE 32768, 7 layers, remainder < 32 | |
 | Queries / proof of work | 80 / 26 bits | |
 | Conjectured (ethSTARK): 80·3 + 26 | **266 bits** | **133 bits** (Fiat–Shamir in the QROM loses a square: Chiesa–Manohar–Spooner) |
 | Proven (BCIKS20 to the Johnson radius, m = 100: 1.4928 bits per query): 80·1.4928 + 26 | **≈ 145 bits** | **≈ 72.7 bits** |
 | Keccak-256 collision resistance (Merkle trees, transcript) | 128 bits | ≈ 85 bits (BHT, needs 2^85 quantum memory) |
-| **Overall, capped by the hash** | **128 conjectured / 128 proven** | **85 conjectured / 72.7 proven** |
+| **Overall, capped by the hash** | **128 conjectured / 128 proven** | **85 / 72.7 (heuristic)** |
+| Binding of `C` (a separate cap) | Poseidon, ≈ 128 bits (design level, audit I-2) | |
 | v1 for comparison (36 queries, 22 bits) | 128 (130 uncapped) / ≈ 75.7 | 65 / ≈ 37.8 |
 | Commit-phase list-decoding error | < 2^−170 | |
 | Zero knowledge | 2·80 + 2 = 162 evaluations per column ≤ 1024 random rows | |
@@ -446,8 +456,8 @@ window (same targets) when fewer than 40 transactions, 3,000 blocks or 300 QOR r
    addresses, recomputed in Solidity; the proof's Fiat–Shamir seed includes `H(statement)`, `C`, `count`, the nets and
    the member addresses, so the proof is for this statement and no other.
 3. **The operator's ML-DSA-87 signature** over `"SETOFF/v1/netproof" | H(statement) | C | imageId`, checked with
-   `pqcVerify` against the operator key pinned at deployment, `imageId` being the RISC Zero guest (`prover/IMAGE_ID`)
-   pinned at deployment too.
+   `pqcVerify` against the operator key pinned at deployment, `imageId` being the RISC Zero guest (`prover/ONCHAIN_IMAGE_ID`,
+   `f11b9e32…`) pinned at deployment too.
 
 ## What v1 does not prove on chain
 
@@ -491,7 +501,7 @@ the guest does when given the keys, at ≈ 19× the proving time.
 | **Conjectured security** | **36·log2(8) + 22 = 130 bits** (ethSTARK conjecture: each query of a rate-1/8 code costs a cheating prover 3 bits) |
 | Proven security | about 36·1.5 + 22 = **76 bits** (Johnson-bound list decoding, ≈ log2(1/√ρ) = 1.5 bits per query) |
 | Field-side errors | out-of-domain sampling and random-linear-combination batching: below 2^−200 |
-| Quantum (QROM) | the only assumption is Keccak-256 as a random oracle; in the quantum random-oracle model Grover gives a square-root speed-up on Fiat–Shamir, including the query soundness and the grinding, so the bounds roughly halve: **≈ 65 bits conjectured, ≈ 38 bits proven** (against 130 / 76 classically) |
+| Quantum (QROM) | the only assumption is Keccak-256 as a random oracle; in the quantum random-oracle model Grover gives a square-root speed-up on Fiat–Shamir, including the query soundness and the grinding, so we take the bounds as roughly halved, a heuristic rather than a derived QROM bound: **≈ 65 bits conjectured, ≈ 38 bits from the proven term** (against 130 / 76 classically) |
 
 The bounds are for the protocol as specified; the code is ours, tested (below) but not audited.
 
