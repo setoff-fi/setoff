@@ -35,8 +35,9 @@ test("epoch 38's co-signature names a court other than the one settling epoch 38
   const settling = Object.keys(dep)
     .filter((k) => /^clearingCourtV\d+$/.test(k) && typeof dep[k].firstEpoch === "number" && dep[k].firstEpoch <= 38)
     .sort((a, b) => dep[b].firstEpoch - dep[a].firstEpoch)[0];
-  assert.equal(String(dep[settling].address).toLowerCase(), String(dep.clearingCourt).toLowerCase());
+  // court v9 settles epochs 37-42 (court v10, live since epoch 43, does not)
+  assert.equal(settling, "clearingCourtV9");
   const p38 = vec.posts.find((p) => p.epoch === 38)!;
-  assert.notEqual(p38.signedCourt, String(dep.clearingCourt).toLowerCase());
+  assert.notEqual(p38.signedCourt, String(dep[settling].address).toLowerCase());
   assert.equal(p38.signedCourt, String(dep.clearingCourtV8.address).toLowerCase());
 });
