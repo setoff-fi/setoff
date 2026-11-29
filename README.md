@@ -90,7 +90,7 @@ behind an address. A key we generated on a second machine would pass the same ch
 come forward.
 
 **So far: none.** Every bonded watcher is ours: `watchtower-3`, `watchtower-4`, `watchtower-ci`, the slashed
-throwaway of the bond demo, and `team-test-1`, our own end-to-end test of `npm run join` (declared in
+throwaway of the bond demo, and `team-test-1`, [our own end-to-end test](evidence/watchtower-join-test.md) of `npm run join` (declared in
 `deployments.watchtowerBond.teamTestWatchers`).
 
 ## The six requirements
