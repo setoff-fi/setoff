@@ -8,7 +8,8 @@
 // In this demo 1 QOR stands for 1,000 EUR of settlement value.
 //
 // Each cycle: top up ledger accounts if needed → open an epoch (demo epochs include the published observer, every
-// other one is confidential) → 5–8 sealed obligations → statement → three co-signatures → margin locks in the court →
+// other one is confidential) → 5–8 sealed obligations → statement → three co-signatures → the netting STARK proved
+// and verified on chain by NettingVerifier (court v6 requires it) → margin locks in the court →
 // net transfers → batch → one member withdraws to L1 → pay finalized withdrawals → both watchtowers' rounds →
 // record new anchors in the AnchorVerifier. Results are appended to evidence/operations.jsonl.
 //
@@ -55,9 +56,9 @@ function obligations(epoch: number) {
   });
 }
 
-const cli = (args: string[], env: Record<string, string> = {}) => {
+const cli = (args: string[], env: Record<string, string> = {}, timeout?: number) => {
   try {
-    return execFileSync("npx", ["tsx", ...args], { cwd: new URL("..", import.meta.url).pathname, encoding: "utf8", env: { ...process.env, ...env } });
+    return execFileSync("npx", ["tsx", ...args], { cwd: new URL("..", import.meta.url).pathname, encoding: "utf8", env: { ...process.env, ...env }, maxBuffer: 16 << 20, ...(timeout ? { timeout } : {}) });
   } catch (e) {
     const out = String((e as { stdout?: string }).stdout ?? "") + String((e as { stderr?: string }).stderr ?? "");
     log(`  ! ${args.join(" ")}: ${out.split("\n").filter(Boolean).slice(-2).join(" | ").slice(0, 300)}`);
@@ -65,6 +66,56 @@ const cli = (args: string[], env: Record<string, string> = {}) => {
   }
 };
 const txs = (out: string) => [...out.matchAll(/\b([0-9A-F]{64}|0x[0-9a-f]{64})\b/g)].map((m) => m[1]);
+
+/**
+ * Keeps the relayer's scoped EVM window alive: a proven epoch costs 6-7 relayer transactions (5 staging chunks and
+ * proveStaged) and ~55 QOR, so the window is re-opened, with the same targets, before it runs short.
+ */
+async function ensureRelayerWindow() {
+  const { fetchEvmWindow } = await import("@qorechain/sdk");
+  const { REST } = await import("./chain.ts");
+  const { openWindow, relayerAccount } = await import("./evm.ts");
+  const acc = await relayerAccount();
+  const w = (await fetchEvmWindow({ rest: REST, address: acc.cosmos })) as unknown as { live?: boolean; remainingTxs?: bigint; remainingBlocks?: bigint; remainingValue?: bigint; allowedTargets?: string[] };
+  const short = !w?.live || Number(w.remainingTxs ?? 0) < 40 || Number(w.remainingBlocks ?? 0) < 3_000 || Number(w.remainingValue ?? 0) < 300e6;
+  if (!short) return undefined;
+  if (!w?.allowedTargets?.length) throw new Error("the relayer window has no scoped targets to renew");
+  await openWindow(acc, { blocks: 17_000, maxTxs: 200, maxValueQor: 3_000, allowedTargets: w.allowedTargets });
+  return "renewed";
+}
+
+/** Proves epoch `epoch`'s netting and verifies it on chain (src/stark-onchain.ts); never throws. */
+async function proveOnChain(epoch: number) {
+  const t = Date.now();
+  try {
+    const window = await ensureRelayerWindow();
+    const { balanceQor } = await import("./chain.ts");
+    const { relayerAccount } = await import("./evm.ts");
+    const relayer = (await relayerAccount()).cosmos;
+    const before = await balanceQor(relayer);
+    const out = cli(["src/stark-onchain.ts", String(epoch)], {}, 20 * 60_000);
+    const seconds = Math.round((Date.now() - t) / 100) / 10;
+    const { readFileSync, existsSync } = await import("node:fs");
+    const file = new URL(`../../evidence/stark/onchain-epoch-${epoch}.json`, import.meta.url).pathname;
+    const rec = existsSync(file) ? JSON.parse(readFileSync(file, "utf8")) : undefined;
+    if (!out || !rec?.verifyTx) {
+      log(`  ! epoch ${epoch}: netting proof not verified on chain (${seconds} s); its locks will be refused by court v6`);
+      return { ok: false, seconds, ...(window ? { window } : {}) };
+    }
+    const stageGas = (rec.stageTxs as { gasUsed: string }[]).reduce((s, x) => s + Number(x.gasUsed), 0);
+    const costQor = Math.round((before - (await balanceQor(relayer))) * 100) / 100;
+    const res = {
+      ok: true, seconds, provingSeconds: rec.provingSeconds, proofBytes: rec.proofBytes, commitment: rec.commitment,
+      verifyTx: rec.verifyTx, verifyGas: Number(rec.verifyGas), stageTxs: (rec.stageTxs as { tx: string }[]).map((x) => x.tx), stageGas,
+      totalGas: stageGas + Number(rec.verifyGas), relayerQor: costQor, ...(window ? { window } : {}),
+    };
+    log(`epoch ${epoch}: netting proven on chain in ${seconds} s (proving ${rec.provingSeconds} s), ${res.totalGas.toLocaleString("en-US")} gas, ${costQor} QOR, proveStaged ${rec.verifyTx}`);
+    return res;
+  } catch (e) {
+    log(`  ! epoch ${epoch}: netting proof step failed: ${(e as Error).message}`);
+    return { ok: false, seconds: Math.round((Date.now() - t) / 100) / 10, error: (e as Error).message.slice(0, 200) };
+  }
+}
 
 // While a cycle runs, ~/.config/setoff/cycle.lock exists, so another tool using the operator (a live demo run) can wait.
 const LOCK = `${homedir()}/.config/setoff/cycle.lock`;
@@ -116,15 +167,20 @@ async function runCycle() {
   const closed = cli(["src/epoch.ts", "close"]);
   record.statement = txs(closed);
   for (const m of ["member-a", "member-b", "member-c"]) cli(["src/epoch.ts", "cosign", m, String(next)]);
-  // 3. Lock every payment's debtor margin in the court, then pay.
+  // 3. Prove the epoch's netting with the STARK and verify it on chain (staged upload, NettingVerifier.proveStaged):
+  //    court v6 refuses lock and claim on a statement that is not netting-proven. A failed proof is logged and the
+  //    cycle goes on (its locks then revert with NettingNotProven).
   const r1 = await replayAs("watchtower");
   const v = r1.epochs.get(BigInt(next));
   const plan = v?.agreed?.statement.payments ?? [];
-  for (let i = 0; i < plan.length; i++) cli(["src/court.ts", "lock", String(next), String(i)]);
+  if (v?.agreed) record.nettingProof = await proveOnChain(next);
+  // 4. Lock every payment's debtor margin in the court, then pay.
+  record.locks = [];
+  for (let i = 0; i < plan.length; i++) (record.locks as string[]).push(...txs(cli(["src/court.ts", "lock", String(next), String(i)])));
   const debtors = new Set(plan.map((p) => p.debtor));
   for (const m of ["member-a", "member-b", "member-c"] as Role[]) if (debtors.has((await roleKeys(m)).address)) cli(["src/epoch.ts", "pay", m, String(next)]);
   record.batch = txs(cli(["src/epoch.ts", "batch"]));
-  // 4. A withdrawal to L1 (rotating member), paying finalized withdrawals, watchtowers, anchors.
+  // 5. A withdrawal to L1 (rotating member), paying finalized withdrawals, watchtowers, anchors.
   // Two members withdraw each cycle, so every batch's withdrawals root is a Merkle tree with several leaves.
   const ms = ["member-a", "member-b", "member-c"] as Role[];
   const ws = [ms[next % 3], ms[(next + 1) % 3]];
