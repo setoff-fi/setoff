@@ -8,6 +8,7 @@ import { Epochs } from "./pages/Epochs.tsx";
 import { Inbox } from "./pages/Inbox.tsx";
 import { Network } from "./pages/Network.tsx";
 import { Overview } from "./pages/Overview.tsx";
+import { Proofs } from "./pages/Proofs.tsx";
 import { Trust } from "./pages/Trust.tsx";
 import { REPO } from "./config.ts";
 import { Tour, TourButton } from "./Tour.tsx";
@@ -21,6 +22,7 @@ const ROUTES = [
   { path: "/epochs", label: "Epochs", page: Epochs },
   { path: "/batches", label: "Batches and receipts", page: Batches },
   { path: "/court", label: "Court", page: Court },
+  { path: "/proofs", label: "Proofs", page: Proofs },
   { path: "/trust", label: "Trust", page: Trust },
   { path: "/network", label: "Network", page: Network },
 ] as const;
