@@ -141,6 +141,20 @@ await check("2. Withdrawal", "C27, C56, C57", async () => {
   return `${rows.length} qledger-v1 withdrawals executed on L1 after finality (MsgExecuteWithdrawal, ${total} QOR in all, listed below), including the three PROOF.md cites: 4D7A9C05… (C27), DB3052D2… and 99BC69E6… (C56, C57: two leaves of batch 27, each with its Merkle path)`;
 });
 if (withdrawalList.length) console.log(withdrawalList.join("\n"));
+// Not a requirement: withdrawn QOR leaving QoreChain over IBC, every ICS-20 transfer the chain recorded from a member
+// address in the deployments file (ibc_transfer events), with the channel the packet left on.
+{
+  const members = Object.values(dep.members as Record<string, string>);
+  const exits: string[] = [];
+  for (const m of members) {
+    for (const t of (await searchTxs(`ibc_transfer.sender='${m}'`)).filter((x) => x.code === 0)) {
+      const tr = eventsOf(t, "ibc_transfer")[0];
+      const pk = eventsOf(t, "send_packet")[0];
+      exits.push(`  ${Number(tr.amount) / 1e6} QOR from ${m} to ${tr.receiver} over ${pk?.packet_src_channel} → ${pk?.packet_dst_channel} (${t.txhash}, height ${Number(t.height).toLocaleString("en")})`);
+    }
+  }
+  console.log(`IBC exits of withdrawn QOR (ICS-20, read from the chain): ${exits.length}${exits.length ? `\n${exits.join("\n")}` : ""}`);
+}
 
 await check("3. Verified settlement receipt", "C41, C46", async () => {
   const b = finalized.find((x) => x.batchIndex === 0)!;
@@ -159,7 +173,7 @@ await check("3. Verified settlement receipt", "C41, C46", async () => {
   must(!(await receiptVsRegistry(tampered)).ok, "the tampered receipt's root matches the AnchorRegistry");
   const a = ((await getJson<{ anchors: RawAnchor[] }>(`/qorechain/multilayer/v1/anchors/${ROLLUP}`))?.anchors ?? []).map((x) => Number(x.layer_height)).sort((x, y) => y - x);
   let newest: { h: number; final: boolean } | undefined;
-  for (const h of a.slice(0, 16)) {
+  for (const h of a) {
     const b = finalized.find((x) => x.batchIndex === h && x.onChain);
     if (!b) continue;
     const e = await registryEntry(ROLLUP, rc.creator, h);
@@ -172,7 +186,7 @@ await check("3. Verified settlement receipt", "C41, C46", async () => {
     break;
   }
   const r0 = reg.entry!;
-  return `batch 0 receipt ${Object.values(ok.checks).filter(Boolean).length}/${Object.keys(ok.checks).length} checks${ok.pruned ? " (record pruned, root from the anchor)" : ""}; tampered copy refused; its root equals the one AnchorRegistry ${r0.registry.slice(0, 10)}… recorded on chain${r0.isFinal ? " (attested final by both watchtowers)" : ""}, the tampered root does not${newest ? `; newest registered batch #${newest.h} (latest anchor #${a[0]}): receipt valid, root equal to the registry's${newest.final ? ", final" : ""}` : "; no recent batch registered"}; ${n} anchors also recorded in AnchorVerifier (after pqcVerify; it records behind the chain, so the newest anchors may not be recorded yet)`;
+  return `batch 0 receipt ${Object.values(ok.checks).filter(Boolean).length}/${Object.keys(ok.checks).length} checks${ok.pruned ? " (record pruned, root from the anchor)" : ""}; tampered copy refused; its root equals the one AnchorRegistry ${r0.registry.slice(0, 10)}… recorded on chain${r0.isFinal ? " (attested final by both watchtowers)" : ""}, the tampered root does not${newest ? `; newest registered batch #${newest.h} (latest anchor #${a[0]}): receipt valid, root equal to the registry's${newest.final ? ", final" : ""}` : "; no other finalized batch registered yet"}; ${n} anchors also recorded in AnchorVerifier (after pqcVerify; it records behind the chain, so the newest anchors may not be recorded yet)`;
 });
 
 await check("4. Watchtower", "C17", async () => {
