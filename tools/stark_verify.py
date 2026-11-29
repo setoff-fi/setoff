@@ -14,7 +14,7 @@ inputs and the operator's signature from the `proveStaged` (or ProofProbe `probe
     slots, 78 + 13 constraints; v3: 8 and 64 slots, 114 + 23, with the two-length commitment), Poseidon/Hades round
     constants recomputed from SHA-256("Hades" ‖ i), periodic columns by Lagrange on ⟨ω_128⟩, against H(z);
   * the DEEP composition at every query, every Merkle path, every FRI fold, the remainder and the proof of work;
-  * with dilithium-py installed and the chain reachable, the ML-DSA-87 signatures under the keys whose keccak256 the
+  * for every on-chain proof (dilithium-py required; without it the run fails unless --no-signatures), the ML-DSA-87 signatures under the keys whose keccak256 the
     verifier pinned: v1 the operator's over "SETOFF/v1/netproof" | H(statement) | C | imageId; v2 / v3 the operator's
     over the statement and every listed member's cosign2 / cosign3 over (court, H(statement), C, members, imageId).
 
@@ -22,14 +22,17 @@ The proof-system parameters (blowup, FRI layers, queries, grinding) are those of
 sent to (PARAMS below), never the ones a proof file claims; a file with no verifier is matched by its length.
 
     python3 tools/stark_verify.py 19                 # epoch 19, rebuilt from the chain's calldata
-    python3 tools/stark_verify.py --all              # every evidence/stark/onchain-epoch-*.json (and tampered copies)
+    python3 tools/stark_verify.py --all              # every NettingProven epoch of every deployed verifier, found on
+                                                     # chain, plus evidence/stark/onchain-epoch-*.json's tampered copies,
+                                                     # the malicious proofs and the committed vectors
     python3 tools/stark_verify.py contracts/test/vectors/stark.json   # offline
-    … --no-signature (skip the ML-DSA-87 check)  --params=blowup=8,friLayers=7,queries=36,grindingBits=22
+    … --no-signatures (skip the ML-DSA-87 check, said so in the output)  --params=blowup=8,friLayers=7,queries=36,grindingBits=22
 Exit status 0 iff every honest proof is accepted and every tampered/malicious one is rejected.
 """
 import base64
 import hashlib
 import json
+import re
 import sys
 import time
 import urllib.error
@@ -865,10 +868,7 @@ def check_operator_signature(verifier, call):
     """v1: ML-DSA-87 over the netproof message, under the operator key the verifier pinned (keccak256 of it).
     v2 / v3: the operator's ML-DSA-87 over the statement bytes, and every listed member's cosign2 / cosign3 under its
     pinned key."""
-    try:
-        from dilithium_py.ml_dsa import ML_DSA_87
-    except ImportError:
-        return "skipped (dilithium-py not installed)"
+    from dilithium_py.ml_dsa import ML_DSA_87  # main() refuses to start without it unless --no-signatures
     image_id = eth_call(verifier, "imageId()")
     op = eth_call(verifier, "operator()", "address")
     pinned = eth_call(verifier, "operatorKeyHash()")
@@ -961,6 +961,77 @@ def check_onchain(record, tampered=False, signature=True):
             "seconds": seconds, "signature": sig, "pub": pub, "statement": call["statement"]}
 
 
+def deployed_verifiers():
+    """(name, address, deployment block) of every netting verifier in the deployments file."""
+    d = json.loads((ROOT / "deployments/qorechain-diana.json").read_text())
+    out = []
+    for k, v in d.items():
+        if re.fullmatch(r"nettingVerifier(V\d+)?", k) and isinstance(v, dict) and v.get("address"):
+            block = v.get("block")
+            if block is None and v.get("deployTx"):
+                block = int(rpc("eth_getTransactionReceipt", [v["deployTx"]])["blockNumber"], 16)
+            out.append((k, v["address"].lower(), int(block or 0)))
+    return out
+
+
+LOG_WINDOW = 10_000
+
+
+def get_logs(address, topics, start, end):
+    out = []
+    b = start
+    while b <= end:
+        e = min(end, b + LOG_WINDOW - 1)
+        out += rpc("eth_getLogs", [{"address": address, "topics": topics, "fromBlock": hex(b), "toBlock": hex(e)}])
+        b = e + 1
+    return out
+
+
+def _pos(lg):
+    return int(lg["blockNumber"], 16), int(lg["transactionIndex"], 16), int(lg["logIndex"], 16)
+
+
+def stage_txs_of(verifier, prove_tx, from_block):
+    """The stage transactions a prove transaction read, found by their ProofStaged events: the last run of events under
+    its (uploader, id) before it whose staged lengths grow from the first chunk (proof_from_chain then re-checks them)."""
+    ptx = rpc("eth_getTransactionByHash", [prove_tx])
+    prc = rpc("eth_getTransactionReceipt", [prove_tx])
+    call = decode_prove(hexb(ptx["input"]))
+    sender = hexb(ptx["from"])
+    if call["via"] == "probe":
+        uploader, key = hexb(ptx["to"]), keccak256(bytes(12) + sender + call["id"])
+    else:
+        uploader, key = sender, call["id"]
+    at = (int(prc["blockNumber"], 16), int(prc["transactionIndex"], 16))
+    logs = get_logs(verifier, ["0x" + TOPIC_STAGED.hex(), "0x" + (bytes(12) + uploader).hex(), "0x" + key.hex()], from_block, at[0])
+    logs = sorted((lg for lg in logs if _pos(lg)[:2] < at), key=_pos)
+    run, last = [], 0
+    for lg in logs:
+        n = int(lg["data"], 16)
+        if n <= last:
+            run = []
+        run.append(lg["transactionHash"])
+        last = n
+    return list(dict.fromkeys(run))
+
+
+def chain_proven_records(known_txs):
+    """Every NettingProven event of every deployed verifier whose transaction no evidence record covers, as a record
+    (epoch, {"verifyTx", "stageTxs"}) for check_onchain."""
+    out = []
+    latest = int(rpc("eth_blockNumber", []), 16)
+    for name, address, block in deployed_verifiers():
+        for lg in get_logs(address, ["0x" + TOPIC_PROVEN.hex()], block, latest):
+            tx = lg["transactionHash"].lower()
+            if tx in known_txs:
+                continue
+            known_txs.add(tx)
+            epoch = int(lg["topics"][2], 16)
+            stages = stage_txs_of(address, tx, block)
+            out.append((epoch, {"verifyTx": tx, "stageTxs": [{"tx": h} for h in stages], "foundOnChain": name}))
+    return out
+
+
 def evidence_records():
     out = []
     for f in sorted((ROOT / "evidence/stark").glob("onchain-epoch-*.json")):
@@ -976,12 +1047,22 @@ def main(argv):
     if not args and "--all" not in flags:
         print(__doc__)
         return 2
-    signature = "--no-signature" not in flags
+    signature = not ({"--no-signature", "--no-signatures"} & flags)
     for a in argv:
         if a.startswith("--params="):
             kv = dict(x.split("=", 1) for x in a[len("--params="):].split(","))
             OVERRIDE.append(params_from(kv, "override"))
             print(f"parameters overridden: {OVERRIDE[0]}")
+    if "--all" in flags or any(a.isdigit() for a in args):  # on-chain proofs: their ML-DSA-87 signatures too
+        if signature:
+            try:
+                import dilithium_py.ml_dsa  # noqa: F401
+            except ImportError:
+                print("dilithium-py is not installed, so the ML-DSA-87 signatures cannot be checked: "
+                      "pip install dilithium-py==1.5.1, or pass --no-signatures to check the STARKs only")
+                return 2
+        else:
+            print("--no-signatures: the ML-DSA-87 signatures of the on-chain proofs are NOT checked in this run")
     ok = True
 
     def report(label, expect_ok, fn):
@@ -998,15 +1079,22 @@ def main(argv):
 
     targets = []
     if "--all" in flags:
-        targets += [("epoch", n, r) for n, r in evidence_records()]
+        recs = evidence_records()
+        known = {str(r.get("verifyTx", "")).lower() for _, r in recs}
+        found = chain_proven_records(known)
+        print(f"{len(found)} NettingProven epoch(s) found on chain beyond the evidence records: "
+              f"{', '.join(str(n) for n, _ in sorted(found, key=lambda x: x[0])) or 'none'}")
+        targets += [("epoch", n, r) for n, r in sorted(recs + found, key=lambda x: x[0])]
         targets += [("file", ROOT / "contracts/test/vectors" / f, None)
                     for f in ("stark.json", "stark-malicious.json", "stark-v2.json", "stark-malicious-v2.json",
                               "stark-v3.json", "stark-v3-small.json", "stark-malicious-v3.json")]
     for a in args:
         if a.isdigit():
             recs = dict(evidence_records())
+            if int(a) not in recs:  # not in evidence/: look for its NettingProven event on chain
+                recs = dict(chain_proven_records({str(r.get("verifyTx", "")).lower() for r in recs.values()}))
             if int(a) not in recs:
-                raise SystemExit(f"no evidence/stark/onchain-epoch-{a}.json")
+                raise SystemExit(f"epoch {a}: no evidence/stark/onchain-epoch-{a}.json and no NettingProven event on chain")
             targets.append(("epoch", int(a), recs[int(a)]))
         else:
             targets.append(("file", Path(a), None))
@@ -1044,7 +1132,7 @@ def main(argv):
                     raise Reject("the committed vector differs from the chain's calldata")
             return (f"{len(r['words'])} words from {len(rec['stageTxs'])} stage txs, chain: {r['chainVerdict']} "
                     f"(block {r['block']}), STARK {r['seconds']:.1f} s, {r['params'].name}; signature {r['signature']}{extra}")
-        report(f"epoch {x} (on chain)", True, honest)
+        report(f"epoch {x} (on chain{', found by its NettingProven event, ' + rec['foundOnChain'] if rec.get('foundOnChain') else ''})", True, honest)
         if rec.get("tampered", {}).get("stageTxs"):
             def bad(rec=rec):
                 r = check_onchain(rec, tampered=True, signature=False)
