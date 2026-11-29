@@ -35,7 +35,7 @@ requirements and `npm run proof:check` re-reads every transaction cited in [`PRO
 
 **Watchtower**
 - [`evidence/fleet-audit.md`](evidence/fleet-audit.md): <!-- n:fleet.reproduced -->2,731/2,731<!-- /n --> batches of every qledger-v1 rollup reproduced (<!-- n:fleet.other -->2,660 of 2,660<!-- /n --> of the other rollups)
-- [`evidence/court.md`](evidence/court.md): payment attestations for the 2-of-3 watchtower quorum; a lying watchtower refused (`QuorumNotMet`); epoch 17's equivocation slashed, 90% burned
+- [`evidence/court.md`](evidence/court.md): payment attestations for a watchtower quorum (2 of 3 on court v5; court v10: 2 of 4); a lying watchtower refused (`QuorumNotMet`); epoch 17's equivocation slashed, 90% burned
 - [`evidence/watchtower-3.md`](evidence/watchtower-3.md): a watchtower with its own seed
 - [`evidence/fraud-drill-3.md`](evidence/fraud-drill-3.md): a forged batch from our own `rogue` submitter (a drill); our challenge upheld (`770E3EC1…`, 500 QOR); the mempool timing is from our sentinel's log
 - [`evidence/statement-drill.md`](evidence/statement-drill.md): a false statement refused by every member, signed alerts

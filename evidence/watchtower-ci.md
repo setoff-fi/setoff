@@ -10,8 +10,10 @@ runs on **GitHub's runners**, from [`.github/workflows/watchtower.yml`](../.gith
   testnet seed, and the job holds no operator, member or relayer key. So the job's infrastructure is independent of our
   machine, but its key is not: whoever controls our machine could also sign as `watchtower-ci`;
 - **no epoch key**: it is not a member of any epoch, so it sees exactly what any outsider sees;
-- **no seat in the court**: the court's watchtower set is fixed at deployment and we did not redeploy a court for it.
-  It does not need one: a fraud proof on the money layer and an equivocation alert are open to **anyone**.
+- **a seat in court v10 only**: a court's watchtower set is fixed at deployment; courts v2 to v9 have no seat for it,
+  court v10 (`0x0e057831…2a6f`) holds it as its fourth watchtower (`0xd3ebdff1…3c15`, quorum 2 of 4). It signs no
+  payment attestations yet (it has no epoch key). Its main checks need no seat: a fraud proof on the money layer and
+  an equivocation alert are open to **anyone**.
 
 Each run ([`ops/src/watchtower-ci.ts`](../ops/src/watchtower-ci.ts), requests to the public endpoints spaced at
 2 per second) replays `setoff-1` from the chain and checks:
@@ -21,7 +23,7 @@ Each run ([`ops/src/watchtower-ci.ts`](../ops/src/watchtower-ci.ts), requests to
 | Every batch | re-executed from the public inbox (checked against the chain's inbox accumulator); a pruned batch against its ML-DSA-87 anchor | still in its challenge window: `MsgChallengeBatch` with the `qledger-v1` fraud proof, signed with its own key; already final: the run fails |
 | Every anchor | its state root is its batch's; the latest three ML-DSA-87 signatures verified on chain by `AnchorVerifier.verifyAnchor` (`pqcVerify`, `eth_call`) | the run fails |
 | Every statement | the operator's ML-DSA-87 signature; two different statements for one epoch | equivocation: a signed `ALERT` posted with its own key (and `slashEquivocation` is open to anyone in the court) |
-| Every netting proof | for each statement a `NettingVerifier` (v1–v4) marked proven: the proof's member slots are the opening's trading members (v2+), the proven commitment is the one the operator posted, every trading member co-signed | the run fails |
+| Every netting proof | for each statement a `NettingVerifier` (v1–V5) marked proven: the proof's member slots are the opening's trading members (v2+), the proven commitment is the one the operator posted, every trading member co-signed | the run fails |
 
 It writes a JSON report (kept 30 days as the run's artifact) and one log line in the run's job summary. It never
 pushes to the repository (`permissions: contents: read`). With `watch_minutes` it then also judges every `setoff-1`
@@ -120,5 +122,6 @@ mempool sentinel next to the sequencer.
 - The secret is held by GitHub and by whoever administers the repository; it is a separate key on separate
   infrastructure, not a separate organization.
 - No epoch key, so it cannot check a confidential statement against its obligations (members and the court's
-  watchtowers do, and the netting proof covers outsiders, T14), and no court seat, so it cannot attest payments.
+  watchtowers do, and the netting proof covers outsiders, T14); it has court v10's fourth seat but attests no payments
+  yet.
 - Each run costs about 2 minutes of Actions time; at 96 runs a day that is the main cost of keeping it on.
