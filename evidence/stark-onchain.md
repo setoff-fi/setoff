@@ -1,6 +1,71 @@
 # A post-quantum STARK of Setoff's netting, verified on chain
 
-## Since epoch 43: every obligation's debtor signature checked on chain (NettingVerifierV5, court v10)
+## Since epoch 55: no debtor on chain, one signature per member over its debt set (NettingVerifierV6, court v11)
+
+`NettingVerifierV6` ([design, soundness, limits](../docs/V6-DESIGN.md)) keeps V5's checks on `NettingStarkV6`, whose
+AIR (`core/src/stark/air-v6.ts`: one obligation slot per 128-row block, 8,192 rows, 72 columns, 108 transition and 49
+boundary constraints) proves that the plan is the netting of the 64 slots committed by `C` (now **two** field elements,
+a rate-1, capacity-2 salted Poseidon sponge) and that each member slot's obligations as debtor are exactly those
+absorbed into its public **debt-set root** `R_m` (the same sponge over that member's debts only, salted from the epoch
+key). There is no per-slot public input: no slot's debtor, no leaf, no `attestLeaves`, no `LeafAttested`. Every listed
+member signs one **cosign6** (836 bytes: court, H(statement), C0, C1, the eight members, the sixteen root elements,
+the image ID; posted as kind 14), having computed its own root from **its own outbox** (the obligations it signed as
+debtor) and checked that the inbox charges it exactly those, byte for byte; `proveStaged` checks every cosign6 with
+`pqcVerify` through `DebtorSignatures.verifyAt` (MemberKeys). Court v11 is ClearingCourtV10's bytecode deployed against
+this verifier: its `lock` and `claim` check the debtor's cosign6 (read back with `cosignMessageOf`).
+
+**Size and gas, measured on chain.** Proof 31,030 words (992,960 bytes) in 41 data contracts (21 staging transactions,
+220.4M gas for epoch 55). `proveStaged` of epoch 55 (6 members, 16 obligations, 7 ML-DSA-87 verifications with the
+real `pqcVerify`): **25,331,531 gas**, under the 30M per-transaction cap (Foundry, with `pqcVerify` mocked: 27.24M for 8
+members and 64 obligations). One cosign6-sized `verifyAt` with the real precompile, enrolment included: 287,604 gas for
+the whole transaction ([`v6-gas-probe.json`](stark/v6-gas-probe.json), `0x1eb26e1a…4342`). Proving: 153 s for epoch
+55 on the team machine (V5: 70–100 s), ≈ 4.5 GB peak. The contract is 20,873 bytes. Security, derived for V6
+([SECURITY.md](../docs/SECURITY.md#nettingverifierv6-the-live-verifier-term-by-term)): 128 bits classically, 85 as
+a quantum heuristic.
+
+| Contract | Address | Deploy tx |
+|---|---|---|
+| DebtorSignatures (court v11) | `0x9c4b103acfc8754ff5d0eb4b18d8e085b26bf8c3` | `0x8d97182160ad20c7fe0fb4cfe5c6f85121bf4a9e71f28f44e1e9f007c6eea1ba` |
+| NettingVerifierV6 (20,873 bytes) | `0x1b0d35e50d12f5df8412f0e1c44562fea349e560` | `0x02c85cb5b7e8cb0388d8960dd37aa683437b77595bb024e1633cf81f5031812e` |
+| Court v11 (ClearingCourtV10's bytecode; `firstEpoch` 55; watchtowers `watchtower-3`, `watchtower-4`, `watchtower`, `watchtower-ci`; quorum 2) | `0x75d920f0e3acf2b4984adef2995dbb0a215e4c3d` | `0x8ad488de353be978cdd2e852d7dda17d0b64e0f4750cf87bb74893dc501ec86e` |
+| Bond 300 QOR; margins | court v11 | `0x64abc8349a643e730d586fe226a9a0438d3ede44332ec402085129e6dccdb9a2`; member-a/b/c 40 QOR, member-d/e/f 20 QOR (`0xc914d00f…7ed1`, `0xc0ff60c2…cfb4`, `0xb0fa7bbe…d9c2`, `0x4b4caae7…19e7`, `0x38dd0fdd…82fe`, `0x34595d06…7c27`) |
+
+`npm run bytecode` ties all three to `contracts/src` (court v11 to `ClearingCourtV10.sol`). RevertProbe is court
+v10's. The relayer's EVM window stays at 16 targets: the three new contracts replace NettingVerifierV2,
+NettingVerifierV3 and ProofProbeV4 (`relayerWindowRetired`).
+
+| Step (court v11 `0x75d920f0…4c3d`) | Transaction | Result |
+|---|---|---|
+| Court v11 `lock`, epoch 55, **before** the proof, through RevertProbe | `0x269e83d41390d75c4e8950dd51afbdf260701bf9b608a89e5ccce356514b02d5` | refused; the event carries `NettingNotProven` |
+| Epoch 55's staged proof with the debt-set roots of member slots 0 and 1 swapped, every member's cosign6 over the swapped set, through RevertProbe (`proveStagedFrom`) | `0x0f8bdf721aeadcaded56a31bec6f8366d3d6437c2037925d5112e97ffaf0ba9c` | refused, `InvalidProof` (the signatures pass; the STARK refuses a slot charged to another member's set) |
+| **Confidential epoch 55, 6 trading members, 16 obligations**: `proveStaged` (STARK v6 + operator + six cosign6) | `0xf8ddb876af6ae80f35182b148f10fdc2c7f5a7278169f145030024b0f7699836` | netting proven, 25,331,531 gas ([record](stark/onchain-epoch-55.json)) |
+
+**Tests.** `contracts/test/NettingVerifierV6.t.sol` (12 tests on `stark-v6.json`, `stark-v6-small.json` and the forged
+`stark-v6-wrong-member.json`), `core/test/stark-v6.test.ts`, `core/test/cosign6.test.ts`, `tools/test_stark_verify.py`
+(V6) and `web/test/starkV6.test.ts`: honest epochs; tampered words, C0, C1, roots, nets, count; swapped roots and a
+malicious prover's slot moved to another member's set, refused even when every member co-signs; a root changed after
+co-signing refused at the signatures; no per-slot data in calldata or events; court v11 locking after the V6 proof.
+
+### Zero knowledge for V6: what changes from V5's argument
+
+The formal argument below (for NettingStarkV4) carries over with these changes. Claim: NettingStarkV6 is
+statistically honest-verifier zero knowledge in the random-oracle model **relative to its public inputs**: H(statement),
+C0, C1, count, members, nets, the deployment and the 16 root elements; **no per-slot input** (V5 also gave the simulator
+each slot's leaf and debtor). ε as V4's, with L = 2 · 2^18 salted Merkle leaves.
+
+- *Trace (Lemma 1).* 72 columns on 8,192 real rows and 8,192 uniformly random rows per column (2^14). The verifier
+  learns each column at 120 query points, their ω-successors, z and ω·z: 242 ≤ 8,192, all off the trace domain. The
+  per-slot debtor one-hots, the debt-set states and the selected-member permutation live only in real rows and are
+  covered like any other witness value.
+- *Composition, FRI, Merkle, challenges.* Unchanged in form: every constraint reads the current and next rows,
+  periodic columns and public data; the seed absorbs C0, C1 and the roots (tag `SETOFF/v6/stark-netting`), which S has.
+
+So a V6 proof reveals what its public inputs reveal, and those name no debtor and no per-member count. What `C` and the
+roots hide is computational, as for V5's `C`: each is salted from the epoch key (the roots by σ_mj = SHA-256 of the
+epoch key, the member slot and j), so without the key they are pseudorandom; an empty set's root is its two salts. The
+sealed posts' posters are outside the proof and still show who posted how many obligations (LIMITS §3).
+
+## Court v10 (epochs 43–54): every obligation's debtor signature checked on chain (NettingVerifierV5)
 
 `NettingVerifierV5` is NettingVerifierV4 (8 members, 64 obligations, 120 distinct queries, 26 bits, salted leaves, the
 deployment in the seed, every member's cosign3, the operator's statement signature) on `NettingStarkV5`, whose AIR also
@@ -25,7 +90,7 @@ V5 epoch.
 25.16M with 8 members and 64 leaves, under the 30M cap). Each `attestLeaves` transaction carries 10 signatures (≈ 47 KB
 of calldata, under the RPC's request size); the chain charges at least half of its 13M limit. The contract is 24,558
 bytes (limit 24,576), which is why the signature checks live in `DebtorSignatures`. Security, derived for V5's own
-parameters ([SECURITY.md](../docs/SECURITY.md#nettingverifierv5-the-live-verifier-term-by-term)): ≈ 125 bits
+parameters ([SECURITY.md](../docs/SECURITY.md#nettingverifierv5-term-by-term)): ≈ 125 bits
 classically and ≈ 83.6 as a quantum heuristic, set by the binding of `C` and of each leaf (one Stark252 element each).
 
 | Contract | Address | Deploy tx |
