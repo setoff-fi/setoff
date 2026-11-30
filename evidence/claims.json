@@ -2187,7 +2187,7 @@
   {
    "id": "C131",
    "requirement": "receipt",
-   "claim": "Confidential epoch 55 (6 trading members, 16 obligations) netting proven by NettingVerifierV6 for court v11: no obligation's debtor on chain, every member's ML-DSA-87 cosign6 over C and its debt-set root checked with pqcVerify (25,331,531 gas)",
+   "claim": "Confidential epoch 55 (6 trading members, 16 obligations) netting proven by NettingVerifierV6 for court v11: no obligation's debtor in the proof, every member's ML-DSA-87 cosign6 over C and its debt-set root checked with pqcVerify (25,331,531 gas)",
    "lane": "evm",
    "tx": "0xf8ddb876af6ae80f35182b148f10fdc2c7f5a7278169f145030024b0f7699836",
    "evidence": "stark-onchain.md",

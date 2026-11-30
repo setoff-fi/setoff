@@ -1,6 +1,6 @@
 # A post-quantum STARK of Setoff's netting, verified on chain
 
-## Since epoch 55: no debtor on chain, one signature per member over its debt set (NettingVerifierV6, court v11)
+## Since epoch 55: no debtor in the proof, one signature per member over its debt set (NettingVerifierV6, court v11)
 
 `NettingVerifierV6` ([design, soundness, limits](../docs/V6-DESIGN.md)) keeps V5's checks on `NettingStarkV6`, whose
 AIR (`core/src/stark/air-v6.ts`: one obligation slot per 128-row block, 8,192 rows, 72 columns, 108 transition and 49
@@ -91,7 +91,7 @@ V5 epoch.
 25.16M with 8 members and 64 leaves, under the 30M cap). Each `attestLeaves` transaction carries 10 signatures (≈ 47 KB
 of calldata, under the RPC's request size); the chain charges at least half of its 13M limit. The contract is 24,558
 bytes (limit 24,576), which is why the signature checks live in `DebtorSignatures`. Security, derived for V5's own
-parameters ([SECURITY.md](../docs/SECURITY.md#nettingverifierv5-term-by-term)): ≈ 125 bits
+parameters ([SECURITY.md](../docs/SECURITY.md#nettingverifierv5-term-by-term)): ≈ 125.5 bits
 classically and ≈ 83.6 as a quantum heuristic, set by the binding of `C` and of each leaf (one Stark252 element each).
 
 | Contract | Address | Deploy tx |

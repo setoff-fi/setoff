@@ -84,7 +84,7 @@ that the refusal is on chain. The signed message of step 7 (hex) is in `key-rota
 ## What this does not show
 
 - When this demo ran no court read MemberKeys: courts v4 to v9 and NettingVerifiers V1 to V4 keep their own pins and
-  refuse a rotated key (`KeyChanged`). Court v10 reads it (above).
+  refuse a rotated key (`KeyChanged`). Courts v10 and v11 read it (above).
 - The test account is not a member of setoff-1: no claim or lock of it exists to judge against either key.
 - `gasUsed` is reported by the chain as the gas limit's half for every transaction (1,500,000 of 3,000,000 for
   `rotate`), so it is not a measurement of MemberKeys' cost; the Foundry gas report measures it with mocked precompiles.
