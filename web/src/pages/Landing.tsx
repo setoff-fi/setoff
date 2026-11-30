@@ -149,7 +149,7 @@ function Hero({ strip, summary }: { strip: StarkStrip; summary?: Summary }) {
             zero-knowledge STARK ({LIVE_HIDES_DEBTORS ? "it hides amounts and creditors and names no debtor; nets are public" : "it hides amounts and creditors; debtors and nets are public"}) verified on chain.
           </p>
           <h1 id="lp-h">
-            <span>No outsider reads the obligations.</span> <span className="lp-h-2">Anyone can verify the netting.</span>
+            <span>No outsider sees the obligations.</span> <span className="lp-h-2">Anyone can verify the netting.</span>
           </h1>
           <p className="lp-precise lp-sees">
             {LIVE_HIDES_DEBTORS
@@ -455,7 +455,7 @@ function Closing() {
     <section className="lp-close" aria-label="Start">
       <div>
         <img src={`${BASE}brand/setoff-mark-ink.svg`} alt="" aria-hidden="true" className="lp-close-mark" width="52" height="60" />
-        <p className="lp-close-line">No outsider reads the obligations. <span>Anyone can verify the netting.</span></p>
+        <p className="lp-close-line">No outsider sees the obligations. <span>Anyone can verify the netting.</span></p>
         <p className="lp-ctas">
           <a className="lp-btn lp-btn-main" href="#/demo">Watch one clearing cycle <span aria-hidden="true">→</span></a>
           <a className="lp-btn" href={REPO} target="_blank" rel="noreferrer">Source on GitHub ↗</a>

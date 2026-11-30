@@ -38,7 +38,7 @@ export function Overview() {
       <section className="hero" aria-labelledby="hero-h">
         <div className="hero-copy">
           <p className="kicker">The confidential STARK rollup · verified on-chain · QoreChain</p>
-          <h1 id="hero-h">No outsider reads the obligations. <span className="hero-accent">Anyone can verify the netting.</span></h1>
+          <h1 id="hero-h">No outsider sees the obligations. <span className="hero-accent">Anyone can verify the netting.</span></h1>
           <a className="stark-stamp" href="https://github.com/setoff-fi/setoff/blob/main/evidence/stark-onchain.md" title={`${STAMP.verifierName} on QoreChain EVM (chain 9800): the transactions`}>
             <span className="stark-stamp-k">QoreChain EVM · chain 9800</span>
             <span className="stark-stamp-big">STARK ✓ verified on-chain</span>
