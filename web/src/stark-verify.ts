@@ -34,7 +34,7 @@ export const CHECKS: ({ id: CheckId; label: string; why: string } & Scoped)[] = 
   { id: "fri", label: "FRI layers", why: "per query: the DEEP value, the folds by 2 (7 for v1/v2, 9 for v3/v4) and the remainder polynomial (degree < 32) agree" },
 ];
 
-/** What each check covers for a V5 proof (the live verifier), without the earlier versions' variants. */
+/** What each check covers for a V5 proof (epochs 43–54), without the earlier versions' variants. */
 const WHY_V5: Partial<Record<CheckId, string>> = {
   operator: "under the key MemberKeys assigns the operator for the epoch",
   members: "each listed member signed cosign3 over C and the member order, under the key MemberKeys assigns for the epoch",

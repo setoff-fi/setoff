@@ -35,7 +35,7 @@ describe("with NettingVerifierV6 and court v11 live", () => {
     const v10 = d.DEPLOYED_COURTS.find((c) => c.name === "v10")!;
     expect(d.DEBTORS_PUBLIC).toEqual({ from: v10.firstEpoch, until: 59 });
     expect(d.DEBTORS_HIDDEN_FROM).toBe(60);
-    expect(d.debtorsPublicPhrase()).toBe(`each obligation's debtor in epochs ${v10.firstEpoch}–59 (from epoch 60 the netting proofs reveal none)`);
+    expect(d.debtorsPublicPhrase()).toBe(`each obligation's debtor in epochs ${v10.firstEpoch}–59 (from epoch 60 the netting proofs reveal none; each debtor posts its own sealed obligation, so the inbox still shows who posted and how many)`);
     expect(d.courtOfEpoch(60)?.name).toBe("v11");
     expect(d.courtOfEpoch(59)?.name).toBe("v10");
   });

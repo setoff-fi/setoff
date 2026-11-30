@@ -193,13 +193,14 @@ export const LIVE_HIDES_DEBTORS = LIVE_VERIFIER?.hidesDebtors ?? false;
 
 /**
  * "each obligation's debtor since epoch 43", or, once a v6 court is deployed, "each obligation's debtor in epochs 43–57 (from
- * epoch 58 the netting proofs reveal none)": what the netting proofs publish about debtors, for the pages' "public" lists.
+ * epoch 58 the netting proofs reveal none; …)": what the netting proofs publish about debtors, for the pages' "public"
+ * lists, with what the inbox still shows (each debtor posts its own sealed obligation, so its poster is public).
  */
 export function debtorsPublicPhrase(): string {
   const { from, until } = DEBTORS_PUBLIC;
   if (from === undefined) return "no obligation's debtor";
   if (until === undefined) return `each obligation's debtor since epoch ${from}`;
-  return `each obligation's debtor in epochs ${from}–${until} (from epoch ${until + 1} the netting proofs reveal none)`;
+  return `each obligation's debtor in epochs ${from}–${until} (from epoch ${until + 1} the netting proofs reveal none; each debtor posts its own sealed obligation, so the inbox still shows who posted and how many)`;
 }
 
 /** "120 distinct queries, 26-bit grinding, salted leaves, bound to the chain id and verifier address": what a verifier checks. */

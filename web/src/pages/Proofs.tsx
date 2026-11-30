@@ -131,6 +131,12 @@ const V5_REFUSALS: Omit<Recorded, "receipt">[] = V5
   : [];
 const V5_IS_LIVE = LIVE_VERIFIER?.version === 5;
 
+/** NettingVerifierV6's refusal on testnet (evidence/stark/onchain-epoch-55.json `forgedSet`), on the Proofs page while V6 is live. */
+const V6 = verifierByVersion(6);
+const V6_REFUSALS: Omit<Recorded, "receipt">[] = V6
+  ? [{ epoch: 55, beside: -1, court: V6.name, what: "epoch 55's proof with two members' debt-set roots swapped, every member co-signing the swapped set", error: "InvalidProof", tx: "0x0f8bdf721aeadcaded56a31bec6f8366d3d6437c2037925d5112e97ffaf0ba9c" }]
+  : [];
+
 /**
  * The live verifier's overall security figures (deployments `security.overall`: every term, the binding of C included)
  * and where SECURITY.md derives them. V5's: 125.5 / 83.6, set by its one-element C; V6's two-element C leaves
@@ -145,7 +151,7 @@ const LIVE_SECURITY = (() => {
     href: v6 ? `${REPO}/blob/main/docs/SECURITY.md#nettingverifierv6-the-live-verifier-term-by-term` : `${REPO}/blob/main/docs/SECURITY.md#nettingverifierv5-term-by-term`,
   };
 })();
-const LIVE_REFUSALS = V5_IS_LIVE ? V5_REFUSALS : [];
+const LIVE_REFUSALS = V5_IS_LIVE ? V5_REFUSALS : LIVE_VERIFIER?.version === 6 ? V6_REFUSALS : [];
 const EARLIER_REFUSALS = V5_IS_LIVE ? [] : V5_REFUSALS;
 
 function useProofs(scope: Scope) {
@@ -556,7 +562,7 @@ function EpochRow({ e, refusals, onVerify, selected, outsider }: { e: ProvenEpoc
               <dt>Debtors</dt>
               <dd>
                 not revealed: each member co-signed its own salted debt-set root R<sub>m</sub>
-                {e.call.roots?.length ? ` (${e.call.roots.length / 2} roots in the calldata)` : ""}; the proof shows no obligation's debtor and no per-member count
+                {e.call.roots?.length ? ` (${e.call.roots.length / 2} roots in the calldata)` : ""}; the proof shows no obligation's debtor and no per-member count (the inbox still shows who posted each sealed obligation, so who owes and how many)
               </dd>
             </div>
           )}
@@ -855,7 +861,7 @@ export function Proofs({ scope = "live" }: { scope?: Scope }) {
               NettingNotProven(H(statement)) until the verifier has proven that statement; the same lock goes through after the
               proof (see each epoch above).{" "}
               {scope === "live" && (LIVE_HIDES_DEBTORS
-                ? `${LIVE_VERIFIER?.name ?? "The verifier"} refuses a missing or forged cosign6 (a debt-set root changed after co-signing included), and a key MemberKeys no longer assigns. `
+                ? `${LIVE_VERIFIER?.name ?? "The verifier"} refuses a missing or forged cosign6 (a debt-set root changed after co-signing included), and a key MemberKeys no longer assigns; with every member co-signing two swapped roots, its STARK refuses the proof. `
                 : `${LIVE_VERIFIER?.name ?? "The verifier"} refuses a forged or missing debtor signature, and a key MemberKeys no longer assigns. `)}
               {scope === "history" && EARLIER_REFUSALS.length > 0 && `${V5?.name ?? "NettingVerifierV5"} refused a forged or missing debtor signature, and a key MemberKeys no longer assigned. `}
               Their receipts are read back from the chain. A reverted receipt carries no revert data, so the error shown for a

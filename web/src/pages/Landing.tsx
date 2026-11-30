@@ -146,14 +146,14 @@ function Hero({ strip, summary }: { strip: StarkStrip; summary?: Summary }) {
           <p className="lp-kicker">The confidential STARK rollup on QoreChain</p>
           <p className="lp-precise">
             A confidential clearing rollup on QoreChain's qledger-v1 whose netting is proven by an honest-verifier
-            zero-knowledge STARK ({LIVE_HIDES_DEBTORS ? "it hides amounts, creditors and debtors; nets are public" : "it hides amounts and creditors; debtors and nets are public"}) verified on chain.
+            zero-knowledge STARK ({LIVE_HIDES_DEBTORS ? "it hides amounts and creditors and names no debtor; nets are public" : "it hides amounts and creditors; debtors and nets are public"}) verified on chain.
           </p>
           <h1 id="lp-h">
-            <span>No outsider sees the obligations.</span> <span className="lp-h-2">Anyone can verify the netting.</span>
+            <span>No outsider reads the obligations.</span> <span className="lp-h-2">Anyone can verify the netting.</span>
           </h1>
           <p className="lp-precise lp-sees">
             {LIVE_HIDES_DEBTORS
-              ? "The chain sees the net payments; not the amounts, creditors or memos, and the netting proof names no obligation's debtor. The operator reads every obligation."
+              ? "The chain sees the net payments; not the amounts, creditors or memos, and the netting proof names no obligation's debtor. Each debtor posts its own sealed obligation, so the inbox still shows who posted and how many. The operator reads every obligation."
               : "The chain sees the net payments and each obligation's debtor; not the amounts, creditors or memos. The operator reads every obligation."}
           </p>
           <p className="lp-lede">
@@ -372,10 +372,10 @@ const ATTACKS = [
     tx: "770E3EC1695F8AEEFC41D0009EDA193CFC3DFC491F80E561EDF926A1FFE79D95", evidence: "fraud-drill-3.md",
   },
   {
-    verdict: "Refused on chain", title: "A forged debtor signature",
-    body: `Epoch 43's proof with one obligation's leaf signed by another member's key, submitted as the debtor's. The STARK and every co-signature were valid; ${verifierByVersion(5)?.name ?? "NettingVerifierV5"} refused it.`,
-    figure: "Refused", figureNote: "BadDebtorSignature(member-a, leaf 0), recorded by RevertProbe (status 1)",
-    tx: "0x90b6ca90c713c0ba298966e4ce86ca12fc58bc8b1eb1c5685f11e21a1114b8d0", evidence: "stark-onchain.md",
+    verdict: "Refused on chain", title: "Debts moved to another member",
+    body: `Epoch 55's proof with two members' debt-set roots swapped, every member co-signing the swapped set. The signatures were valid; ${verifierByVersion(6)?.name ?? "NettingVerifierV6"}'s STARK refused it, because each obligation slot must sit in its own debtor's root.`,
+    figure: "Refused", figureNote: "InvalidProof, recorded by RevertProbe (status 1)",
+    tx: "0x0f8bdf721aeadcaded56a31bec6f8366d3d6437c2037925d5112e97ffaf0ba9c", evidence: "stark-onchain.md",
   },
   {
     verdict: "Refused", title: "A false net plan",
@@ -455,7 +455,7 @@ function Closing() {
     <section className="lp-close" aria-label="Start">
       <div>
         <img src={`${BASE}brand/setoff-mark-ink.svg`} alt="" aria-hidden="true" className="lp-close-mark" width="52" height="60" />
-        <p className="lp-close-line">No outsider sees the obligations. <span>Anyone can verify the netting.</span></p>
+        <p className="lp-close-line">No outsider reads the obligations. <span>Anyone can verify the netting.</span></p>
         <p className="lp-ctas">
           <a className="lp-btn lp-btn-main" href="#/demo">Watch one clearing cycle <span aria-hidden="true">→</span></a>
           <a className="lp-btn" href={REPO} target="_blank" rel="noreferrer">Source on GitHub ↗</a>
