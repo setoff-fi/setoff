@@ -89,15 +89,19 @@ def get_q(path, params):
 _last = [0.0]
 
 
-def get(path):
-    """GET with at most 2 requests a second, backing off on 429 and transient errors."""
+def get(path, height=None):
+    """GET with at most 2 requests a second, backing off on 429 and transient errors. `height`: a historical query (the
+    state at that block)."""
     for attempt in range(6):
         wait = _last[0] + 0.5 - time.monotonic()
         if wait > 0:
             time.sleep(wait)
         _last[0] = time.monotonic()
         try:
-            req = urllib.request.Request(REST + path, headers={"User-Agent": "setoff-independent-check"})
+            headers = {"User-Agent": "setoff-independent-check"}
+            if height is not None:
+                headers["x-cosmos-block-height"] = str(height)
+            req = urllib.request.Request(REST + path, headers=headers)
             with urllib.request.urlopen(req, timeout=30) as r:
                 return json.loads(r.read())
         except urllib.error.HTTPError as e:
@@ -110,17 +114,29 @@ def get(path):
 _keys = {}
 
 
-def pqc_key(addr):
-    if addr not in _keys:
-        a = get(f"/qorechain/pqc/v1/account/{addr}").get("account") or {}
+def pqc_key(addr, height=None):
+    if (addr, height) not in _keys:
+        a = get(f"/qorechain/pqc/v1/account/{addr}", height).get("account") or {}
         ok = a.get("public_key") and str(a.get("algorithm_id")) == "1" and str(a.get("possession_proven")).lower() == "true"
-        _keys[addr] = base64.b64decode(a["public_key"]) if ok else None
-    return _keys[addr]
+        _keys[(addr, height)] = base64.b64decode(a["public_key"]) if ok else None
+    return _keys[(addr, height)]
 
 
-def verify(addr, msg, sig):
+def verify(addr, msg, sig, height=None):
+    """Against the account's registered ML-DSA-87 key; if that fails and `height` is given, against the key it had
+    registered at that block (a signature made before the account rotated its key with MsgRotatePQCKey)."""
+    if len(sig) != SIG:
+        return False
     pk = pqc_key(addr)
-    return bool(pk) and len(sig) == SIG and ML_DSA_87.verify(pk, msg, sig)
+    if pk and ML_DSA_87.verify(pk, msg, sig):
+        return True
+    if height is None:
+        return False
+    try:
+        old = pqc_key(addr, height)
+    except RuntimeError:  # a pruned node cannot answer a historical query
+        return False
+    return bool(old) and old != pk and ML_DSA_87.verify(old, msg, sig)
 
 
 class R:
@@ -215,7 +231,7 @@ def chain_inbox():
     for s in range(1, head + 1):
         height, poster, payload = by_seq[s]
         acc = accumulate(acc, s, height, poster, payload)
-        entries.append({"seq": s, "poster": poster, "payload": base64.b64encode(payload).decode()})
+        entries.append({"seq": s, "height": height, "poster": poster, "payload": base64.b64encode(payload).decode()})
     want = base64.b64decode(inbox["head_acc"]).hex() if not all(c in "0123456789abcdef" for c in inbox["head_acc"].lower()) else inbox["head_acc"].lower()
     if acc.hex() != want.removeprefix("0x"):
         raise RuntimeError("the posts read from the chain do not match the inbox accumulator")
@@ -316,7 +332,7 @@ def main():
             r.str8(); r.str8()
             member = r.addr()
             if member == poster:
-                check(verify(member, msg, sig), f"seal card of {member[:12]}")
+                check(verify(member, msg, sig, int(e["height"])), f"seal card of {member[:12]}")
             continue
         if kind in (1, 4, 6, 7):
             msg, sig = body[:-SIG], body[-SIG:]
