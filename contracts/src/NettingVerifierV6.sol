@@ -77,7 +77,7 @@ contract NettingVerifierV6 {
 
     // ------------------------------------------------------------ messages
 
-    /// @notice "SETOFF/v6/cosign" | court | H(statement) | C0 | C1 | members[8] | roots[16] | imageId (796 bytes):
+    /// @notice "SETOFF/v6/cosign" | court | H(statement) | C0 | C1 | members[8] | roots[16] | imageId (836 bytes):
     ///         what every listed member signs; it covers the member's own debt-set root and C.
     function cosignMessage(bytes32 statementHash, uint256[2] memory c, address[8] memory members, uint256[16] memory roots)
         public
