@@ -8,12 +8,13 @@
 import { existsSync, readFileSync } from "node:fs";
 import { createPublicClient, decodeFunctionData, defineChain, http, type Hex } from "viem";
 import { bytesToHex } from "@setoff/core";
-import { evmMember, memberSlots, nettingCommitment } from "@setoff/core/stark";
+import { commitmentV6, debtSetRoots, debtSetSalts, evmMember, memberSlots, nettingCommitment, slotObligations, starkSalt } from "@setoff/core/stark";
 import { nettingVerifierAbi } from "./abi/NettingVerifier.ts";
 import { nettingVerifierV2Abi } from "./abi/NettingVerifierV2.ts";
 import { nettingVerifierV3Abi } from "./abi/NettingVerifierV3.ts";
 import { nettingVerifierV4Abi } from "./abi/NettingVerifierV4.ts";
 import { nettingVerifierV5Abi } from "./abi/NettingVerifierV5.ts";
+import { nettingVerifierV6Abi } from "./abi/NettingVerifierV6.ts";
 import { replayAs } from "./epoch.ts";
 import { EVM_RPC } from "./evm.ts";
 import type { Role } from "./keys.ts";
@@ -28,6 +29,7 @@ const verifiers = [
   { version: 3, address: dep.nettingVerifierV3?.address as Hex | undefined, abi: nettingVerifierV3Abi as readonly unknown[] },
   { version: 4, address: dep.nettingVerifierV4?.address as Hex | undefined, abi: nettingVerifierV4Abi as readonly unknown[] },
   { version: 5, address: dep.nettingVerifierV5?.address as Hex | undefined, abi: nettingVerifierV5Abi as readonly unknown[] },
+  { version: 6, address: dep.nettingVerifierV6?.address as Hex | undefined, abi: nettingVerifierV6Abi as readonly unknown[] },
 ].filter((x) => x.address);
 if (!verifiers.length) throw new Error("no NettingVerifier deployed");
 
@@ -54,8 +56,18 @@ for (const [epoch, v] of [...r.epochs].sort((a, b) => Number(a[0] - b[0]))) {
       console.log(`· epoch ${epoch}: proven on chain (v${nv.version}), but ${role} holds no key for it`);
       continue;
     }
-    const mine = nettingCommitment(v.opening, v.obligations.filter((o) => o.status === "valid").map((o) => o.obligation), key);
+    const valid = v.obligations.filter((o) => o.status === "valid").map((o) => o.obligation);
     const slots = memberSlots(v.opening);
+    let mine: bigint;
+    if (nv.version === 6) {
+      // v6: C is two elements and every member slot has a debt-set root; all must be the ones recomputed here
+      const so = slotObligations(slots, valid);
+      const c = commitmentV6(so, starkSalt(key));
+      const roots = debtSetRoots(so, debtSetSalts(key));
+      const [c0, c1] = (await pub.readContract({ address: nv.address!, abi: nv.abi as never, functionName: "commitmentOf" as never, args: [id] as never })) as readonly [bigint, bigint];
+      const provenRoots = (await pub.readContract({ address: nv.address!, abi: nv.abi as never, functionName: "rootsOf" as never, args: [id] as never })) as readonly bigint[];
+      mine = c[0] === c0 && c[1] === c1 && roots.every((x, i) => x === provenRoots[i]) ? commitment : -1n;
+    } else mine = nettingCommitment(v.opening, valid, key);
     const expected = Array.from({ length: nv.version >= 3 ? 8 : 4 }, (_, i) => evmMember(slots[i] ?? "").toLowerCase());
     const proven = nv.version >= 2
       ? ((await pub.readContract({ address: nv.address!, abi: nv.abi as never, functionName: "provenDetail" as never, args: [id] as never })) as unknown as readonly [readonly string[]])[0].map((a) => a.toLowerCase())
