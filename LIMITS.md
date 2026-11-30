@@ -18,8 +18,8 @@ bug.
    obligations it signed); and the operator's statement signature. Court v11 (ClearingCourtV10's bytecode) refuses
    `lock` and `claim` otherwise. Epoch 55's `proveStaged`: `0xf8ddb876…9836` (25.3M gas, real `pqcVerify`); demo epoch
    56's (27 obligations): `0x0b20aacc…0040`.
-   - **What V6 no longer reveals:** no obligation slot's debtor and no per-member count is in the proof, its calldata
-     or its events (no `LeafAttested`, no per-slot input). **What still leaks:** each sealed post's poster, since
+   - **What V6 no longer reveals:** the proof names no debtor: no obligation slot's debtor and no per-member count is
+     in the proof, its calldata or its events (no `LeafAttested`, no per-slot input). **What still leaks:** each sealed post's poster, since
      debtors post their own obligations (§5): the inbox still shows which members owe in an epoch and how many
      obligations each posted (not to whom, not how much); hiding that needs posts that do not name their debtor. Also
      public, as before: members, nets, total count, the plan, `C` and the roots (pseudorandom), who co-signed.
@@ -67,16 +67,16 @@ bug.
    - **Capacity is not usage.** The AIR has 8 member and 64 obligation slots (Foundry-tested at full capacity; the
      operator opens no larger epoch and members refuse to co-sign past it); on chain so far, at most <!-- n:members.max -->6<!-- /n --> trading
      members (epochs <!-- n:members.maxEpochs -->43–44, 51–56<!-- /n -->), and 36 obligations in demo epoch 40 (`0xd07ad708…5c60`). For at most 16 obligations the commitment is v2's, so the
-     RISC Zero guest's `C` still composes; the member list is bound by every member's cosign3, not inside `C`.
+     RISC Zero guest's `C` still composes; the member list is bound by every member's cosign3 (V6: cosign6), not inside `C`.
    - **Security (V6, live):** 128 bits classically: min(FRI ≈ 205, Keccak-256 128, the two-element Poseidon `C` and
      roots ≈ 128, the permutation's design level: a tie, not a margin); 85 bits against a quantum adversary as a
-     heuristic, not a derived QROM bound: min(FRI halved ≈ 102.5, Keccak-256 under BHT ≈ 85). V5's epochs (43–54): ≈ 125
+     heuristic, not a derived QROM bound: min(FRI halved ≈ 102.5, Keccak-256 under BHT ≈ 85). V5's epochs (43–54): ≈ 125.5
      and ≈ 83.6, set by the one-element `C`. The derivation, for every version, is in
      [`docs/SECURITY.md`](docs/SECURITY.md). The verifier is our code, reviewed internally
      ([audit](evidence/stark-audit.md); the V6 AIR on 30 Nov), not externally audited.
    - **Not shown on chain:** that the proven obligations are all of the epoch's. Since epoch
-     <!-- n:posting.since -->52<!-- /n --> each debtor posts its own from its own account, and `npm run judge` checks with no key that
-     every proven slot's debtor posted a sealed obligation of that epoch before the statement; which post holds which
+     <!-- n:posting.since -->52<!-- /n --> each debtor posts its own from its own account, and for V5's epochs `npm run judge` checks with no key that
+     every proven slot's debtor posted a sealed obligation of that epoch before the statement (V6's proofs name no slot's debtor); which post holds which
      leaf needs the epoch key, so it is the members who check that the statement includes every obligation they sent
      or received, and refuse to co-sign otherwise (§5). Nor that the operator listed every trading member (§5; an
      omitted member co-signs nothing and sees the mismatch from its own replay); the validity rules outside
@@ -96,7 +96,7 @@ bug.
    - **Liveness and keys.** One member (or, in V5, one debtor) withholding its signature blocks that epoch's
      enforcement in its court. Courts v10 and v11 (V5, V6) accept a key rotated through MemberKeys from its effective epoch (§16);
      courts v4 to v9 and verifiers V1 to V4 refuse a rotated key (`KeyChanged`). Equivocation slashing does not depend
-     on the proof. Court v10 locks a payment whatever the debtor's margin (a claim pays at most what is there, §6).
+     on the proof. Courts v10 and v11 lock a payment whatever the debtor's margin (a claim pays at most what is there, §6).
 4. **The court trusts a quorum of watchtowers for payment attestations.** An EVM contract cannot read the rollup's
    ledger, so a claim is cancelled with ML-DSA-87 attestations from `quorum` distinct watchtowers that the payment is in
    a finalized batch. Courts v6, v7, v8 and v9 each hold the same three watchtower keys with a quorum of two (read from
@@ -112,7 +112,7 @@ bug.
    off our machine: `watchtower-ci`, on GitHub's runners every 30 minutes with its own seed (a GitHub Actions secret;
    a local copy also stays on our machine, where it was generated, so its key is not independent of us),
    challenges a wrong batch and alerts on an equivocation with its own key; it has no epoch key. Courts v2 to v9 give
-   it no seat; **court v10 seats it** as its fourth watchtower (with `watchtower-3`, `watchtower-4` and `watchtower`,
+   it no seat; **courts v10 and v11 seat it** as their fourth watchtower (with `watchtower-3`, `watchtower-4` and `watchtower`,
    quorum 2), so an attestation quorum can include a key that signs from GitHub's machines; it does not attest
    payments yet, and its seed's local copy means its key is not independent of us ([evidence](evidence/watchtower-ci.md)).
    Court v10's one disproof on chain (epoch 47, [evidence](evidence/court-v10.md)) used `watchtower-3` and
@@ -127,8 +127,9 @@ bug.
    statement that leaves one out gets no co-signature and is never enforceable: the operator can still stall an epoch
    (not open it, not publish a statement, publish it before a late post), not hide an omission. Before that epoch the
    operator relayed every obligation and could have refused one; its debtor and creditor would have seen it missing
-   and refused to co-sign. The poster of a sealed post shows that a member owes in the epoch, which V5's public
-   inputs show anyway (§3); not to whom or how much.
+   and refused to co-sign. The poster of a sealed post shows that a member owes in the epoch and how many
+   obligations it posted, not to whom or how much. V5's public inputs showed the same for its epochs; V6's proof does
+   not, so since epoch 55 the posters are what shows it (§3).
 6. **Margin bounds the default.** A creditor recovers at most the debtor's margin.
 7. **Relayer-funded margin in the demo.** Members are coin-type-118 accounts that do not send EVM transactions, so the
    demo's margins were funded by the relayer on their behalf (`depositMargin(member)`). Withdrawals still require the
@@ -139,8 +140,8 @@ bug.
    record, generated from the chain by `npm run races`: <!-- n:races.summary -->every forged batch is one of our drills; our watchers won 8 of 13, other watchers 5; since the gas-price ordering fix ours won 7 of 8<!-- /n -->
    ([every race](evidence/fleet-races.md)).
 9. **One operator, a standby submitter, five watchtowers, testnet parameters.** On our machine: `watchtower`,
-   `watchtower-2`, `watchtower-3` and `watchtower-4`, of which courts v6 to v10 seat `watchtower-3`, `watchtower-4` and
-   `watchtower` (§4); on GitHub's runners: `watchtower-ci`, court v10's fourth seat. A bonded standby keeps batches moving when the
+   `watchtower-2`, `watchtower-3` and `watchtower-4`, of which courts v6 to v11 seat `watchtower-3`, `watchtower-4` and
+   `watchtower` (§4); on GitHub's runners: `watchtower-ci`, the fourth seat of courts v10 and v11. A bonded standby keeps batches moving when the
    operator is down ([`evidence/failover.md`](evidence/failover.md)), but its batches are not anchored: the RDK takes
    anchors only from the rollup creator. Challenge window 3,600 s (the mainnet default is 7 days); dispute window
    4,200 s. Failover covers batch submission only (the standby drill above): nothing stands in for the operator's other
@@ -159,7 +160,7 @@ bug.
     is open; members should not trade while `pendingBondWithdrawal` is set. (Red-team L12.)
 15. **Claims on paid payments are public to open.** Statements and co-signatures are public, so anyone can open a
     claim on a paid payment, which the debtor must disprove; the claim deadline bounds when. (Red-team L16.) On court
-    v10 this ran once (epoch 47): the disproof landed 11 minutes before the claim's `unlockAt`. A disproof is still
+    v10 (the bytecode court v11 runs) this ran once (epoch 47): the disproof landed 11 minutes before the claim's `unlockAt`. A disproof is still
     accepted after `unlockAt` while the claim is open, but anyone may `execute` it first; the watchtowers do not yet
     watch for claims and disprove on their own: the disproof was sent by our drill script
     ([evidence](evidence/court-v10.md)).
