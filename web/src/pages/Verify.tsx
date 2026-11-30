@@ -83,7 +83,7 @@ export const ROWS: Row[] = [
     what: LIVE_HIDES_DEBTORS
       ? `${verifier} checks the STARK that the payments are the netting of the obligations, and the operator's and every member's ML-DSA-87 signature (each member's cosign6 covers its own salted debt-set root; no obligation's debtor is revealed); court ${LIVE_COURT.name} locks nothing before.`
       : `${verifier} checks the STARK that the payments are the netting of the obligations, and every operator, member and debtor ML-DSA-87 signature; court ${LIVE_COURT.name} locks nothing before.`,
-    tx: { hash: "0x0454c197ffa4d1dd0205c9dcffc674af1b2546f46dcba81ac19af5f0e0028f2d", label: "epoch 44, six members, 24 obligations" },
+    tx: { hash: "0xf8ddb876af6ae80f35182b148f10fdc2c7f5a7278169f145030024b0f7699836", label: "epoch 55, confidential, six members, 16 obligations" },
     judge: "Netting proven on chain, per verifier",
     live: { href: "#/proofs", label: "Re-verify it in your browser" },
   },

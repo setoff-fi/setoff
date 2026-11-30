@@ -49,7 +49,7 @@ describe("court v10, epoch 47: the claims from the court's real logs", () => {
   const logs = courtLogs(parseEventLogs({ abi: clearingCourtAbi, logs: fixture.logs }));
 
   it("decodes the five events of the five transactions with the court's ABI", () => {
-    expect(fixture.court).toBe(COURTS.find((c) => c.live)!.address);
+    expect(fixture.court).toBe(COURTS.find((c) => c.n === 10)!.address);
     expect(logs.map((l) => l.eventName)).toEqual(["ClaimOpened", "ClaimOpened", "ClaimDisproved", "ClaimExecuted", "OwedWithdrawn"]);
   });
 
@@ -82,7 +82,7 @@ describe("court v10, epoch 47: the claims from the snapshot the static build shi
     const snapshot = readFileSync(new URL("../public/snapshot.json", import.meta.url), "utf8");
     g.fetch = vi.fn(async () => new Response(snapshot)) as typeof fetch;
     setTransport({ kind: "snapshot", url: "snapshot.json" });
-    const live = COURTS.find((c) => c.live)!;
+    const live = COURTS.find((c) => c.n === 10)!;
     const state = await readCourt(live, sec("2026-11-29T20:00:00Z"));
     expectEpoch47(state.claims.filter((c) => c.epoch === 47n));
     expect(state.quorum).toBe(2);
