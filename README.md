@@ -5,7 +5,7 @@
 <p align="center">
   <b>Setoff — the confidential STARK rollup on QoreChain.</b><br>
   <sub>payment companies settle only what they net out to; the debts stay encrypted, and a proof checked on chain shows the payments are right</sub><br>
-  No outsider sees the obligations. Anyone can verify the netting.
+  No outsider reads the obligations. Anyone can verify the netting.
 </p>
 
 <p align="center">
@@ -26,7 +26,7 @@
 
 **The demo.** A daemon clears one epoch per cycle and pauses 30 minutes between cycles when it runs; it is not always running: <!-- n:daemon.cycles -->34<!-- /n --> cycles logged in [`evidence/operations.jsonl`](evidence/operations.jsonl), the last one <!-- n:daemon.last -->epoch 56, started 2026-11-30 09:24 UTC<!-- /n -->. 1 QOR stands for 1,000 EUR.
 
-**The STARK** is honest-verifier zero-knowledge relative to its public inputs ([argued for V6](evidence/stark-onchain.md#zero-knowledge-for-v6-what-changes-from-v5s-argument)): amounts, creditors and, since epoch 55 (court v11, `NettingVerifierV6`), which member owes in which slot stay hidden; the nets are public (epochs 43–54 published each obligation's debtor).
+**The STARK** is honest-verifier zero-knowledge relative to its public inputs ([argued for V6](evidence/stark-onchain.md#zero-knowledge-for-v6-what-changes-from-v5s-argument)): amounts, creditors and, since epoch 55 (court v11, `NettingVerifierV6`), which member owes in which slot stay out of the proof; the nets are public (epochs 43–54 published each obligation's debtor), and since debtors post their own sealed obligations the inbox still shows who posted and how many.
 
 **In plain words.** Payment companies that owe each other money every day record each debt as an encrypted note that
 only the companies in that clearing round (and the operator) can read. Once per round they pay only the difference, on
@@ -36,8 +36,9 @@ carries data and QOR signs classically), and every encryption uses ML-KEM-1024 (
 
 1. Each debt is an **obligation**, signed by its debtor with ML-DSA-87 (since epoch 43 over the obligation's **leaf**, a
    salted Poseidon hash, so the chain can check it without seeing the obligation) and **sealed** with ML-KEM-1024 to
-   the keys the **members** registered on QoreChain. A clearing round is an **epoch**. The **operator** relays the
-   obligations and reads them (LIMITS §1): "no outsider" means the public, the chain and non-members.
+   the keys the **members** registered on QoreChain. A clearing round is an **epoch**. Since epoch 52 each debtor
+   posts its own; the **operator** reads them all (LIMITS §1): "no outsider" means the public, the chain and
+   non-members.
 2. The operator signs a **statement**: the few net payments that settle the epoch. Each member recomputes them and a
    commitment **`C`** to the obligations and each member's **debt-set root** (its own from the obligations it signed),
    and **co-signs** `C`, the roots and the member list with ML-DSA-87.
@@ -58,7 +59,7 @@ epoch <!-- n:posting.since -->52<!-- /n --> each debtor posts its own, and membe
 members and 64 obligations per epoch (Foundry-tested); on chain so far, at most <!-- n:members.max -->6<!-- /n -->
 trading members (epochs <!-- n:members.maxEpochs -->43–44, 51–56<!-- /n -->). Security of V6: 128 bits
 classically, 85 against a quantum adversary as a heuristic, not a proven bound ([derivation](docs/SECURITY.md); V5's
-epochs ≈ 125 / ≈ 83.6).
+epochs ≈ 125.5 / ≈ 83.6).
 
 ## Verify it yourself, without a key
 
@@ -82,8 +83,8 @@ cd .. && python3 -m venv .venv && .venv/bin/pip install dilithium-py==1.5.1 && .
 |---|---|---|---|
 | **ML-DSA-signed batches** | every batch the operator submits is anchored with its ML-DSA-87 key in its own submission (<!-- n:rollup.anchored -->103 of 104<!-- /n -->; without an anchor: <!-- n:rollup.unanchored -->batch 15, submitted by the standby submitter `qor166qka3q5…`<!-- /n -->, see [failover](evidence/failover.md)) | batch 0 `561B7C12…51C6` | `npm run verify` §3–4 · [AnchorVerifier](evidence/anchor-verifier.md) |
 | **Withdrawal** | a member's `qledger-v1` withdrawal paid on L1 after finality with its proof against the batch's withdrawals root (<!-- n:withdrawals -->69<!-- /n --> so far); margin leaves the court only with the member's ML-DSA-87 signature | `4D7A9C05…A4B1` | [withdrawal](evidence/withdrawal.md) · [court](evidence/court.md) |
-| **Verified settlement receipt** | three verifiers: the RDK against chain state, the browser, and Solidity (`AnchorVerifier` records every anchored batch after `pqcVerify`, with a conflict latch); the netting behind it verified on chain by `NettingVerifierV5` | `0x94285fa7…144d` · STARK `0x56de493f…6964` (epoch 43) | `npm run verify` §4–5 · [`evidence/receipts/`](evidence/receipts) (tampered copies fail) |
-| **Watchtower** | fraud proofs on the ledger (<!-- n:races.summary -->every forged batch is one of our drills; our watchers won 8 of 13, other watchers 5; since the gas-price ordering fix ours won 7 of 8<!-- /n -->: [every race](evidence/fleet-races.md)), statement checks on the private layer, signed alerts, payment attestations for court v10's 2-of-4 quorum; **`watchtower-ci`** on GitHub's runners with its own seed; the **fleet watcher** on every active optimistic rollup of the chain | challenge `770E3EC1…9D95` (batch 8) · same-block challenge `C85E6679…` (batch 75) | [drill 3](evidence/fraud-drill-3.md) · [fleet races](evidence/fleet-races.md) · [statement drill](evidence/statement-drill.md) · [watchtower-ci](evidence/watchtower-ci.md) |
+| **Verified settlement receipt** | three verifiers: the RDK against chain state, the browser, and Solidity (`AnchorVerifier` records every anchored batch after `pqcVerify`, with a conflict latch); the netting behind it verified on chain by `NettingVerifierV6` since epoch 55 (`NettingVerifierV5` for 43–54) | `0x94285fa7…144d` · STARK `0xf8ddb876…9836` (epoch 55) | `npm run verify` §4–5 · [`evidence/receipts/`](evidence/receipts) (tampered copies fail) |
+| **Watchtower** | fraud proofs on the ledger (<!-- n:races.summary -->every forged batch is one of our drills; our watchers won 8 of 13, other watchers 5; since the gas-price ordering fix ours won 7 of 8<!-- /n -->: [every race](evidence/fleet-races.md)), statement checks on the private layer, signed alerts, payment attestations for court v11's 2-of-4 quorum; **`watchtower-ci`** on GitHub's runners with its own seed; the **fleet watcher** on every active optimistic rollup of the chain | challenge `770E3EC1…9D95` (batch 8) · same-block challenge `C85E6679…` (batch 75) | [drill 3](evidence/fraud-drill-3.md) · [fleet races](evidence/fleet-races.md) · [statement drill](evidence/statement-drill.md) · [watchtower-ci](evidence/watchtower-ci.md) |
 | **ML-KEM data protection** | every obligation sealed under an epoch key sealed to each member's **registered** ML-KEM-1024 key (hybrid with X25519 since epoch 19); removed members cannot read new epochs; sealed posts have one size since epoch 14 (LIMITS §18) | epoch key `F4D1CEAF…14B9` | `npm run verify` §1–2 · [member removal](evidence/member-removal.md) · [confidential epochs](evidence/confidential-epoch.md) |
 | **Threat model** | adversaries, threats, what stops each one, a red-team round (17 findings, each fixed or documented) and 25 court and anchor attacks replayed against the deployed contracts | — | [`THREAT_MODEL.md`](THREAT_MODEL.md) · [`LIMITS.md`](LIMITS.md) · [red team](evidence/redteam.md) |
 
@@ -95,8 +96,8 @@ record are watchers on the network we do not run.
 **Since epoch 55: court v11 and `NettingVerifierV6`** (`0x1b0d35e5…e560`; [design](docs/V6-DESIGN.md)). The STARK
 names no obligation's debtor: each member slot has a salted debt-set root, every member signs one cosign6 over `C`
 (two field elements) and all eight roots, its own computed from the obligations it signed, and the STARK proves every
-slot is in its debtor's root and no other. What still shows: the sealed posts' posters (each debtor posts its own), the
-nets, who co-signed.
+slot is in its debtor's root and no other. What still shows: the sealed posts' posters (each debtor posts its own, so the
+inbox shows who posted and how many obligations each), the nets, who co-signed.
 
 | Step (court v11 `0x75d920f0…4c3d`) | Transaction | Result |
 |---|---|---|
@@ -105,7 +106,7 @@ nets, who co-signed.
 | **Confidential epoch 55, 6 trading members, 16 obligations**: `proveStaged` (STARK v6 + operator + six cosign6) | `0xf8ddb876af6ae80f35182b148f10fdc2c7f5a7278169f145030024b0f7699836` | netting proven, 25.3M gas with the real `pqcVerify` (220M staging) |
 | Demo epoch 56, 6 trading members, 27 obligations | `0x0b20aacc92b89983d0fad13b598334d9f437996f27fb024065549b0306710040` | netting proven, 25.3M gas |
 
-**Epochs 43–54: court v10 and `NettingVerifierV5`** (`0x9bf73f42…d1b9`). The STARK's public inputs also carry every
+**Epochs 43–54: court v10 and `NettingVerifierV5`** (`0x9bf73f42…d1b9`). The STARK's public inputs also carried every
 obligation's leaf and debtor; each debtor's ML-DSA-87 signature over its leaf is checked with `pqcVerify` by
 `DebtorSignatures` (`0xd7f12399…aae1`) before the proof, which is refused without it; every key comes from `MemberKeys`;
 a refusal's reason is recorded on chain by `RevertProbe` (`0x9fae7868…2478`) as a `CallRefused` event.
@@ -161,7 +162,7 @@ Every outcome is a transaction, including the races we lost ([every race](eviden
 | Forged batch moving 43.5 QOR to the attacker (a drill: the forger is our own `rogue` submitter) | our watchtower judged it from the mempool in 591 ms (our sentinel's log); our challenge upheld in the next block, 500 QOR reward | [fraud drill 3](evidence/fraud-drill-3.md) |
 | Operator publishes a false net plan | every member refuses to co-sign, watchtowers post signed alerts | [statement drill](evidence/statement-drill.md) |
 | A forged netting proof, or an obligation whose debtor never signed it | `NettingVerifierV4` refuses a proof with every commitment consistent (`0x4ffb21ec…20c9`, `InvalidProof`); V5 refuses a forged debtor signature (`BadDebtorSignature`) and a proof without them (`MissingDebtorSignature`); V6 refuses a slot moved to another member's debt set even when every member co-signs it (`0x0f8bdf72…ba9c`, `InvalidProof`) | [netting STARK](evidence/stark-onchain.md) |
-| A member's rotated-out key (court v10) | from the rotation's epoch, the old key's leaf signature and co-signature are refused (`BadCosignature`) | [key rotation](evidence/key-rotation.md) |
+| A member's rotated-out key (court v10; court v11 reads the same `MemberKeys`) | from the rotation's epoch, the old key's leaf signature and co-signature are refused (`BadCosignature`) | [key rotation](evidence/key-rotation.md) |
 | Operator signs two plans for one epoch | members co-sign only the honest one; bond slashed on court v5 (epoch 17): 10% to the reporter, 90% burned | [court](evidence/court.md) |
 | Debtor does not pay | the relayer submitted member-e's claim on member-d's unpaid 2.5 QOR of epoch 47 (anyone may submit; the contract pays member-e); executed from member-d's margin after the dispute window (`0x92e2f287…00b3`) and paid out by `withdrawOwed` to member-e only (`0xe13b874b…2c58`); `execute` inside the window refused (`DisputeWindowOpen`) | [court v10](evidence/court-v10.md) |
 | A claim on a payment the debtor made | court v10 cancels it with 2 of its 4 watchtowers' ML-DSA-87 attestations that the transfer is in a finalized batch (`0x17b18cbc…6444`) | [court v10](evidence/court-v10.md) |
