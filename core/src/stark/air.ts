@@ -58,7 +58,7 @@ export interface AirPublic {
    */
   leaves?: bigint[];
   debtors?: bigint[];
-  /** v6 (prototype): C's second element, and the members' debt-set roots [R_0,1, R_0,2, R_1,1, …] (2 per member slot). */
+  /** v6: C's second element, and the members' debt-set roots [R_0,1, R_0,2, R_1,1, …] (2 per member slot). */
   commitment1?: bigint;
   roots?: bigint[];
 }

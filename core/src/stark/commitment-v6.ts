@@ -1,4 +1,4 @@
-// PROTOTYPE (docs/V6-DESIGN.md). What a V6 member recomputes from the inbox and the epoch key, without the prover: the
+// V6 (court v11, docs/V6-DESIGN.md). What a V6 member recomputes from the inbox and the epoch key, without the prover: the
 // two-element commitment C, every member slot's debt-set root R_m and the cosign6 message each member signs over them.
 //
 //   C   = (s0, s1),  s = (0, 0, salt);            for every slot b (64, inactive = 0):  s ← hades(s + (v_b, 0, 0))

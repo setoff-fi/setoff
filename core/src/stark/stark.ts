@@ -42,7 +42,7 @@ export const SEED_TAG_V4 = new TextEncoder().encode("SETOFF/v4/stark-netting");
  */
 export const SEED_TAG_V5 = new TextEncoder().encode("SETOFF/v5/stark-netting");
 /**
- * PROTOTYPE. The v6 seed tag (v4's transcript on AIR_V6: one slot per block, C two elements, the members' debt-set
+ * The v6 seed tag (v4's transcript on AIR_V6: one slot per block, C two elements, the members' debt-set
  * roots public and no per-slot input), followed by v6's parameter digest, the deployment, the statement hash, C0, C1,
  * count, nets, members, then the 16 root elements.
  */
@@ -86,7 +86,7 @@ export const PARAMS_V4: StarkParams = Object.freeze({ queries: 120, grindingBits
  */
 export const PARAMS_V5: StarkParams = Object.freeze({ queries: 120, grindingBits: 26, version: 5 });
 /**
- * PROTOTYPE (docs/V6-DESIGN.md), not deployed: v5's soundness knobs (120 distinct queries, 26 bits, salted leaves, the
+ * NettingVerifierV6 (court v11, docs/V6-DESIGN.md): v5's soundness knobs (120 distinct queries, 26 bits, salted leaves, the
  * deployment in the seed) on AIR_V6: no per-slot public input (the debtors are hidden), C and the members' debt-set
  * roots two Stark252 elements each (rate-1, capacity-2 sponges). benchShape selects a smaller V6 shape for tests.
  */
@@ -220,7 +220,7 @@ export interface PublicInputs {
   /** v5: per obligation slot, its leaf L (0 if inactive) and its debtor's member slot + 1 (0 if inactive). */
   leaves?: bigint[];
   debtors?: number[];
-  /** v6 (prototype): C's second element and the 2·MEMBERS debt-set root elements. */
+  /** v6: C's second element and the 2·MEMBERS debt-set root elements. */
   commitment1?: bigint;
   roots?: bigint[];
 }

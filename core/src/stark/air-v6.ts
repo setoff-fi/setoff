@@ -1,4 +1,4 @@
-// The V6 netting AIR (PROTOTYPE, docs/V6-DESIGN.md): v5's netting constraints with the debtors hidden and C widened.
+// The V6 netting AIR (NettingVerifierV6, court v11; docs/V6-DESIGN.md): v5's netting constraints with the debtors hidden and C widened.
 //
 // One obligation slot per block of 128 constrained rows (S blocks, so ROWS = 128·S), and three Poseidon (Hades)
 // instances per block:
@@ -271,5 +271,5 @@ export function airV6Of(members: number, slots: number): AirV6 {
 
 export const isAirV6 = (a: Air): a is AirV6 => (a as AirV6).v6 === true;
 
-/** V6 (NettingVerifierV6, prototype): 8 member slots, 64 obligation slots, one per block: 8192 × 72 trace. */
+/** V6 (NettingVerifierV6, court v11): 8 member slots, 64 obligation slots, one per block: 8192 × 72 trace. */
 export const AIR_V6 = airV6Of(8, 64);
