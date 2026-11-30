@@ -8,10 +8,11 @@
     "preview": "vite preview",
     "test": "vitest run",
     "typecheck": "tsc -p .",
-    "snapshot": "tsx scripts/snapshot.ts && tsx scripts/snapshot-proofs.ts && tsx scripts/snapshot-network.ts && tsx scripts/snapshot-replay.ts",
+    "snapshot": "tsx scripts/snapshot-proofs.ts && tsx scripts/snapshot-network.ts && tsx scripts/snapshot.ts && tsx scripts/snapshot-replay.ts && tsx scripts/snapshot-summary.ts",
     "snapshot:replay": "tsx scripts/snapshot-replay.ts",
     "snapshot:network": "tsx scripts/snapshot-network.ts",
-    "snapshot:proofs": "tsx scripts/snapshot-proofs.ts"
+    "snapshot:proofs": "tsx scripts/snapshot-proofs.ts",
+    "snapshot:summary": "tsx scripts/snapshot-summary.ts"
   },
   "dependencies": {
     "@qorechain/qoreseal": "^0.1.0",

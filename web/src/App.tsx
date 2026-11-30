@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { ChainProvider, useChain } from "./data.tsx";
+import { ChainProvider, usePassiveChain } from "./data.tsx";
 import { relative } from "./format.ts";
 import { Batches } from "./pages/Batches.tsx";
 import { Court } from "./pages/Court.tsx";
@@ -16,7 +16,8 @@ import { HistoryPage } from "./pages/History.tsx";
 import { REPO } from "./config.ts";
 import { Tour, TourButton } from "./Tour.tsx";
 import { TOUR, routePath } from "./tour.ts";
-import { dataSource, fallbackActive, onFallback, snapshotTime } from "./net.ts";
+import { dataSource, fallbackActive, onFallback, recordingStamp, type Stamp } from "./net.ts";
+import { readSummary, stampLine, type Summary } from "./summary.ts";
 
 /** The masthead's five pages: the judge's path. */
 const NAV = [
@@ -66,19 +67,25 @@ function useRoute(): string {
 }
 
 function Masthead({ route }: { route: string }) {
-  const { snapshot, updatedAt, error, freshness, headline } = useChain();
+  // Passive: the masthead does not make the static copy fetch its full recording (the summary has its figures).
+  const { snapshot, updatedAt, error, freshness, headline } = usePassiveChain();
   // The live headline (it lands first), else what the pages show; a recorded number is always labelled as recorded.
   const live = freshness?.source === "live" && snapshot ? { snapshot, at: updatedAt ?? Date.now() } : undefined;
   const newest = headline && (!live || headline.at >= live.at) ? headline : live;
   const shown = newest?.snapshot ?? snapshot;
   const liveAt = newest?.at;
   const [, force] = useState(0);
-  const [recordedAt, setRecordedAt] = useState<string>();
+  const [stamp, setStamp] = useState<Stamp>();
+  const [summary, setSummary] = useState<Summary>();
+  const isStatic = dataSource() === "snapshot";
   // When the node keeps refusing live reads (rate limit), some answers come from the recording shipped with the page.
   const [fallbackAt, setFallbackAt] = useState<string>();
   const head = useRef<HTMLElement>(null);
   useEffect(() => {
-    void snapshotTime().then(setRecordedAt).catch(() => undefined);
+    if (dataSource() === "snapshot") {
+      void recordingStamp().then(setStamp).catch(() => undefined);
+      void readSummary().then(setSummary);
+    }
     return onFallback(setFallbackAt);
   }, []);
   // Sticky elements below the masthead (the demo's player) need its height.
@@ -103,12 +110,17 @@ function Masthead({ route }: { route: string }) {
         <p className="live" aria-live="polite">
           <span className={`pulse ${error ? "down" : ""}`} aria-hidden="true" />
           <span>
-          {shown ? (
+          {isStatic && (summary || shown) ? (
+            <>
+              setoff-1 on qorechain-diana, inbox {summary?.inbox ?? shown?.inbox.headSequence}
+              <span className="muted" data-freshness="recorded" title={stamp ? `${relative(stamp.recordedAt)}` : undefined}>
+                , {stamp ? stampLine(stamp) : "recorded"} (static copy)
+              </span>
+            </>
+          ) : shown ? (
             <>
               setoff-1 on qorechain-diana, inbox {shown.inbox.headSequence}, block {shown.height.toLocaleString()}
-              {dataSource() === "snapshot" ? (
-                <span className="muted" data-freshness="recorded">, recorded {recordedAt ? relative(recordedAt) : ""} (static copy)</span>
-              ) : liveAt ? (
+              {liveAt ? (
                 <span className="muted" data-freshness="live">, live, read {relative(new Date(liveAt).toISOString())}</span>
               ) : (
                 <span className="muted" data-freshness="recorded">
@@ -116,7 +128,7 @@ function Masthead({ route }: { route: string }) {
                   {error ? "; the live read failed" : "; reading live…"}
                 </span>
               )}
-              {dataSource() !== "snapshot" && fallbackAt && fallbackActive() && (
+              {fallbackAt && fallbackActive() && (
                 <span className="muted" role="status">
                   ; some reads come from the recording of {relative(fallbackAt)} while the node is busy
                 </span>
@@ -124,6 +136,8 @@ function Masthead({ route }: { route: string }) {
             </>
           ) : error ? (
             "The testnet did not answer"
+          ) : isStatic ? (
+            "Reading the recording of qorechain-diana"
           ) : (
             "Connecting to qorechain-diana"
           )}

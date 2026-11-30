@@ -37,6 +37,14 @@ anything is shown. The public testnet REST sends no CORS headers, so every read 
 - `npm run build` without `VITE_REST`: a static build that reads `public/snapshot.json`, recorded from the chain by
   `npm run snapshot`. Receipt verification replays the recorded chain answers.
 
+**One stamp, loaded lazily.** `npm run snapshot` records the proofs (`public/stark/chain/`), then the network
+(`public/network.json`), then `public/snapshot.json`, then the outsider's replay (`public/replay.json`), and last writes
+`public/summary.json` (`scripts/snapshot-summary.ts`, a few kB, no network): the stamp (snapshot.json's time and the
+latest block it read), setoff-1's inbox, batch and anchor counts, the home page's proof strip, the AnchorRegistry's
+view, and every setoff-1 batch re-executed from the recorded inbox with its state root compared with the chain's.
+The masthead, the home page and the network page read only the summary, and every page shows the same "recorded at
+<UTC>, block N"; `public/snapshot.json` (≈ 50 MB) is fetched only when a page reads a response from it.
+
 **Recorded and live at once.** In a live build (dev, preview, a proxy), every page reads the recordings shipped with
 it (`public/snapshot.json`, `public/stark/chain/index.json`, `public/network.json`) and the chain at the same time; a
 recorded figure is shown only until the live one lands, and always labelled with its age: "Recorded 12 min ago,
@@ -67,6 +75,6 @@ The member view needs a member's address and QoreSeal seed (32 bytes, hex). The 
 ```bash
 npm run dev        # http://localhost:5199
 npm test           # vitest
-npm run snapshot   # refresh public/snapshot.json (and network.json) from the testnet
+npm run snapshot   # refresh the proofs, network.json, snapshot.json, replay.json, then summary.json
 npm run build      # web/dist (set SETOFF_BASE=/sub/path/ for a sub-path)
 ```

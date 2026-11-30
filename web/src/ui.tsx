@@ -1,19 +1,35 @@
-import { useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { evmReceiptCurl, explorerAddress, explorerTx } from "./config.ts";
 import { bytesLabel, qor, relative, shortHash, who } from "./format.ts";
 import type { Freshness } from "./data.tsx";
-import { dataSource } from "./net.ts";
+import { dataSource, recordingStamp, type Stamp } from "./net.ts";
+import { stampLine } from "./summary.ts";
+
+/** The recording's one stamp (public/summary.json), once it has loaded. */
+export function useStamp(): Stamp | undefined {
+  const [stamp, setStamp] = useState<Stamp>();
+  useEffect(() => {
+    let alive = true;
+    void recordingStamp().then((s) => alive && setStamp(s)).catch(() => undefined);
+    return () => {
+      alive = false;
+    };
+  }, []);
+  return stamp;
+}
 
 /**
  * Where the page's data came from: "Recorded 3 min ago, reading live…" while the live read runs behind the
  * recording shipped with the page, then "Live". `data-freshness` carries the source for tests.
  */
 export function FreshnessBadge({ f, error }: { f?: Freshness; error?: string }) {
+  const stamp = useStamp();
   if (!f) return null;
   const recorded = f.source === "recorded";
   const busy = !!f.pending && !error;
-  const when = f.recordedAt ? relative(f.recordedAt) : "";
-  const text = !recorded ? "Live" : `Recorded${when ? ` ${when}` : ""}${busy ? (dataSource() === "snapshot" ? ", re-checking every signature…" : ", reading live…") : error ? "; the live read failed" : ""}`;
+  // The recording's one stamp ("recorded at <UTC>, block N"), the same on every page.
+  const when = stamp && (!f.recordedAt || f.recordedAt === stamp.recordedAt) ? stampLine(stamp).replace(/^recorded/, "") : f.recordedAt ? ` ${relative(f.recordedAt)}` : "";
+  const text = !recorded ? "Live" : `Recorded${when}${busy ? (dataSource() === "snapshot" ? ", re-checking every signature…" : ", reading live…") : error ? "; the live read failed" : ""}`;
   return (
     <span className={`freshness ${recorded ? "recorded" : "live"}${busy ? " pending" : ""}`} data-freshness={f.source} role="status">
       <span className="freshness-dot" aria-hidden="true" />

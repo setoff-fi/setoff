@@ -1,8 +1,9 @@
 // The home page: what Setoff is in one screen, the live proof of it, and where to go next.
 import { useEffect, useState, type ReactNode } from "react";
 import { REPO, evidenceUrl, evmReceiptCurl, personaNames } from "../config.ts";
-import { useChain } from "../data.tsx";
+import { usePassiveChain } from "../data.tsx";
 import { dataSource, recordedFirst, recordingTime } from "../net.ts";
+import { readSummary, stampLine, summaryStrip, type Summary } from "../summary.ts";
 import { HeroSequence, useHeroPhase } from "../HeroSequence.tsx";
 import { VERIFIERS, epochRanges, gasLabel, provenHead, readStarkStrip, recordedStrip, unproven, withCounted, type StarkStrip } from "../landing.ts";
 import { LIVE_COURT, LIVE_VERIFIER, verifierFacts, type DeployedVerifier } from "../deployment.ts";
@@ -26,9 +27,9 @@ const RECORDED = recordedStrip(proofRecords(), COUNTED);
  * "25 of 49 epochs so far, up to epoch 49; not every epoch: …", from the proven list and the epochs opened as
  * docs:numbers counted them; never a typed figure.
  */
-function provenLine(strip: StarkStrip): string {
+function provenLine(strip: StarkStrip, opened: number): string {
   const { before, gaps } = unproven(strip.proven);
-  const head = provenHead(strip.proven, numbers.chain.epochs.total);
+  const head = provenHead(strip.proven, opened);
   if (!before) return head;
   return `${head}; not every epoch: ${before > 1 ? `epochs 1–${before - 1} predate the first verifier` : ""}${gaps.length ? `${before > 1 ? ", and " : ""}${epochRanges(gaps)} have no proof` : ""}`;
 }
@@ -49,16 +50,19 @@ function useTick(ms: number) {
 }
 
 /**
- * The strip: the committed figures at once, the recording shipped with the page (labelled with its age) as soon as it
- * loads, and the chain read live at the same time; the live verifier's latest proof lands first.
+ * The strip: the committed figures at once, the recording's summary shipped with the page (public/summary.json,
+ * labelled with the recording's stamp) as soon as it loads, and, on a live page, the chain read at the same time; the
+ * live verifier's latest proof lands first. The static copy shows the summary: it never fetches the full recording here.
  */
-function useStarkStrip(): StarkStrip {
+function useStarkStrip(): { strip: StarkStrip; summary?: Summary } {
   const [strip, setRaw] = useState<StarkStrip>(RECORDED);
-  // Whatever lands (a recording, the live chain), the epochs docs:numbers counted stay counted.
+  const [summary, setSummary] = useState<Summary>();
+  // The figures read live keep the epochs docs:numbers counted; the recording's figures stay as of its stamp.
   const set = (next: StarkStrip | ((prev: StarkStrip) => StarkStrip)) =>
     setRaw((prev) => {
       const s = typeof next === "function" ? next(prev) : next;
-      // An older recording does not move the latest proven epoch back.
+      if (s.recordedAt) return s;
+      // An older read does not move the latest proven epoch back.
       return withCounted(s.latest.epoch < prev.latest.epoch ? { ...s, latest: prev.latest } : s, COUNTED);
     });
   useEffect(() => {
@@ -75,20 +79,25 @@ function useStarkStrip(): StarkStrip {
         return { ...s, proven, epochsProven: proven.length };
       });
     };
-    const recorded = recordedFirst()
-      ? Promise.all([readStarkStrip("recorded"), recordingTime()]).then(([s, recordedAt]) => {
-          if (alive && !landed) set({ ...s, recordedAt });
-          return recordedAt;
-        }).catch(() => undefined)
-      : Promise.resolve(undefined);
-    readStarkStrip("auto", dataSource() === "live" ? live : undefined)
-      .then(async (s) => (dataSource() === "snapshot" ? live({ ...s, recordedAt: await recorded }) : live(s)))
-      .catch(() => undefined); // the recorded figures stay, labelled as recorded
+    const summary = recordedFirst() ? readSummary() : Promise.resolve(undefined);
+    void summary.then((sum) => {
+      if (!alive || !sum) return;
+      setSummary(sum);
+      if (!landed) set(summaryStrip(sum));
+    });
+    void (async () => {
+      // The static copy: the summary is the recording's strip. Without one, the strip is read from the full recording.
+      if (dataSource() === "snapshot" && (await summary)) return;
+      const s = await readStarkStrip("auto", dataSource() === "live" ? live : undefined);
+      if (dataSource() === "snapshot") {
+        if (alive) set({ ...s, recordedAt: (await summary)?.recordedAt ?? (await recordingTime()) });
+      } else live(s);
+    })().catch(() => undefined); // the recorded figures stay, labelled as recorded
     return () => {
       alive = false;
     };
   }, []);
-  return strip;
+  return { strip, summary };
 }
 
 function Copy({ text, label = "Copy" }: { text: string; label?: string }) {
@@ -122,7 +131,7 @@ const captions = (v: DeployedVerifier) => [
   },
 ];
 
-function Hero({ strip }: { strip: StarkStrip }) {
+function Hero({ strip, summary }: { strip: StarkStrip; summary?: Summary }) {
   const { phase, ref, reduced } = useHeroPhase();
   const verifier = verifierOf(strip.latest.verifier);
   const CAPTIONS = captions(verifier);
@@ -149,7 +158,7 @@ function Hero({ strip }: { strip: StarkStrip }) {
           <p className="lp-lede">
             {personaNames()} owe each other all day. They record every obligation sealed, co-sign
             the net with ML-DSA-87, and an honest-verifier zero-knowledge STARK that QoreChain's EVM verifies on chain proves the
-            netting ({provenLine(strip)}). Only the difference moves. The operator reads the obligations (it computes the
+            netting ({provenLine(strip, strip.recordedAt && summary ? summary.epochs : numbers.chain.epochs.total)}). Only the difference moves. The operator reads the obligations (it computes the
             proof); each debtor posts its own, and the public, the chain and non-members do not read them.
           </p>
           <p className="lp-ctas">
@@ -173,7 +182,7 @@ function Hero({ strip }: { strip: StarkStrip }) {
           </figcaption>
         </figure>
       </div>
-      <LiveStrip strip={strip} />
+      <LiveStrip strip={strip} summary={summary} />
     </section>
   );
 }
@@ -191,17 +200,20 @@ function Cell({ k, v, src, children }: { k: string; v: ReactNode; src: ReactNode
   );
 }
 
-function LiveStrip({ strip }: { strip: StarkStrip }) {
-  const { snapshot: shown, headline, freshness } = useChain();
+function LiveStrip({ strip, summary }: { strip: StarkStrip; summary?: Summary }) {
+  // Passive: the home page does not make the static copy fetch its full recording (the summary has its figures).
+  const { snapshot: shown, headline, freshness } = usePassiveChain();
   useTick(5000);
   const verifier = verifierOf(strip.latest.verifier);
-  // The rollup's figures: the live headline read as soon as it lands, else what the page shows (maybe recorded).
-  const snapshot = headline?.snapshot ?? shown;
-  const rollupRecorded = !headline && freshness?.source === "recorded";
-  const batches = snapshot?.batches.length;
-  const finals = snapshot?.batches.filter((b) => b.status === "finalized").length;
-  const anchors = snapshot?.anchors.length;
+  // The rollup's figures: the live headline read as soon as it lands, else the recording's summary, else what the
+  // page shows.
+  const snapshot = headline?.snapshot ?? (summary ? undefined : shown);
+  const rollupRecorded = !headline && (!!summary || freshness?.source === "recorded");
+  const batches = snapshot ? snapshot.batches.length : summary?.batches.total;
+  const finals = snapshot ? snapshot.batches.filter((b) => b.status === "finalized").length : summary?.batches.finalized;
+  const anchors = snapshot ? snapshot.anchors.length : summary?.anchors;
   const recorded = strip.source === "record" || !!strip.recordedAt;
+  const stamp = summary ? stampLine(summary) : undefined;
   return (
     <div className="lp-live" aria-label="Read from the chain">
       <p className="lp-live-head" data-freshness={recorded ? "recorded" : "live"}>
@@ -209,7 +221,7 @@ function LiveStrip({ strip }: { strip: StarkStrip }) {
         {strip.source === "record"
           ? `Recorded figures (evidence/stark-onchain.md, counted ${numbers.chain.at}); reading the chain…`
           : strip.recordedAt
-            ? `Recorded ${relative(strip.recordedAt)}${dataSource() === "snapshot" ? " (static copy)" : "; reading the chain…"}`
+            ? `${stamp ? `R${stamp.slice(1)}` : `Recorded ${relative(strip.recordedAt)}`}${dataSource() === "snapshot" ? " (static copy)" : "; reading the chain…"}`
             : strip.partial
               ? `Read from QoreChain testnet now: ${verifier.name}'s NettingProven events (the earlier verifiers' epochs as last counted, re-reading…)`
               : "Read from QoreChain testnet now: NettingProven events"}
@@ -233,7 +245,7 @@ function LiveStrip({ strip }: { strip: StarkStrip }) {
           v={batches ?? "…"}
           src={
             finals !== undefined
-              ? `setoff-1, ${finals} final, ${anchors ?? "…"} ML-DSA-87 anchors${rollupRecorded ? `, recorded ${relative(freshness?.recordedAt)}` : headline ? ", live" : ""}`
+              ? `setoff-1, ${finals} final, ${anchors ?? "…"} ML-DSA-87 anchors${rollupRecorded ? `, ${stamp ?? `recorded ${relative(freshness?.recordedAt)}`}` : headline ? ", live" : ""}`
               : "setoff-1, RDK REST"
           }
         />
@@ -453,10 +465,10 @@ function Closing() {
 }
 
 export function Landing() {
-  const strip = useStarkStrip();
+  const { strip, summary } = useStarkStrip();
   return (
     <div className="lp">
-      <Hero strip={strip} />
+      <Hero strip={strip} summary={summary} />
       <div className="lp-body">
         <HowItWorks />
         <VerifyYourself strip={strip} />

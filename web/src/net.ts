@@ -31,6 +31,7 @@ export function setTransport(m: Mode): void {
   mode = m;
   snapshot = undefined;
   recordedCopy = undefined;
+  summaryCopy = undefined;
   fallbackSince = undefined;
   resetQueue();
 }
@@ -178,8 +179,48 @@ export function dataSource(): "live" | "snapshot" {
   return mode.kind === "snapshot" ? "snapshot" : "live";
 }
 
+// ---------- the recording's stamp and summary ----------
+// public/summary.json (scripts/snapshot-summary.ts, the last step of `npm run snapshot`): a few kB written from the
+// recording (public/snapshot.json, ≈ 50 MB) right after it, with its one stamp (when it was written, the latest block
+// it read). The masthead, the home page's strip and the network page read it; the full recording is fetched only when
+// a page reads a response from it.
+
+/** When the recording was made and the latest native block it read: one stamp for every page. */
+export interface Stamp {
+  recordedAt: string;
+  block: number;
+}
+
+let summaryCopy: Promise<(Stamp & Record<string, unknown>) | undefined> | undefined;
+
+function summaryUrl(): string {
+  return mode.kind === "snapshot" ? mode.url.replace(/snapshot\.json$/, "summary.json") : `${String(env.BASE_URL ?? "./")}summary.json`;
+}
+
+/** public/summary.json, if this build ships one (undefined for the recorder, or when it is missing or malformed). */
+export function loadSummary(): Promise<(Stamp & Record<string, unknown>) | undefined> {
+  if (typeof window === "undefined" && mode.kind !== "snapshot") return Promise.resolve(undefined);
+  summaryCopy ??= fetch(summaryUrl())
+    .then((r) => (r.ok ? r.json() : undefined))
+    .then((b: unknown) => {
+      const s = b as Partial<Stamp> | undefined;
+      return s && typeof s.recordedAt === "string" && typeof s.block === "number" ? (s as Stamp & Record<string, unknown>) : undefined;
+    })
+    .catch(() => undefined);
+  return summaryCopy;
+}
+
+/** The recording's stamp: from the summary, else from the full recording. */
+export async function recordingStamp(): Promise<Stamp | undefined> {
+  const s = await loadSummary();
+  if (s) return { recordedAt: s.recordedAt, block: s.block };
+  const at = mode.kind === "snapshot" ? (await loadSnapshot()).recordedAt : (await recording())?.recordedAt;
+  return at ? { recordedAt: at, block: 0 } : undefined;
+}
+
+/** When the static copy's recording was made (undefined on a live transport). */
 export async function snapshotTime(): Promise<string | undefined> {
-  return mode.kind === "snapshot" ? (await loadSnapshot()).recordedAt : undefined;
+  return mode.kind === "snapshot" ? (await recordingStamp())?.recordedAt : undefined;
 }
 
 /** Record every response (used by the snapshot script). */
@@ -330,8 +371,7 @@ export function recordedFirst(): boolean {
 
 /** When the recording shipped with the page was made. */
 export async function recordingTime(): Promise<string | undefined> {
-  if (mode.kind === "snapshot") return (await loadSnapshot()).recordedAt;
-  return (await recording())?.recordedAt;
+  return (await recordingStamp())?.recordedAt;
 }
 
 async function recordedHit(key: string): Promise<{ status: number; body: unknown }> {

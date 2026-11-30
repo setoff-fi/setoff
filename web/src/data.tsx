@@ -29,6 +29,8 @@ interface State {
   reader?: Reader;
   setReader(r: Reader | undefined): void;
   refresh(): void;
+  /** Start reading (the static copy reads its ≈ 50 MB recording only once a page asks: see useChain). */
+  want(): void;
   /** The rollup, its inbox head and the latest block, read live (they land before the inbox and its replay). */
   headline?: Headline;
 }
@@ -154,10 +156,14 @@ function computeReplay(entries: ChainEntry[], operator: string, reader: Reader |
 }
 
 export function ChainProvider({ children }: { children: ReactNode }) {
-  const [s, set] = useState<Omit<State, "setReader" | "refresh">>({ loading: true });
+  const [s, set] = useState<Omit<State, "setReader" | "refresh" | "want">>({ loading: true });
   const [reader, setReader] = useState<Reader | undefined>();
   const [headline, setHeadline] = useState<Headline>();
   const [tick, setTick] = useState(0);
+  // The static copy reads nothing until a page needs the rollup's data (useChain): the masthead and the home page
+  // read public/summary.json instead. A live page reads the chain from the start.
+  const [wanted, setWanted] = useState(() => dataSource() !== "snapshot");
+  const want = useCallback(() => setWanted(true), []);
   const busy = useRef(false);
   const shown = useRef(false);
 
@@ -194,18 +200,28 @@ export function ChainProvider({ children }: { children: ReactNode }) {
   }, [reader]);
 
   useEffect(() => {
+    if (!wanted) return;
     void load();
     const id = setInterval(() => {
       if (document.visibilityState === "visible") void load();
     }, POLL_MS);
     return () => clearInterval(id);
-  }, [load, tick]);
+  }, [load, tick, wanted]);
 
-  const value = useMemo<State>(() => ({ ...s, headline, reader, setReader, refresh: () => setTick((t) => t + 1) }), [s, headline, reader]);
+  const value = useMemo<State>(() => ({ ...s, headline, reader, setReader, want, refresh: () => setTick((t) => t + 1) }), [s, headline, reader, want]);
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }
 
+/** The rollup's data; starts the read (on the static copy, the full recording) if no page has yet. */
 export function useChain(): State {
+  const v = usePassiveChain();
+  const { want } = v;
+  useEffect(want, [want]);
+  return v;
+}
+
+/** The rollup's data if a page has read it, without starting the read (the masthead, the home page). */
+export function usePassiveChain(): State {
   const v = useContext(Ctx);
   if (!v) throw new Error("useChain outside ChainProvider");
   return v;
