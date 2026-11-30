@@ -16,7 +16,8 @@ bug.
    debt-set root `R_m`; **every** listed member's ML-DSA-87 cosign6 over `C` and all eight roots (one signature per
    member, `pqcVerify` under `MemberKeys`), each member having computed its own root from its own outbox (the
    obligations it signed); and the operator's statement signature. Court v11 (ClearingCourtV10's bytecode) refuses
-   `lock` and `claim` otherwise. Epoch 55's `proveStaged`: `0xf8ddb876…9836` (25.3M gas, real `pqcVerify`).
+   `lock` and `claim` otherwise. Epoch 55's `proveStaged`: `0xf8ddb876…9836` (25.3M gas, real `pqcVerify`); demo epoch
+   56's (27 obligations): `0x0b20aacc…0040`.
    - **What V6 no longer reveals:** no obligation slot's debtor and no per-member count is in the proof, its calldata
      or its events (no `LeafAttested`, no per-slot input). **What still leaks:** each sealed post's poster, since
      debtors post their own obligations (§5): the inbox still shows which members owe in an epoch and how many

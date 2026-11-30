@@ -39,6 +39,7 @@ NettingVerifierV3 and ProofProbeV4 (`relayerWindowRetired`).
 | Court v11 `lock`, epoch 55, **before** the proof, through RevertProbe | `0x269e83d41390d75c4e8950dd51afbdf260701bf9b608a89e5ccce356514b02d5` | refused; the event carries `NettingNotProven` |
 | Epoch 55's staged proof with the debt-set roots of member slots 0 and 1 swapped, every member's cosign6 over the swapped set, through RevertProbe (`proveStagedFrom`) | `0x0f8bdf721aeadcaded56a31bec6f8366d3d6437c2037925d5112e97ffaf0ba9c` | refused, `InvalidProof` (the signatures pass; the STARK refuses a slot charged to another member's set) |
 | **Confidential epoch 55, 6 trading members, 16 obligations**: `proveStaged` (STARK v6 + operator + six cosign6) | `0xf8ddb876af6ae80f35182b148f10fdc2c7f5a7278169f145030024b0f7699836` | netting proven, 25,331,531 gas ([record](stark/onchain-epoch-55.json)) |
+| **Demo epoch 56, 6 trading members, 27 obligations**: `proveStaged` | `0x0b20aacc92b89983d0fad13b598334d9f437996f27fb024065549b0306710040` | netting proven, 25,303,810 gas, 220.4M staging, proving 231 s ([record](stark/onchain-epoch-56.json)) |
 
 **Tests.** `contracts/test/NettingVerifierV6.t.sol` (12 tests on `stark-v6.json`, `stark-v6-small.json` and the forged
 `stark-v6-wrong-member.json`), `core/test/stark-v6.test.ts`, `core/test/cosign6.test.ts`, `tools/test_stark_verify.py`

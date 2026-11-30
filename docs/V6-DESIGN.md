@@ -287,7 +287,8 @@ Reproduce: `node --import tsx --test core/test/stark-v6.test.ts` (small shape, �
 The prototype's recommendation (no-go before the deadline) was revisited the day after: the owner decided to deploy,
 on three conditions met before any epoch was proven: an internal review of the V6 AIR (no critical or high finding; its
 medium and low findings are folded into §2.2–§2.4 and the daemon's outbox check), an on-chain measurement of the gas
-with the real `pqcVerify` (`proveStaged` of epoch 55: **25,331,531 gas** for 6 members and 16 obligations, under the
+with the real `pqcVerify` (`proveStaged` of epoch 55: **25,331,531 gas** for 6 members and 16 obligations; demo epoch
+56: 25,303,810 for 27 obligations; under the
 30M cap; one cosign6-sized `verifyAt` 287,604 gas for its whole transaction), and the members computing their roots
 from their own outbox (`ops/src/epoch.ts`, `cosign6`). A fallback (stay on V5) was kept open until the first V6 epoch
 was proven. What V6 gives up against V5 (a creation-time debtor signature per obligation checked on chain) and what
