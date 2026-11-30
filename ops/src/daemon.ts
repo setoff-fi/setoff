@@ -167,7 +167,9 @@ async function proveOnChain(epoch: number) {
     const live = [dep.clearingCourtV11, dep.clearingCourtV10, dep.clearingCourtV9, dep.clearingCourtV8, dep.clearingCourtV7].find(isLive) ?? dep.clearingCourtV6;
     const first = !!live && epoch >= live.firstEpoch && !refusedAlready;
     // V6's prover peaks at about 4.5 GB (docs/V6-DESIGN.md §4): a larger heap than Node's default
-    const out = cli(["src/stark-onchain.ts", String(epoch), ...(first ? ["--refuse-first"] : [])], { NODE_OPTIONS: `${process.env.NODE_OPTIONS ?? ""} --max-old-space-size=8192`.trim() }, 25 * 60_000);
+    // STARK_FLAGS (e.g. --forge-set) adds evidence flags to this cycle's proof
+    const extra = (process.env.STARK_FLAGS ?? "").split(" ").filter(Boolean);
+    const out = cli(["src/stark-onchain.ts", String(epoch), ...(first ? ["--refuse-first"] : []), ...extra], { NODE_OPTIONS: `${process.env.NODE_OPTIONS ?? ""} --max-old-space-size=8192`.trim() }, 25 * 60_000);
     const seconds = Math.round((Date.now() - t) / 100) / 10;
     const file = new URL(`../../evidence/stark/onchain-epoch-${epoch}.json`, import.meta.url).pathname;
     const rec = existsSync(file) ? JSON.parse(readFileSync(file, "utf8")) : undefined;
