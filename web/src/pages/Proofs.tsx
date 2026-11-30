@@ -21,7 +21,8 @@ import { CHECKS, FLIPS, flipOneByte, whyOf, type CheckEvent, type CheckId, type 
 import { confidentialOf, courtRefusals, type CourtRefusal } from "../stark-facts.ts";
 import { DEPLOYED_COURTS, DEPLOYED_VERIFIERS, LIVE_COURT, LIVE_VERIFIER, cosignFormOf } from "../deployment.ts";
 import type { WorkerMessage } from "../stark-worker.ts";
-import { Check, ErrorNote, FreshnessBadge, Hash, Section } from "../ui.tsx";
+import { Check, ErrorNote, FreshnessBadge, Hash, Section, useStamp } from "../ui.tsx";
+import { readSummary, stampLine, type Summary } from "../summary.ts";
 import { DEMO_READER } from "../demo-reader.ts";
 import { epochRanges, unproven } from "../landing.ts";
 import numbers from "../../../docs/numbers.json";
@@ -338,6 +339,9 @@ function Verifier({ target, autoRun }: { target: Target; autoRun?: boolean }) {
   const passed = out ? steps.filter((s) => run?.steps[s.id]?.state === "ok").length : 0;
   const failedLabel = out?.failedAt ? CHECKS.find((c) => c.id === out.failedAt)?.label : undefined;
   const where = dataSource() === "snapshot" ? "from the recorded chain responses shipped with this page" : "from qorechain-diana, live";
+  const recording = useStamp();
+  const atBlock = recording?.block ? ` (block ${recording.block.toLocaleString("en-US")})` : "";
+  const rebuiltLabel = run?.rebuild?.from === "chain" ? "Rebuilt from the chain now" : `Rebuilt from the recording of the chain's transactions${atBlock}`;
   const flips = FLIPS.filter((f) => (v.version >= 2 || !f.v2only) && (v.version >= 5 || !f.v5only));
 
   let stamp: { cls: string; top: string; big: string; count: string } | undefined;
@@ -365,10 +369,10 @@ function Verifier({ target, autoRun }: { target: Target; autoRun?: boolean }) {
         <ol className="stamp-checks pf-checks" aria-live="polite">
           <li className={`sc ${run?.rebuild ? "ok" : run?.rebuildError ? "bad" : run ? "checking" : "idle"}`}>
             <span className="sc-mark" aria-hidden="true" />
-            <span className="sc-label">Rebuilt from the chain</span>
+            <span className="sc-label">{rebuiltLabel}</span>
             <span className="sc-why">
               {run?.rebuild
-                ? `${run.rebuild.words.toLocaleString("en-US")} words (${(run.rebuild.words * 32).toLocaleString("en-US")} bytes) from ${run.rebuild.stageTxs.length} stage transactions, ProofStaged lengths chaining 0 → ${run.rebuild.words.toLocaleString("en-US")}, ${run.rebuild.from === "recording" ? "read from the recording of the chain shipped with this page" : "read from the chain now"} · ${ms(run.rebuild.ms)}`
+                ? `${run.rebuild.words.toLocaleString("en-US")} words (${(run.rebuild.words * 32).toLocaleString("en-US")} bytes) from ${run.rebuild.stageTxs.length} stage transactions, ProofStaged lengths chaining 0 → ${run.rebuild.words.toLocaleString("en-US")}, ${run.rebuild.from === "recording" ? `read from the recording of the chain's transactions shipped with this page${atBlock}${dataSource() !== "snapshot" ? "; “Rebuild from the chain now” reads them live" : ""}` : "read from the chain now"} · ${ms(run.rebuild.ms)}`
                 : run?.rebuildError ? `Stopped: ${run.rebuildError}` : run?.reading ?? "the words the verifier read back, decoded from each stage(id, words) call before the prove transaction"}
             </span>
           </li>
@@ -636,6 +640,18 @@ const verifierName = (version: number) => DEPLOYED_VERIFIERS.find((v) => v.versi
 export function Proofs({ scope = "live" }: { scope?: Scope }) {
   const { data, error, reload, freshness } = useProofs(scope);
   const { outsider } = useChain();
+  // Coverage as of the recording's stamp (public/summary.json), so no figure on the page is later than the recording.
+  const [summary, setSummary] = useState<Summary>();
+  useEffect(() => {
+    let alive = true;
+    void readSummary().then((s) => alive && setSummary(s));
+    return () => {
+      alive = false;
+    };
+  }, []);
+  const coverage = summary
+    ? { when: stampLine(summary), proven: summary.strip.proven, total: summary.epochs }
+    : { when: `last counted from the chain, ${numbers.chain.at}`, proven: numbers.chain.netting.epochs as number[], total: numbers.chain.epochs.total };
   const deepEpoch = Number(routeParam(window.location.hash, "epoch"));
   const deepVerify = routeParam(window.location.hash, "verify") === "1";
   const [target, setTarget] = useState<Target>();
@@ -694,9 +710,8 @@ export function Proofs({ scope = "live" }: { scope?: Scope }) {
           <p className="muted pf-limits">
             So what the chain proves is: the netting of the obligations every member attested to, each signed by its debtor,
             is correct. It does not show inclusion (that these are all of the epoch's obligations): each debtor posts its own, and
-            members co-sign only a statement that includes every obligation they sent or received. Coverage, as last counted
-            from the chain ({numbers.chain.at}): {numbers.chain.netting.proven} of {numbers.chain.epochs.total} epochs proven
-            ({notProvenLine(numbers.chain.netting.epochs)}); the proofs of the earlier
+            members co-sign only a statement that includes every obligation they sent or received. Coverage ({coverage.when}):{" "}
+            {new Set(coverage.proven).size} of {coverage.total} epochs proven ({notProvenLine(coverage.proven)}); the proofs of the earlier
             verifiers are on the <a href="#/history">History</a> page. Security of {LIVE_VERIFIER?.name ?? "the live verifier"}: about 125.5 bits against a
             classical computer, about 83.6 bits against a quantum computer (a heuristic, not a proven bound).{" "}
             <a href={`${REPO}/blob/main/docs/SECURITY.md#nettingverifierv5-the-live-verifier-term-by-term`} target="_blank" rel="noreferrer">
