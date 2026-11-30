@@ -7,9 +7,10 @@ records in `evidence/stark/onchain-epoch-*.json` written before `overall` existe
 Keccak-256 cap. The verifiers are our own code, reviewed internally ([audit](../evidence/stark-audit.md)), not
 externally audited.
 
-**In one line, for the live verifier (`NettingVerifierV5`, court v10; its own derivation [below](#nettingverifierv5-the-live-verifier-term-by-term)): ≈ 125 bits classically (125.5, set by the
-Poseidon commitment `C` and, equally, by each obligation leaf `L`), and ≈ 83.6 bits against a quantum adversary, a
-heuristic (not a proof).**
+**In one line, for the live verifier (`NettingVerifierV6`, court v11, from epoch 55; its own derivation [below](#nettingverifierv6-the-live-verifier-term-by-term)): 128 bits classically (Keccak-256, tied with
+the design level of the Poseidon permutation behind the two-element commitment `C` and the debt-set roots), and 85
+bits against a quantum adversary, a heuristic (not a proof), set by Keccak-256 under BHT.** Court v10's epochs (43–54,
+`NettingVerifierV5`) keep their figures: ≈ 125 / ≈ 83.6 ([below](#nettingverifierv5-term-by-term)).
 
 Two words used below. **Classical** figures are security levels against an ordinary computer; the FRI one is either
 *conjectured* (ethSTARK) or *Johnson-bound* (a published theorem, BCIKS20). **Quantum** figures are a **heuristic**
@@ -24,6 +25,7 @@ quantum random-oracle (QROM) bound for this protocol, so none of the quantum fig
 | `NettingVerifierV2` (court v7), `V3` (court v8) | 80 | 26 bits | 1/8 | Keccak-256 | same |
 | `NettingVerifierV4` (court v9) | 120, at **distinct** positions | 26 bits | 1/8 | Keccak-256, salted leaves | same |
 | `NettingVerifierV5` (court v10) | 120, distinct | 26 bits | 1/8 | Keccak-256, salted leaves | same; and one Poseidon leaf per obligation (`hades(v, x, 0)[0]`, one field element), which its debtor signs |
+| `NettingVerifierV6` (court v11) | 120, distinct | 26 bits | 1/8 | Keccak-256, salted leaves | **two** elements: a rate-1, capacity-2 salted Poseidon sponge; and one such two-element root per member slot over its own debts, which every member signs (cosign6) |
 
 ## The terms
 
@@ -61,14 +63,50 @@ Each figure is the minimum of the terms that apply (`securityOf(…).overall`).
 | v1 (36, 22 bits) | 130 / ≈ 75.7 | **125.5 / ≈ 75.7** | 65 / ≈ 37.8 | **65 / ≈ 37.8** |
 | v2, v3 (80, 26 bits) | 266 / ≈ 145.4 | **125.5 / 125.5** | 133 / ≈ 72.7 | **83.6 / ≈ 72.7** |
 | v4 (120 distinct, 26 bits) | 386 / ≈ 205.1 | **125.5 / 125.5** | 193 / ≈ 102.5 | **83.6 / 83.6** |
-| v5 (120 distinct, 26 bits; [below](#nettingverifierv5-the-live-verifier-term-by-term)) | 386 / ≈ 205.1 | **125.5 / 125.5** | 193 / ≈ 102.5 | **83.6 / 83.6** |
+| v5 (120 distinct, 26 bits; [below](#nettingverifierv5-term-by-term)) | 386 / ≈ 205.1 | **125.5 / 125.5** | 193 / ≈ 102.5 | **83.6 / 83.6** |
+| v6 (120 distinct, 26 bits; [below](#nettingverifierv6-the-live-verifier-term-by-term)): `C` and the roots ≈ 128 classically, no quantum figure | 386 / ≈ 205.1 | **128 / 128** | 193 / ≈ 102.5 | **85 / 85** |
 
 For v2/v3 the quantum heuristic from the Johnson-bound term is ≈ 72.7, set by FRI. From v4 on, more queries would not
 raise the figures: a commitment with more than one field element of capacity would (and, past 85 bits quantum, a wider
-hash than the EVM's Keccak-256). The `capped` figures in the proof records (`qromProven` 85 for v4 and v5) are the FRI
+hash than the EVM's Keccak-256). V6 is that commitment: the figures become Keccak-256's, 128 / 85. The `capped` figures in the proof records (`qromProven` 85 for v4 and v5) are the FRI
 terms capped by Keccak-256 only; the binding of `C` applies on top, as in `overall`.
 
-## NettingVerifierV5, the live verifier, term by term
+## NettingVerifierV6, the live verifier, term by term
+
+Read from the deployed code: [`NettingStarkV6.sol`](../contracts/src/NettingStarkV6.sol) (compiled into
+`NettingVerifierV6` at `0x1b0d35e5…e560`, tied to this source by `npm run bytecode`), `PARAMS_V6` in
+[`core/src/stark/stark.ts`](../core/src/stark/stark.ts) and [`air-v6.ts`](../core/src/stark/air-v6.ts);
+`securityOf(PARAMS_V6)` gives the same numbers, recorded as `nettingVerifierV6.security` in
+`deployments/qorechain-diana.json`. Design and soundness argument: [V6-DESIGN.md](V6-DESIGN.md).
+
+| Input | V6 value (source) |
+|---|---|
+| Field | Stark252, p = 2^251 + 17·2^192 + 1 |
+| Trace | 2^14 rows: 8,192 real rows (one obligation slot per 128-row block, 64 blocks) and 8,192 random ones, 72 columns |
+| Blowup, LDE | 8 (ρ = 2^−3); LDE 2^18 points |
+| FRI | 10 folding layers, remainder of 32 coefficients |
+| Queries, grinding | t = 120 at distinct positions, g = 26 bits |
+| Merkle and transcript hash | Keccak-256, salted leaves; the seed carries `SETOFF/v6/stark-netting`, the parameter digest, `block.chainid`, the verifier's address, `C0`, `C1` and the 16 root elements |
+| Commitment `C` | two Stark252 elements: a rate-1, capacity-2 sponge of the Starknet Poseidon permutation (Hades, 91 rounds) over the 64 slot values, salted |
+| Debt-set roots `R_m` | per member slot, two elements: the same sponge over that member's own obligations only, salted with σ_m1, σ_m2 = SHA-256("SETOFF/v6/debt-salt" ‖ epochKey ‖ m ‖ j) mod p |
+| Signatures | ML-DSA-87: the operator over the statement, every listed member's cosign6 over `C` and all eight roots (836 bytes), `pqcVerify` under `MemberKeys` |
+
+1. **FRI, conjectured:** 3·120 + 26 = **386**. **Johnson-bound:** 1.4928·120 + 26 = **≈ 205.1**; the commit-phase
+   list-decoding error at an LDE of 2^18 is below 2^−165.
+2. **Quantum heuristic (FRI halved):** **193** and **≈ 102.5**.
+3. **Keccak-256 cap:** 128 classically, ≈ 85 under BHT.
+4. **Binding of `C` and of each root `R_m`.** Two lanes (≈ 502 bits) of capacity and of output: a generic collision
+   costs 2^251; the salts are prover-chosen, so the attack that matters is a free-start second preimage, ≈ 2^198
+   generically and ≈ 2^99 with Grover. But the Starknet Poseidon permutation is **designed for ≈ 128 bits**, so the
+   binding is stated as min(generic, design level) = **≈ 128 classically**: a tie with Keccak-256, not a margin.
+   **No quantum figure is stated for it:** every generic quantum bound above exceeds 85, and Poseidon has no published
+   quantum design level. (The V5 leaf `L` and its SHA-256 inputs are not part of V6's statement.)
+5. **Signatures:** ML-DSA-87, FIPS 204 category 5.
+
+**V6: classical min(205.1, 128, ≈ 128) = 128; quantum heuristic min(102.5, 85) = 85.** Zero knowledge: each column is
+opened at 2t + 2 = 242 points against 8,192 random rows; no per-slot public input (no debtor, no leaf).
+
+## NettingVerifierV5, term by term
 
 Every input below is read from the deployed code, not carried over from V4: the constants of
 [`NettingStarkV5.sol`](../contracts/src/NettingStarkV5.sol) (which `npm run bytecode`, run by the live testnet check, ties to

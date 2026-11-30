@@ -1,7 +1,7 @@
 # History (appendix)
 
 What came before the current deployment. Nothing here is needed to judge Setoff today: the live contracts are
-ClearingCourt v10 and `NettingVerifierV5` with `DebtorSignatures` and `MemberKeys` ([README](../README.md),
+court v11 (ClearingCourtV10's bytecode, from epoch 55) and `NettingVerifierV6` with its `DebtorSignatures` and `MemberKeys`; court v10 and `NettingVerifierV5` proved epochs 43–54 ([README](../README.md),
 [JUDGES](../JUDGES.md)). Every record stays on chain and
 is linked from its evidence file; `npm run proof:check` still re-reads the claims that cite it ([PROOF.md](../PROOF.md)).
 

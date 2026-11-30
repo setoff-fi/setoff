@@ -64,7 +64,7 @@ member replays all of them, so the operator cannot leave one out of the statemen
 statement (and, from court v7, the commitment C) it recomputes from every sealed obligation of the epoch on chain, not
 from a list the operator gives. The chain shows **who posted** each sealed post and when, and its epoch (in the clear
 QoreSeal header), and nothing about whom it is owed to or how much; that a member posted it says it owes in the epoch,
-which NettingVerifierV5's public inputs show anyway for a proven epoch (§3.13). Since 28 Nov (epoch 14 onwards) the sealed plaintext is the obligation
+which NettingVerifierV5's public inputs show anyway for a proven epoch (§3.13). NettingVerifierV6 (court v11) names no debtor, but the posters still do: in court v11's epochs the inbox still shows which members owe and how many obligations each posted (not to whom, not how much); hiding that too would need posts that do not name their debtor (a relay, or dummy posts). Since 28 Nov (epoch 14 onwards) the sealed plaintext is the obligation
 followed by zero bytes up to `SEALED_OBLIGATION_LEN` = 5,120 bytes, so every sealed post has the same size and the
 size no longer reveals the memo; a reader refuses any non-zero byte after the signature. Posts sealed earlier have
 their natural length and are still read.
@@ -176,6 +176,23 @@ cosign2 for the eight member slots of NettingVerifierV3 and V4: the same fields 
 trading members in opening order zero-padded to 8, and capacity 64 obligations and 8 trading members (§3.13). A member
 co-signs only an epoch within that capacity. The tag and the length (293 bytes) keep it distinct from cosign2 and from
 the v4 form; courts v8 and v9 refuse both (`court` is the court the epoch is enforced in). Posted as kind 12; readers read kinds 5, 10 and 12.
+
+**Court v11 (from epoch 55): cosign6** ([V6-DESIGN.md](V6-DESIGN.md) §1.1).
+
+```
+cosign6 = "SETOFF/v6/cosign" | addr court | H(statement) | C0[32] | C1[32] | members[8] (8 × 20 bytes) | R[8][2] (16 × 32) | imageId[32]
+```
+
+836 bytes, posted as kind 14 (`addr member | H(statement) | C0 | C1 | members | roots | imageId | sig`, ≈ 5.5 KB).
+`C = (C0, C1)` is the two-element commitment of §3.13 (V6) and `R_m = (R_m,1, R_m,2)` member slot m's debt-set root: the
+same rate-1, capacity-2 salted Poseidon sponge over only the obligations whose debtor is m, in slot order, from the
+salts σ_mj = SHA-256("SETOFF/v6/debt-salt" ‖ epochKey ‖ u8 m ‖ u8 j) mod p (j = 1, 2). A member co-signs only if, besides
+cosign3's rules: it recomputes C and all eight roots from the obligations it opened, **computes its own root again from
+its own outbox** (the obligations it signed as debtor, kept on its own machine, never read from the inbox), finds the
+inbox's obligations charged to it byte for byte equal to those, in the same order, and its own root equal to the one
+in the message. Otherwise it refuses. Every listed member signs the same message, so one signature per member covers
+its own debt set; NettingVerifierV6 checks all of them and court v11's `lock` and `claim` check the debtor's (the
+court reads the message back with `cosignMessageOf`). No kind 11 announcement is posted for court v11's epochs.
 
 ### 3.6 Payment attestation
 
@@ -393,7 +410,26 @@ does not verify STARKs natively, and no Solidity verifier for these receipts exi
 `evidence/stark-netting.md` for the estimate). Readers that predate kind 9 ignore it.
 ### 3.13 Netting proof (honest-verifier zero-knowledge STARK, verified on chain)
 
-**Since court v10 (epoch 43): NettingVerifierV5, every obligation's debtor signature checked on chain.**
+**Since court v11 (epoch 55): NettingVerifierV6, no debtor on chain; one signature per member over its debt set.**
+[`NettingVerifierV6`](../contracts/src/NettingVerifierV6.sol) keeps V5's checks (capacity 8 members and 64 obligations,
+120 distinct queries, 26 bits, salted leaves, the deployment in the seed, the operator's statement signature, scope and
+plan, keys from MemberKeys) on [`NettingStarkV6`](../contracts/src/NettingStarkV6.sol) and `AIR_V6`
+([`air-v6.ts`](../core/src/stark/air-v6.ts)): one obligation slot per 128-row block (8,192 rows, 72 columns, 108
+transition and 49 boundary constraints), the commitment `C` a rate-1, capacity-2 sponge (two field elements), and per
+member slot a debt-set state into which each block's permutation, started from the state its one-hot debtor selects,
+absorbs the slot's value. Public inputs: H(statement), C0, C1, count, nets[8], members[8] and the 16 root elements; **no
+per-slot input**, so neither who owes in which slot nor how many obligations each member owes is in the proof, its
+calldata or its events. Seed: `SETOFF/v6/stark-netting ‖ paramDigest ‖ chainid ‖ verifier ‖ H ‖ C0 ‖ C1 ‖ count ‖ nets ‖
+members ‖ roots`; proof 31,030 words (10 FRI layers). `proveStaged(statement, members, nets, uint256[2] C, opSig,
+memberSigs[8], uint256[16] roots, id)` checks every listed member's cosign6 (§3.5) with `pqcVerify` through
+`DebtorSignatures.verifyAt` (MemberKeys, as V5) and records C1 and the roots (`commitmentOf`, `rootsOf`). There is no
+`attestLeaves`: the debtors' approval is their cosign6 over their own root at epoch close, not a signature per
+obligation on chain (the obligations' own v2 signatures over `L` still exist and every member's replay checks them).
+Court v11 is ClearingCourtV10's bytecode deployed against this verifier. Security: 128 classically, 85 as the quantum
+heuristic ([SECURITY.md](SECURITY.md#nettingverifierv6-the-live-verifier-term-by-term)). Soundness argument and limits
+(roots bind values, not identities; they protect debtors only): [V6-DESIGN.md](V6-DESIGN.md) §2.
+
+**Court v10 (epochs 43–54): NettingVerifierV5, every obligation's debtor signature checked on chain.**
 [`NettingVerifierV5`](../contracts/src/NettingVerifierV5.sol) is NettingVerifierV4 (capacity 8 members and 64
 obligations, 120 distinct queries, salted leaves, the deployment in the seed, every member's cosign3, the operator's
 statement signature, scope and plan) on [`NettingStarkV5`](../contracts/src/NettingStarkV5.sol), with two additions.
@@ -405,7 +441,7 @@ statement signature, scope and plan) on [`NettingStarkV5`](../contracts/src/Nett
    `leaves[64]` and `debtors[64]` (slot's debtor member slot + 1; 0 and leaf 0 for an inactive slot). The seed is
    `"SETOFF/v5/stark-netting" ‖ paramDigest ‖ chainid ‖ verifier ‖ H(statement) ‖ C ‖ count ‖ nets[8] ‖ members[8] ‖
    leaves[64] ‖ debtors[64]`. Proof: 29,241 words (201 + 120 × 242). Security, derived for V5's own parameters in
-   [`SECURITY.md`](SECURITY.md#nettingverifierv5-the-live-verifier-term-by-term): FRI 386 / ≈ 205.1, capped at 125.5
+   [`SECURITY.md`](SECURITY.md#nettingverifierv5-term-by-term): FRI 386 / ≈ 205.1, capped at 125.5
    classically and ≈ 83.6 under the quantum heuristic by the binding of `C` and of each `L` (one Stark252 element each).
 2. **Every debtor signature is checked before the proof.** For each active slot the debtor's ML-DSA-87 signature over
    `"SETOFF/v2/leaf" | str8 chainId | str8 rollupId | epoch u64 | L` (the v2 obligation's own signature, §3.2) is
@@ -603,9 +639,10 @@ Courts v4 to v9 and NettingVerifiers V1 to V4 pin each account's ML-DSA-87 key (
 first use and refuse any other registered key with `KeyChanged`, so that rotating a key cannot void a co-signature, a
 claim or a slash. The price was that a member, a watchtower or the operator that rotates its key on QoreChain can no
 longer act in that court. [`MemberKeys`](../contracts/src/MemberKeys.sol) is the re-pinning record a court
-or verifier reads instead of pinning itself: owner-less, one per chain, scoped per `(court, account)`. **Court v10 and
-NettingVerifierV5 read it** (§3.13): every signature they check is judged against `keyHashFor(court v10, account,
-epoch, provenAt)`, so a rotation is accepted from its effective epoch and the old key refused from then on
+or verifier reads instead of pinning itself: owner-less, one per chain, scoped per `(court, account)`. **Courts v10 and
+v11 and NettingVerifiers V5 and V6 read it** (§3.13): every signature they check is judged against `keyHashFor(court,
+account, epoch, provenAt)` (each court its own scope: court v11 enrolled each key on first use, after member-f's
+rotation, so its scope starts from the current keys), so a rotation is accepted from its effective epoch and the old key refused from then on
 (`evidence/key-rotation.md`: member-f, epoch 44). Courts v4 to v9 and verifiers V1 to V4 keep their own pins and still
 refuse a rotated key.
 
