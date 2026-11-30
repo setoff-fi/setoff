@@ -30,7 +30,7 @@ It checks the six requirements against the chain and prints PASS or FAIL for eac
 2. [Epoch 55's proof on chain](evidence/stark-onchain.md): the first confidential epoch proven by `NettingVerifierV6`, and the forged ones it refused.
 3. [What we do not claim](LIMITS.md): the honest limits, summarized [below](#honest-limits).
 
-Netting proven on chain so far: <!-- n:netting.coverage -->32 of 56<!-- /n --> epochs.
+Netting proven on chain so far: <!-- n:netting.coverage -->35 of 59<!-- /n --> epochs.
 
 ## The six requirements, one transaction each
 
@@ -39,8 +39,8 @@ Check a transaction: native `curl https://api-testnet.qore.host/cosmos/tx/v1beta
 
 | Requirement | What we do | One transaction | `npm run judge` line |
 |---|---|---|---|
-| ML-DSA-signed batches | Every `setoff-1` batch the operator submits carries its ML-DSA-87 anchor (<!-- n:rollup.anchored -->103 of 104<!-- /n --> batches; the exception: <!-- n:rollup.unanchored -->batch 15, submitted by the standby submitter `qor166qka3q5…`<!-- /n -->, [failover](evidence/failover.md)); `AnchorVerifier` re-checks each with `pqcVerify` | batch 0 anchored: `561B7C12B59A944966231F5F7ADA6E7BD0A8F50A7913430F49290345AFEF51C6` (native) | `1. ML-DSA-signed batches` |
-| Withdrawal | Members withdraw from the rollup to L1 with a Merkle path after finality (<!-- n:withdrawals -->69<!-- /n --> paid so far) | batch 74, member-d's own key: `8401C1B83EC15A235DEC6983696E7B01B16F05973CFE5CF4900FA1A6E0E3FD34` (native) | `2. Withdrawal` (lists every one, and the IBC exits) |
+| ML-DSA-signed batches | Every `setoff-1` batch the operator submits carries its ML-DSA-87 anchor (<!-- n:rollup.anchored -->107 of 108<!-- /n --> batches; the exception: <!-- n:rollup.unanchored -->batch 15, submitted by the standby submitter `qor166qka3q5…`<!-- /n -->, [failover](evidence/failover.md)); `AnchorVerifier` re-checks each with `pqcVerify` | batch 0 anchored: `561B7C12B59A944966231F5F7ADA6E7BD0A8F50A7913430F49290345AFEF51C6` (native) | `1. ML-DSA-signed batches` |
+| Withdrawal | Members withdraw from the rollup to L1 with a Merkle path after finality (<!-- n:withdrawals -->73<!-- /n --> paid so far) | batch 74, member-d's own key: `8401C1B83EC15A235DEC6983696E7B01B16F05973CFE5CF4900FA1A6E0E3FD34` (native) | `2. Withdrawal` (lists every one, and the IBC exits) |
 | Verified settlement receipt | The RDK receipt's six checks, its root equal to the one the `AnchorRegistry` recorded; a tampered copy fails | batch 0 recorded in the `AnchorRegistry`: `0x6c8fc7cc5e8597b85761564de34672ec6e8450bb9753247b74ab9b89b019e6b1` (EVM) | `3. Verified settlement receipt` |
 | Watchtower | Fraud drills against our own `rogue` submitter, every one on the record: <!-- n:races.summary -->every forged batch is one of our drills; our watchers won 8 of 13, other watchers 5; since the gas-price ordering fix ours won 7 of 8<!-- /n --> ([every race](evidence/fleet-races.md), `npm run races`); batch 8 shown here | the upheld challenge: `770E3EC1695F8AEEFC41D0009EDA193CFC3DFC491F80E561EDF926A1FFE79D95` (native) | `4. Watchtower` (also re-executes the latest batch) |
 | ML-KEM data protection | Each epoch key sealed to every member's registered ML-KEM-1024 key (+ X25519 since epoch 19) | an epoch key envelope: `F4D1CEAF15C4CDBB62B4D54BBF4272947CF0ABD9B1672ACD17D9E1188AB514B9` (native) | `5. ML-KEM data protection` |
@@ -61,7 +61,7 @@ A second implementation (Python, same team): `python3 tools/stark_verify.py --al
 
 ## Honest limits
 
-1. **The operator reads every obligation** (it computes the proof); <!-- n:posting.text -->since epoch 52 each debtor posts its own obligation (94 of 94 proven obligations posted by their own debtor, read from each sealed post's poster)<!-- /n -->.
+1. **The operator reads every obligation** (it computes the proof); <!-- n:posting.text -->since epoch 52 each debtor posts its own obligation (134 of 134 proven obligations posted by their own debtor, read from each sealed post's poster)<!-- /n -->.
    Members co-sign only a statement that includes every obligation they sent or received ([LIMITS](LIMITS.md) §1, §5).
 2. **What still leaks.** The proof names no debtor (since epoch 55, [design](docs/V6-DESIGN.md)), but debtors post
    their own sealed obligations, so the inbox shows who posted and how many (not to whom or how much). Also public: the
@@ -75,7 +75,7 @@ A second implementation (Python, same team): `python3 tools/stark_verify.py --al
 6. **The EVM relayer signs with secp256k1.** It carries data and holds QOR in transit (margins, watcher bonds): a stolen
    relayer key could take what is in transit, not what the court holds (§7, §9, §19).
 7. **A claim pays only what the margin holds**, and qledger does not always apply a posted transfer. Every net payment,
-   as read from the chain by `npm run judge`: <!-- n:payments.accounted -->131 of 131 net payments accounted for: 127 on the ledger (19 of them late), 0 by the court from margin, 4 drill defaults (court drills, each claim executed from the debtor's margin: 5#0 by court v3 `0xd54033c2…fe0c`; 5#1 by court v3 `0xc3412a8d…2a02` and again court v4 `0x5b57d3e2…be77`; 6#0 by court v4 `0x50af1ff1…bc0b`; 47#1 by court v10 `0x92e2f287…00b3`)<!-- /n -->.
+   as read from the chain by `npm run judge`: <!-- n:payments.accounted -->141 of 146 net payments accounted for: 137 on the ledger (19 of them late), 0 by the court from margin, 4 drill defaults (court drills, each claim executed from the debtor's margin: 5#0 by court v3 `0xd54033c2…fe0c`; 5#1 by court v3 `0xc3412a8d…2a02` and again court v4 `0x5b57d3e2…be77`; 6#0 by court v4 `0x50af1ff1…bc0b`; 47#1 by court v10 `0x92e2f287…00b3`); not accounted for: 59#0, 59#1, 59#2, 59#3, 59#4<!-- /n -->.
    The drill defaults were left unpaid on purpose ([court](evidence/court.md), [court v10](evidence/court-v10.md); §6, §20).
 8. **Security: 128 bits classically, 85 quantum as a heuristic** (V6; Keccak-256, tied with the Poseidon permutation's
    design level; [derivation](docs/SECURITY.md)). Reviewed internally (the V6 AIR on 30 Nov), not audited. Testnet
