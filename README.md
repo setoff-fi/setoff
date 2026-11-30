@@ -5,8 +5,7 @@
 <p align="center">
   <b>Setoff — the confidential STARK rollup on QoreChain.</b><br>
   <sub>payment companies settle only what they net out to; the debts stay encrypted, and a proof checked on chain shows the payments are right</sub><br>
-  No outsider sees the obligations. Anyone can verify the netting.<br>
-  <sub>The chain sees the net payments and each obligation's debtor; not the amounts, creditors or memos. The operator reads every obligation.</sub>
+  No outsider sees the obligations. Anyone can verify the netting.
 </p>
 
 <p align="center">
@@ -15,22 +14,19 @@
   <a href="LICENSE"><img alt="MIT" src="https://img.shields.io/badge/license-MIT-56645D"></a>
 </p>
 
-**What it is.** A rollup on QoreChain where payment companies record what they owe each other as encrypted
-obligations and pay only the net; an honest-verifier zero-knowledge STARK (zero knowledge relative to its public inputs,
-[argued for V5](evidence/stark-onchain.md#zero-knowledge-for-v5-what-changes-from-v4s-argument): amounts and creditors stay hidden, each obligation's debtor and the nets are public), checked on chain by court v10's `NettingVerifierV5`, shows the payments are the netting; every
-signature it checks is ML-DSA-87 and every encryption ML-KEM-1024.
+- **What it is:** a clearing rollup on the QoreChain testnet. Companies record what they owe each other as encrypted obligations and pay only the net.
+- **Who uses it:** payment companies that owe each other money every day; the demo runs six fictional ones (Halden Pay, Corvid Remit, Tessel Wallet, Marlow Bank, Pellam Payroll, Quillon Exchange).
+- **What is on chain:** the `setoff-1` rollup, its batches signed with ML-DSA-87, and on QoreChain's EVM a STARK verifier and a court that lock a payment only after the chain has checked that it is the netting (<!-- n:netting.coverage -->29 of 53<!-- /n --> epochs proven).
+- **The one command:** `git clone https://github.com/setoff-fi/setoff && cd setoff && npm ci && cd ops && npm run judge`: the six requirements checked against the chain, no key, about a minute.
+- **The live app:** [setoff-fi.github.io/setoff](https://setoff-fi.github.io/setoff/), a recording of the chain that says when it was made; it verifies the STARK proofs in your browser.
 
-```bash
-git clone https://github.com/setoff-fi/setoff && cd setoff && npm ci && cd ops && npm run judge   # no key, about a minute
-```
-
-**[The six requirements, one transaction and one `npm run judge` line each: JUDGES.md](JUDGES.md)** · **[Live app: setoff-fi.github.io/setoff](https://setoff-fi.github.io/setoff/)** (a copy recorded from the chain every hour; it verifies the STARK proofs in your browser)
-
-**Who it is for.** Payment providers that owe each other money every day; in the demo, the six fictional ones of
-[`deployments/personas.json`](deployments/personas.json) (Halden Pay, Corvid Remit, Tessel Wallet, Marlow Bank, Pellam
-Payroll, Quillon Exchange). A daemon clears one epoch per cycle and pauses 30 minutes between cycles when it runs; it is not always running: <!-- n:daemon.cycles -->32<!-- /n --> cycles logged in [`evidence/operations.jsonl`](evidence/operations.jsonl), the last one <!-- n:daemon.last -->epoch 52, started 2026-11-29 21:28 UTC<!-- /n -->. 1 QOR stands for 1,000 EUR.
+**[The six requirements, one transaction and one `npm run judge` line each: JUDGES.md](JUDGES.md)** · [What we do not claim](#what-we-do-not-claim)
 
 ## How it works
+
+**The demo.** A daemon clears one epoch per cycle and pauses 30 minutes between cycles when it runs; it is not always running: <!-- n:daemon.cycles -->32<!-- /n --> cycles logged in [`evidence/operations.jsonl`](evidence/operations.jsonl), the last one <!-- n:daemon.last -->epoch 52, started 2026-11-29 21:28 UTC<!-- /n -->. 1 QOR stands for 1,000 EUR.
+
+**The STARK** is honest-verifier zero-knowledge relative to its public inputs ([argued for V5](evidence/stark-onchain.md#zero-knowledge-for-v5-what-changes-from-v4s-argument)): amounts and creditors stay hidden, each obligation's debtor and the nets are public.
 
 **In plain words.** Payment companies that owe each other money every day record each debt as an encrypted note that
 only the companies in that clearing round (and the operator) can read. Once per round they pay only the difference, on
@@ -165,7 +161,8 @@ Stated plainly in [`LIMITS.md`](LIMITS.md). The main ones:
 
 - the operator reads every obligation (it computes the proof); <!-- n:posting.text -->since epoch 52 each debtor posts its own obligation (39 of 39 proven obligations posted by their own debtor, read from each sealed post's poster)<!-- /n -->, and members co-sign only a
   statement that includes every obligation they sent or received (the STARK itself does not show inclusion); V5
-  reveals each obligation's debtor, and the net payments are public;
+  reveals each obligation's debtor, and the net payments are public (the chain does not see amounts, creditors or
+  memos); the STARK is honest-verifier zero-knowledge relative to its public inputs, [argued for V5](evidence/stark-onchain.md#zero-knowledge-for-v5-what-changes-from-v4s-argument), not proven;
 - **every role in this testnet deployment is run by us** (operator, members, watchtowers, the `rogue` of the drills,
   the relayer), `watchtower-ci` included: it runs on GitHub's runners with its own seed, but we generated that seed and
   a copy stays on our machine, so its key is not independent of us; court v10's 2-of-4 quorum shows the mechanism, not

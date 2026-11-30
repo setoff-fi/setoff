@@ -1,18 +1,17 @@
 # Setoff: the judge's page
 
-No outsider sees the obligations. Anyone can verify the netting.
-The chain sees the net payments and each obligation's debtor; not the amounts, creditors or memos. The operator reads every obligation.
-
-Payment companies record what they owe each other as encrypted **obligations** and pay only the net. An honest-verifier
-zero-knowledge STARK (zero knowledge relative to its public inputs, [argued for V5 here](evidence/stark-onchain.md#zero-knowledge-for-v5-what-changes-from-v4s-argument): amounts and creditors
-stay hidden, each obligation's debtor and the nets are public), checked on QoreChain's EVM, shows
-the payments are the netting of those obligations. Live contracts: court
-v10 `0x0e057831…2a6f` and `NettingVerifierV5` `0x9bf73f42…d1b9` (`deployments/qorechain-diana.json`, `clearingCourt`).
-Live app: [setoff-fi.github.io/setoff](https://setoff-fi.github.io/setoff/) (recorded from the chain hourly; "Verify it yourself" re-checks a proof in your browser).
+- **What it is:** a clearing rollup on the QoreChain testnet. Companies record what they owe each other as encrypted obligations and pay only the net.
+- **Who uses it:** payment companies that owe each other money every day; the demo runs six fictional ones ([`deployments/personas.json`](deployments/personas.json)).
+- **What is on chain:** the `setoff-1` rollup, its batches signed with ML-DSA-87, and on QoreChain's EVM a STARK verifier and a court that lock a payment only after the chain has checked that it is the netting (<!-- n:netting.coverage -->29 of 53<!-- /n --> epochs proven).
+- **The one command:** the line below checks the six requirements against the chain, no key, in about a minute.
+- **The live app:** [setoff-fi.github.io/setoff](https://setoff-fi.github.io/setoff/), a recording of the chain that says when it was made; "Verify it yourself" re-checks a proof in your browser.
 
 ```bash
 git clone https://github.com/setoff-fi/setoff && cd setoff && npm ci && cd ops && npm run judge   # no key, about a minute
 ```
+
+Live contracts: court
+v10 `0x0e057831…2a6f` and `NettingVerifierV5` `0x9bf73f42…d1b9` (`deployments/qorechain-diana.json`, `clearingCourt`).
 
 Check a transaction: native `curl https://api-testnet.qore.host/cosmos/tx/v1beta1/txs/<hash>`; EVM (`0x…`)
 `cast receipt <hash> --rpc-url https://evm-testnet.qore.host`.
@@ -39,6 +38,8 @@ transactions per requirement: [EVIDENCE.md](EVIDENCE.md); <!-- n:claims.total --
 1. **The operator reads every obligation** (it computes the proof); <!-- n:posting.text -->since epoch 52 each debtor posts its own obligation (39 of 39 proven obligations posted by their own debtor, read from each sealed post's poster)<!-- /n -->, and members co-sign only a
    statement that includes every obligation they sent or received ([LIMITS](LIMITS.md) §1, §5).
 2. **V5 reveals each obligation's debtor** (how many each member owes, not to whom or how much); nets are public (§2).
+   The chain does not see amounts, creditors or memos. The STARK is honest-verifier zero-knowledge relative to its
+   public inputs, [argued for V5](evidence/stark-onchain.md#zero-knowledge-for-v5-what-changes-from-v4s-argument), not proven.
    A V6 that hides debtors and raises the figures to 128/85 is designed and tested on the `v6-prototype` branch ([docs/V6-DESIGN.md there](https://github.com/setoff-fi/setoff/blob/v6-prototype/docs/V6-DESIGN.md)); not deployed.
 3. **One team runs every role** (operator, members, watchtowers, the `rogue` submitter of the drills), `watchtower-ci`
    included: it runs on GitHub's runners, but we generated its seed and a copy stays on our machine, so it is not an
