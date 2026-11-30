@@ -1,0 +1,15 @@
+{
+  "what": "DebtorSignatures(court v11).verifyAt over an 836-byte message (the cosign6 size) with the real pqcVerify precompile, through RevertProbe",
+  "member": "member-b",
+  "debtorSignatures": "0x9c4b103acfc8754ff5d0eb4b18d8e085b26bf8c3",
+  "epoch": 55,
+  "runs": [
+    {
+      "tx": "0x1eb26e1ac2565f87a3de83dab67bc3f46a796bc57a7ea4dd5000f29d81484342",
+      "gasLimit": "400000",
+      "gasUsed": "287604",
+      "outcome": "CallAccepted",
+      "enrolls": true
+    }
+  ]
+}
