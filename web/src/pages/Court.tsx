@@ -7,6 +7,13 @@ import type { Source } from "../net.ts";
 import { timeLabel, who } from "../format.ts";
 import { Amount, ErrorNote, FreshnessBadge, Hash, Loading, Section, TxLink, Who } from "../ui.tsx";
 
+/** The equivocation drill of epoch 2 (evidence/statement-drill.md), in court v2: the slash the home page shows. */
+export const COURT_V2_SLASH = {
+  court: "0xa0d0254976df3a71cd7b169b0719b157826b6366",
+  tx: "0x276fc5cd3d9ee62858d519d14043f3c94bdc6b5e62c46363b59b5d82051ad1e3",
+  epoch: 2,
+};
+
 type Courts = { info: CourtInfo; state?: CourtState; error?: string }[];
 
 function useCourts(scope: "live" | "history") {
@@ -189,7 +196,14 @@ function Facts({ c }: { c: CourtState }) {
 }
 
 function Slashes({ c, statementSeq }: { c: CourtState; statementSeq: (h: string) => bigint | undefined }) {
-  if (c.slashes.length === 0) return <p className="muted">The operator has never been slashed in this court.</p>;
+  if (c.slashes.length === 0)
+    return (
+      <p className="muted">
+        The operator has never been slashed in this court. The 300 QOR slash on the home page was in court v2 (
+        <a href={explorerAddress(COURT_V2_SLASH.court)} target="_blank" rel="noreferrer"><code>{COURT_V2_SLASH.court.slice(0, 10)}…</code></a>): epoch{" "}
+        {COURT_V2_SLASH.epoch}, two statements signed by the operator, slashed in <TxLink hash={COURT_V2_SLASH.tx} />.
+      </p>
+    );
   return (
     <ul className="plain">
       {c.slashes.map((s) => {

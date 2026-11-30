@@ -372,8 +372,8 @@ const ATTACKS = [
   },
   {
     verdict: "Slashed", title: "Two statements for one epoch",
-    body: "The operator then signed the honest plan too. The court checked both ML-DSA-87 signatures with pqcVerify and slashed the operator's whole bond.",
-    figure: "300 QOR", figureNote: "operator bond slashed",
+    body: "Epoch 2, in court v2 (0xa0d02549…): the operator then signed the honest plan too. The court checked both ML-DSA-87 signatures with pqcVerify and slashed the operator's whole bond.",
+    figure: "300 QOR", figureNote: "operator bond slashed in court v2, epoch 2",
     tx: "0x276fc5cd3d9ee62858d519d14043f3c94bdc6b5e62c46363b59b5d82051ad1e3", evidence: "statement-drill.md",
   },
 ];
