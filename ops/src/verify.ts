@@ -47,6 +47,12 @@ for (const v of inside.epochs.values()) {
   }
   const valid = v.obligations.filter((o) => o.status === "valid");
   ok(v.readable, `epoch ${v.epoch}: readable, ${valid.length} valid obligations (each signed ML-DSA-87 by its debtor)`);
+  if (v.statements.length === 0) {
+    // Nothing to compare: the operator posted no statement for this epoch, so nothing was netted or paid from it
+    // (docs/HISTORY.md, "Epochs not proven, and why"). A statement that disagrees is still a failure below.
+    console.log(`  - epoch ${v.epoch}: no statement posted, so no netting to check`);
+    continue;
+  }
   const agreed = v.statements.find((s) => v.expected && equalBytes(s.hash, v.expected.hash));
   ok(!!agreed, `epoch ${v.epoch}: a statement equal to the one recomputed from the sealed obligations`);
   if (v.matches === false) console.log(`    (the first statement did not match: the watchtower posted ${v.alerts.filter((a) => a.valid).length} signed alert(s))`);
@@ -136,10 +142,12 @@ if (dep.anchorVerifier) {
 console.log("\n6. Every native transaction in evidence/ is hybrid-signed (QoreChain MCP get_pq_status)");
 {
   const dir = new URL("../../evidence/", import.meta.url).pathname;
-  const hashes = [...new Set(readdirSync(dir).filter((f) => f.endsWith(".md")).flatMap((f) => readFileSync(dir + f, "utf8").match(/\b[0-9A-F]{64}\b/g) ?? []))];
+  // (an IBC denom, `ibc/<64 hex>`, is not a transaction hash)
+  const hashes = [...new Set(readdirSync(dir).filter((f) => f.endsWith(".md")).flatMap((f) => readFileSync(dir + f, "utf8").match(/(?<!ibc\/)\b[0-9A-F]{64}\b/g) ?? []))];
   const tool = TOOLS.find((x) => x.name === "get_pq_status")!;
   const mcp = toolContext();
-  let hybrid = 0, enrollments = 0;
+  const { verifyHybridLocally } = await import("./hybrid.ts");
+  let hybrid = 0, enrollments = 0, rotated = 0;
   const notHybrid: string[] = [];
   for (const h of hashes) {
     type Status = { transaction_status?: { tier?: string; verification?: { verified?: boolean } } };
@@ -151,12 +159,15 @@ console.log("\n6. Every native transaction in evidence/ is hybrid-signed (QoreCh
     }
     if (r?.transaction_status?.tier === "pqc" && r.transaction_status.verification?.verified) hybrid++;
     else if (r?.transaction_status?.tier === "enrollment") enrollments++; // the PQC key registration itself
+    // The chain's status re-checks a hybrid transaction against the signer's key now: one signed before the signer
+    // rotated its key (the MsgRotatePQCKey itself included) reads "not verified". It counts only if its ML-DSA-87
+    // signature verifies here against the key registered in the block before it.
+    else if (r?.transaction_status?.tier === "pqc" && /since rotated/.test((await verifyHybridLocally(h).catch(() => undefined))?.why ?? "")) { hybrid++; rotated++; }
     else notHybrid.push(`${h.slice(0, 12)}… (${r?.transaction_status?.tier ?? "not found"})`);
   }
-  ok(notHybrid.length === 0, `${hybrid}/${hashes.length} transactions carry a verified ML-DSA-87 signature; ${enrollments} is a PQC key enrollment (the one classical transaction the chain allows)`);
+  ok(notHybrid.length === 0, `${hybrid}/${hashes.length} transactions carry a verified ML-DSA-87 signature (${rotated} under a key since rotated); ${enrollments} are PQC key enrollments (each account's one classical transaction the chain allows)`);
   for (const n of notHybrid) console.log(`    ${n}`);
   // Second source: both signatures of every one of them re-verified here, from the raw bytes, with @qorechain/qoresign.
-  const { verifyHybridLocally } = await import("./hybrid.ts");
   let local = 0;
   const failedLocal: string[] = [];
   for (const h of hashes) {
@@ -169,7 +180,7 @@ console.log("\n6. Every native transaction in evidence/ is hybrid-signed (QoreCh
     if (r?.valid) local++;
     else failedLocal.push(`${h.slice(0, 12)}… (${r?.why ?? (r ? `classical ${r.classical}, ML-DSA-87 ${r.pq}` : "unreachable")})`);
   }
-  ok(local + enrollments >= hashes.length, `${local}/${hashes.length} re-verified locally with @qorechain/qoresign: the secp256k1 and the ML-DSA-87 signature, against the signer's registered key`);
+  ok(local + enrollments >= hashes.length, `${local}/${hashes.length} re-verified locally with @qorechain/qoresign: the secp256k1 and the ML-DSA-87 signature, against the key the signer had registered when it signed`);
   for (const n of failedLocal) console.log(`    ${n}`);
 }
 
