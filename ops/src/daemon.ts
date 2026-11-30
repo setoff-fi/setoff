@@ -14,11 +14,12 @@
 // Each cycle: top up members' L1 and ledger accounts if needed → open an epoch with the six trading members (demo
 // epochs include the published observer, every other one is confidential) → 10–16 sealed obligations, every member in
 // at least one, 26–36 in every fourth (busy) cycle (at most 64: the netting proof's capacity since court v8; 16
-// before) → statement and the operator's announced commitment C → six co-signatures (each member's cosign3 over the C
-// IT recomputed and the opening's member order; a member refuses if the operator's C differs) → the netting STARK
-// proved and verified on chain (court v10's epochs: NettingVerifierV5, 8 members / 64 obligations, every member's
-// cosign3 and every obligation's debtor signature checked with pqcVerify) → expired margin locks released and each
-// debtor's margin topped up to cover its locks → margin locks in the court (it checks the debtor's cosign3) → net
+// before) → statement → six co-signatures (court v11: each member's cosign6 over the C, two elements, and the eight
+// debt-set roots IT recomputed, its own root from its own outbox, i.e. the obligations it signed; a member refuses if
+// the inbox charges it anything else) → the netting STARK proved and verified on chain (court v11's epochs:
+// NettingVerifierV6, 8 members / 64 obligations, no slot's debtor public, every member's cosign6 checked with
+// pqcVerify) → expired margin locks released and each debtor's margin topped up to cover its locks → margin locks in
+// the court (it checks the debtor's cosign6) → net
 // transfers → batch → two members withdraw to L1 → pay finalized withdrawals → the watchtowers' rounds → record new
 // anchors in the AnchorVerifier and the AnchorRegistry (attested final once finalized) → re-execute the inbox and
 // record which net payments qledger APPLIED (`settledQor` counts only those; a skipped transfer is recorded with its
@@ -115,7 +116,7 @@ function obligations(epoch: number, busyAllowed = courtCapacity() > 16) {
 function courtCapacity(): number {
   const dep = JSON.parse(readFileSync(new URL("../../deployments/qorechain-diana.json", import.meta.url), "utf8"));
   const live = String(dep.clearingCourt).toLowerCase();
-  return [dep.clearingCourtV8, dep.clearingCourtV9, dep.clearingCourtV10].some((c) => String(c?.address ?? "").toLowerCase() === live) ? 64 : 16;
+  return [dep.clearingCourtV8, dep.clearingCourtV9, dep.clearingCourtV10, dep.clearingCourtV11].some((c) => String(c?.address ?? "").toLowerCase() === live) ? 64 : 16;
 }
 
 const cli = (args: string[], env: Record<string, string> = {}, timeout?: number) => {
@@ -163,9 +164,10 @@ async function proveOnChain(epoch: number) {
     const dir = new URL("../../evidence/stark/", import.meta.url).pathname;
     const refusedAlready = readdirSync(dir).some((f) => /^onchain-epoch-\d+\.json$/.test(f) && String(JSON.parse(readFileSync(dir + f, "utf8")).refusedBeforeProof?.court ?? "").toLowerCase() === String(dep.clearingCourt).toLowerCase());
     const isLive = (c?: { address?: string }) => c?.address?.toLowerCase() === String(dep.clearingCourt).toLowerCase();
-    const live = [dep.clearingCourtV10, dep.clearingCourtV9, dep.clearingCourtV8, dep.clearingCourtV7].find(isLive) ?? dep.clearingCourtV6;
+    const live = [dep.clearingCourtV11, dep.clearingCourtV10, dep.clearingCourtV9, dep.clearingCourtV8, dep.clearingCourtV7].find(isLive) ?? dep.clearingCourtV6;
     const first = !!live && epoch >= live.firstEpoch && !refusedAlready;
-    const out = cli(["src/stark-onchain.ts", String(epoch), ...(first ? ["--refuse-first"] : [])], {}, 25 * 60_000);
+    // V6's prover peaks at about 4.5 GB (docs/V6-DESIGN.md §4): a larger heap than Node's default
+    const out = cli(["src/stark-onchain.ts", String(epoch), ...(first ? ["--refuse-first"] : [])], { NODE_OPTIONS: `${process.env.NODE_OPTIONS ?? ""} --max-old-space-size=8192`.trim() }, 25 * 60_000);
     const seconds = Math.round((Date.now() - t) / 100) / 10;
     const file = new URL(`../../evidence/stark/onchain-epoch-${epoch}.json`, import.meta.url).pathname;
     const rec = existsSync(file) ? JSON.parse(readFileSync(file, "utf8")) : undefined;

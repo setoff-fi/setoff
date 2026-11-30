@@ -1,5 +1,12 @@
 // Proves an epoch's netting with the zero-knowledge STARK (docs/PROTOCOL.md §3.13) and verifies it on chain:
 //   npm run stark:onchain -- <epoch>            prove, stage the proof, NettingVerifier.proveStaged
+// Epochs of court v11 go to NettingVerifierV6 with PARAMS_V6 (docs/V6-DESIGN.md): no slot's debtor is public; the proof
+// exposes C (two elements) and each member slot's debt-set root, and proveStaged checks every listed member's cosign6
+// over C and the eight roots (one ML-DSA-87 signature per member, pqcVerify through DebtorSignatures.verifyAt); no
+// attestLeaves. The script refuses to submit unless C and the roots equal its own recomputation and every member's
+// cosign6 (from the inbox) signed exactly them. Refusals go through RevertProbe:
+//   … --forge-set      before the honest proof: the same staged proof with two members' debt-set roots swapped, every
+//                      member co-signing the swapped set (signatures made here, not posted), refused (InvalidProof)
 // Epochs of court v10 go to NettingVerifierV5 with PARAMS_V5: the proof also exposes every obligation slot's leaf and
 // debtor, and before proveStaged every debtor's ML-DSA-87 signature over its obligation's leaf (the v2 obligation's own
 // signature, §3.2) is checked on chain by DebtorSignatures.attestLeaves, ten per transaction. Court v10's refusal before the proof and
@@ -31,14 +38,15 @@ import { privateKeyToAccount } from "viem/accounts";
 import { deriveNativeAccount, derivePqcCanonical } from "@qorechain/sdk";
 import { bytesToHex, concat, hexToBytes, keyHash, leafMessage, leafOfObligation, sha256, sign } from "@setoff/core";
 import {
-  LOG_BLOWUP, PARAMS_V1, PARAMS_V2, PARAMS_V3, PARAMS_V4, PARAMS_V5, domainOf, evmMember, memberSlots, nettingCommitment, netproofMessage, proofWords, proveEpoch,
-  securityOf, verifyEpochProof,
+  LOG_BLOWUP, PARAMS_V1, PARAMS_V2, PARAMS_V3, PARAMS_V4, PARAMS_V5, PARAMS_V6, commitmentV6, cosign6Message, debtSetRoots, debtSetSalts, domainOf, evmMember, memberSlots,
+  nettingCommitment, netproofMessage, proofWords, proveEpoch, securityOf, slotObligations, starkSalt, verifyEpochProof,
 } from "@setoff/core/stark";
 import { nettingVerifierAbi } from "./abi/NettingVerifier.ts";
 import { nettingVerifierV2Abi } from "./abi/NettingVerifierV2.ts";
 import { nettingVerifierV3Abi } from "./abi/NettingVerifierV3.ts";
 import { nettingVerifierV4Abi } from "./abi/NettingVerifierV4.ts";
 import { nettingVerifierV5Abi } from "./abi/NettingVerifierV5.ts";
+import { nettingVerifierV6Abi } from "./abi/NettingVerifierV6.ts";
 import { revertProbeAbi } from "./abi/RevertProbe.ts";
 import { debtorSignaturesAbi } from "./abi/DebtorSignatures.ts";
 import { proofProbeV2Abi } from "./abi/ProofProbeV2.ts";
@@ -55,23 +63,25 @@ import { log } from "./util.ts";
 const root = new URL("../../", import.meta.url).pathname;
 const dep = JSON.parse(readFileSync(`${root}deployments/qorechain-diana.json`, "utf8"));
 const epochArg = BigInt(process.argv[2] ?? NaN);
+/** Court v11's epochs: NettingVerifierV6 (PARAMS_V6, debtors hidden behind the members' debt-set roots, cosign6). */
+const V6 = !!dep.clearingCourtV11?.address && !!dep.nettingVerifierV6?.address && epochArg >= BigInt(dep.clearingCourtV11.firstEpoch);
 /** Court v10's epochs: NettingVerifierV5 (PARAMS_V5, every debtor's leaf signature checked on chain, keys from MemberKeys). */
-const V5 = !!dep.clearingCourtV10?.address && !!dep.nettingVerifierV5?.address && epochArg >= BigInt(dep.clearingCourtV10.firstEpoch);
+const V5 = !V6 && !!dep.clearingCourtV10?.address && !!dep.nettingVerifierV5?.address && epochArg >= BigInt(dep.clearingCourtV10.firstEpoch);
 /** Court v8's epochs are proven by NettingVerifierV3 (PARAMS_V3, cosign3), court v7's by V2 (PARAMS_V2, cosign2); earlier ones by v1. */
-const V4 = V5 || (!!dep.clearingCourtV9?.address && !!dep.nettingVerifierV4?.address && epochArg >= BigInt(dep.clearingCourtV9.firstEpoch));
+const V4 = V6 || V5 || (!!dep.clearingCourtV9?.address && !!dep.nettingVerifierV4?.address && epochArg >= BigInt(dep.clearingCourtV9.firstEpoch));
 /** v3 or v4: eight member slots and cosign3. */
 const V3 = V4 || (!!dep.clearingCourtV8?.address && !!dep.nettingVerifierV3?.address && epochArg >= BigInt(dep.clearingCourtV8.firstEpoch));
 const V2 = !V3 && !!dep.clearingCourtV7?.address && !!dep.nettingVerifierV2?.address && epochArg >= BigInt(dep.clearingCourtV7.firstEpoch)
   && (dep.clearingCourtV7.lastEpoch === undefined || epochArg <= BigInt(dep.clearingCourtV7.lastEpoch));
 /** v2 or v3: the members' co-signatures, the operator's statement signature, data-contract staging. */
 const COSIGNED = V2 || V3;
-const version = V5 ? 5 : V4 ? 4 : V3 ? 3 : V2 ? 2 : 1;
-const params = V5 ? PARAMS_V5 : V4 ? PARAMS_V4 : V3 ? PARAMS_V3 : V2 ? PARAMS_V2 : PARAMS_V1;
-const abi = (V5 ? nettingVerifierV5Abi : V4 ? nettingVerifierV4Abi : V3 ? nettingVerifierV3Abi : V2 ? nettingVerifierV2Abi : nettingVerifierAbi) as readonly unknown[];
-const liveCourt = V5 ? dep.clearingCourtV10 : V4 ? dep.clearingCourtV9 : V3 ? dep.clearingCourtV8 : dep.clearingCourtV7;
-const courtName = V5 ? "v10" : V4 ? "v9" : V3 ? "v8" : V2 ? "v7" : "v6";
-const verifierAddress = (V5 ? dep.nettingVerifierV5?.address : V4 ? dep.nettingVerifierV4?.address : V3 ? dep.nettingVerifierV3?.address : V2 ? dep.nettingVerifierV2?.address : dep.nettingVerifier?.address) as Hex;
-const cosignForm = V3 ? "cosign3" : "cosign2";
+const version = V6 ? 6 : V5 ? 5 : V4 ? 4 : V3 ? 3 : V2 ? 2 : 1;
+const params = V6 ? PARAMS_V6 : V5 ? PARAMS_V5 : V4 ? PARAMS_V4 : V3 ? PARAMS_V3 : V2 ? PARAMS_V2 : PARAMS_V1;
+const abi = (V6 ? nettingVerifierV6Abi : V5 ? nettingVerifierV5Abi : V4 ? nettingVerifierV4Abi : V3 ? nettingVerifierV3Abi : V2 ? nettingVerifierV2Abi : nettingVerifierAbi) as readonly unknown[];
+const liveCourt = V6 ? dep.clearingCourtV11 : V5 ? dep.clearingCourtV10 : V4 ? dep.clearingCourtV9 : V3 ? dep.clearingCourtV8 : dep.clearingCourtV7;
+const courtName = V6 ? "v11" : V5 ? "v10" : V4 ? "v9" : V3 ? "v8" : V2 ? "v7" : "v6";
+const verifierAddress = (V6 ? dep.nettingVerifierV6?.address : V5 ? dep.nettingVerifierV5?.address : V4 ? dep.nettingVerifierV4?.address : V3 ? dep.nettingVerifierV3?.address : V2 ? dep.nettingVerifierV2?.address : dep.nettingVerifier?.address) as Hex;
+const cosignForm = V6 ? "cosign6" : V3 ? "cosign3" : "cosign2";
 const chain = defineChain({ id: 9800, name: "qorechain-diana", nativeCurrency: { name: "QOR", symbol: "QOR", decimals: 18 }, rpcUrls: { default: { http: [EVM_RPC] } } });
 const pub = createPublicClient({ chain, transport: http(EVM_RPC) });
 /** Words per staging transaction: the public RPC refuses request bodies past ~128 KB (≈ 64 KB of calldata) and a
@@ -84,7 +94,7 @@ const CHUNK = COSIGNED ? 1534 : 1200; // v2/v3: two data contracts of 767 words 
  */
 const stageGas = (words: number) => BigInt((COSIGNED ? 10_000 : 23_000) * words + (COSIGNED ? 600_000 : 400_000));
 /** v3's proveStaged executes ≈ 17.7M with 8 members (Foundry 16.3M + ≈ 0.15M per pqcVerify on chain). */
-const PROVE_GAS = V5 ? 30_000_000n : V4 ? 30_000_000n : V3 ? 28_000_000n : V2 ? 26_000_000n : 30_000_000n; // v4: 120 queries, ≈ 25M
+const PROVE_GAS = V6 ? 30_000_000n : V5 ? 30_000_000n : V4 ? 30_000_000n : V3 ? 28_000_000n : V2 ? 26_000_000n : 30_000_000n; // v4: 120 queries, ≈ 25M
 /** In the tampered run: trace value 12 of the first query (Q0 + 12; Q0 = 123 in v1/v2, 165 in v3). */
 const Q0 = 2 + domainOf(params).FRI_LAYERS + 2 * domainOf(params).air.WIDTH + 1 + 32 + 1;
 const TAMPERED_WORD = Q0 + 12 + (V4 ? 1 : 0); // v4: the leaf salt comes first
@@ -111,8 +121,14 @@ const ep = proveEpoch({ opening: v.opening, obligations, statementBytes: st.byte
 const provingMs = Date.now() - t0;
 const local = verifyEpochProof(ep);
 if (!local.ok) throw new Error(`the proof does not verify locally: ${local.reason}`);
-if (nettingCommitment(v.opening, obligations, key) !== ep.pub.commitment) throw new Error("commitment differs from the members' recomputation");
 const slots = memberSlots(v.opening);
+if (V6) {
+  // C (two elements) and every member slot's debt-set root, as each member recomputes them from the inbox and the key
+  const so = slotObligations(slots, obligations);
+  const [c0, c1] = commitmentV6(so, starkSalt(key));
+  if (c0 !== ep.pub.commitment || c1 !== ep.pub.commitment1) throw new Error("C differs from the members' recomputation");
+  if (debtSetRoots(so, debtSetSalts(key)).some((x, i) => x !== ep.pub.roots![i])) throw new Error("the debt-set roots differ from the members' recomputation");
+} else if (nettingCommitment(v.opening, obligations, key) !== ep.pub.commitment) throw new Error("commitment differs from the members' recomputation");
 if (ep.members.some((m, i) => m !== (slots[i] ?? ""))) throw new Error("proof members differ from the opening's trading members (audit H-1)");
 const words = proofWords(ep.proof);
 const statementHash = sha256(st.bytes);
@@ -147,6 +163,7 @@ const out: Record<string, unknown> = {
   proofBytes: words.length * 32,
   provingSeconds: Math.round(provingMs / 100) / 10,
   verifierVersion: version,
+  ...(V6 ? { commitment1: "0x" + ep.pub.commitment1!.toString(16).padStart(64, "0"), roots: ep.pub.roots!.map((x) => "0x" + x.toString(16).padStart(64, "0")), debtorsPublic: false } : {}),
   ...(V5 ? { leaves: ep.pub.leaves!.map((l) => "0x" + l.toString(16).padStart(64, "0")), debtors: ep.pub.debtors, debtorSignatures: obligations.length } : {}),
   security: { ...securityOf(params), conjecturedBits: securityOf(params).conjectured, queries: params.queries, blowup: 1 << LOG_BLOWUP, grindingBits: params.grindingBits, field: "Stark252 (p = 2^251 + 17·2^192 + 1)", hash: "Keccak-256" },
 };
@@ -188,6 +205,7 @@ if (!dry) {
       if (!c?.valid || c.form !== cosignForm || c.court?.toLowerCase() !== live) throw new Error(`epoch ${epoch}: ${m} has no ${cosignForm} naming court ${courtName} ${live}`);
       if (c.statementHash !== bytesToHex(statementHash)) throw new Error(`epoch ${epoch}: ${m} co-signed another statement`);
       if (c.commitment !== ep.pub.commitment) throw new Error(`epoch ${epoch}: ${m} attested another commitment than the proof's`);
+      if (V6 && (c.commitment1 !== ep.pub.commitment1 || c.roots?.length !== 16 || c.roots.some((x, i) => x !== ep.pub.roots![i]))) throw new Error(`epoch ${epoch}: ${m} co-signed another C or other debt-set roots than the proof's`);
       if (JSON.stringify(c.members) !== JSON.stringify(ep.members)) throw new Error(`epoch ${epoch}: ${m} co-signed another member order`);
       if (c.imageId !== bytesToHex(imageId)) throw new Error(`epoch ${epoch}: ${m} co-signed another image ID`);
       return hx(c.sig);
@@ -212,7 +230,9 @@ if (!dry) {
     }
     return txs;
   };
-  const proveArgs = (key: Hex) => (V5
+  const proveArgs = (key: Hex, roots: bigint[] = ep.pub.roots ?? [], sigs: Hex[] = memberSigs) => (V6
+    ? [args.statement, args.members, args.nets, [ep.pub.commitment, ep.pub.commitment1!], hx(opSig), sigs, roots, key]
+    : V5
     ? [args.statement, args.members, args.nets, args.commitment, hx(opSig), memberSigs, slotsArg, key]
     : COSIGNED
     ? [args.statement, args.members, args.nets, args.commitment, hx(opSig), memberSigs, key]
@@ -242,12 +262,12 @@ if (!dry) {
     return { ...t, probe: probeAddr, revertData: ev.args.revertData!, error: err.errorName, errorArgs: (err.args ?? []).map(String) };
   };
   const { encodeFunctionData } = await import("viem");
-  if (V5 && process.argv.includes("--refuse-first")) try {
+  if ((V5 || V6) && process.argv.includes("--refuse-first")) try {
     const lockArgs = [args.statement, hx(st.sig), courtCosig(), 0] as const;
     const data = encodeFunctionData({ abi: clearingCourtAbi, functionName: "lock", args: lockArgs });
     const u = await probeCall(court, data, clearingCourtAbi as readonly unknown[], 1_000_000n, 3_000_000n);
     if (u.error !== "NettingNotProven" || u.errorArgs[0]?.toLowerCase() !== id.toLowerCase()) throw new Error(`court lock before the proof: expected NettingNotProven(${id}), got ${u.error}(${u.errorArgs})`);
-    log(`court v10 lock (epoch ${epoch}, payment 0) before the proof: RevertProbe recorded ${u.error}(${u.errorArgs[0]}) ${u.tx}`);
+    log(`court ${courtName} lock (epoch ${epoch}, payment 0) before the proof: RevertProbe recorded ${u.error}(${u.errorArgs[0]}) ${u.tx}`);
     out.refusedBeforeProof = { court, function: "lock", index: 0, via: "RevertProbe", ...u };
   } catch (e) {
     log(`  ! refusal before the proof not recorded: ${(e as Error).message.slice(0, 200)}`);
@@ -295,6 +315,35 @@ if (!dry) {
     out.tampered = { word: TAMPERED_WORD, what: "trace value of column 12 at the first query", probe, id: badId, stageTxs: badStages, ...t, refusedWith: "InvalidProof", selector: invalidProof, beforeHonestProof: true };
   }
   const stages = await stageAll(id, words);
+  if (V6 && process.argv.includes("--forge-set")) try {
+    // A forged debt-set assignment: two debtor members' roots swapped (each member's set given to the other), every
+    // listed member co-signing the swapped set (their keys sign it here; nothing is posted), against the honest
+    // staged proof. The signatures pass, so only the STARK can refuse it: InvalidProof.
+    const owes = (m: number) => obligations.some((o) => o.debtor === slots[m]);
+    const a = slots.findIndex((_, m) => owes(m)), b = slots.findIndex((_, m) => m > a && owes(m));
+    if (a < 0 || b < 0) throw new Error("fewer than two debtor members");
+    const forged = ep.pub.roots!.slice();
+    [forged[2 * a], forged[2 * a + 1], forged[2 * b], forged[2 * b + 1]] = [forged[2 * b], forged[2 * b + 1], forged[2 * a], forged[2 * a + 1]];
+    const { ROLES, roleKeys } = await import("./keys.ts");
+    const { connectRole } = await import("./chain.ts");
+    const imageIdBytes = imageId;
+    const msg = cosign6Message(hexToBytes(String(liveCourt.address).slice(2)), statementHash, [ep.pub.commitment, ep.pub.commitment1!], ep.members.map((m) => hexToBytes(evmMember(m).slice(2))), forged, imageIdBytes);
+    const forgedSigs: Hex[] = [];
+    for (const m of ep.members) {
+      if (!m) { forgedSigs.push("0x"); continue; }
+      let role: (typeof ROLES)[number] | undefined;
+      for (const r of ROLES) if ((await roleKeys(r)).address === m) role = r;
+      if (!role) throw new Error(`no local role for ${m}`);
+      forgedSigs.push(hx(sign((await connectRole(role)).pqcKeypair.secretKey, msg)));
+    }
+    const fdata = encodeFunctionData({ abi: nettingVerifierV6Abi, functionName: "proveStagedFrom", args: [acc.evm as Hex, ...proveArgs(id, forged, forgedSigs)] as never });
+    const f = await probeCall(address, fdata, abi, 20_000_000n, 30_000_000n);
+    if (f.error !== "InvalidProof") throw new Error(`swapped debt-set roots: expected InvalidProof, got ${f.error}`);
+    log(`swapped debt-set roots (member slots ${a} and ${b}), co-signed by every member: refused ${f.error} ${f.tx} (gas ${f.gasUsed})`);
+    out.forgedSet = { what: `the debt-set roots of member slots ${a} and ${b} swapped, every listed member's cosign6 over the swapped set`, slots: [a, b], cosignedBy: ep.members.filter(Boolean).length, ...f };
+  } catch (e) {
+    log(`  ! forged-set evidence not recorded: ${(e as Error).message.slice(0, 200)}`);
+  }
   if (V5) {
     const sigAddr = dep.debtorSignatures?.address as Hex;
     if (!sigAddr) throw new Error("no DebtorSignatures in deployments");

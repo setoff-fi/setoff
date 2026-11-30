@@ -136,7 +136,7 @@ else if (cmd === "slash") {
     // v8 only cosign3 (eight member slots).
     const cos = v.cosigns.get(p.debtor);
     if (!cos?.valid || cos.statementHash !== bytesToHex(st.hash)) throw new Error("the debtor has not co-signed this statement");
-    if ((cos.form !== "court" && cos.form !== "cosign2" && cos.form !== "cosign3") || cos.court?.toLowerCase() !== COURT.toLowerCase()) throw new Error(`the debtor's co-signature does not name this court (${cos.court ?? "legacy form"})`);
+    if ((cos.form !== "court" && cos.form !== "cosign2" && cos.form !== "cosign3" && cos.form !== "cosign6") || cos.court?.toLowerCase() !== COURT.toLowerCase()) throw new Error(`the debtor's co-signature does not name this court (${cos.court ?? "legacy form"})`);
     log(`${cmd}: epoch ${x} payment #${index}, ${p.debtor.slice(0, 12)} owes ${p.creditor.slice(0, 12)} ${Number(p.amount) / 1e6} QOR (claim ${claimId.slice(0, 12)}…)`);
     await send(cmd, [hx(st.bytes), hx(st.sig), hx(cos.sig), index]);
   } else if (cmd === "disprove") {

@@ -31,6 +31,10 @@ const targets: [string, string][] = [
   ["NettingVerifierV5", dep.nettingVerifierV5?.address],
   ["DebtorSignatures", dep.debtorSignatures?.address],
   ["RevertProbe", dep.revertProbe?.address],
+  // court v11 is ClearingCourtV10's bytecode, deployed against NettingVerifierV6 (NettingStarkV6 is compiled into it)
+  ["ClearingCourt (v11)", dep.clearingCourtV11?.address],
+  ["NettingVerifierV6", dep.nettingVerifierV6?.address],
+  ["DebtorSignatures (v11)", dep.debtorSignaturesV11?.address],
 ];
 const artifactOf: Record<string, string> = {
   "ClearingCourt (v7)": "ClearingCourt", "ClearingCourt (v8)": "ClearingCourt", AnchorVerifier: "AnchorVerifier", AnchorRegistry: "AnchorRegistry", NettingVerifier: "NettingVerifier",
@@ -38,6 +42,7 @@ const artifactOf: Record<string, string> = {
   ProofProbeV3: "ProofProbeV3", "ClearingCourt (v9)": "ClearingCourt", NettingVerifierV4: "NettingVerifierV4", ProofProbeV4: "ProofProbeV4",
   WatchtowerBond: "WatchtowerBond",
   "ClearingCourt (v10)": "ClearingCourtV10", NettingVerifierV5: "NettingVerifierV5", DebtorSignatures: "DebtorSignatures", RevertProbe: "RevertProbe",
+  "ClearingCourt (v11)": "ClearingCourtV10", NettingVerifierV6: "NettingVerifierV6", "DebtorSignatures (v11)": "DebtorSignatures",
 };
 
 function strip(code: string, refs: Record<string, { start: number; length: number }[]>) {
