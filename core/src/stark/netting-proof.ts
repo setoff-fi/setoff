@@ -6,12 +6,15 @@ import { addr, bytesToHex, qorAddress } from "../bytes.ts";
 import type { Opening, SignedObligation } from "../messages.ts";
 import { nets as netsOf } from "../netting.ts";
 import { bytesToBig, feBytes } from "./field.ts";
-import { PARAMS, airOfParams, domainOf, isV4, prove, verify, type Proof, type PublicInputs, type StarkParams } from "./stark.ts";
+import { PARAMS, airOfParams, domainOf, isV4, isV6, prove, verify, type Proof, type PublicInputs, type StarkParams } from "./stark.ts";
+import { debtSetSalts } from "./commitment-v6.ts";
 import { leafBlind, leafX } from "./leaf.ts";
 import { SIG_LEN } from "../messages.ts";
 import { memberSlots, slotObligations, starkSalt } from "./commitment.ts";
 
 export * from "./commitment.ts";
+export * from "./commitment-v6.ts";
+export { AIR_V6, airV6Of, isAirV6 } from "./air-v6.ts";
 
 export * from "./stark.ts";
 export { SLOTS, MEMBERS, SLOTS_V3, MEMBERS_V3, SMALL_SLOTS, AIR_V2, AIR_V3, AIR_V5 } from "./air.ts";
@@ -52,6 +55,8 @@ export function proveEpoch(args: {
         return leafX(leafBlind(args.epochKey, body), body);
       }) : undefined),
       salt: starkSalt(args.epochKey),
+      // v6: each member slot's two debt-set salts (commitment-v6.ts), from the epoch key
+      ...(isV6(args.params ?? PARAMS) ? { memberSalts: debtSetSalts(args.epochKey, air.MEMBERS) } : {}),
       statementHash: sha256(args.statementBytes),
       nets: members.map((m) => (m ? net.get(m) ?? 0n : 0n)),
       members: members.map((m) => (m ? addr(m) : ZERO20)),

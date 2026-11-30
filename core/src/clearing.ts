@@ -2,16 +2,17 @@
 // co-signed, what the watchtower attested, and — for whoever holds an epoch key — the sealed obligations and the
 // statement they imply. Members, the watchtower and the web app all run this same code.
 import type { EpochKey, SealKeyPair } from "@qorechain/qoreseal";
-import { bytesToHex, equalBytes, qorAddress, sha256 } from "./bytes.ts";
+import { addr, bytesToHex, equalBytes, qorAddress, sha256 } from "./bytes.ts";
 import {
   MAX_EPOCH_GROSS_UQOR, MAX_OBLIGATION_UQOR, cosignMessage, decodeAlert, decodeOpeningLoose, decodePaid, legacyCosignMessage, decodeStatement, encodeStatement, statementHash,
   verify, verifyObligation, decodeCard, type SealCard, type Alert, type Opening, type Paid, type SignedObligation, type Statement,
 } from "./messages.ts";
 import { obligationsHash, nets, paymentPlan } from "./netting.ts";
 import { decodeProofCommitment, type ProofCommitment } from "./stark.ts";
-import { KIND, openEpochKeyPost, openSealedObligation, sealedPostEpoch, parseCosign2Body, parseCosign3Body, parseCosignBody, parseEpochKeyBody, parsePost, splitSigned } from "./posts.ts";
+import { KIND, openEpochKeyPost, openSealedObligation, sealedPostEpoch, parseCosign2Body, parseCosign3Body, parseCosign6Body, parseCosignBody, parseEpochKeyBody, parsePost, splitSigned } from "./posts.ts";
 import { cosign2Message, cosign3Message } from "./messages.ts";
 import { decodeNetproof, memberSlots, nettingCommitment } from "./stark/commitment.ts";
+import { cosign6Message } from "./stark/commitment-v6.ts";
 
 export interface InboxEntry {
   seq: bigint;
@@ -101,8 +102,11 @@ export interface Cosign {
   valid: boolean;
   statementHash: string;
   sig: Uint8Array;
-  form: "court" | "legacy" | "cosign2" | "cosign3";
+  form: "court" | "legacy" | "cosign2" | "cosign3" | "cosign6";
   court?: string;
+  /** cosign6 only (court v11, NettingVerifierV6): C's second element and the 16 debt-set root elements signed. */
+  commitment1?: bigint;
+  roots?: bigint[];
   /** cosign2 / cosign3 only: the commitment, the member slots (qor1, "" for unused) and the image ID the member signed. */
   commitment?: bigint;
   members?: string[];
@@ -286,6 +290,26 @@ export async function replay(ctx: ReplayContext, entries: InboxEntry[]): Promise
             const prev = v.cosigns.get(c.member);
             if (!prev || named || !prev.valid) {
               v.cosigns.set(c.member, { seq: e.seq, valid: !!named, statementHash: bytesToHex(c.statementHash), sig: c.sig, form: v3 ? "cosign3" : "cosign2", court: named, commitment, members: slots.map((m) => (m.some((b) => b !== 0) ? qorAddress(m) : "")), imageId: bytesToHex(c.imageId) });
+            }
+          }
+          break;
+        }
+        case KIND.cosign6: {
+          // cosign6 (court v11, NettingVerifierV6): C (two elements), eight member slots and every slot's debt-set root
+          const c = parseCosign6Body(p.body);
+          if (c.member !== e.poster) break;
+          const mk = await pk(c.member);
+          const big = (b: Uint8Array) => BigInt(`0x${bytesToHex(b)}`);
+          const c0 = big(c.c0), c1 = big(c.c1);
+          const roots = Array.from({ length: 16 }, (_, i) => big(c.roots.subarray(32 * i, 32 * i + 32)));
+          const slots = Array.from({ length: 8 }, (_, i) => c.members.slice(20 * i, 20 * i + 20));
+          const candidates = [ctx.court, ...(ctx.courts ?? [])].filter((x): x is string => !!x);
+          const named = mk ? candidates.find((ct) => verify(mk, cosign6Message(addr(ct), c.statementHash, [c0, c1], slots, roots, c.imageId), c.sig)) : undefined;
+          for (const v of epochs.values()) {
+            if (!v.statements.some((s) => equalBytes(s.hash, c.statementHash))) continue;
+            const prev = v.cosigns.get(c.member);
+            if (!prev || named || !prev.valid) {
+              v.cosigns.set(c.member, { seq: e.seq, valid: !!named, statementHash: bytesToHex(c.statementHash), sig: c.sig, form: "cosign6", court: named, commitment: c0, commitment1: c1, roots, members: slots.map((m) => (m.some((b) => b !== 0) ? qorAddress(m) : "")), imageId: bytesToHex(c.imageId) });
             }
           }
           break;

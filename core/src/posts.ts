@@ -4,7 +4,7 @@ import { Reader, addr, concat, enc, equalBytes, u64, u8 } from "./bytes.ts";
 import { SIG_LEN, decodeObligation, type SignedObligation } from "./messages.ts";
 
 export const MAGIC = enc.encode("STF1");
-export const KIND = { open: 1, epochKey: 2, sealed: 3, statement: 4, cosign: 5, paid: 6, alert: 7, card: 8, proof: 9, cosign2: 10, netproof: 11, cosign3: 12, attest: 13 } as const;
+export const KIND = { open: 1, epochKey: 2, sealed: 3, statement: 4, cosign: 5, paid: 6, alert: 7, card: 8, proof: 9, cosign2: 10, netproof: 11, cosign3: 12, attest: 13, cosign6: 14 } as const;
 export type Kind = (typeof KIND)[keyof typeof KIND];
 
 /** qledger-v1 accepts posts of at most 6 KiB. */
@@ -134,6 +134,22 @@ export function parseCosign3Body(body: Uint8Array): { member: string; statementH
   const r = new Reader(body);
   const out = { member: r.addr(), statementHash: r.bytes(32).slice(), commitment: r.bytes(32).slice(), members: r.bytes(160).slice(), imageId: r.bytes(32).slice(), sig: r.bytes(SIG_LEN).slice() };
   r.done("co-signature v3");
+  return out;
+}
+
+/**
+ * Kind 14 (court v11, NettingVerifierV6): `addr member | H(statement) | C0[32] | C1[32] | members[160] | roots[512] |
+ * imageId[32] | sig`, sig over cosign6Message (C two elements and every member slot's debt-set root, docs/V6-DESIGN.md).
+ */
+export function cosign6Post(member: string, stmtHash: Uint8Array, c0: Uint8Array, c1: Uint8Array, members: Uint8Array, roots: Uint8Array, imageId: Uint8Array, sig: Uint8Array): Uint8Array {
+  if (stmtHash.length !== 32 || c0.length !== 32 || c1.length !== 32 || imageId.length !== 32 || members.length !== 160 || roots.length !== 512) throw new RangeError("cosign6: bad field length");
+  return post(KIND.cosign6, concat(addr(member), stmtHash, c0, c1, members, roots, imageId, sig));
+}
+
+export function parseCosign6Body(body: Uint8Array): { member: string; statementHash: Uint8Array; c0: Uint8Array; c1: Uint8Array; members: Uint8Array; roots: Uint8Array; imageId: Uint8Array; sig: Uint8Array } {
+  const r = new Reader(body);
+  const out = { member: r.addr(), statementHash: r.bytes(32).slice(), c0: r.bytes(32).slice(), c1: r.bytes(32).slice(), members: r.bytes(160).slice(), roots: r.bytes(512).slice(), imageId: r.bytes(32).slice(), sig: r.bytes(SIG_LEN).slice() };
+  r.done("co-signature v6");
   return out;
 }
 
