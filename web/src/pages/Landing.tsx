@@ -31,7 +31,16 @@ function provenLine(strip: StarkStrip, opened: number): string {
   const { before, gaps } = unproven(strip.proven);
   const head = provenHead(strip.proven, opened);
   if (!before) return head;
-  return `${head}; not every epoch: ${before > 1 ? `epochs 1–${before - 1} predate the first verifier` : ""}${gaps.length ? `${before > 1 ? ", and " : ""}${epochRanges(gaps)} have no proof` : ""}`;
+  // Gaps before the live court's first epoch ran under older courts; any later one is just not proven (yet).
+  const first = LIVE_COURT.firstEpoch ?? Infinity;
+  const older = gaps.filter((e) => e < first);
+  const later = gaps.filter((e) => e >= first);
+  const parts = [
+    before > 1 ? `epochs 1–${before - 1} predate the first on-chain verifier` : "",
+    older.length ? `${epochRanges(older)} ran under older courts without a proof the verifier could take (History says why)` : "",
+    later.length ? `${epochRanges(later)} have no proof` : "",
+  ].filter(Boolean);
+  return `${head}; not every epoch: ${parts.join(", and ")}`;
 }
 
 /** The verifier that proved an epoch (by version), else the one the live court reads. */
