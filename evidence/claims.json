@@ -2183,6 +2183,86 @@
      }
     }
    }
+  },
+  {
+   "id": "C131",
+   "requirement": "receipt",
+   "claim": "Confidential epoch 55 (6 trading members, 16 obligations) netting proven by NettingVerifierV6 for court v11: no obligation's debtor on chain, every member's ML-DSA-87 cosign6 over C and its debt-set root checked with pqcVerify (25,331,531 gas)",
+   "lane": "evm",
+   "tx": "0xf8ddb876af6ae80f35182b148f10fdc2c7f5a7278169f145030024b0f7699836",
+   "evidence": "stark-onchain.md",
+   "check": {
+    "to": "0x1b0d35e50d12f5df8412f0e1c44562fea349e560",
+    "function": "proveStaged(bytes,address[8],int256[8],uint256[2],bytes,bytes[8],uint256[16],bytes32)",
+    "from": "0xf0bb13b306db54a66c6289a5b6c3189848875080",
+    "event": {
+     "name": "NettingProven",
+     "args": {
+      "epoch": "55",
+      "count": "16"
+     }
+    }
+   }
+  },
+  {
+   "id": "C132",
+   "requirement": "court",
+   "claim": "Court v11 refuses epoch 55's lock before its proof; RevertProbe records the revert reason on chain: NettingNotProven",
+   "lane": "evm",
+   "tx": "0x269e83d41390d75c4e8950dd51afbdf260701bf9b608a89e5ccce356514b02d5",
+   "evidence": "stark-onchain.md",
+   "check": {
+    "to": "0x9fae786877834f2bdb31f763e8ff584a162e2478",
+    "function": "probe(address,bytes,uint256)",
+    "from": "0xf0bb13b306db54a66c6289a5b6c3189848875080",
+    "event": {
+     "name": "CallRefused",
+     "args": {
+      "target": "0x75d920f0e3acf2b4984adef2995dbb0a215e4c3d",
+      "reason": "0xb832f8a9"
+     }
+    }
+   }
+  },
+  {
+   "id": "C133",
+   "requirement": "pqc",
+   "claim": "Epoch 55's staged proof with two members' debt-set roots swapped, every member co-signing the swapped set, is refused by NettingVerifierV6's STARK: InvalidProof, recorded by RevertProbe",
+   "lane": "evm",
+   "tx": "0x0f8bdf721aeadcaded56a31bec6f8366d3d6437c2037925d5112e97ffaf0ba9c",
+   "evidence": "stark-onchain.md",
+   "check": {
+    "to": "0x9fae786877834f2bdb31f763e8ff584a162e2478",
+    "function": "probe(address,bytes,uint256)",
+    "from": "0xf0bb13b306db54a66c6289a5b6c3189848875080",
+    "event": {
+     "name": "CallRefused",
+     "args": {
+      "target": "0x1b0d35e50d12f5df8412f0e1c44562fea349e560",
+      "reason": "0x09bde339"
+     }
+    }
+   }
+  },
+  {
+   "id": "C134",
+   "requirement": "receipt",
+   "claim": "Demo epoch 56 (6 trading members, 27 obligations) netting proven by NettingVerifierV6, every member's cosign6 checked with pqcVerify (25,303,810 gas)",
+   "lane": "evm",
+   "tx": "0x0b20aacc92b89983d0fad13b598334d9f437996f27fb024065549b0306710040",
+   "evidence": "stark-onchain.md",
+   "check": {
+    "to": "0x1b0d35e50d12f5df8412f0e1c44562fea349e560",
+    "function": "proveStaged(bytes,address[8],int256[8],uint256[2],bytes,bytes[8],uint256[16],bytes32)",
+    "from": "0xf0bb13b306db54a66c6289a5b6c3189848875080",
+    "event": {
+     "name": "NettingProven",
+     "args": {
+      "epoch": "56",
+      "count": "27"
+     }
+    }
+   }
   }
  ]
 }

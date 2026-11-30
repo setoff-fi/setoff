@@ -371,6 +371,18 @@ e("court", "Court v10 executes member-e's undisputed claim: 2.5 QOR from member-
 e("court", "member-e is paid the 2.5 QOR to its own address (pull payout, withdrawOwed)",
   "0xe13b874bd0fa7aa33b5666f0f82e8f17521cd9fb611076aa22db6b841ad52c58", "court-v10.md", V10, "withdrawOwed(address)", ("OwedWithdrawn", {"creditor": MEMBER_E_EVM, "amount": "2500000000000000000"}))
 
+NV6 = "0x1b0d35e50d12f5df8412f0e1c44562fea349e560"
+V11 = "0x75d920f0e3acf2b4984adef2995dbb0a215e4c3d"
+PROVE6 = "proveStaged(bytes,address[8],int256[8],uint256[2],bytes,bytes[8],uint256[16],bytes32)"
+e("receipt", "Confidential epoch 55 (6 trading members, 16 obligations) netting proven by NettingVerifierV6 for court v11: no obligation's debtor on chain, every member's ML-DSA-87 cosign6 over C and its debt-set root checked with pqcVerify (25,331,531 gas)",
+  "0xf8ddb876af6ae80f35182b148f10fdc2c7f5a7278169f145030024b0f7699836", "stark-onchain.md", NV6, PROVE6, ("NettingProven", {"epoch": "55", "count": "16"}))
+e("court", "Court v11 refuses epoch 55's lock before its proof; RevertProbe records the revert reason on chain: NettingNotProven",
+  "0x269e83d41390d75c4e8950dd51afbdf260701bf9b608a89e5ccce356514b02d5", "stark-onchain.md", RPROBE, RPROBE_FN, ("CallRefused", {"target": V11, "reason": "0xb832f8a9"}))
+e("pqc", "Epoch 55's staged proof with two members' debt-set roots swapped, every member co-signing the swapped set, is refused by NettingVerifierV6's STARK: InvalidProof, recorded by RevertProbe",
+  "0x0f8bdf721aeadcaded56a31bec6f8366d3d6437c2037925d5112e97ffaf0ba9c", "stark-onchain.md", RPROBE, RPROBE_FN, ("CallRefused", {"target": NV6, "reason": "0x09bde339"}))
+e("receipt", "Demo epoch 56 (6 trading members, 27 obligations) netting proven by NettingVerifierV6, every member's cosign6 checked with pqcVerify (25,303,810 gas)",
+  "0x0b20aacc92b89983d0fad13b598334d9f437996f27fb024065549b0306710040", "stark-onchain.md", NV6, PROVE6, ("NettingProven", {"epoch": "56", "count": "27"}))
+
 out = [{"id": f"C{i + 1}", **c} for i, c in enumerate(claims)]
 with open("evidence/claims.json", "w") as f:
     json.dump({"chainId": "qorechain-diana", "rollupId": "setoff-1", "claims": out}, f, indent=1)
