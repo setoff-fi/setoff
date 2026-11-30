@@ -49,7 +49,6 @@ bug.
      derived QROM bound: min(FRI halved ≈ 102.5, Keccak-256 under BHT ≈ 85, the binding of `C` under BHT ≈ 83.6).
      The derivation, for every version, is in [`docs/SECURITY.md`](docs/SECURITY.md). The verifier is our code,
      reviewed internally ([audit](evidence/stark-audit.md)), not externally audited.
-     A V6 that hides debtors and raises the figures to 128/85 is designed and tested on the `v6-prototype` branch ([docs/V6-DESIGN.md there](https://github.com/setoff-fi/setoff/blob/v6-prototype/docs/V6-DESIGN.md)); not deployed.
    - **Not shown on chain:** that the proven obligations are all of the epoch's. Since epoch
      <!-- n:posting.since -->52<!-- /n --> each debtor posts its own from its own account, and `npm run judge` checks with no key that
      every proven slot's debtor posted a sealed obligation of that epoch before the statement; which post holds which

@@ -52,4 +52,3 @@ transactions per requirement: [EVIDENCE.md](EVIDENCE.md); <!-- n:claims.total --
      key could take what is in transit, not what the court holds (§7, §19).
 5. **Security ≈ 125 bits classically, ≈ 83.6 quantum as a heuristic** ([derivation](docs/SECURITY.md)); reviewed
    internally, not audited; testnet only (§11). Earlier courts and verifiers: [History](docs/HISTORY.md).
-   A V6 that hides debtors and raises the figures to 128/85 is designed and tested on the `v6-prototype` branch ([docs/V6-DESIGN.md there](https://github.com/setoff-fi/setoff/blob/v6-prototype/docs/V6-DESIGN.md)); not deployed.
