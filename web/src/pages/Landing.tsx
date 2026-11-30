@@ -336,7 +336,7 @@ function VerifyYourself({ strip }: { strip: StarkStrip }) {
       </header>
       <div className="lp-verify">
         <article>
-          <h3><span className="lp-tag">about a minute</span> The six requirements</h3>
+          <h3><span className="lp-tag">about two minutes</span> The six requirements</h3>
           <p>One command re-reads every requirement from the public testnet and prints PASS or FAIL for each.</p>
           <Code lines={["git clone https://github.com/setoff-fi/setoff", "cd setoff && npm ci", "cd ops && npm run judge", "# exit code 0 when all six pass"]} copy={judge} />
           <a href={`${REPO}/blob/main/JUDGES.md`} target="_blank" rel="noreferrer">JUDGES.md →</a>
