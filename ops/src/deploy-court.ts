@@ -135,7 +135,7 @@ dep.clearingCourtV11 = {
 dep.debtorSignaturesV11 = { ...sigs, court: court.address, memberKeys, note: "DebtorSignatures (v10's code) bound to court v11: judges every signature NettingVerifierV6 checks by MemberKeys (keyHashFor / verifyAt); attestLeaves is not used by V6" };
 dep.clearingCourtParams = {
   ...dep.clearingCourtParams, watchtowers: watchtowers.length, quorum, firstEpoch: Number(firstEpoch),
-  version: "v11 (ClearingCourtV10's bytecode on NettingVerifierV6: debtors hidden behind per-member debt-set roots, every member's cosign6 over C (two elements) and the roots, keys from MemberKeys; 8 members, 64 obligations)",
+  version: "v11 (ClearingCourtV10's bytecode on NettingVerifierV6: no debtor in the proof, per-member debt-set roots instead, every member's cosign6 over C (two elements) and the roots, keys from MemberKeys; 8 members, 64 obligations)",
 };
 dep.relayerWindowRetired = retiredKeys;
 dep.relayerWindowNote = `the EVM window allows at most 16 targets: every contract of this file except ${retiredKeys.join(", ")} (retired; the relayer no longer sends to them)`;

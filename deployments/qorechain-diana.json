@@ -12,7 +12,7 @@
     "watchtowers": 4,
     "quorum": 2,
     "firstEpoch": 55,
-    "version": "v11 (ClearingCourtV10's bytecode on NettingVerifierV6: debtors hidden behind per-member debt-set roots, every member's cosign6 over C (two elements) and the roots, keys from MemberKeys; 8 members, 64 obligations)"
+    "version": "v11 (ClearingCourtV10's bytecode on NettingVerifierV6: no debtor in the proof, per-member debt-set roots instead, every member's cosign6 over C (two elements) and the roots, keys from MemberKeys; 8 members, 64 obligations)"
   },
   "retiredClearingCourt": {
     "address": "0x00aeb54b291ff49d92b920b798f7513521a8d847",
