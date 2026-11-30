@@ -1,4 +1,4 @@
-// PROTOTYPE V6 of the netting STARK (docs/V6-DESIGN.md): the debtors hidden behind per-member debt-set roots, C two
+// V6 of the netting STARK (NettingVerifierV6, court v11; docs/V6-DESIGN.md): the debtors hidden behind per-member debt-set roots, C two
 // field elements. These tests run V6's AIR on a small shape (4 member slots, 16 obligation slots: a 4096-row trace) so
 // they take seconds; the full shape (8, 64) is the one core/scripts/stark-vectors-v6.ts proves for the Foundry tests.
 import { test } from "node:test";

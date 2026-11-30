@@ -1,4 +1,4 @@
-// PROTOTYPE. Prints the domain constants NettingStarkV6.sol hard-codes (checked again in core/test/stark-v6.test.ts
+// Prints the domain constants NettingStarkV6.sol hard-codes (checked again in core/test/stark-v6.test.ts
 // against the Solidity source).
 //   npx tsx scripts/stark-constants-v6.ts
 import { inv, pow, rootOfUnity } from "../src/stark/field.ts";

@@ -1,4 +1,4 @@
-// PROTOTYPE (docs/V6-DESIGN.md). Writes the NettingVerifierV6 Foundry vectors, bound to the test verifier at
+// (docs/V6-DESIGN.md) Writes the NettingVerifierV6 Foundry vectors, bound to the test verifier at
 // VECTOR_VERIFIER_V6 on chain 31337, proved with the TypeScript prover (PARAMS_V6) and checked with its verifier first:
 //   --only=full     stark-v6.json: 8 trading members, 64 obligations (stark-vectors.ts's v3 epoch at capacity)
 //   --only=small    stark-v6-small.json: 3 trading members, 8 obligations (stark-vectors.ts's v2 epoch)
