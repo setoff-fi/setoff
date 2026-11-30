@@ -8,25 +8,29 @@
 //   tsx src/epoch.ts close                         operator publishes the statement for the open epoch
 //   tsx src/epoch.ts cosign <member>               the member recomputes the statement and (court v7/v8) the commitment
 //                                                  C itself, then co-signs it (cosign2 for court v7, kind 10; cosign3 for
-//                                                  court v8, kind 12)
+//                                                  court v8, kind 12; cosign6 for court v11, kind 14: C, two elements,
+//                                                  and every member's debt-set root, its own from its own outbox)
 //   tsx src/epoch.ts deposit <member> <qor>        member deposits L1 QOR into its qledger account
 //   tsx src/epoch.ts pay <member>                  member pays its part of the plan with qledger transfers
 //   tsx src/epoch.ts batch                         operator submits the next batch (anchored with ML-DSA-87)
 //   tsx src/epoch.ts status [role]                 replay the inbox as a role (default: outsider)
 import { randomBytes } from "node:crypto";
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { deriveSealKeys, openEpochKey, recipientOf, sealEpochKey, validateMlkemPublicKey, type EpochKey, type SealRecipient } from "@qorechain/qoreseal";
 import { createHash } from "node:crypto";
 import { sha3_256 } from "@noble/hashes/sha3";
 import { signQledgerTx, encodeQledgerTx } from "@qorechain/rdk";
 import {
-  KIND, buildStatement, cosignMessage, cosignPost, cosign2Message, cosign2Post, cosign3Message, cosign3Post, encodeOpening, epochKeyPost, memberSlotBytes, post, replay,
+  KIND, addr, buildStatement, cosignMessage, cosignPost, cosign2Message, cosign2Post, cosign3Message, cosign3Post, cosign6Post, encodeOpening, sha256, epochKeyPost, memberSlotBytes, post, replay,
   sealedObligationPost, sign, signObligation, signObligationV2, signedBody, statementHash, bytesToHex, encodeStatement, encodeCard, equalBytes, hexToBytes,
   type Opening, type Replay,
 } from "@setoff/core";
-import { MEMBERS as MEMBERS_V2, MEMBERS_V3, SLOTS as SLOTS_V2, SLOTS_V3, feBytes, memberSlots, nettingCommitment, netproofMessage } from "@setoff/core/stark";
+import {
+  MEMBERS as MEMBERS_V2, MEMBERS_V3, SLOTS as SLOTS_V2, SLOTS_V3, commitmentV6, cosign6Message, debtSetRoots, debtSetSalts, feBytes, memberSlots, nettingCommitment, netproofMessage,
+  ownDebtSetRoot, slotObligations, starkSalt,
+} from "@setoff/core/stark";
 import { CHAIN_ID, connectRole, rdk, type RoleAccount } from "./chain.ts";
 
 /** The ClearingCourt that co-signatures name (§3.5): COURT=0x… to co-sign for another one. */
@@ -52,7 +56,7 @@ const isV7Epoch = (epoch: bigint) => !!V7 && V7.address.toLowerCase() === COURT.
  * Courts v8 and v9 (cosign3 over eight member slots; NettingVerifierV3 / V4, 8 members and 64 obligations) apply from
  * their firstEpoch when COURT is that court.
  */
-const V8 = [DEPLOYMENT.clearingCourtV10, DEPLOYMENT.clearingCourtV9, DEPLOYMENT.clearingCourtV8].find((c) => c?.address?.toLowerCase() === COURT.toLowerCase()) as
+const V8 = [DEPLOYMENT.clearingCourtV11, DEPLOYMENT.clearingCourtV10, DEPLOYMENT.clearingCourtV9, DEPLOYMENT.clearingCourtV8].find((c) => c?.address?.toLowerCase() === COURT.toLowerCase()) as
   | { address: string; firstEpoch: number }
   | undefined;
 const LIVE_V8 = !!V8;
@@ -63,9 +67,33 @@ const isV8Epoch = (epoch: bigint) => LIVE_V8 && epoch >= BigInt(V8!.firstEpoch);
  */
 const V10 = DEPLOYMENT.clearingCourtV10 as { address: string; firstEpoch: number } | undefined;
 const isV10Epoch = (epoch: bigint) => !!V10 && V10.address.toLowerCase() === COURT.toLowerCase() && epoch >= BigInt(V10.firstEpoch);
-/** Signs an obligation as v1, or v2 in court v10's epochs (needs the opening's trading members and the epoch key). */
+/**
+ * Court v11 (NettingVerifierV6, docs/V6-DESIGN.md): from its firstEpoch, no debtor is public on chain; each member
+ * co-signs cosign6 over C (two elements) and every member slot's debt-set root, its own computed from its own outbox.
+ */
+const V11 = DEPLOYMENT.clearingCourtV11 as { address: string; firstEpoch: number } | undefined;
+export const isV11Epoch = (epoch: bigint) => !!V11 && V11.address.toLowerCase() === COURT.toLowerCase() && epoch >= BigInt(V11.firstEpoch);
+/** Signs an obligation as v1, or v2 from court v10's epochs on (needs the opening's trading members and the epoch key). */
 function signFor(o: Parameters<typeof signObligation>[0], secretKey: Uint8Array, opening: Opening, epochKey: Uint8Array) {
-  return isV10Epoch(o.epoch) ? signObligationV2(o, secretKey, { slots: memberSlots(opening), epochKey }) : signObligation(o, secretKey);
+  return isV10Epoch(o.epoch) || isV11Epoch(o.epoch) ? signObligationV2(o, secretKey, { slots: memberSlots(opening), epochKey }) : signObligation(o, secretKey);
+}
+
+/**
+ * A debtor's own record of the obligations it signed (its outbox), kept on its own machine next to its seed
+ * (~/.config/setoff/outbox/<rollup>-<role>.json, mode 600), never read from the inbox. In court v11's epochs the
+ * member computes its debt-set root R_m from this record (docs/V6-DESIGN.md §2.3): an obligation charged to it in the
+ * inbox that it never signed is outside its root, so the STARK cannot prove the operator's set.
+ */
+type OutboxEntry = { epoch: string; seq: string; creditor: string; amount: string; sha256: string };
+const outboxFile = (role: Role) => join(homedir(), ".config", "setoff", "outbox", `${ROLLUP_ID}-${role}.json`);
+export function readOutbox(role: Role): OutboxEntry[] {
+  const f = outboxFile(role);
+  return existsSync(f) ? (JSON.parse(readFileSync(f, "utf8")) as OutboxEntry[]) : [];
+}
+function recordOutbox(role: Role, e: OutboxEntry) {
+  const f = outboxFile(role);
+  mkdirSync(dirname(f), { recursive: true, mode: 0o700 });
+  writeFileSync(f, JSON.stringify([...readOutbox(role), e]), { mode: 0o600 });
 }
 /**
  * The netting proof's capacity (audit M-1): 8 trading members and 64 valid obligations per epoch when the live court is
@@ -247,6 +275,8 @@ async function obligeList(list: ObligationInput[]) {
     const payload = sealedObligationPost({ rollupId: ROLLUP_ID, epochKey, index: index++, obligation });
     // The label keeps its earlier form (the web's demo log reader parses it); the poster is the line's first word.
     await postAs(op ?? debtor, payload, `SEALED obligation (${x.debtor} owes ${x.creditor})`);
+    // the debtor's own record of what it signed (its outbox), from which it computes its debt-set root in court v11
+    recordOutbox(x.debtor, { epoch: String(epoch), seq: String(seq), creditor: creditor.address, amount: String(amount), sha256: bytesToHex(sha256(obligation.bytes)) });
   }
 }
 
@@ -269,7 +299,8 @@ async function close(mode?: string) {
   // The operator announces the commitment C it will prove (kind 11), so each member can compare it with its own
   // recomputation before co-signing. Members sign their own C; this post is not what the chain checks.
   const key = loadKeys().find((k) => k.epoch === epoch)?.key;
-  if (key && mode !== "--lie" && valid.length <= PROOF_SLOTS) {
+  // (court v11: C is two elements, each member recomputes it and signs it in its cosign6; no kind 11 announcement)
+  if (key && mode !== "--lie" && valid.length <= PROOF_SLOTS && !isV11Epoch(epoch)) {
     const np = netproofMessage(statementHash(bytes), nettingCommitment(v.opening!, valid, key), IMAGE_ID());
     await postAs(op, post(KIND.netproof, signedBody(np, sign(op.pqcKeypair.secretKey, np))), `NETPROOF ${epoch} (commitment C)`);
   }
@@ -303,6 +334,7 @@ async function cosign(role: Role, epochArg?: string) {
     throw new Error(`the opening of epoch ${epoch} does not list ${role}'s own settlement account: refusing to co-sign`);
   }
   const h = good.hash;
+  if (isV11Epoch(epoch)) return cosign6(role, acc, v, epoch, h, r.epochKeys.find((k) => k.epoch === epoch)?.key);
   if (!isV7Epoch(epoch) && !isV8Epoch(epoch)) {
     await postAs(acc, cosignPost(acc.address, h, sign(acc.pqcKeypair.secretKey, cosignMessage(h, COURT))), `COSIGN ${epoch} for court ${COURT.slice(0, 10)}… (${bytesToHex(h).slice(0, 12)}…)`);
     return;
@@ -331,6 +363,41 @@ async function cosign(role: Role, epochArg?: string) {
   }
   const msg = cosign2Message(h, COURT, C, slots, imageId);
   await postAs(acc, cosign2Post(acc.address, h, feBytes(C), memberSlotBytes(slots), imageId, sign(acc.pqcKeypair.secretKey, msg)), `COSIGN2 ${what}`);
+}
+
+/**
+ * Court v11 (§3.5, docs/V6-DESIGN.md §1.1, §2.3): the member recomputes C (two elements) and every member slot's
+ * debt-set root from the obligations it opened and the epoch key, then computes ITS OWN root again from its own outbox
+ * (the obligations it signed as debtor, never read from the inbox), checks that they are exactly the inbox's
+ * obligations with it as debtor in the same order, and signs cosign6 over C and the eight roots. It refuses otherwise.
+ */
+async function cosign6(role: Role, acc: RoleAccount, v: Replay["epochs"] extends Map<bigint, infer E> ? E : never, epoch: bigint, h: Uint8Array, key?: Uint8Array) {
+  if (!key) throw new Error(`${role} holds no key for epoch ${epoch}: refusing to co-sign`);
+  const valid = v.obligations.filter((o) => o.status === "valid").map((o) => o.obligation);
+  if (valid.length > SLOTS_V3) throw new Error(`epoch ${epoch} holds ${valid.length} obligations, over the netting proof's capacity (${SLOTS_V3}): refusing to co-sign`);
+  const slots = memberSlots(v.opening!);
+  const so = slotObligations(slots, valid, SLOTS_V3);
+  const C = commitmentV6(so, starkSalt(key));
+  const salts = debtSetSalts(key);
+  const roots = debtSetRoots(so, salts);
+  const me = slots.indexOf(acc.address);
+  if (me < 0) throw new Error(`${role} is no trading member of epoch ${epoch}: refusing to co-sign`);
+  // its own debts, from its own outbox: exactly the inbox's obligations with it as debtor, same bytes, same order
+  const own = readOutbox(role).filter((x) => x.epoch === String(epoch));
+  const inboxOwn = v.obligations.filter((o) => o.status === "valid" && o.obligation.debtor === acc.address).map((o) => o.obligation);
+  if (own.length !== inboxOwn.length) throw new Error(`${role} signed ${own.length} obligations in epoch ${epoch}, the inbox charges it ${inboxOwn.length}: refusing to co-sign`);
+  inboxOwn.forEach((o, i) => {
+    if (own[i].sha256 !== bytesToHex(sha256(o.bytes))) throw new Error(`the inbox's obligation ${i} charged to ${role} in epoch ${epoch} is not the one it signed: refusing to co-sign`);
+  });
+  const ownRoot = ownDebtSetRoot(own.map((x) => ({ debtor: me, creditor: slots.indexOf(x.creditor), amount: BigInt(x.amount) })), salts[me]);
+  if (ownRoot[0] !== roots[2 * me] || ownRoot[1] !== roots[2 * me + 1]) throw new Error(`${role}'s debt-set root from its outbox differs from the inbox's: refusing to co-sign`);
+  const imageId = IMAGE_ID();
+  const members = Array.from({ length: 8 }, (_, i) => (slots[i] ? addr(slots[i]) : new Uint8Array(20)));
+  const msg = cosign6Message(addr(COURT), h, C, members, roots, imageId);
+  const rootBytes = new Uint8Array(512);
+  roots.forEach((x, i) => rootBytes.set(feBytes(x), 32 * i));
+  const what = `${epoch} for court ${COURT.slice(0, 10)}…, C ${C[0].toString(16).slice(0, 12)}… and the debt-set roots recomputed by ${role} (its own from its ${own.length} signed obligations)`;
+  await postAs(acc, cosign6Post(acc.address, h, feBytes(C[0]), feBytes(C[1]), memberSlotBytes(slots, 8), rootBytes, imageId, sign(acc.pqcKeypair.secretKey, msg)), `COSIGN6 ${what}`);
 }
 
 async function deposit(role: Role, qor: string) {
