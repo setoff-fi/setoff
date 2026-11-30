@@ -179,6 +179,8 @@ main.main-landing { max-width: none; padding: 0; }
   .lp-dest { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 @media (max-width: 620px) {
+  /* Shell commands wrap instead of scrolling sideways. */
+  .lp-code pre { overflow-x: visible; white-space: pre-wrap; overflow-wrap: anywhere; }
   .lp-hero-grid { padding: 32px 20px 28px; }
   .lp-mark { height: 62px; }
   .lp-brand { gap: 12px; }

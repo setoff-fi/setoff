@@ -233,7 +233,7 @@ function Margins({ c, now }: { c: CourtState; now: number }) {
   const v4 = c.info.n >= 4;
   const v5 = c.info.n >= 5;
   return (
-    <table className="split-table court-table">
+    <table className="split-table court-table margins-table">
       <thead>
         <tr>
           <th scope="col">Member</th>
@@ -246,16 +246,16 @@ function Margins({ c, now }: { c: CourtState; now: number }) {
       <tbody>
         {c.members.map((m) => (
           <tr key={m.member}>
-            <td>
+            <td data-label="Member">
               <Who address={m.member} />
               {c.info.live && !LIVE_MEMBERS.includes(m.member) && <div className="row-meta">epoch 43 account, operator's shared seed</div>}
             </td>
-            <td>
+            <td data-label="Margin">
               <Amount uqor={weiToUqor(m.marginWei)} />
             </td>
-            <td>{String(m.openClaims)}</td>
+            <td data-label="Open claims">{String(m.openClaims)}</td>
             {v4 && (
-              <td>
+              <td data-label={v5 ? "Pinned key, per-payment locks, owed" : "Pinned key, lock, owed"}>
                 {m.keyHash ? <Hash value={m.keyHash} n={6} /> : <span className="muted">not pinned yet</span>}
                 <div className="row-meta">
                   {v5 ? (
@@ -279,7 +279,7 @@ function Margins({ c, now }: { c: CourtState; now: number }) {
                 </div>
               </td>
             )}
-            <td>
+            <td data-label="Withdrawal requested">
               {m.pending.amountWei > 0n ? (
                 <>
                   <Amount uqor={weiToUqor(m.pending.amountWei)} />{" "}

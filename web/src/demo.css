@@ -195,6 +195,13 @@ body.tour-on main { padding-bottom: 260px; }
 @media (max-width: 900px) {
   .phase-rail { display: flex; overflow-x: auto; scrollbar-width: none; }
   .phase-rail li { flex: 0 0 auto; min-width: 8.5em; }
+}
+@media (max-width: 620px) {
+  /* The phases wrap onto rows instead of scrolling sideways. */
+  .phase-rail { display: grid; grid-template-columns: repeat(auto-fill, minmax(7.5em, 1fr)); overflow-x: visible; }
+  .phase-rail li { min-width: 0; }
+}
+@media (max-width: 900px) {
   .stamp-card { grid-template-columns: 1fr; }
   .stamp-zone { border-left: 0; border-top: 1px dashed var(--rule); padding: 18px 0 0; min-height: 0; }
   .sc { grid-template-columns: 26px minmax(0, 1fr); }
