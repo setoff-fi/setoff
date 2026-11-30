@@ -5,7 +5,7 @@
 <p align="center">
   <b>Setoff — the confidential STARK rollup on QoreChain.</b><br>
   <sub>payment companies settle only what they net out to; the debts stay encrypted, and a proof checked on chain shows the payments are right</sub><br>
-  No outsider reads the obligations. Anyone can verify the netting.
+  No outsider sees the obligations. Anyone can verify the netting.
 </p>
 
 <p align="center">

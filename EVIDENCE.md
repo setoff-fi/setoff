@@ -1,6 +1,6 @@
 # Evidence
 
-**Setoff — the confidential STARK rollup on QoreChain.** No outsider reads the obligations. Anyone can verify the netting.
+**Setoff — the confidential STARK rollup on QoreChain.** No outsider sees the obligations. Anyone can verify the netting.
 
 Everything ran on `qorechain-diana`. Native transactions: `https://api-testnet.qore.host/cosmos/tx/v1beta1/txs/<hash>`
 or `https://explore.qore.network/tx/<hash>` (switch to testnet). EVM (chain 9800):
