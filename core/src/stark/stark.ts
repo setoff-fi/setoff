@@ -148,10 +148,14 @@ export const HASH_BITS = { classical: 128, quantumBHT: 85 } as const;
  */
 export const COMMITMENT_BITS = { classical: 125.5, quantumBHT: 83.6 } as const;
 /**
- * v6 (prototype): C and every debt-set root are two Stark252 elements out of rate-1, capacity-2 sponges (502 bits of
- * capacity and of output): generic collision 2^251 classically, ≈ 2^(502/3) ≈ 2^167.3 under BHT (rounded down).
+ * v6 (NettingVerifierV6): C and every debt-set root are two Stark252 elements out of rate-1, capacity-2 sponges. The
+ * generic bounds are far above 128 (collision 2^251; with prover-chosen salts the relevant attack is a free-start
+ * second preimage, ≈ 2^198 classically, ≈ 2^99 with Grover), but the Starknet Poseidon permutation is designed for
+ * ≈ 128 bits, so the binding is stated as min(generic, Poseidon's design level) ≈ 128 classically, a tie with
+ * Keccak-256, not a margin. No quantum figure is stated for the binding: the quantum heuristic is set by Keccak-256
+ * under BHT (85), below every generic quantum bound above. Docs: docs/SECURITY.md, docs/V6-DESIGN.md §2.2.
  */
-export const COMMITMENT_BITS_V6 = { classical: 251, quantumBHT: 167.3 } as const;
+export const COMMITMENT_BITS_V6 = { classical: 128, quantumBHT: Number.POSITIVE_INFINITY } as const;
 export const commitmentBitsOf = (p: StarkParams) => (p.version === 6 ? COMMITMENT_BITS_V6 : COMMITMENT_BITS);
 
 /**
@@ -608,6 +612,7 @@ export function verify(
   if (isAirV6(air)) {
     if (pub.roots?.length !== 2 * air.MEMBERS || pub.commitment1 === undefined) return fail("shape: v6 has C1 and two root elements per member slot");
     if (pub.commitment1 < 0n || pub.commitment1 >= P || pub.roots.some((r) => r < 0n || r >= P)) return fail("public input range");
+    if (pub.members.some((m) => m.length !== 20)) return fail("shape: member entries are 20-byte addresses");
   }
   const ap = airPublic(pub, air);
   const tx = new Transcript(seedBytes(pub, params));
