@@ -1,6 +1,6 @@
 {
  "rollupId": "setoff-1",
- "archivedAt": "2026-11-30T09:36:58.017Z",
+ "archivedAt": "2026-11-30T11:02:24.313Z",
  "batches": [
   {
    "batchIndex": 0,
@@ -886,7 +886,7 @@
   },
   {
    "batchIndex": 98,
-   "status": "submitted",
+   "status": "finalized",
    "inboxStart": 1766,
    "inboxEnd": 1817,
    "dataHash": "6eac2652426cbcd2ce70cfca3c797d76e454a0217e7420461ded186c97846986",
@@ -895,7 +895,7 @@
   },
   {
    "batchIndex": 99,
-   "status": "submitted",
+   "status": "finalized",
    "inboxStart": 1817,
    "inboxEnd": 1819,
    "dataHash": "1213bcc6c77b6b4f8479f15693e4abda368b074058bfdbb32d8204de9a7667b1",
@@ -904,7 +904,7 @@
   },
   {
    "batchIndex": 100,
-   "status": "submitted",
+   "status": "finalized",
    "inboxStart": 1819,
    "inboxEnd": 1880,
    "dataHash": "b69c122419963fc08e4a15d66fdae68f8ef30b00c4b6d27ace4e5583577884d2",
@@ -913,12 +913,39 @@
   },
   {
    "batchIndex": 101,
-   "status": "submitted",
+   "status": "finalized",
    "inboxStart": 1880,
    "inboxEnd": 1882,
    "dataHash": "e1f17a6f92ddf0897f092b87b5b87b9ac920c01255f48a1ae5d48e1806c4312b",
    "stateRoot": "60723c810cd691a187d37d424952931edb072a93375517414bee6adc20f2c483",
    "withdrawalsRoot": "c38c110f5ba40b95327d47d16884548184f6d1b4c2beca3c1635907333811d3e"
+  },
+  {
+   "batchIndex": 102,
+   "status": "finalized",
+   "inboxStart": 1882,
+   "inboxEnd": 1933,
+   "dataHash": "034e7eaa6f88cab3fd1e1bf8f4c29baa0211d134b802ad0e33444f603e1122af",
+   "stateRoot": "dba34e95d4876f0d380da0d739cb2de2ee71458a231e5232d8332762fb4c3134",
+   "withdrawalsRoot": ""
+  },
+  {
+   "batchIndex": 103,
+   "status": "finalized",
+   "inboxStart": 1933,
+   "inboxEnd": 1935,
+   "dataHash": "f83a4bed08206195341129bf5a8e0f00517bc8584c7fbf16355208ff3b36eba1",
+   "stateRoot": "1fec21cad237b7fd30b713d8b6ecfccdd99f743ecd82d28fbbc5a04913fd97da",
+   "withdrawalsRoot": "88ca9e7a77ac0af740275c5fec04977ffca901c52ef033cf664e09e9d2dc531e"
+  },
+  {
+   "batchIndex": 104,
+   "status": "submitted",
+   "inboxStart": 1935,
+   "inboxEnd": 1996,
+   "dataHash": "2615d1271e6d3e53f3e976e23e6b6ced2c91da7304f7ba166a51ba2fc11a3024",
+   "stateRoot": "07db96e56592a159aaed21045cf00094662045b270cf376dac1056ce2d7cb52b",
+   "withdrawalsRoot": ""
   }
  ]
 }
