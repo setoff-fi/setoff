@@ -14,7 +14,7 @@ import type { PostedEpoch } from "./posted.ts";
 export const ROOT = new URL("../../", import.meta.url).pathname;
 export const NUMBERS_FILE = `${ROOT}docs/numbers.json`;
 /** The files whose blocks and inline values are generated. */
-export const DOCS = ["README.md", "JUDGES.md", "EVIDENCE.md", "docs/METRICS.md", "LIMITS.md", "THREAT_MODEL.md", "AI_USAGE.md", "docs/HISTORY.md", "evidence/withdrawal.md", "evidence/fleet-races.md", "evidence/ibc-exit.md"];
+export const DOCS = ["README.md", "JUDGES.md", "EVIDENCE.md", "docs/METRICS.md", "LIMITS.md", "THREAT_MODEL.md", "AI_USAGE.md", "docs/HISTORY.md", "docs/DETAILS.md", "evidence/withdrawal.md", "evidence/fleet-races.md", "evidence/ibc-exit.md"];
 
 export interface RepoNumbers {
   tests: { core: number; ops: number; web: number; contracts: number; tools: number; total: number };
