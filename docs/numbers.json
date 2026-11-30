@@ -26,13 +26,13 @@
     }
   },
   "chain": {
-    "nativeHeight": 11033220,
-    "evmBlock": 11033220,
-    "at": "2026-11-30 14:31 UTC",
+    "nativeHeight": 11036499,
+    "evmBlock": 11036499,
+    "at": "2026-11-30 15:51 UTC",
     "rollup": {
-      "batches": 112,
-      "finalized": 110,
-      "anchors": 111,
+      "batches": 114,
+      "finalized": 112,
+      "anchors": 113,
       "unanchored": [
         {
           "batch": 15,
@@ -44,19 +44,19 @@
     },
     "anchorVerifier": {
       "address": "0xfb59232790d3ed23117c59e61d3d10c8bce35984",
-      "recorded": 111
+      "recorded": 113
     },
     "anchorRegistry": {
-      "recorded": 78,
+      "recorded": 80,
       "recordedRollups": 16,
-      "final": 70,
+      "final": 72,
       "finalRollups": 15
     },
     "epochs": {
-      "total": 60,
+      "total": 61,
       "demo": 35,
-      "confidential": 25,
-      "latest": 60,
+      "confidential": 26,
+      "latest": 61,
       "demoList": [
         2,
         3,
@@ -334,14 +334,18 @@
         [
           60,
           6
+        ],
+        [
+          61,
+          6
         ]
       ]
     },
     "daemon": {
-      "cycles": 38,
+      "cycles": 39,
       "firstEpoch": 8,
-      "lastEpoch": 59,
-      "lastAt": "2026-11-30T12:41:18.929Z"
+      "lastEpoch": 61,
+      "lastAt": "2026-11-30T14:51:38.772Z"
     },
     "ibcExits": [
       {
@@ -355,12 +359,12 @@
         "role": "members.member-d"
       }
     ],
-    "withdrawalsExecuted": 77,
+    "withdrawalsExecuted": 81,
     "payments": {
-      "payments": 151,
-      "applied": 147,
-      "plannedQor": 472.94,
-      "appliedQor": 457.94,
+      "payments": 156,
+      "applied": 152,
+      "plannedQor": 492.03,
+      "appliedQor": 477.03,
       "unapplied": [
         "5#0",
         "5#1",
@@ -370,8 +374,8 @@
       "late": 19
     },
     "settlement": {
-      "payments": 151,
-      "ledger": 147,
+      "payments": 156,
+      "ledger": 152,
       "late": 19,
       "court": [],
       "drills": [
@@ -450,8 +454,8 @@
         }
       ],
       "unaccounted": [],
-      "newestEpoch": 60,
-      "text": "151 of 151 net payments accounted for: 147 on the ledger (19 of them late), 0 by the court from margin, 4 drill defaults (court drills, each claim executed from the debtor's margin: 5#0 by court v3 0xd54033c2…fe0c; 5#1 by court v3 0xc3412a8d…2a02 and again court v4 0x5b57d3e2…be77; 6#0 by court v4 0x50af1ff1…bc0b; 47#1 by court v10 0x92e2f287…00b3)"
+      "newestEpoch": 61,
+      "text": "156 of 156 net payments accounted for: 152 on the ledger (19 of them late), 0 by the court from margin, 4 drill defaults (court drills, each claim executed from the debtor's margin: 5#0 by court v3 0xd54033c2…fe0c; 5#1 by court v3 0xc3412a8d…2a02 and again court v4 0x5b57d3e2…be77; 6#0 by court v4 0x50af1ff1…bc0b; 47#1 by court v10 0x92e2f287…00b3)"
     },
     "posting": {
       "epochs": [
@@ -580,15 +584,22 @@
           "byDebtor": 28,
           "relayedPosts": 0,
           "memberPosts": 28
+        },
+        {
+          "epoch": 61,
+          "slots": 13,
+          "byDebtor": 13,
+          "relayedPosts": 0,
+          "memberPosts": 13
         }
       ],
       "since": 52,
-      "obligations": 162,
-      "posted": 162,
-      "text": "since epoch 52 each debtor posts its own obligation (162 of 162 proven obligations posted by their own debtor, read from each sealed post's poster)"
+      "obligations": 175,
+      "posted": 175,
+      "text": "since epoch 52 each debtor posts its own obligation (175 of 175 proven obligations posted by their own debtor, read from each sealed post's poster)"
     },
     "netting": {
-      "proven": 36,
+      "proven": 37,
       "epochs": [
         19,
         20,
@@ -625,7 +636,8 @@
         57,
         58,
         59,
-        60
+        60,
+        61
       ],
       "verifiers": [
         {
@@ -696,20 +708,21 @@
         {
           "key": "nettingVerifierV6",
           "address": "0x1b0d35e50d12f5df8412f0e1c44562fea349e560",
-          "proven": 6,
+          "proven": 7,
           "epochs": [
             55,
             56,
             57,
             58,
             59,
-            60
+            60,
+            61
           ]
         }
       ]
     },
     "races": {
-      "height": 11033311,
+      "height": 11036592,
       "rejected": 13,
       "ours": 8,
       "others": 5,
