@@ -1,7 +1,11 @@
-# NettingVerifierV6: hidden debtors and a two-element commitment (design, prototype, measurements)
+# NettingVerifierV6: hidden debtors and a two-element commitment (design, measurements, deployment)
 
-Status: **prototype on branch `v6-prototype`, not deployed.** Nothing here changes the live system (court v10,
-`NettingVerifierV5`, `DebtorSignatures`); every figure for the live verifier stays the one in [SECURITY.md](SECURITY.md).
+Status: **live since epoch 55 (30 Nov).** `NettingVerifierV6` `0x1b0d35e50d12f5df8412f0e1c44562fea349e560`, court v11
+(ClearingCourtV10's bytecode) `0x75d920f0e3acf2b4984adef2995dbb0a215e4c3d` and its `DebtorSignatures`
+`0x9c4b103acfc8754ff5d0eb4b18d8e085b26bf8c3` (deployments `nettingVerifierV6`, `clearingCourtV11`,
+`debtorSignaturesV11`); epochs on chain and their transactions: [evidence/stark-onchain.md](../evidence/stark-onchain.md).
+Court v10 and `NettingVerifierV5` proved epochs 43–54. Sections 1–5 are the design and its measurements as prototyped;
+§6 records the migration as done, §7 the risks that remain; §8 the decision.
 
 V5 has two limits this note addresses:
 
@@ -31,7 +35,7 @@ R_m = (a1, a2),  a = (0, σ_m1, σ_m2);  for each b with debtor(b) = m: a ← ha
 one message for the epoch:
 
 ```
-cosign6 = "SETOFF/v6/cosign" | court (20) | H(statement) | C0 | C1 | members[8] (160) | R[8][2] (512) | imageId   (796 bytes)
+cosign6 = "SETOFF/v6/cosign" | court (20) | H(statement) | C0 | C1 | members[8] (160) | R[8][2] (512) | imageId   (836 bytes)
 ```
 
 It replaces cosign3 (293 bytes). Each member's signature covers its own root (and C, and the others' roots), so the
@@ -110,15 +114,18 @@ set by a malicious prover, both refused; `core/test/stark-v6.test.ts`, `contract
 ### 2.2 Binding of C and of each root
 
 Both are rate-1 sponges of the width-3 Hades permutation with **two lanes (≈ 502 bits) of capacity and two lanes of
-output**. Generic bounds: collision ≈ 2^(min(c, n)/2) = **2^251** classically, ≈ 2^(502/3) ≈ **2^167.3** under BHT;
-preimages higher. The absorbed values are < 2^57, which only removes attack freedom. The salts are prover-chosen in
-the AIR (as V5's `salt`), so the bounds are for collisions between two (salt, list) pairs, which is what an operator
-opening a signed `C` or `R_m` to another list needs.
+output**. Generic bounds: collision ≈ 2^(min(c, n)/2) = 2^251 classically. The salts are prover-chosen in the AIR (as
+V5's `salt`), so the attack that matters for an operator opening a co-signed `C` or `R_m` to another list is a
+free-start second preimage: ≈ 2^198 generically, ≈ 2^99 with Grover. The absorbed values are < 2^57, which only removes
+attack freedom. **But the Starknet Poseidon permutation is designed for ≈ 128 bits** (the same cap V5's figures note),
+so the binding is stated as min(generic, Poseidon's design level) = **≈ 128 classically**, a tie with Keccak-256, not a
+margin; **no quantum figure is stated for the binding** (every generic quantum bound above exceeds Keccak-256's 85
+under BHT, which sets the quantum heuristic).
 
 One degenerate case: **the empty set's root is its salts**, so any value "opens" as an empty debt set (salts := the
 value). This never helps an attacker on its own: the same trace defines `C`, which every member co-signed and which
-binds the debtor of every slot, so a proof that charges a member nothing while it owes something already breaks `C`
-(2^251). With a non-empty set, matching a signed root from another list or salt is a 2^251 collision/inversion. (A
+binds the debtor of every slot, so a proof that charges a member nothing while it owes something already breaks `C`.
+With a non-empty set, matching a signed root from another list or salt is a collision or second preimage (§2.2). (A
 finalisation permutation per member would remove the case at 8 extra permutations; not worth a 2^15 trace.)
 
 ### 2.3 What the roots add over the co-signature of C
@@ -134,6 +141,23 @@ STARK refuses the proof. That is the guarantee V5's per-obligation signatures ga
   holds a creation-time signature per obligation (the obligations' own v2 signatures over `L` still exist, checked off
   chain by every member's replay, and can still be disclosed one by one with their `blind`).
 
+Three limits of this guarantee (internal review of the V6 AIR, 30 Nov):
+
+- **Roots bind obligation values, not identities.** The sponge absorbs `v` = (amount, debtor slot, creditor slot), not
+  the obligation's leaf `L`: two obligations with the same debtor, creditor and amount are indistinguishable in `R_m`.
+  So the member compares its outbox with the inbox **by identity** before signing: the daemon's `cosign` requires the
+  inbox's obligations charged to it to be exactly the ones it signed, byte for byte (SHA-256 of each signed obligation,
+  which includes its `(debtor, seq)`), in the same order, and refuses otherwise (`ops/src/epoch.ts`, `cosign6`).
+  Absorbing V5's leaf `L = hades(v, x, 0)[0]` instead of `v` (one more permutation per block, ≈ 9 columns) would put the
+  identity in the root; not done for the first deployment.
+- **Roots protect debtors only.** They help a member only if it builds `R_m` from its own outbox (as the daemon does);
+  a creditor's protection is still its check of `C` against the inbox (every obligation it receives must be in the
+  statement it co-signs). The roots of unused member slots are prover-chosen and co-signed as given (meaningless).
+- **cosign6 names no verifier address or chain id**: it is bound to the deployment through the court address, the
+  statement (whose chain id and rollup id the verifier checks) and the image ID. The verifier's field inversion reverts
+  if the out-of-domain point equals a domain point (probability ≈ 2^−237; liveness only). The TypeScript verifier
+  checks that member entries are 20 bytes.
+
 ### 2.4 Security figures (method of SECURITY.md, `securityOf(PARAMS_V6)`, tested)
 
 | Term | V5 (live) | V6 (prototype) |
@@ -141,14 +165,15 @@ STARK refuses the proof. That is the guarantee V5's per-obligation signatures ga
 | FRI conjectured / Johnson-bound (120 distinct queries, ρ = 2^−3, 26 bits) | 386 / 205.1 | 386 / 205.1 (commit-phase error < 2^−165 at LDE 2^18) |
 | Quantum heuristic, FRI halved | 193 / 102.5 | 193 / 102.5 |
 | Keccak-256 (Merkle, transcript) | 128 / 85 | 128 / 85 |
-| Binding of C | 125.5 / 83.6 (one element) | **251 / 167.3** (two elements, capacity 2) |
-| Binding of each leaf `L` / each root `R_m` | 125.5 / 83.6 (`L`, one element) | **251 / 167.3** (`R_m`, two elements) |
-| **Classical: min** | **125.5** | **128** (set by Keccak-256) |
+| Binding of C | 125.5 / 83.6 (one element) | **≈ 128 / not stated** (two elements, capacity 2; Poseidon's design level, §2.2) |
+| Binding of each leaf `L` / each root `R_m` | 125.5 / 83.6 (`L`, one element) | **≈ 128 / not stated** (`R_m`, two elements) |
+| **Classical: min** | **125.5** | **128** (Keccak-256 and Poseidon's design level, a tie) |
 | **Quantum heuristic: min** | **83.6** | **85** (set by Keccak-256 under BHT) |
 
 So (b) moves the stated figures from 125.5 / 83.6 to **128 / 85**: +2.5 bits classically and +1.4 bits as the quantum
-heuristic. The commitment stops being the weakest link; Keccak-256 becomes it, and going further needs a wider
-Merkle/transcript hash than the EVM's (out of scope here). The SHA-256 terms of V5 (the leaf's `x` and `blind`) are not
+heuristic. The commitment is no longer below Keccak-256: classically the two tie at 128 (Poseidon's design level, not a
+generic bound, so a tie rather than a margin), and going further needs a wider Merkle/transcript hash than the EVM's
+and a commitment with a higher design level (out of scope here). The SHA-256 terms of V5 (the leaf's `x` and `blind`) are not
 in V6's on-chain statement (the AIR absorbs `v` directly); the salts' SHA-256 only affects hiding.
 
 ## 3. What leaks
@@ -156,7 +181,7 @@ in V6's on-chain statement (the AIR absorbs `v` directly); the salts' SHA-256 on
 | | V5 (live) | V6 |
 |---|---|---|
 | Slot → debtor mapping | public (`debtors[64]` input, seed, `LeafAttested` events) | **hidden** (trace only; HVZK as V4/V5: 242 openings per column against 8,192 random rows) |
-| Obligations per member as debtor | public (count the slots / events) | **hidden**: no length is absorbed or revealed; an empty set's root is its secret salts, as random-looking as any |
+| Obligations per member as debtor | public (count the slots / events) | **not in the proof**: no length is absorbed or revealed; an empty set's root is its secret salts, as random-looking as any. **But the inbox shows it**: debtors post their own sealed obligations, so each post's poster is public |
 | Per-obligation leaf `L` | public (hiding without the epoch key) | not on chain |
 | Timing of debtor attestations | public (`attestLeaves` transactions) | none (one cosign6 per member, same message for all) |
 | Still public | members, nets, total count, the payment plan, C, roots (pseudorandom), who co-signed, proof timing | same |
@@ -187,7 +212,7 @@ Apple M4 (24 GB), Node 22, Foundry 1.5.1 (`pqcVerify` mocked as in every Foundry
 | Court | v10 | v11 = v10's bytecode |
 
 Gas per epoch (stage + debtor signatures + prove): V5 ≈ 211 + 82 + 25 = 318M; V6 ≈ 229 + 27 = 256M in Foundry.
-The 2M more in `proveStaged` comes from the deeper Merkle paths and the extra FRI layer, the 796-byte cosign messages,
+The 2M more in `proveStaged` comes from the deeper Merkle paths and the extra FRI layer, the 836-byte cosign messages,
 and 16 storage writes for the roots (≈ 0.35M; storing them in a data contract would save most of it).
 
 Reproduce: `node --import tsx --test core/test/stark-v6.test.ts` (small shape, ≈ 4 minutes);
@@ -212,7 +237,7 @@ Reproduce: `node --import tsx --test core/test/stark-v6.test.ts` (small shape, �
   emits only two fixed-size events, no `LeafAttested`, no per-leaf view; court v11 (v10's bytecode) locks after a V6
   proof and reads its cosign6 back.
 
-## 6. Migration steps (if V6 were adopted)
+## 6. Migration steps (done on 30 Nov for epoch 55)
 
 1. **Contracts.** Predict court v11's address; deploy a new `DebtorSignatures` (same code) for it, `NettingVerifierV6`
    (operator, imageId, court v11, that DebtorSignatures), then `ClearingCourtV10`'s bytecode as court v11 (`firstEpoch`
@@ -226,7 +251,7 @@ Reproduce: `node --import tsx --test core/test/stark-v6.test.ts` (small shape, �
    `stark-check.ts`, ABIs): prove with `PARAMS_V6` and `memberSalts = debtSetSalts(epochKey)`; drop the `attestLeaves`
    step; `proveStaged` with `C[2]`, `roots[16]` and no `Slots`; each member computes its own root from its outbox
    (`ownDebtSetRoot`), checks it against the inbox, recomputes C and the other roots, then signs **cosign6** instead of
-   cosign3 (a new ledger post kind: 796-byte message, about 5.5 KB with the signature); court v11 locks with the
+   cosign3 (a new ledger post kind: 836-byte message, about 5.5 KB with the signature); court v11 locks with the
    debtor's cosign6 (its `cosignMessageOf`). Raise the prover's heap (`--max-old-space-size=8192`).
 4. **Web** (`web/src/stark-verify.ts`, `stark-chain.ts`, Proofs page, snapshots): V6 verification in the browser (no
    debtor column to show), the proven records' C1 and roots.
@@ -236,11 +261,12 @@ Reproduce: `node --import tsx --test core/test/stark-v6.test.ts` (small shape, �
 
 ## 7. Risks
 
-1. **New, unreviewed AIR.** One slot per block, a selected-member permutation and 24 state columns are new; V5's
-   internal audit (`evidence/stark-audit.md`) does not cover them. The prototype's tests catch the forgeries above, not
-   every missing constraint.
-2. **Gas margin.** 27.2M in Foundry leaves 2.8M under 30M with `pqcVerify` mocked; the real cost of nine ML-DSA-87
-   verifications over 796-byte messages was not measured on chain (no transaction was sent for this work).
+1. **A new AIR, reviewed internally once.** One slot per block, a selected-member permutation and 24 state columns are
+   new; V5's audit (`evidence/stark-audit.md`) does not cover them. An internal review on 30 Nov found no critical or
+   high issue and could not forge (its findings: §2.2–§2.4); no external audit.
+2. **Gas margin.** Measured on chain with the real `pqcVerify`: 25.33M for epoch 55 (6 members, 16 obligations). The
+   full shape (8 members, 64 obligations) is 27.2M in Foundry with `pqcVerify` mocked, plus two more real signature
+   checks: still under 30M by the per-signature cost measured on chain, but with a margin of about 2M.
 3. **Prover.** About 2.1–2.4× V5's proving work and 4.5 GB peak memory (V5: 2.5 GB) on the 24 GB machine that already freezes under
    load; an epoch close takes about two minutes more.
 4. **Semantics.** V5's headline ("every obligation's debtor signature checked on chain with pqcVerify", 64 per full
@@ -252,18 +278,17 @@ Reproduce: `node --import tsx --test core/test/stark-v6.test.ts` (small shape, �
 6. **Degenerate roots** (empty set, unused slots): bound by C, documented above.
 7. **Migration.** New court, new margins and bond, a new MemberKeys court scope, the relayer window, and every evidence
    page and test count regenerated.
-8. **Small gain from (b).** +2.5 / +1.4 bits; Keccak-256 now caps both figures.
+8. **Small gain from (b).** +2.5 / +1.4 bits; Keccak-256 now caps both figures (classically tied with Poseidon's design level).
+9. **The posters still show the debtors.** Debtors post their own sealed obligations, so the inbox shows who owes in an
+   epoch and how many obligations each posted; V6 removes this from the proof, not from the inbox.
 
-## 8. Recommendation: no-go for deploying before 2 Dec 23:59 UTC
+## 8. Decision: deployed on 30 Nov
 
-**Do not deploy V6 before the deadline.** The freeze is planned for 1 Dec evening, which leaves about a day and a half
-of work. Deploying needs steps 1–5 above (contracts, relayer window, daemon, members' outbox roots and the cosign6 post,
-web, evidence, claims), at least one live epoch, and a re-check of every number the docs quote. It would also replace a
-verified, documented live path with an AIR no one has reviewed, whose gas margin was only measured with a mocked
-precompile, and it trades away V5's per-obligation pqcVerify story. The security figures would gain only 2.5 / 1.4
-bits.
-
-What is worth doing before the freeze: keep V5 live, and link this document and the branch from LIMITS.md under L2 and
-L5 as a designed, prototyped and measured next step (honest results: 128 / 85 with both limits lifted, 27.2M gas,
-20.9 KB, about 2.1–2.4× the proving work, 4.5 GB peak). After the deadline, V6 would go through an internal AIR review, an on-chain gas
-measurement of `proveStaged` with real `pqcVerify` (a probe), the daemon's outbox roots, and then the migration above.
+The prototype's recommendation (no-go before the deadline) was revisited the day after: the owner decided to deploy,
+on three conditions met before any epoch was proven: an internal review of the V6 AIR (no critical or high finding; its
+medium and low findings are folded into §2.2–§2.4 and the daemon's outbox check), an on-chain measurement of the gas
+with the real `pqcVerify` (`proveStaged` of epoch 55: **25,331,531 gas** for 6 members and 16 obligations, under the
+30M cap; one cosign6-sized `verifyAt` 287,604 gas for its whole transaction), and the members computing their roots
+from their own outbox (`ops/src/epoch.ts`, `cosign6`). A fallback (stay on V5) was kept open until the first V6 epoch
+was proven. What V6 gives up against V5 (a creation-time debtor signature per obligation checked on chain) and what
+still leaks (the sealed posts' posters show who owes and how many obligations each posted) are stated in LIMITS.md §3.
