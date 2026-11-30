@@ -232,7 +232,18 @@ export function settlementText(s: Settlement): string {
     `${accounted} of ${s.payments} net payments accounted for: ${s.ledger} on the ledger${s.late ? ` (${s.late} of them late)` : ""}`,
     `${s.court.length} by the court from margin${court ? ` (${court})` : ""}`,
     `${s.drills.length} drill default${s.drills.length === 1 ? "" : "s"} (court drills, each claim executed from the debtor's margin${drills ? `: ${drills}` : ""})`,
-  ].join(", ") + (s.unaccounted.length ? `; not accounted for: ${s.unaccounted.map((r) => r.payment).join(", ")}` : "");
+  ].join(", ") + unaccountedText(s);
+}
+
+/** Payments of the newest epoch are usually just waiting for the next rollup batch: say so rather than "not accounted for". */
+function unaccountedText(s: Settlement): string {
+  if (!s.unaccounted.length) return "";
+  const epochOf = (p: string) => Number(String(p).split("#")[0]);
+  const newest = s.newestEpoch ?? -1;
+  const pending = s.unaccounted.filter((r) => epochOf(r.payment) === newest);
+  const missing = s.unaccounted.filter((r) => epochOf(r.payment) !== newest);
+  return (pending.length ? `; ${pending.length} of the newest epoch still waiting for the next rollup batch: ${pending.map((r) => r.payment).join(", ")}` : "") +
+    (missing.length ? `; not accounted for: ${missing.map((r) => r.payment).join(", ")}` : "");
 }
 
 /** "since epoch 52 each debtor posts its own obligation (10 of 10 proven obligations …)". */

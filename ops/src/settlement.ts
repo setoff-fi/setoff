@@ -38,6 +38,8 @@ export interface Settlement {
   drills: Settled[];
   /** Neither applied on the ledger nor claimed in any court. */
   unaccounted: Settled[];
+  /** Highest epoch with a net payment: its payments may still be waiting for the next rollup batch. */
+  newestEpoch?: number;
 }
 
 const OPENED = parseAbiItem("event ClaimOpened(bytes32 indexed claimId, bytes32 indexed statementHash, uint8 index, uint64 epoch, address indexed debtor, address creditor, uint256 amountWei, uint64 unlockAt)");
@@ -92,6 +94,7 @@ export function settlement(
   }
   const version = new Map(claims.courts.map((c) => [c.address, c.version]));
   const out: Settlement = { payments: list.length, ledger: 0, late: lateCount, court: [], drills: [], unaccounted: [] };
+  out.newestEpoch = list.reduce((m, p) => Math.max(m, Number(p.epoch)), 0);
   for (const p of list) {
     if (p.applied) {
       out.ledger++;
