@@ -11,7 +11,7 @@ inputs and the operator's signature from the `proveStaged` (or ProofProbe `probe
     recomputed from the nets and compared with the statement's payments;
   * the Fiat–Shamir transcript (Keccak-256, implemented here: hashlib's sha3_256 is not Keccak);
   * the AIR's transition and boundary constraints at the out-of-domain point z (v1/v2: 4 member and 16 obligation
-    slots, 78 + 13 constraints; v3: 8 and 64 slots, 114 + 23, with the two-length commitment), Poseidon/Hades round
+    slots, 78 + 13 constraints; v3/v4: 8 and 64 slots, 114 + 23, with the two-length commitment; v5 and v6 below), Poseidon/Hades round
     constants recomputed from SHA-256("Hades" ‖ i), periodic columns by Lagrange on ⟨ω_128⟩, against H(z);
   * the DEEP composition at every query, every Merkle path, every FRI fold, the remainder and the proof of work;
   * for every on-chain proof (dilithium-py required; without it the run fails unless --no-signatures), the ML-DSA-87 signatures under the keys whose keccak256 the
@@ -19,9 +19,18 @@ inputs and the operator's signature from the `proveStaged` (or ProofProbe `probe
     over the statement and every listed member's cosign2 / cosign3 over (court, H(statement), C, members, imageId);
     v5 (NettingVerifierV5, court v10) the same under the keys MemberKeys assigns for the epoch (keyHashFor), plus every
     obligation slot's debtor signature over "SETOFF/v2/leaf" | str8 chainId | str8 rollupId | epoch u64 | L, read
-    from the attestLeaves transactions its DebtorSignatures contract recorded (LeafAttested events).
+    from the attestLeaves transactions its DebtorSignatures contract recorded (LeafAttested events); v6
+    (NettingVerifierV6, court v11) the operator's over the statement and every listed member's cosign6 over
+    "SETOFF/v6/cosign" | court | H(statement) | C0 | C1 | members[8] | roots[16] | imageId (836 bytes), under the keys
+    MemberKeys assigns (keyHashFor), and nothing per obligation (no attestLeaves, no LeafAttested).
   * v5's AIR adds a leaf permutation per obligation slot (78 columns, 142 + 27 constraints) and 4 leaf constraints on
     the rows b·128 + 91, against the Lagrange interpolants of the public leaves and debtors.
+  * v6's AIR hides the debtors: one obligation slot per 128-row block (2^14 trace with the random rows, LDE 2^18, 10 FRI
+    layers, 72 columns, 108 + 49 constraints), rate-1 capacity-2 Poseidon sponges, so C = (C0, C1) is two elements, and
+    a selected-member permutation that absorbs each slot into its debtor's debt-set state; the public inputs are H, C0,
+    C1, count, nets, members and the 16 root elements R_m = (acc_m1, acc_m2), with no per-slot input (who owes in
+    which slot is not on chain). Its NettingProven event also carries C1, its proveStaged takes uint256[2] C and
+    uint256[16] roots; it is read once deployments/qorechain-diana.json has `nettingVerifierV6`.
 
 The proof-system parameters (blowup, FRI layers, queries, grinding) are those of the verifier contract the proof was
 sent to (PARAMS below), never the ones a proof file claims; a file with no verifier is matched by its length.
@@ -149,6 +158,8 @@ class Shape:
     M = 4, S = 16 (2048 × 40 trace); v3: M = 8, S = 64 (8192 × 60), with the two-length commitment (C after 16 slots
     when count ≤ 16, after all S slots otherwise)."""
 
+    v6 = False
+
     def __init__(self, members, slots, leaves=False):
         self.members, self.slots, self.leaves = members, slots, leaves
         self.blocks = slots // 2
@@ -182,6 +193,44 @@ class Shape:
     def ls(self, x, j): return self.ls0 + 9 * x + j
     def lq(self, x, j): return self.ls0 + 9 * x + 3 + j
     def lw(self, x, j): return self.ls0 + 9 * x + 6 + j
+
+
+class ShapeV6:
+    """v6's AIR (NettingVerifierV6): one obligation slot per 128-row block (S blocks, ROWS = 128·S). Columns: the slot
+    (amount, M debtor and M creditor flags, two bits, two accumulators), M balances, the count, the commitment sponge
+    (s, its squares q, its cubes w; rate 1, capacity 2, C = (s0, s1)), the selected-member permutation (ms, mq, mw) and
+    M debt-set states acc[m][0..2] (rate 1, capacity 2, root R_m = (acc_m1, acc_m2)). 8 / 64: 8192 × 72, 108 + 49."""
+    v6 = True
+    leaves = False
+    two_length = False
+
+    def __init__(self, members, slots):
+        self.members, self.slots = members, slots
+        self.blocks = slots
+        self.rows = BLOCK * slots
+        self.log_rows = self.rows.bit_length() - 1
+        self.log_trace = self.log_rows + 1
+        self.sw = 1 + 2 * members + 4
+        self.bal = self.sw
+        self.cnt = self.bal + members
+        self.s = self.cnt + 1
+        self.q = self.s + 3
+        self.w = self.s + 6
+        self.ms = self.s + 9
+        self.mq = self.s + 12
+        self.mw = self.s + 15
+        self.acc0 = self.s + 18
+        self.width = self.acc0 + 3 * members
+        self.n_transition = 8 * members + 44
+        self.n_boundary = 5 * members + 9
+        k = -(-members // 4)
+        top = 1 << 54
+        self.d_coef = [4 * (m % 4) + top * k * (m // 4) for m in range(members)]
+        self.c_coef = [(m % 4) + top * (m // 4) for m in range(members)]
+
+    def debtor(self, m): return 1 + m
+    def creditor(self, m): return 1 + self.members + m
+    def acc(self, m, j): return self.acc0 + 3 * m + j
 
 
 class Params:
@@ -236,9 +285,11 @@ SMALL_SLOTS = 16
 SHAPE_V2 = Shape(4, 16)  # v1 and v2
 SHAPE_V3 = Shape(8, 64)  # v3 (NettingVerifierV3, court v8)
 SHAPE_V5 = Shape(8, 64, leaves=True)  # v5 (NettingVerifierV5, court v10): a leaf permutation per obligation slot
+SHAPE_V6 = ShapeV6(8, 64)  # v6 (NettingVerifierV6, court v11): one slot per block, debtors hidden, debt-set roots
 assert (SHAPE_V2.width, SHAPE_V2.n_transition, SHAPE_V2.n_boundary) == (40, 78, 13)
 assert (SHAPE_V3.width, SHAPE_V3.n_transition, SHAPE_V3.n_boundary) == (60, 114, 23)
 assert (SHAPE_V5.width, SHAPE_V5.n_transition, SHAPE_V5.n_boundary) == (78, 142, 27)
+assert (SHAPE_V6.width, SHAPE_V6.n_transition, SHAPE_V6.n_boundary, SHAPE_V6.log_trace) == (72, 108, 49, 14)
 
 V1 = Params("v1", log_trace=11, log_blowup=3, fri_layers=7, queries=36, grinding_bits=22, seed_tag=b"SETOFF/v1/stark-netting")
 # NettingVerifierV2 (court v7): 80 queries, 26 bits, its own seed tag and the parameter digest; the operator signs the
@@ -258,23 +309,30 @@ V4 = Params("v4", log_trace=13, log_blowup=3, fri_layers=9, queries=120, grindin
 # NettingVerifierV5 (court v10): v4's transcript on the leaf AIR; every slot's leaf and debtor are public inputs.
 V5 = Params("v5", log_trace=13, log_blowup=3, fri_layers=9, queries=120, grinding_bits=26, seed_tag=b"SETOFF/v5/stark-netting",
             param_digest=True, version=5, shape=SHAPE_V5)
-KNOWN_PARAMS = [V1, V2, V3, V4, V5]
+# NettingVerifierV6 (court v11): v5's knobs on the v6 AIR (2^14 trace, LDE 2^18, 10 FRI layers); no per-slot input,
+# C = (C0, C1) and the 16 root elements public; the members sign cosign6.
+V6 = Params("v6", log_trace=14, log_blowup=3, fri_layers=10, queries=120, grinding_bits=26, seed_tag=b"SETOFF/v6/stark-netting",
+            param_digest=True, version=6, shape=SHAPE_V6)
+assert V6.words == 31030
+KNOWN_PARAMS = [V1, V2, V3, V4, V5, V6]
 # The tests' verifier for the v4 vectors (core/scripts/stark-vectors.ts VECTOR_VERIFIER) on Foundry's chain 31337.
 VECTOR_DOMAIN = (31337, bytes.fromhex("7e57000000000000000000000000000000000004"))
 VECTOR_DOMAIN_V5 = (31337, bytes.fromhex("7e57000000000000000000000000000000000005"))
+VECTOR_DOMAIN_V6 = (31337, bytes.fromhex("7e57000000000000000000000000000000000006"))
 EVM_CHAIN_ID = 9800
 
 
 def params_from(d, name):
     """A parameter set from a dict: blowup (or logBlowup), friLayers, queries, grindingBits, optional seedTag,
-    paramDigest (true: the v2/v3 seed) and version (2: statement + member cosign2; 3: the v3 AIR and cosign3)."""
+    paramDigest (true: the v2/v3 seed) and version (2: statement + member cosign2; 3: the v3 AIR and cosign3; 5: the
+    leaf AIR; 6: the v6 AIR, 2^14 trace)."""
     log_blowup = d["logBlowup"] if "logBlowup" in d else int(d["blowup"]).bit_length() - 1
     flag = d.get("paramDigest", False)
     version = int(d.get("version", 1))
-    return Params(name, int(d.get("logTrace", 13 if version >= 3 else 11)), int(log_blowup), int(d["friLayers"]), int(d["queries"]),
+    shape = SHAPE_V6 if version == 6 else SHAPE_V5 if version == 5 else SHAPE_V3 if version >= 3 else SHAPE_V2
+    return Params(name, int(d.get("logTrace", shape.log_trace)), int(log_blowup), int(d["friLayers"]), int(d["queries"]),
                   int(d["grindingBits"]), d.get("seedTag", "SETOFF/v1/stark-netting").encode(),
-                  param_digest=flag is True or str(flag).lower() == "true", version=version,
-                  shape=SHAPE_V5 if version == 5 else SHAPE_V3 if version >= 3 else SHAPE_V2)
+                  param_digest=flag is True or str(flag).lower() == "true", version=version, shape=shape)
 
 
 def _deployed_params(verifier):
@@ -346,20 +404,28 @@ def param_digest(params):
 
 
 def seed_bytes(params, pub):
-    """tag [‖ paramDigest] ‖ H(statement) ‖ C ‖ count ‖ int256 nets[M] ‖ uint256(address) members[M], 32-byte words."""
+    """tag [‖ paramDigest] [‖ chain id ‖ verifier] ‖ H(statement) ‖ C [‖ C1] ‖ count ‖ int256 nets[M] ‖ uint256(address)
+    members[M] [‖ v5 leaves, debtors | v6 roots], 32-byte words."""
     out = params.seed_tag + (param_digest(params) if params.param_digest else b"")
     if params.hardened:
         if not pub.get("domain"):
             raise Reject("a v4 proof is bound to a verifier: its chain id and address are needed")
         chain, verifier = pub["domain"]
         out += be32(chain) + bytes(12) + verifier
-    out += pub["statementHash"] + be32(pub["commitment"]) + be32(pub["count"])
+    out += pub["statementHash"] + be32(pub["commitment"])
+    if params.shape.v6:
+        out += be32(pub.get("commitment1") or 0)
+    out += be32(pub["count"])
     out += b"".join(be32(n % (1 << 256)) for n in pub["nets"])
     out += b"".join(bytes(12) + m for m in pub["members"])
     if params.shape.leaves:  # v5: the 64 leaves, then the 64 debtor values, as uint256 words
         if len(pub.get("leaves") or []) != params.shape.slots or len(pub.get("debtors") or []) != params.shape.slots:
             raise Reject("a v5 proof has a leaf and a debtor per obligation slot")
         out += b"".join(be32(v) for v in pub["leaves"]) + b"".join(be32(v) for v in pub["debtors"])
+    if params.shape.v6:  # v6: the 2M root elements R_0,1, R_0,2, R_1,1, …
+        if len(pub.get("roots") or []) != 2 * params.shape.members:
+            raise Reject("a v6 proof has two root elements per member slot")
+        out += b"".join(be32(v) for v in pub["roots"])
     return out
 
 
@@ -530,12 +596,110 @@ def boundary_groups(sh, cur, commitment, nets_fe, count):
             (sh.small_end_row, [small * count_end % P]), (sh.rows - 1, lastrow)]
 
 
+def _v6_packed(sh, row):
+    v = 16 * row[0]
+    for m in range(sh.members):
+        v += sh.d_coef[m] * row[sh.debtor(m)] + sh.c_coef[m] * row[sh.creditor(m)]
+    return v % P
+
+
+def _v6_selected(sh, row, j):
+    """Σ_m d_m·acc_m,j, plus the slot value in lane 0: what the selected-member permutation starts a block from."""
+    v = _v6_packed(sh, row) if j == 0 else 0
+    for m in range(sh.members):
+        v += row[sh.debtor(m)] * row[sh.acc(m, j)]
+    return v % P
+
+
+def _v6_acc_after(sh, row, m, j):
+    """acc_m,j after a block's last row: acc + d_m·(ms_j − acc)."""
+    return (row[sh.acc(m, j)] + row[sh.debtor(m)] * (row[sh.ms + j] - row[sh.acc(m, j)])) % P
+
+
+def _hades_rows(out, cur, nxt, per, S, Q, W):
+    """One Hades instance on lanes (S, Q, W): squares, cubes, the round on round rows, held on idle rows."""
+    k0, k1, k2, rf, rp, idle = per[:6]
+    y = [(cur[S + j] + kj) % P for j, kj in enumerate((k0, k1, k2))]
+    out += [(cur[Q + j] - y[j] * y[j]) % P for j in range(3)]
+    out += [(cur[W + j] - cur[Q + j] * y[j]) % P for j in range(3)]
+    sel = (rf + rp) % P
+    u = ((rf * cur[W] + rp * y[0]) % P, (rf * cur[W + 1] + rp * y[1]) % P, sel * cur[W + 2] % P)
+    mixed = mds(*u)
+    out += [(sel * nxt[S + j] - mixed[j]) % P for j in range(3)]
+    out += [idle * (nxt[S + j] - cur[S + j]) % P for j in range(3)]
+
+
+def transition_values_v6(sh, cur, nxt, per, valid):
+    """v6's transition constraints, in the protocol's order: the slot (one per block), the commitment sponge and its
+    rate-1 absorption on the block's last row, balances and count, the selected-member permutation and its restart from
+    the next block's debtor's state, then every debt-set state (held, or updated by its debtor's block)."""
+    _, _, _, _, _, _, last, start, acc, chk = per
+    out = []
+    boolean = lambda v: v * (v - 1) % P  # noqa: E731
+    inner = (1 - last) % P
+    M = sh.members
+    sd = sc = dc = bad = 0
+    for m in range(M):
+        d, c = cur[sh.debtor(m)], cur[sh.creditor(m)]
+        out += [boolean(d), boolean(c)]
+        sd, sc, dc = sd + d, sc + c, dc + d * c
+        bad += (1 - valid[m]) * (d + c)
+    out += [boolean(sd % P), (sc - sd) % P, dc % P, bad % P]
+    amt = cur[0]
+    bx, by, ax, ay = 1 + 2 * M, 2 + 2 * M, 3 + 2 * M, 4 + 2 * M
+    out += [boolean(cur[bx]), boolean(cur[by])]
+    out += [start * (cur[ax] - cur[bx]) % P, start * (cur[ay] - cur[by]) % P]
+    out += [acc * (nxt[ax] - 2 * cur[ax] - nxt[bx]) % P, acc * (nxt[ay] - 2 * cur[ay] - nxt[by]) % P]
+    out += [chk * (cur[ax] - (amt - sd)) % P, chk * (cur[ay] - (sd * MAX_AMOUNT - amt)) % P]
+    for k in range(1 + 2 * M):  # amount, debtor flags, creditor flags stay constant inside a block
+        out.append(inner * (nxt[k] - cur[k]) % P)
+    S = sh.s
+    _hades_rows(out, cur, nxt, per, S, sh.q, sh.w)
+    out.append(last * (nxt[S] - cur[S] - _v6_packed(sh, nxt)) % P)
+    out.append(last * (nxt[S + 1] - cur[S + 1]) % P)
+    out.append(last * (nxt[S + 2] - cur[S + 2]) % P)
+    inv128 = inv(BLOCK)
+    for m in range(M):
+        step = amt * (cur[sh.creditor(m)] - cur[sh.debtor(m)]) * inv128
+        out.append((nxt[sh.bal + m] - cur[sh.bal + m] - step) % P)
+    out.append((nxt[sh.cnt] - cur[sh.cnt] - sd * inv128) % P)
+    _hades_rows(out, cur, nxt, per, sh.ms, sh.mq, sh.mw)
+    out += [last * (nxt[sh.ms + j] - _v6_selected(sh, nxt, j)) % P for j in range(3)]
+    for m in range(M):
+        for j in range(3):
+            a = sh.acc(m, j)
+            out.append((nxt[a] - cur[a] - last * cur[sh.debtor(m)] % P * (cur[sh.ms + j] - cur[a])) % P)
+    assert len(out) == sh.n_transition
+    return out
+
+
+def boundary_groups_v6(sh, cur, pub, nets_fe, count):
+    """v6: row 0 — s = (v_0, 0, ·), ms = the selected state + v_0, acc_m0 = 0, zero sums; last row — the nets, the count,
+    C0, C1 and the 2M root elements (each after the last block's update)."""
+    M = sh.members
+    S = sh.s
+    first = [(cur[S] - _v6_packed(sh, cur)) % P, cur[S + 1]]
+    first += [(cur[sh.ms + j] - _v6_selected(sh, cur, j)) % P for j in range(3)]
+    first += [cur[sh.acc(m, 0)] for m in range(M)]
+    first += [cur[sh.bal + m] for m in range(M)] + [cur[sh.cnt]]
+    inv128 = inv(BLOCK)
+    lastrow = [(cur[sh.bal + m] + cur[0] * (cur[sh.creditor(m)] - cur[sh.debtor(m)]) * inv128 - nets_fe[m]) % P for m in range(M)]
+    sd = sum(cur[sh.debtor(m)] for m in range(M))
+    lastrow.append((cur[sh.cnt] + sd * inv128 - count) % P)
+    lastrow += [(cur[S] - pub["commitment"]) % P, (cur[S + 1] - pub["commitment1"]) % P]
+    roots = pub["roots"]
+    for m in range(M):
+        for j in (1, 2):
+            lastrow.append((_v6_acc_after(sh, cur, m, j) - roots[2 * m + j - 1]) % P)
+    return [(0, first), (sh.rows - 1, lastrow)]
+
+
 def composition_at_z(sh, z, ood_z, ood_zw, alpha, pub):
     """Σ α^k C_k(z) / Z_k(z) over the transition constraints (vanishing on rows 0..ROWS−2) and the boundary groups."""
     w_rows = root_of_unity(sh.log_rows)
     valid = [0 if m == bytes(20) else 1 for m in pub["members"]]
     nets_fe = [n % P for n in pub["nets"]]
-    terms = transition_values(sh, ood_z, ood_zw, periodic_at(z, sh), valid)
+    terms = (transition_values_v6 if sh.v6 else transition_values)(sh, ood_z, ood_zw, periodic_at(z, sh), valid)
     a_pow, acc = 1, 0
     for t in terms:
         acc = (acc + a_pow * t) % P
@@ -543,7 +707,9 @@ def composition_at_z(sh, z, ood_z, ood_zw, alpha, pub):
     last_point = pow(w_rows, sh.rows - 1, P)
     h = acc * (z - last_point) % P * inv(pow(z, sh.rows, P) - 1) % P
     n_bd = 0
-    for row, group in boundary_groups(sh, ood_z, pub["commitment"], nets_fe, pub["count"] % P):
+    groups = (boundary_groups_v6(sh, ood_z, pub, nets_fe, pub["count"] % P) if sh.v6
+              else boundary_groups(sh, ood_z, pub["commitment"], nets_fe, pub["count"] % P))
+    for row, group in groups:
         s = 0
         for v in group:
             s = (s + a_pow * v) % P
@@ -601,6 +767,12 @@ def verify_stark(pub, words, params):
             raise Reject("a leaf or debtor value is out of range")
         if any(d == 0 and v != 0 for v, d in zip(lv, db)):
             raise Reject("an inactive slot (debtor 0) has a non-zero leaf")
+    if sh.v6:  # v6's public inputs: C1 and the 2M root elements, field elements
+        roots = pub.get("roots") or []
+        if pub.get("commitment1") is None or len(roots) != 2 * sh.members:
+            raise Reject(f"{pr.name} takes C1 and two root elements per member slot ({2 * sh.members})")
+        if not 0 <= pub["commitment1"] < P or any(not 0 <= r < P for r in roots):
+            raise Reject("C1 or a root element is not a field element")
 
     def fe(i):
         if words[i] >= P:
@@ -837,26 +1009,57 @@ SLOTS_T = "(uint256[64],uint256[64])"
 PROVE_SIG_V5 = "(bytes,address[8],int256[8],uint256,bytes,bytes[8]," + SLOTS_T + ",bytes32)"  # + every slot's leaf and debtor
 SEL_PROVE_STAGED_V5 = selector("proveStaged" + PROVE_SIG_V5)
 SEL_PROVE_STAGED_FROM_V5 = selector("proveStagedFrom(address," + PROVE_SIG_V5[1:])
+PROVE_SIG_V6 = "(bytes,address[8],int256[8],uint256[2],bytes,bytes[8],uint256[16],bytes32)"  # C0, C1; the 16 root elements
+SEL_PROVE_STAGED_V6 = selector("proveStaged" + PROVE_SIG_V6)
+SEL_PROVE_STAGED_FROM_V6 = selector("proveStagedFrom(address," + PROVE_SIG_V6[1:])
 SEL_REVERT_PROBE = selector("probe(address,bytes,uint256)")
 SEL_ATTEST = selector("attestLeaves(uint64,address[],uint256[],bytes[])")
 TOPIC_LEAF_ATTESTED = keccak256(b"LeafAttested(uint64,address,uint256,bytes32)")
 TOPIC_CALL_REFUSED = keccak256(b"CallRefused(address,bytes4,bytes4,bytes,uint256)")
 TOPIC_STAGED = keccak256(b"ProofStaged(address,bytes32,uint256)")
 TOPIC_PROVEN = keccak256(b"NettingProven(bytes32,uint64,uint256,uint32,address)")
+TOPIC_PROVEN_V6 = keccak256(b"NettingProven(bytes32,uint64,uint256,uint256,uint32,address)")  # + C1
 TOPIC_REFUSED = keccak256(b"ProveRefused(bytes32,bytes4,bytes)")
 TOPIC_REFUSED_V2 = keccak256(b"ProveRefused(bytes32,bytes4,bytes,uint256)")
 SEL_INVALID_PROOF = selector("InvalidProof()")
 
 
-def _decode_prove_v5(inp: bytes):
-    """NettingVerifierV5.proveStaged / proveStagedFrom (also wrapped in RevertProbe.probe(target, data, minGas))."""
+def _decode_revert_probe(inp: bytes):
+    """RevertProbe.probe(target, data, minGas) around a V5 / V6 proveStaged or proveStagedFrom."""
+    a = inp[4:]
+    target, inner = a[12:32], _dyn_bytes(a, _word(a, 1))
+    if inner[:4] == SEL_REVERT_PROBE:
+        raise Reject("a probe inside a probe")
+    out = decode_prove(inner)
+    out["via"], out["target"] = "revertProbe", target
+    return out
+
+
+def _decode_prove_v6(inp: bytes):
+    """NettingVerifierV6.proveStaged / proveStagedFrom: (statement, members[8], nets[8], C[2], opSig, memberSigs[8],
+    roots[16], id); head words 0 statement, 1-8 members, 9-16 nets, 17-18 C, 19 opSig, 20 memberSigs, 21-36 roots, 37 id."""
     sel, a = inp[:4], inp[4:]
+    uploader, via, k = None, "proveStaged", 0
+    if sel == SEL_PROVE_STAGED_FROM_V6:
+        # the uploader is head word 0; the dynamic offsets stay relative to the start of the arguments
+        uploader, via, k = a[12:32], "proveStagedFrom", 1
+    elif sel != SEL_PROVE_STAGED_V6:
+        raise Reject(f"unknown prove selector 0x{sel.hex()}")
+    w = lambda i: _word(a, k + i)  # noqa: E731
+    members = [a[32 * (k + i) + 12:32 * (k + i) + 32] for i in range(1, 9)]
+    nets = [w(i) - (1 << 256) if w(i) >> 255 else w(i) for i in range(9, 17)]
+    base = w(20)
+    return {"via": via, "uploader": uploader, "statement": _dyn_bytes(a, w(0)), "members": members, "nets": nets,
+            "commitment": w(17), "commitment1": w(18), "signature": _dyn_bytes(a, w(19)),
+            "memberSigs": [_dyn_bytes(a, base + _word(a[base:], i)) for i in range(8)],
+            "roots": [w(21 + i) for i in range(16)], "id": a[32 * (k + 37):32 * (k + 38)], "version": 6}
+
+
+def _decode_prove_v5(inp: bytes):
+    """NettingVerifierV5.proveStaged / proveStagedFrom."""
+    sel, a = inp[:4], inp[4:]
+    args = a  # dynamic offsets are relative to the start of the arguments (the uploader word included)
     via = "proveStaged"
-    if sel == SEL_REVERT_PROBE:
-        target, inner = a[12:32], _dyn_bytes(a, _word(a, 1))
-        out = _decode_prove_v5(inner)
-        out["via"], out["target"] = "revertProbe", target
-        return out
     uploader = None
     if sel == SEL_PROVE_STAGED_FROM_V5:
         uploader, a, via = a[12:32], a[32:], "proveStagedFrom"
@@ -865,16 +1068,20 @@ def _decode_prove_v5(inp: bytes):
     members = [a[32 * i + 12:32 * i + 32] for i in range(1, 9)]
     nets = [_word(a, i) - (1 << 256) if _word(a, i) >> 255 else _word(a, i) for i in range(9, 17)]
     base = _word(a, 19)
-    return {"via": via, "uploader": uploader, "statement": _dyn_bytes(a, _word(a, 0)), "members": members, "nets": nets,
-            "commitment": _word(a, 17), "signature": _dyn_bytes(a, _word(a, 18)),
-            "memberSigs": [_dyn_bytes(a, base + _word(a[base:], i)) for i in range(8)],
+    return {"via": via, "uploader": uploader, "statement": _dyn_bytes(args, _word(a, 0)), "members": members, "nets": nets,
+            "commitment": _word(a, 17), "signature": _dyn_bytes(args, _word(a, 18)),
+            "memberSigs": [_dyn_bytes(args, base + _word(args[base:], i)) for i in range(8)],
             "leaves": [_word(a, 20 + i) for i in range(64)], "debtors": [_word(a, 84 + i) for i in range(64)],
             "id": a[32 * 148:32 * 149], "version": 5}
 
 
 def decode_prove(inp: bytes):
     sel, a = inp[:4], inp[4:]
-    if sel in (SEL_PROVE_STAGED_V5, SEL_PROVE_STAGED_FROM_V5, SEL_REVERT_PROBE):
+    if sel == SEL_REVERT_PROBE:
+        return _decode_revert_probe(inp)
+    if sel in (SEL_PROVE_STAGED_V6, SEL_PROVE_STAGED_FROM_V6):
+        return _decode_prove_v6(inp)
+    if sel in (SEL_PROVE_STAGED_V5, SEL_PROVE_STAGED_FROM_V5):
         return _decode_prove_v5(inp)
     if sel not in (SEL_PROVE_STAGED, SEL_PROBE, SEL_PROVE_STAGED_V2, SEL_PROBE_V2, SEL_PROVE_STAGED_V3, SEL_PROBE_V3):
         raise Reject(f"unknown prove selector 0x{sel.hex()}")
@@ -916,7 +1123,7 @@ def proof_from_chain(stage_txs, prove_tx):
         probe = hexb(ptx["to"])
         verifier = None
         uploader, key = probe, keccak256(bytes(12) + sender + call["id"])  # ProofProbe.stagingKey
-    elif call["via"] in ("proveStagedFrom", "revertProbe"):  # v5: the proof `uploader` staged, read by anyone
+    elif call["via"] in ("proveStagedFrom", "revertProbe"):  # v5 / v6: the proof `uploader` staged, read by anyone
         verifier = "0x" + call["target"].hex() if call["via"] == "revertProbe" else ptx["to"].lower()
         uploader = call["uploader"] or (hexb(ptx["to"]) if call["via"] == "revertProbe" else sender)
         key, sender, stage_to = call["id"], uploader, hexb(verifier)
@@ -955,7 +1162,7 @@ def proof_from_chain(stage_txs, prove_tx):
     if int(prc["status"], 16) == 1:
         verdict = "success"
         for lg in prc["logs"]:
-            if lg["topics"][0] == "0x" + TOPIC_PROVEN.hex() and lg["address"].lower() == verifier:
+            if lg["topics"][0] in ("0x" + TOPIC_PROVEN.hex(), "0x" + TOPIC_PROVEN_V6.hex()) and lg["address"].lower() == verifier:
                 verdict = "NettingProven"
             if lg["topics"][0] in ("0x" + TOPIC_REFUSED.hex(), "0x" + TOPIC_REFUSED_V2.hex()):
                 verdict = "ProveRefused(" + ("InvalidProof" if hexb(lg["topics"][2])[:4] == SEL_INVALID_PROOF else lg["topics"][2][:10]) + ")"
@@ -1012,6 +1219,8 @@ def check_operator_signature(verifier, call):
     from dilithium_py.ml_dsa import ML_DSA_87  # main() refuses to start without it unless --no-signatures
     if call.get("version") == 5:
         return check_signatures_v5(verifier, call, ML_DSA_87)
+    if call.get("version") == 6:
+        return check_signatures_v6(verifier, call, ML_DSA_87)
     image_id = eth_call(verifier, "imageId()")
     op = eth_call(verifier, "operator()", "address")
     pinned = eth_call(verifier, "operatorKeyHash()")
@@ -1143,6 +1352,46 @@ def check_signatures_v5(verifier, call, ML_DSA_87):
             f"keys from MemberKeys 0x{mk.hex()[:10]}…, court 0x{court.hex()[:10]}…)")
 
 
+def cosign6_message(court, statement_hash, c0, c1, members, roots, image_id):
+    """"SETOFF/v6/cosign" | court (20) | H(statement) | C0 | C1 | members[8] (8 × 20) | roots[16] (16 × 32) | imageId
+    (16 + 20 + 32 + 32 + 32 + 160 + 512 + 32 = 836 bytes): what every listed member signs in v6
+    (NettingVerifierV6.cosignMessage, abi.encodePacked)."""
+    if len(court) != 20 or len(statement_hash) != 32 or len(image_id) != 32 or len(members) != 8 or len(roots) != 16:
+        raise Reject("cosign6: sizes")
+    return (b"SETOFF/v6/cosign" + court + statement_hash + be32(c0) + be32(c1) + b"".join(members)
+            + b"".join(be32(r) for r in roots) + image_id)
+
+
+def check_signatures_v6(verifier, call, ML_DSA_87):
+    """v6: the operator's statement signature and every listed member's cosign6 (over C0, C1, the members and the 16
+    root elements, so each member's signature covers its own debt set), each under the key MemberKeys assigns for the
+    statement's epoch at the time it was proven. v6 has no per-obligation signature (no attestLeaves, no LeafAttested)."""
+    image_id = eth_call(verifier, "imageId()")
+    op = eth_call(verifier, "operator()", "address")
+    court = eth_call(verifier, "court()", "address")
+    mk = eth_call(verifier, "memberKeys()", "address")
+    h = hashlib.sha256(call["statement"]).digest()
+    epoch = parse_statement(call["statement"])["epoch"]
+    rec = eth_call_args(verifier, "proven(bytes32)", h)
+    proven_at = _word(rec, 4) if _word(rec, 0) else 0
+    if not ML_DSA_87.verify(_key_for(verifier, mk, court, op, epoch, proven_at), call["statement"], call["signature"]):
+        raise Reject("the operator's ML-DSA-87 statement signature does not verify")
+    msg = cosign6_message(court, h, call["commitment"], call["commitment1"], call["members"], call["roots"], image_id)
+    n = 0
+    for m, sig in zip(call["members"], call["memberSigs"]):
+        if m == bytes(20):
+            if sig:
+                raise Reject("a signature for an unused member slot")
+            continue
+        if not sig:
+            raise Reject(f"member {bech32('qor', m)}: no cosign6")
+        if not ML_DSA_87.verify(_key_for(verifier, mk, court, m, epoch, proven_at), msg, sig):
+            raise Reject(f"member {bech32('qor', m)}: cosign6 does not verify")
+        n += 1
+    return (f"ML-DSA-87 ok (operator over the statement, {n} member cosign6 over C and the debt-set roots; "
+            f"keys from MemberKeys 0x{mk.hex()[:10]}…, court 0x{court.hex()[:10]}…)")
+
+
 # ===================================================================================================== front end
 
 
@@ -1150,13 +1399,21 @@ def _int(v):
     return int(v, 0) if isinstance(v, str) else int(v)
 
 
-def pub_of(statement, members, nets, commitment, count=None, leaves=None, debtors=None):
+def pub_of(statement, members, nets, commitment, count=None, leaves=None, debtors=None, commitment1=None, roots=None):
     st_count = parse_statement(statement)["count"]
     out = {"statementHash": hashlib.sha256(statement).digest(), "commitment": commitment,
            "count": st_count if count is None else count, "members": members, "nets": nets}
     if leaves is not None:
         out["leaves"], out["debtors"] = list(leaves), list(debtors)
+    if roots is not None:  # v6
+        out["commitment1"], out["roots"] = commitment1, list(roots)
     return out
+
+
+def pub_of_call(call):
+    """The public inputs of a decoded prove call (v1–v6)."""
+    return pub_of(call["statement"], call["members"], call["nets"], call["commitment"], None, call.get("leaves"),
+                  call.get("debtors"), call.get("commitment1"), call.get("roots"))
 
 
 def deployment_scope():
@@ -1179,7 +1436,8 @@ def check_vector_file(path: Path, scope=None):
     nets = [int(n) for n in v["nets"]]
     words = [_int(w) for w in v["proof"]]
     lv = [_int(x) for x in v["leaves"]] if "leaves" in v else None
-    pub = pub_of(statement, members, nets, _int(v["commitment"]), v.get("count"), lv, [int(x) for x in v["debtors"]] if lv is not None else None)
+    pub = pub_of(statement, members, nets, _int(v["commitment"]), v.get("count"), lv, [int(x) for x in v["debtors"]] if lv is not None else None,
+                 _int(v["commitment1"]) if "commitment1" in v else None, [_int(x) for x in v["roots"]] if "roots" in v else None)
     params = params_for(words=len(words))
     if params.hardened:
         d = v.get("domain")
@@ -1199,7 +1457,7 @@ def check_onchain(record, tampered=False, signature=True):
     call, words, verifier, chain_verdict, block = proof_from_chain(stage, prove_tx)
     scope = (eth_call(verifier, "chainId()", "string"), eth_call(verifier, "rollupId()", "string"))
     params = params_for(verifier=verifier)
-    pub = pub_of(call["statement"], call["members"], call["nets"], call["commitment"], None, call.get("leaves"), call.get("debtors"))
+    pub = pub_of_call(call)
     pub["domain"] = (int(rpc("eth_chainId", []), 16), hexb(verifier))  # v4 binds the deployment (ignored before)
     sig = None
     try:
@@ -1275,7 +1533,9 @@ def chain_proven_records(known_txs):
     out = []
     latest = int(rpc("eth_blockNumber", []), 16)
     for name, address, block in deployed_verifiers():
-        for lg in get_logs(address, ["0x" + TOPIC_PROVEN.hex()], block, latest):
+        p = _deployed_params(address)
+        topic = TOPIC_PROVEN_V6 if p is not None and p.shape.v6 else TOPIC_PROVEN  # v6's event also carries C1
+        for lg in get_logs(address, ["0x" + topic.hex()], block, latest):
             tx = lg["transactionHash"].lower()
             if tx in known_txs:
                 continue
@@ -1356,7 +1616,8 @@ def main(argv):
                     for f in ("stark.json", "stark-malicious.json", "stark-v2.json", "stark-malicious-v2.json",
                               "stark-v3.json", "stark-v3-small.json", "stark-malicious-v3.json",
                               "stark-v4.json", "stark-v4-small.json", "stark-malicious-v4.json",
-                              "stark-v5.json", "stark-v5-small.json")
+                              "stark-v5.json", "stark-v5-small.json",
+                              "stark-v6.json", "stark-v6-small.json", "stark-v6-wrong-member.json")
                     if (ROOT / "contracts/test/vectors" / f).exists()]
     for a in args:
         if a.isdigit():
@@ -1385,7 +1646,7 @@ def main(argv):
             def malicious(rec=rec):
                 call, words, verifier, verdict, block = proof_from_chain([s["tx"] for s in rec["stageTxs"]], rec["tx"])
                 scope = (eth_call(verifier, "chainId()", "string"), eth_call(verifier, "rollupId()", "string"))
-                pub = pub_of(call["statement"], call["members"], call["nets"], call["commitment"], None, call.get("leaves"), call.get("debtors"))
+                pub = pub_of_call(call)
                 pub["domain"] = (int(rpc("eth_chainId", []), 16), hexb(verifier))
                 try:
                     verify_all(call["statement"], pub, words, params_for(verifier=verifier), scope)
@@ -1396,7 +1657,7 @@ def main(argv):
             report(f"malicious prover's {ver} proof on chain (must be rejected)", False, malicious)
             continue
         if kind == "file":
-            malicious = "malicious" in x.name or "tampered" in x.name
+            malicious = any(w in x.name for w in ("malicious", "tampered", "wrong-member"))
             report(f"{x.name}{' (must be rejected)' if malicious else ''}", not malicious,
                    lambda x=x: "verified in %.1f s" % check_vector_file(x)[0])
             continue

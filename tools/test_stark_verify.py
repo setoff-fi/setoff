@@ -372,3 +372,77 @@ class V5(unittest.TestCase):
     @unittest.skipUnless((VEC / "stark-v5.json").exists(), "stark-v5.json not generated yet")
     def test_full_capacity(self):
         self.check("stark-v5.json")
+
+
+def load_v6(name):
+    v = json.loads((VEC / name).read_text())
+    statement = sv.hexb(v["statement"])
+    pub = sv.pub_of(statement, [sv.hexb(m) for m in v["members"]], [int(n) for n in v["nets"]], sv._int(v["commitment"]),
+                    None, None, None, sv._int(v["commitment1"]), [sv._int(x) for x in v["roots"]])
+    pub["domain"] = sv.VECTOR_DOMAIN_V6
+    return statement, pub, [sv._int(w) for w in v["proof"]]
+
+
+class V6(unittest.TestCase):
+    """NettingVerifierV6: one slot per block (72 columns, 2^14 trace, LDE 2^18, 10 FRI layers), debtors hidden, C two
+    elements and the 16 debt-set root elements public."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.full = load_v6("stark-v6.json")
+
+    def test_layout_seed_and_cosign6(self):
+        self.assertEqual(sv.V6.words, 31030)
+        self.assertEqual((sv.SHAPE_V6.width, sv.SHAPE_V6.n_transition, sv.SHAPE_V6.n_boundary), (72, 108, 49))
+        self.assertIs(sv.params_for(words=31030), sv.V6)
+        _, pub, _ = self.full
+        seed = sv.seed_bytes(sv.V6, pub)
+        self.assertEqual(seed[:23], b"SETOFF/v6/stark-netting")
+        self.assertEqual(len(seed), 23 + 32 * (1 + 2 + 1 + 2 + 1 + 8 + 8 + 16))  # digest, domain, H, C0, C1, count, nets, members, roots
+        with self.assertRaises(sv.Reject):
+            sv.seed_bytes(sv.V6, dict(pub, roots=pub["roots"][:15]))
+        msg = sv.cosign6_message(bytes(20), pub["statementHash"], pub["commitment"], pub["commitment1"], pub["members"], pub["roots"], bytes(32))
+        self.assertEqual(msg[:16], b"SETOFF/v6/cosign")
+        self.assertEqual(len(msg), 16 + 20 + 32 + 32 + 32 + 8 * 20 + 16 * 32 + 32)  # 836
+        p = sv.params_from({"blowup": 8, "friLayers": 10, "queries": 120, "grindingBits": 26, "seedTag": "SETOFF/v6/stark-netting",
+                            "paramDigest": True, "version": 6}, "deployed")
+        self.assertEqual((p.words, p.shape.v6, sv.param_digest(p)), (31030, True, sv.param_digest(sv.V6)))
+
+    def test_honest_full_and_small(self):
+        for name in ("stark-v6.json", "stark-v6-small.json"):
+            with self.subTest(name):
+                statement, pub, words = self.full if name == "stark-v6.json" else load_v6(name)
+                sv.check_binding(statement, pub, SCOPE)
+                self.assertEqual(len(set(sv.verify_stark(pub, words, sv.V6))), 120)
+
+    def test_wrong_member_rejected(self):
+        statement, pub, words = load_v6("stark-v6-wrong-member.json")
+        sv.check_binding(statement, pub, SCOPE)  # honest nets and roots: only the STARK can refuse it
+        with self.assertRaises(sv.Reject) as cm:
+            sv.verify_stark(pub, words, sv.V6)
+        self.assertIn("out-of-domain", str(cm.exception))
+
+    def test_tampered_word(self):
+        _, pub, words = self.full
+        for i in (sv.V6.ood + 50, sv.V6.q0 + 10, sv.V6.nonce):
+            with self.subTest(i):
+                bad = list(words)
+                bad[i] ^= 1
+                with self.assertRaises(sv.Reject):
+                    sv.verify_stark(pub, bad, sv.V6)
+
+    def test_tampered_public_inputs(self):
+        _, pub, words = self.full
+        swapped = list(pub["roots"])
+        swapped[0:2], swapped[2:4] = swapped[2:4], swapped[0:2]
+        for what, p in {
+            "root": dict(pub, roots=[(pub["roots"][0] + 1) % sv.P] + pub["roots"][1:]),
+            "last root": dict(pub, roots=pub["roots"][:15] + [(pub["roots"][15] + 1) % sv.P]),
+            "swapped roots": dict(pub, roots=swapped),
+            "C1": dict(pub, commitment1=(pub["commitment1"] + 1) % sv.P),
+            "C0": dict(pub, commitment=(pub["commitment"] + 1) % sv.P),
+            "root ≥ p": dict(pub, roots=[pub["roots"][0] + sv.P] + pub["roots"][1:]),
+            "domain": dict(pub, domain=sv.VECTOR_DOMAIN_V5),
+        }.items():
+            with self.subTest(what), self.assertRaises(sv.Reject):
+                sv.verify_stark(p, words, sv.V6)
