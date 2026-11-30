@@ -331,8 +331,13 @@ function VerifyYourself({ strip }: { strip: StarkStrip }) {
   return (
     <section className="lp-sec" aria-labelledby="lp-verify" id="verify">
       <header className="lp-sec-head">
-        <p className="lp-eyebrow">Verify it yourself</p>
+        <p className="lp-eyebrow">Start here: verify it yourself</p>
         <h2 id="lp-verify">No key, no wallet, no trust in us</h2>
+        <p className="lp-precise">
+          Live now: court {LIVE_COURT.name} <code title={LIVE_COURT.address}>{shortHash(LIVE_COURT.address, 4)}</code>
+          {LIVE_VERIFIER ? <> and {LIVE_VERIFIER.name} <code title={LIVE_VERIFIER.address}>{shortHash(LIVE_VERIFIER.address, 4)}</code></> : null}
+          {LIVE_COURT.firstEpoch !== undefined ? `, from epoch ${LIVE_COURT.firstEpoch}` : ""}. Older courts and verifiers are <a href="#/history">history</a>.
+        </p>
       </header>
       <div className="lp-verify">
         <article>
@@ -471,8 +476,8 @@ export function Landing() {
     <div className="lp">
       <Hero strip={strip} summary={summary} />
       <div className="lp-body">
-        <HowItWorks />
         <VerifyYourself strip={strip} />
+        <HowItWorks />
         <Attacks />
         <Explore />
       </div>
