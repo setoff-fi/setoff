@@ -142,7 +142,7 @@ const LIVE_SECURITY = (() => {
   return {
     classical: o?.classical ?? (v6 ? 128 : 125.5),
     quantum: o?.quantumHeuristic ?? (v6 ? 85 : 83.6),
-    href: v6 ? `${REPO}/blob/main/docs/SECURITY.md` : `${REPO}/blob/main/docs/SECURITY.md#nettingverifierv5-the-live-verifier-term-by-term`,
+    href: v6 ? `${REPO}/blob/main/docs/SECURITY.md#nettingverifierv6-the-live-verifier-term-by-term` : `${REPO}/blob/main/docs/SECURITY.md#nettingverifierv5-term-by-term`,
   };
 })();
 const LIVE_REFUSALS = V5_IS_LIVE ? V5_REFUSALS : [];
