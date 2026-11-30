@@ -17,9 +17,11 @@ import {
   VERIFIERS, proofCase, readProbeRefusals, readProvenEpochs, receiptSummary,
   type CaseStage, type ProbeRefusal, type ProvenEpoch, type VerifierInfo,
 } from "../stark-chain.ts";
-import { CHECKS, FLIPS, flipOneByte, whyOf, type CheckEvent, type CheckId, type FlipTarget, type Outcome, type ProofCase } from "../stark-verify.ts";
+import { CHECKS, checksFor, flipOneByte, flipsFor, whyOf, type CheckEvent, type CheckId, type FlipTarget, type Outcome, type ProofCase } from "../stark-verify.ts";
 import { confidentialOf, courtRefusals, type CourtRefusal } from "../stark-facts.ts";
-import { DEPLOYED_COURTS, DEPLOYED_VERIFIERS, LIVE_COURT, LIVE_VERIFIER, cosignFormOf } from "../deployment.ts";
+import {
+  DEBTORS_HIDDEN_FROM, DEBTORS_PUBLIC, DEPLOYED_COURTS, DEPLOYED_VERIFIERS, LIVE_COURT, LIVE_HIDES_DEBTORS, LIVE_VERIFIER, cosignFormOf, courtLabel, verifierByVersion,
+} from "../deployment.ts";
 import type { WorkerMessage } from "../stark-worker.ts";
 import { Check, ErrorNote, FreshnessBadge, Hash, Section, useStamp } from "../ui.tsx";
 import { readSummary, stampLine, type Summary } from "../summary.ts";
@@ -114,17 +116,37 @@ const LIVE_COURT_LABEL = `court ${LIVE_COURT.name}`;
 const inScope = (scope: Scope, court: string) => (scope === "live") === court.startsWith(LIVE_COURT_LABEL);
 
 /**
- * The live verifier's refusals on testnet, from evidence/stark-onchain.md and JUDGES.md (reverted or probed calls keep
- * no event to find them by; each receipt is read back from the chain).
+ * NettingVerifierV5's and court v10's refusals on testnet, from evidence/stark-onchain.md and JUDGES.md (reverted or
+ * probed calls keep no event to find them by; each receipt is read back from the chain). On the Proofs page while V5
+ * is the live verifier, on the History page once a later one is.
  */
-const LIVE_REFUSALS: Omit<Recorded, "receipt">[] = LIVE_VERIFIER
+const V5 = verifierByVersion(5);
+const V5_REFUSALS: Omit<Recorded, "receipt">[] = V5
   ? [
-      { epoch: 0, beside: -1, court: LIVE_VERIFIER.name, what: "a proof whose debtor signature was forged", error: "BadDebtorSignature", tx: "0x90b6ca90c713c0ba298966e4ce86ca12fc58bc8b1eb1c5685f11e21a1114b8d0" },
-      { epoch: 0, beside: -1, court: LIVE_VERIFIER.name, what: "the same proof without the debtors' signatures", error: "MissingDebtorSignature", tx: "0x880ce88c1e622373c2848a43ad9b3d47ef82e3bad67bea823b9af91f31b58a51" },
-      { epoch: 44, beside: -1, court: LIVE_VERIFIER.name, what: "member-f's key from before its rotation (MemberKeys, from epoch 44)", error: "BadDebtorSignature", tx: "0x3a55404f0ed636d1d8b505a8a842b2225abc32550220e7253f1e4a6429ad430b" },
-      { epoch: 44, beside: -1, court: LIVE_COURT_LABEL, what: "a co-signature under member-f's rotated-out key", error: "BadCosignature", tx: "0x424f853478f333afe7e32b39f0cb8738a6c3f2527dd2c0f96509f9a5b41632ef" },
+      { epoch: 0, beside: -1, court: V5.name, what: "a proof whose debtor signature was forged", error: "BadDebtorSignature", tx: "0x90b6ca90c713c0ba298966e4ce86ca12fc58bc8b1eb1c5685f11e21a1114b8d0" },
+      { epoch: 0, beside: -1, court: V5.name, what: "the same proof without the debtors' signatures", error: "MissingDebtorSignature", tx: "0x880ce88c1e622373c2848a43ad9b3d47ef82e3bad67bea823b9af91f31b58a51" },
+      { epoch: 44, beside: -1, court: V5.name, what: "member-f's key from before its rotation (MemberKeys, from epoch 44)", error: "BadDebtorSignature", tx: "0x3a55404f0ed636d1d8b505a8a842b2225abc32550220e7253f1e4a6429ad430b" },
+      { epoch: 44, beside: -1, court: V5.court ? courtLabel(V5.court) : LIVE_COURT_LABEL, what: "a co-signature under member-f's rotated-out key", error: "BadCosignature", tx: "0x424f853478f333afe7e32b39f0cb8738a6c3f2527dd2c0f96509f9a5b41632ef" },
     ]
   : [];
+const V5_IS_LIVE = LIVE_VERIFIER?.version === 5;
+
+/**
+ * The live verifier's overall security figures (deployments `security.overall`: every term, the binding of C included)
+ * and where SECURITY.md derives them. V5's: 125.5 / 83.6, set by its one-element C; V6's two-element C leaves
+ * Keccak-256's 128 / 85 as the minimum (docs/V6-DESIGN.md §2.4).
+ */
+const LIVE_SECURITY = (() => {
+  const o = LIVE_VERIFIER?.security?.overall;
+  const v6 = LIVE_HIDES_DEBTORS;
+  return {
+    classical: o?.classical ?? (v6 ? 128 : 125.5),
+    quantum: o?.quantumHeuristic ?? (v6 ? 85 : 83.6),
+    href: v6 ? `${REPO}/blob/main/docs/SECURITY.md` : `${REPO}/blob/main/docs/SECURITY.md#nettingverifierv5-the-live-verifier-term-by-term`,
+  };
+})();
+const LIVE_REFUSALS = V5_IS_LIVE ? V5_REFUSALS : [];
+const EARLIER_REFUSALS = V5_IS_LIVE ? [] : V5_REFUSALS;
 
 function useProofs(scope: Scope) {
   const [data, setData] = useState<Data>();
@@ -137,7 +159,7 @@ function useProofs(scope: Scope) {
       const epochs = await readProvenEpochs(source, scope === "live" ? LIVE_VERIFIERS : EARLIER_VERIFIERS);
       const probes = scope === "live" ? [] : await readProbeRefusals(source);
       const courts: Recorded[] = [];
-      const refusals = [...courtRefusals().filter((r) => inScope(scope, r.court)), ...(scope === "live" ? LIVE_REFUSALS : [])];
+      const refusals = [...courtRefusals().filter((r) => inScope(scope, r.court)), ...(scope === "live" ? LIVE_REFUSALS : EARLIER_REFUSALS)];
       for (const r of refusals) courts.push({ ...r, receipt: await receiptSummary(r.tx, source).catch(() => undefined) });
       return { epochs, probes, courts };
     };
@@ -264,7 +286,7 @@ function Verifier({ target, autoRun }: { target: Target; autoRun?: boolean }) {
   const seq = useRef(0);
   const zone = useRef<HTMLDivElement>(null);
   const v = verifierOf(target);
-  const steps = CHECKS.filter((c) => (v.version >= 2 || !c.v2only) && (v.version >= 5 || !c.v5only));
+  const steps = useMemo(() => checksFor(v.version), [v.version]);
   const expectRefusal = target.kind === "refusal";
   const reduced = typeof window !== "undefined" && window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
 
@@ -342,7 +364,7 @@ function Verifier({ target, autoRun }: { target: Target; autoRun?: boolean }) {
   const recording = useStamp();
   const atBlock = recording?.block ? ` (block ${recording.block.toLocaleString("en-US")})` : "";
   const rebuiltLabel = run?.rebuild?.from === "chain" ? "Rebuilt from the chain now" : `Rebuilt from the recording of the chain's transactions${atBlock}`;
-  const flips = FLIPS.filter((f) => (v.version >= 2 || !f.v2only) && (v.version >= 5 || !f.v5only));
+  const flips = flipsFor(v.version);
 
   let stamp: { cls: string; top: string; big: string; count: string } | undefined;
   if (out?.ok) stamp = { cls: "verified", top: `NettingVerifier${v.version >= 2 ? `V${v.version}` : ""} · Stark252`, big: "Verified", count: `${passed} / ${steps.length} checks` };
@@ -477,7 +499,7 @@ function Verifier({ target, autoRun }: { target: Target; autoRun?: boolean }) {
 // ---------------------------------------------------------------- the list
 
 function Members({ e }: { e: ProvenEpoch }) {
-  // cosign2 for NettingVerifierV2's four slots, cosign3 for V3 and V4's eight (deployments `starkParams.members`)
+  // cosign2 for NettingVerifierV2's four slots, cosign3 for V3 to V5's eight, cosign6 for V6 (deployments `starkParams.members`)
   const form = cosignFormOf(e.verifier.version);
   return (
     <ul className="pf-members">
@@ -520,9 +542,24 @@ function EpochRow({ e, refusals, onVerify, selected, outsider }: { e: ProvenEpoc
         <Members e={e} />
         <dl className="pf-facts">
           <div>
-            <dt>C</dt>
+            <dt>{e.commitment1 !== undefined ? "C0" : "C"}</dt>
             <dd><Hash value={`0x${e.commitment.toString(16).padStart(64, "0")}`} /></dd>
           </div>
+          {e.commitment1 !== undefined && (
+            <div>
+              <dt>C1</dt>
+              <dd><Hash value={`0x${e.commitment1.toString(16).padStart(64, "0")}`} /></dd>
+            </div>
+          )}
+          {e.verifier.version >= 6 && (
+            <div>
+              <dt>Debtors</dt>
+              <dd>
+                not revealed: each member co-signed its own salted debt-set root R<sub>m</sub>
+                {e.call.roots?.length ? ` (${e.call.roots.length / 2} roots in the calldata)` : ""}; the proof shows no obligation's debtor and no per-member count
+              </dd>
+            </div>
+          )}
           <div>
             <dt>Proven</dt>
             <dd>
@@ -699,22 +736,28 @@ export function Proofs({ scope = "live" }: { scope?: Scope }) {
           <p className="lede">
             For each epoch the live court settles, confidential ones included, the operator proves with a STARK that the
             published payment plan is exactly the netting of the epoch's obligations, without revealing their amounts, creditors or
-            memos (since epoch 43 each obligation's debtor and its hiding leaf L are public inputs, so the chain can check the
-            debtor's signature).{" "}
+            memos{LIVE_HIDES_DEBTORS ? (
+              <>
+                {" "}or debtors: from epoch {DEBTORS_HIDDEN_FROM} no obligation's debtor is a public input and no per-member count
+                is revealed{DEBTORS_PUBLIC.from !== undefined && DEBTORS_PUBLIC.until !== undefined ? ` (epochs ${DEBTORS_PUBLIC.from}–${DEBTORS_PUBLIC.until} published each debtor and its leaf L)` : ""}.{" "}
+              </>
+            ) : (
+              <> (since epoch {DEBTORS_PUBLIC.from ?? 43} each obligation's debtor and its hiding leaf L are public inputs, so the chain can check the debtor's signature).{" "}</>
+            )}
             {LIVE_VERIFIER?.name ?? "The NettingVerifier"} verifies it in Solidity on QoreChain's EVM lane, with Keccak-256
-            and ML-DSA-87 only, together with every member's co-signature over the commitment C and each obligation's
-            debtor signature over its leaf, under the key MemberKeys assigns for the epoch; court {LIVE_COURT.name} refuses to
-            lock a payment until it has. This page reads those proofs back from the chain and runs the same checks in your
-            browser.
+            and ML-DSA-87 only, together with every member's co-signature over the commitment C
+            {LIVE_HIDES_DEBTORS ? " and every member's salted debt-set root (one cosign6 per member, its root computed from its own obligations as debtor)" : " and each obligation's debtor signature over its leaf"},
+            under the key MemberKeys assigns for the epoch; court {LIVE_COURT.name} refuses to lock a payment until it has. This
+            page reads those proofs back from the chain and runs the same checks in your browser.
           </p>
           <p className="muted pf-limits">
-            So what the chain proves is: the netting of the obligations every member attested to, each signed by its debtor,
-            is correct. It does not show inclusion (that these are all of the epoch's obligations): each debtor posts its own, and
+            So what the chain proves is: the netting of the obligations every member attested to,{" "}
+            {LIVE_HIDES_DEBTORS ? "each in its debtor's co-signed debt set," : "each signed by its debtor,"} is correct. It does not show inclusion (that these are all of the epoch's obligations): each debtor posts its own, and
             members co-sign only a statement that includes every obligation they sent or received. Coverage ({coverage.when}):{" "}
             {new Set(coverage.proven).size} of {coverage.total} epochs proven ({notProvenLine(coverage.proven)}); the proofs of the earlier
-            verifiers are on the <a href="#/history">History</a> page. Security of {LIVE_VERIFIER?.name ?? "the live verifier"}: about 125.5 bits against a
-            classical computer, about 83.6 bits against a quantum computer (a heuristic, not a proven bound).{" "}
-            <a href={`${REPO}/blob/main/docs/SECURITY.md#nettingverifierv5-the-live-verifier-term-by-term`} target="_blank" rel="noreferrer">
+            verifiers are on the <a href="#/history">History</a> page. Security of {LIVE_VERIFIER?.name ?? "the live verifier"}: about {LIVE_SECURITY.classical} bits against a
+            classical computer, about {LIVE_SECURITY.quantum} bits against a quantum computer (a heuristic, not a proven bound).{" "}
+            <a href={LIVE_SECURITY.href} target="_blank" rel="noreferrer">
               Derivation
             </a>
             {" · "}
@@ -811,7 +854,10 @@ export function Proofs({ scope = "live" }: { scope?: Scope }) {
               {scope === "live" ? `Court ${LIVE_COURT.name}` : PROOF_COURTS} revert{scope === "live" ? "s" : ""} <code>lock</code> and <code>claim</code> with
               NettingNotProven(H(statement)) until the verifier has proven that statement; the same lock goes through after the
               proof (see each epoch above).{" "}
-              {scope === "live" && `${LIVE_VERIFIER?.name ?? "The verifier"} refuses a forged or missing debtor signature, and a key MemberKeys no longer assigns. `}
+              {scope === "live" && (LIVE_HIDES_DEBTORS
+                ? `${LIVE_VERIFIER?.name ?? "The verifier"} refuses a missing or forged cosign6 (a debt-set root changed after co-signing included), and a key MemberKeys no longer assigns. `
+                : `${LIVE_VERIFIER?.name ?? "The verifier"} refuses a forged or missing debtor signature, and a key MemberKeys no longer assigns. `)}
+              {scope === "history" && EARLIER_REFUSALS.length > 0 && `${V5?.name ?? "NettingVerifierV5"} refused a forged or missing debtor signature, and a key MemberKeys no longer assigned. `}
               Their receipts are read back from the chain. A reverted receipt carries no revert data, so the error shown for a
               refused lock is what an <code>eth_call</code> replay of the same call at the block before returns
               (<code>npm run proof:check</code> replays each;{" "}

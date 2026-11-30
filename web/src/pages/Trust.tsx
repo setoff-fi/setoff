@@ -1,6 +1,7 @@
 import { REPO, evidenceUrl } from "../config.ts";
 import { Section, TxLink } from "../ui.tsx";
 import numbers from "../../../docs/numbers.json";
+import { LIVE_HIDES_DEBTORS } from "../deployment.ts";
 
 /** The first epoch whose proven obligations were all posted by their own debtors (docs:numbers, from the chain). */
 const POSTED_SINCE = (numbers.chain as { posting?: { since?: number } }).posting?.since;
@@ -17,7 +18,7 @@ const THREATS: { who: string; tries: string; stopped: string }[] = [
     who: "Anyone reading the chain",
     tries: "Learn who dealt with whom, and for how much",
     stopped: POSTED_SINCE !== undefined
-      ? `Obligations are sealed with ML-KEM-1024 to the epoch's members. Since epoch ${POSTED_SINCE} each debtor posts its own, so a post shows only that its poster owes in the epoch (as the netting proof's public inputs do), never to whom or how much.`
+      ? `Obligations are sealed with ML-KEM-1024 to the epoch's members. Since epoch ${POSTED_SINCE} each debtor posts its own, so a post shows only that its poster owes in the epoch (${LIVE_HIDES_DEBTORS ? "the live netting proof's public inputs name no debtor" : "as the netting proof's public inputs do"}), never to whom or how much.`
       : "Obligations are sealed with ML-KEM-1024 to the epoch's members and relayed by the operator, so the poster is always the same account.",
   },
   {

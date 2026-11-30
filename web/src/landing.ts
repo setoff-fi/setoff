@@ -12,6 +12,8 @@ export const VERIFIERS: (DeployedVerifier & { address: Hex; fromBlock: bigint; c
 }));
 
 export const nettingProven = parseAbiItem("event NettingProven(bytes32 indexed statementHash, uint64 indexed epoch, uint256 commitment, uint32 count, address submitter)");
+/** NettingVerifierV6's: C has two elements. */
+export const nettingProvenV6 = parseAbiItem("event NettingProven(bytes32 indexed statementHash, uint64 indexed epoch, uint256 commitment, uint256 commitment1, uint32 count, address submitter)");
 
 /** Statements proven only to show the verifier refusing or accepting a drill use epochs from here up; not settled epochs. */
 export const DRILL_EPOCH = 1_000_000;
@@ -161,7 +163,9 @@ export async function readStarkStrip(source: Source = "auto", onLatest?: (s: Sta
     };
   };
   for (const [i, v] of order.entries()) {
-    const raw = await eventsSince(v.fromBlock, (fromBlock, toBlock) => client.getLogs({ address: v.address, event: nettingProven, fromBlock, toBlock }), source);
+    const raw = await eventsSince(v.fromBlock, (fromBlock, toBlock) => (v.version >= 6
+      ? client.getLogs({ address: v.address, event: nettingProvenV6, fromBlock, toBlock })
+      : client.getLogs({ address: v.address, event: nettingProven, fromBlock, toBlock })), source);
     for (const l of raw) logs.push({ verifier: v.version, log: l as unknown as ProvenLog });
     if (i === 0 && onLatest && logs.length) onLatest({ ...(await strip()), partial: true });
   }

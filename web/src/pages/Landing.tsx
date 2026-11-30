@@ -6,7 +6,7 @@ import { dataSource, recordedFirst, recordingTime } from "../net.ts";
 import { readSummary, stampLine, summaryStrip, type Summary } from "../summary.ts";
 import { HeroSequence, useHeroPhase } from "../HeroSequence.tsx";
 import { VERIFIERS, epochRanges, gasLabel, provenHead, readStarkStrip, recordedStrip, unproven, withCounted, type StarkStrip } from "../landing.ts";
-import { LIVE_COURT, LIVE_VERIFIER, verifierFacts, type DeployedVerifier } from "../deployment.ts";
+import { LIVE_COURT, LIVE_HIDES_DEBTORS, LIVE_VERIFIER, debtorsPublicPhrase, verifierByVersion, verifierFacts, type DeployedVerifier } from "../deployment.ts";
 import { proofRecords } from "../stark-facts.ts";
 import { relative, shortHash } from "../format.ts";
 import { TourButton } from "../Tour.tsx";
@@ -120,7 +120,7 @@ function Copy({ text, label = "Copy" }: { text: string; label?: string }) {
 }
 
 const captions = (v: DeployedVerifier) => [
-  { k: "Sealed", t: "Obligations travel under ML-KEM-1024 + X25519: amounts, creditors and memos are ciphertext on chain. Public: each epoch's members, the net plan, and since epoch 43 each obligation's debtor." },
+  { k: "Sealed", t: `Obligations travel under ML-KEM-1024 + X25519: amounts, creditors and memos are ciphertext on chain. Public: each epoch's members, the net plan, and ${debtorsPublicPhrase()}.` },
   {
     k: "Proven",
     t: `A hash-based STARK proves the netting in (honest-verifier) zero knowledge: Keccak-256 FRI, ${v.queries}${v.distinctQueries ? " distinct" : ""} queries${v.saltedLeaves ? ", salted leaves" : ""}, no trusted setup.`,
@@ -146,14 +146,15 @@ function Hero({ strip, summary }: { strip: StarkStrip; summary?: Summary }) {
           <p className="lp-kicker">The confidential STARK rollup on QoreChain</p>
           <p className="lp-precise">
             A confidential clearing rollup on QoreChain's qledger-v1 whose netting is proven by an honest-verifier
-            zero-knowledge STARK (it hides amounts and creditors; debtors and nets are public) verified on chain.
+            zero-knowledge STARK ({LIVE_HIDES_DEBTORS ? "it hides amounts, creditors and debtors; nets are public" : "it hides amounts and creditors; debtors and nets are public"}) verified on chain.
           </p>
           <h1 id="lp-h">
             <span>No outsider sees the obligations.</span> <span className="lp-h-2">Anyone can verify the netting.</span>
           </h1>
           <p className="lp-precise lp-sees">
-            The chain sees the net payments and each obligation's debtor; not the amounts, creditors or memos. The
-            operator reads every obligation.
+            {LIVE_HIDES_DEBTORS
+              ? "The chain sees the net payments; not the amounts, creditors or memos, and the netting proof names no obligation's debtor. The operator reads every obligation."
+              : "The chain sees the net payments and each obligation's debtor; not the amounts, creditors or memos. The operator reads every obligation."}
           </p>
           <p className="lp-lede">
             {personaNames()} owe each other all day. They record every obligation sealed, co-sign
@@ -282,7 +283,7 @@ const STEPS = [
   },
   {
     icon: "prove", title: "Prove the netting",
-    body: `An honest-verifier zero-knowledge, hash-based STARK (Keccak-256 FRI over Stark252, no elliptic curve) proves the plan is the netting of the committed obligations, revealing each obligation's debtor but not its amount or creditor. ${LIVE_VERIFIER?.name ?? "The NettingVerifier"} verifies it on chain and checks each co-signature with pqcVerify.`,
+    body: `An honest-verifier zero-knowledge, hash-based STARK (Keccak-256 FRI over Stark252, no elliptic curve) proves the plan is the netting of the committed obligations, ${LIVE_HIDES_DEBTORS ? "revealing no obligation's debtor, amount or creditor (each member co-signs its own salted debt-set root)" : "revealing each obligation's debtor but not its amount or creditor"}. ${LIVE_VERIFIER?.name ?? "The NettingVerifier"} verifies it on chain and checks each co-signature with pqcVerify.`,
     link: { href: "#/proofs", label: "The STARK explorer" },
   },
   {
@@ -372,7 +373,7 @@ const ATTACKS = [
   },
   {
     verdict: "Refused on chain", title: "A forged debtor signature",
-    body: `Epoch 43's proof with one obligation's leaf signed by another member's key, submitted as the debtor's. The STARK and every co-signature were valid; ${LIVE_VERIFIER?.name ?? "the live verifier"} refused it.`,
+    body: `Epoch 43's proof with one obligation's leaf signed by another member's key, submitted as the debtor's. The STARK and every co-signature were valid; ${verifierByVersion(5)?.name ?? "NettingVerifierV5"} refused it.`,
     figure: "Refused", figureNote: "BadDebtorSignature(member-a, leaf 0), recorded by RevertProbe (status 1)",
     tx: "0x90b6ca90c713c0ba298966e4ce86ca12fc58bc8b1eb1c5685f11e21a1114b8d0", evidence: "stark-onchain.md",
   },

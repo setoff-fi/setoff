@@ -1,5 +1,6 @@
 // The judge tour: four steps on the four pages after Home, covering the fest's six requirements and the netting STARK,
 // each with the element that proves it live.
+import { LIVE_HIDES_DEBTORS } from "./deployment.ts";
 
 export interface TourStep {
   /** The step's name in the panel. */
@@ -30,7 +31,7 @@ export const TOUR: TourStep[] = [
     requirement: "Netting STARK",
     covers: ["Netting STARK"],
     title: "The latest proof, re-verified in your browser",
-    body: "The live verifier checked this epoch's STARK on QoreChain's EVM, with the operator's, every member's and every debtor's ML-DSA-87 signature. The page rebuilds the same proof from its staging calldata and runs every check again here.",
+    body: `The live verifier checked this epoch's STARK on QoreChain's EVM, with ${LIVE_HIDES_DEBTORS ? "the operator's and every member's ML-DSA-87 signature (each member's over its own debt set)" : "the operator's, every member's and every debtor's ML-DSA-87 signature"}. The page rebuilds the same proof from its staging calldata and runs every check again here.`,
     action: "Watch the checks pass, then flip one byte: the step that catches it turns red.",
     route: "/proofs",
     target: "#verifier",

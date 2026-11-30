@@ -3,7 +3,7 @@
 // The same table as JUDGES.md.
 import { useState } from "react";
 import { REPO, TESTNET_EVM_RPC, evidenceUrl, explorerTx, isEvmHash } from "../config.ts";
-import { LIVE_COURT, LIVE_VERIFIER } from "../deployment.ts";
+import { LIVE_COURT, LIVE_HIDES_DEBTORS, LIVE_VERIFIER, debtorsPublicPhrase } from "../deployment.ts";
 import { shortHash } from "../format.ts";
 import { Section } from "../ui.tsx";
 import { LatestProofCheck } from "./Proofs.tsx";
@@ -37,7 +37,7 @@ const verifier = LIVE_VERIFIER?.name ?? "the live NettingVerifier";
 export const ROWS: Row[] = [
   {
     req: "ML-KEM data protection",
-    what: "Every obligation travels under an epoch key sealed to each member's ML-KEM-1024 key (hybrid with X25519): amounts, creditors and memos are ciphertext on chain; the epoch's members, the net plan and, since epoch 43, each obligation's debtor are public.",
+    what: `Every obligation travels under an epoch key sealed to each member's ML-KEM-1024 key (hybrid with X25519): amounts, creditors and memos are ciphertext on chain; the epoch's members, the net plan and ${debtorsPublicPhrase()} are public.`,
     tx: { hash: "F4D1CEAF15C4CDBB62B4D54BBF4272947CF0ABD9B1672ACD17D9E1188AB514B9", label: "an epoch key envelope, sealed to every member" },
     judge: "5. ML-KEM data protection",
     live: { href: "#/inbox", label: "Two views of the inbox" },
@@ -80,7 +80,9 @@ export const ROWS: Row[] = [
   },
   {
     req: "Netting STARK",
-    what: `${verifier} checks the STARK that the payments are the netting of the obligations, and every operator, member and debtor ML-DSA-87 signature; court ${LIVE_COURT.name} locks nothing before.`,
+    what: LIVE_HIDES_DEBTORS
+      ? `${verifier} checks the STARK that the payments are the netting of the obligations, and the operator's and every member's ML-DSA-87 signature (each member's cosign6 covers its own salted debt-set root; no obligation's debtor is revealed); court ${LIVE_COURT.name} locks nothing before.`
+      : `${verifier} checks the STARK that the payments are the netting of the obligations, and every operator, member and debtor ML-DSA-87 signature; court ${LIVE_COURT.name} locks nothing before.`,
     tx: { hash: "0x0454c197ffa4d1dd0205c9dcffc674af1b2546f46dcba81ac19af5f0e0028f2d", label: "epoch 44, six members, 24 obligations" },
     judge: "Netting proven on chain, per verifier",
     live: { href: "#/proofs", label: "Re-verify it in your browser" },

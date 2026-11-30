@@ -8,6 +8,7 @@ import { Amount, ErrorNote, Loading, SealedStrip, Section, TxLink, Who } from ".
 import { TourButton } from "../Tour.tsx";
 import { VERIFIERS, recordedStrip } from "../landing.ts";
 import { confidentialOf, proofRecords } from "../stark-facts.ts";
+import { debtorsPublicPhrase } from "../deployment.ts";
 
 /** The newest committed proof record (evidence/stark/onchain-epoch-<n>.json) for the stamp. */
 const STAMP = (() => {
@@ -48,8 +49,7 @@ export function Overview() {
 
           <p className="lede">
             {personaNames()} post every obligation sealed with ML-KEM-1024, so the chain does not learn
-            the gross flows: who owes whom, how much and why (it does see each epoch's members, the net plan and, since epoch
-            43, each obligation's debtor). At the close, the members co-sign the netted plan with ML-DSA-87 and only the
+            the gross flows: who owes whom, how much and why (it does see each epoch's members, the net plan and {debtorsPublicPhrase()}). At the close, the members co-sign the netted plan with ML-DSA-87 and only the
             net transfers reach a fraud-proof qledger-v1 rollup. The netting itself is <strong>proven by a post-quantum STARK,
             verified on chain</strong> by a Solidity contract on QoreChain: no elliptic curve, no trusted setup, and the obligations'
             amounts and creditors stay readable only with the epoch key, which the operator holds and seals to the members

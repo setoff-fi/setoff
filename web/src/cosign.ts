@@ -15,7 +15,7 @@ export interface CosignVerdict {
 const bare = (h: string) => h.replace(/^0x/, "").toLowerCase();
 
 export function cosignVerdict(c: Cosign, epoch: bigint | number): CosignVerdict {
-  const form = c.form === "cosign2" || c.form === "cosign3" ? c.form : undefined;
+  const form = c.form === "cosign2" || c.form === "cosign3" || c.form === "cosign6" ? c.form : undefined;
   if (!c.valid) {
     return { ok: false, label: "Invalid signature", detail: "The ML-DSA-87 signature verifies for no court of the deployment under the member's registered key." };
   }

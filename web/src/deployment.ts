@@ -25,6 +25,11 @@ const HISTORY_BLOCKS: Record<string, number> = {
 /** NettingVerifier v1's STARK parameters (its entry predates `starkParams`; core's PARAMS_V1). */
 const V1_PARAMS = { queries: 36, grindingBits: 22, members: 4, slots: 16 };
 
+export type CosignForm = "cosign2" | "cosign3" | "cosign6";
+
+/** NettingVerifierV6 and later: the STARK has no per-slot debtor input (docs/V6-DESIGN.md). */
+export const hidesDebtorsOf = (version: number): boolean => version >= 6;
+
 export interface DeployedVerifier {
   version: number;
   /** "NettingVerifier" for v1, "NettingVerifierV<n>" after. */
@@ -43,9 +48,15 @@ export interface DeployedVerifier {
   distinctQueries: boolean;
   /** The chain id and the verifier's address are in the Fiat-Shamir seed: a proof is for this deployment only. */
   deploymentInSeed: boolean;
-  /** The members' co-signature form the verifier checks: none (v1), cosign2 (four slots), cosign3 (eight slots). */
-  cosign?: "cosign2" | "cosign3";
-  security?: { proven?: number; qromProven?: number; capped?: { proven?: number; qromProven?: number } };
+  /** The members' co-signature form the verifier checks: none (v1), cosign2 (four slots), cosign3 (eight slots), cosign6 (v6). */
+  cosign?: CosignForm;
+  /** v6 and later: no obligation slot's debtor is a public input; each member co-signs its salted debt-set root instead. */
+  hidesDebtors: boolean;
+  security?: {
+    proven?: number; qromProven?: number; capped?: { proven?: number; qromProven?: number };
+    /** The verifier's figures with every term (the binding of C included): classical, and the quantum heuristic. */
+    overall?: { classical?: number; quantumHeuristic?: number };
+  };
   note?: string;
 }
 
@@ -87,7 +98,8 @@ export const DEPLOYED_VERIFIERS: DeployedVerifier[] = verifierKeys
       saltedLeaves: p.saltedLeaves === true,
       distinctQueries: p.distinctQueries === true,
       deploymentInSeed: p.deploymentInSeed === true,
-      cosign: version === 1 ? undefined : members > 4 ? "cosign3" : "cosign2",
+      cosign: version === 1 ? undefined : version >= 6 ? "cosign6" : members > 4 ? "cosign3" : "cosign2",
+      hidesDebtors: hidesDebtorsOf(version),
       security: v.security as DeployedVerifier["security"],
       note: typeof v.note === "string" ? v.note : undefined,
     };
@@ -155,13 +167,46 @@ export const NETTING_GATE: { address: string; court?: string } | undefined = D.n
   ? { address: lc(String((D.nettingGate as Raw).address)), court: typeof (D.nettingGate as Raw).court === "string" ? lc((D.nettingGate as Raw).court as string) : undefined }
   : undefined;
 
-/** The co-signature form a verifier checks, by its version: none for v1, cosign2 for four slots, cosign3 for eight. */
-export const cosignFormOf = (version: number): "cosign2" | "cosign3" | undefined => verifierByVersion(version)?.cosign ?? (version >= 3 ? "cosign3" : version === 2 ? "cosign2" : undefined);
+/** The co-signature form a verifier checks, by its version: none for v1, cosign2 for four slots, cosign3 for eight, cosign6 for v6. */
+export const cosignFormOf = (version: number): CosignForm | undefined =>
+  verifierByVersion(version)?.cosign ?? (version >= 6 ? "cosign6" : version >= 3 ? "cosign3" : version === 2 ? "cosign2" : undefined);
+
+/** The first epoch settled by a court that reads a verifier of `version` or later (its `firstEpoch`), if one is deployed. */
+function firstEpochFromVersion(version: number): number | undefined {
+  const epochs = DEPLOYED_COURTS.filter((c) => c.firstEpoch !== undefined && c.nettingVerifier && (verifierByAddress(c.nettingVerifier)?.version ?? 0) >= version).map((c) => c.firstEpoch!);
+  return epochs.length ? Math.min(...epochs) : undefined;
+}
+
+/**
+ * Which epochs' netting proofs name each obligation's debtor: from the first court reading NettingVerifierV5 (its STARK
+ * exposes every slot's debtor, so the chain checks each debtor's signature) to the epoch before the first court reading
+ * NettingVerifierV6 or later (no per-slot debtor; each member co-signs its own salted debt-set root).
+ */
+export const DEBTORS_PUBLIC: { from?: number; until?: number } = (() => {
+  const from = firstEpochFromVersion(5), hiddenFrom = firstEpochFromVersion(6);
+  return { from, ...(hiddenFrom !== undefined ? { until: hiddenFrom - 1 } : {}) };
+})();
+/** The first epoch whose proof hides the debtors (a court reading NettingVerifierV6 or later), once one is deployed. */
+export const DEBTORS_HIDDEN_FROM: number | undefined = firstEpochFromVersion(6);
+/** The live verifier hides the debtors (v6 and later). */
+export const LIVE_HIDES_DEBTORS = LIVE_VERIFIER?.hidesDebtors ?? false;
+
+/**
+ * "each obligation's debtor since epoch 43", or, once a v6 court is deployed, "each obligation's debtor in epochs 43–57 (from
+ * epoch 58 the netting proofs reveal none)": what the netting proofs publish about debtors, for the pages' "public" lists.
+ */
+export function debtorsPublicPhrase(): string {
+  const { from, until } = DEBTORS_PUBLIC;
+  if (from === undefined) return "no obligation's debtor";
+  if (until === undefined) return `each obligation's debtor since epoch ${from}`;
+  return `each obligation's debtor in epochs ${from}–${until} (from epoch ${until + 1} the netting proofs reveal none)`;
+}
 
 /** "120 distinct queries, 26-bit grinding, salted leaves, bound to the chain id and verifier address": what a verifier checks. */
 export function verifierFacts(v: DeployedVerifier): string[] {
   const out = [`${v.queries}${v.distinctQueries ? " distinct" : ""} queries`, `${v.grindingBits}-bit grinding`, `${v.members} member slots`, `${v.slots} obligations`];
   if (v.saltedLeaves) out.push("salted leaves");
   if (v.deploymentInSeed) out.push("bound to its address and chain id");
+  if (v.hidesDebtors) out.push("debtors not revealed");
   return out;
 }

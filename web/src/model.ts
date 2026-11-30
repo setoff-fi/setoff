@@ -12,6 +12,7 @@ const KIND_NAMES: Record<number, EntryKind> = {
   [KIND.open]: "opening", [KIND.epochKey]: "epoch key", [KIND.sealed]: "sealed obligation", [KIND.statement]: "statement",
   [KIND.cosign]: "co-signature", [KIND.paid]: "payment attestation", [KIND.alert]: "alert",
   [KIND.proof]: "proof commitment", [KIND.cosign2]: "co-signature", [KIND.netproof]: "netting commitment",
+  [KIND.cosign3]: "co-signature", [KIND.cosign6]: "co-signature",
 };
 
 export function entryKind(e: Pick<ChainEntry, "poster" | "payload">): EntryKind {

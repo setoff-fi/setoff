@@ -44,7 +44,7 @@ export function courtSummary(c: DeployedCourt, next?: DeployedCourt): string {
   const v = c.nettingVerifier ? verifierByAddress(c.nettingVerifier) : undefined;
   if (v) {
     const sigs = v.cosign
-      ? ` together with the operator's and every member's ML-DSA-87 ${v.cosign} over the commitment and the ordered member list (${v.members} slots)`
+      ? ` together with the operator's and every member's ML-DSA-87 ${v.cosign} over the commitment and the ordered member list (${v.members} slots)${v.hidesDebtors ? ", each member's covering its own salted debt-set root" : ""}`
       : "";
     const tw = c.quorum && c.watchtowers ? `; ${c.watchtowers.length} watchtowers with a quorum of ${c.quorum}` : "";
     return `${epochs ?? "Settles epochs"}: lock and claim are refused (NettingNotProven) unless ${v.name} (${verifierFacts(v).join(", ")}) verified the epoch's netting STARK on chain${sigs}${tw}.`;
