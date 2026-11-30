@@ -8,8 +8,32 @@ bug.
    Confidentiality is against the public and against non-members, not against the operator.
 2. **Nets are public.** The payment plan and the settlement transfers are on chain (post-trade transparency). Gross
    flows, counterparties and memos are not.
-3. **The netting, and since epoch 43 each obligation's debtor signature, are verified on chain; inclusion is not.**
-   Live (court v10, `NettingVerifierV5` `0x9bf73f42…d1b9`, from epoch 43): a statement is netting proven only with an
+3. **The netting, and since epoch 43 the debtors' approval, are verified on chain; inclusion is not.**
+   Live (court v11, `NettingVerifierV6` `0x1b0d35e5…e560`, from epoch 55; [docs/V6-DESIGN.md](docs/V6-DESIGN.md)): a
+   statement is netting proven only with an honest-verifier zero-knowledge STARK (V5's transcript: 120 distinct queries,
+   26 bits, salted leaves, the deployment in the seed) that the plan is the netting of the 64 slots committed by `C` (two
+   field elements) **and** that each member slot's obligations as debtor are exactly the ones absorbed into its public
+   debt-set root `R_m`; **every** listed member's ML-DSA-87 cosign6 over `C` and all eight roots (one signature per
+   member, `pqcVerify` under `MemberKeys`), each member having computed its own root from its own outbox (the
+   obligations it signed); and the operator's statement signature. Court v11 (ClearingCourtV10's bytecode) refuses
+   `lock` and `claim` otherwise. Epoch 55's `proveStaged`: `0xf8ddb876…9836` (25.3M gas, real `pqcVerify`).
+   - **What V6 no longer reveals:** no obligation slot's debtor and no per-member count is in the proof, its calldata
+     or its events (no `LeafAttested`, no per-slot input). **What still leaks:** each sealed post's poster, since
+     debtors post their own obligations (§5): the inbox still shows which members owe in an epoch and how many
+     obligations each posted (not to whom, not how much); hiding that needs posts that do not name their debtor. Also
+     public, as before: members, nets, total count, the plan, `C` and the roots (pseudorandom), who co-signed.
+   - **What V6 gives up against V5:** the debtor's approval is one signature per member at epoch close (its cosign6
+     over its own root), not a creation-time signature per obligation checked on chain (each obligation's own v2
+     signature still exists and every member's replay checks it). The roots bind obligation values (amount, debtor,
+     creditor), not identities: members compare their outbox with the inbox by the signed bytes (so by `(debtor, seq)`)
+     before signing; the roots protect debtors only, a creditor still relies on checking `C` against the inbox; the
+     roots of unused slots are prover-chosen. The V6 AIR was reviewed internally on 30 Nov (no critical or high
+     finding), not externally.
+   - **Refusals on chain (V6),** reasons in RevertProbe's `CallRefused` events: court v11's lock of epoch 55 before the
+     proof (`0x269e83d4…02d5`, `NettingNotProven`); epoch 55's staged proof with two members' debt-set roots swapped and
+     every member co-signing the swapped set (`0x0f8bdf72…ba9c`, `InvalidProof`: the STARK refuses a slot moved to
+     another member's set).
+   Court v10, `NettingVerifierV5` `0x9bf73f42…d1b9`, epochs 43–54: a statement was netting proven only with an
    honest-verifier zero-knowledge STARK (120 distinct queries, 26 bits, salted Merkle leaves, the verifier's chain id
    and address in the seed) that the plan is the netting of the obligations committed by `C` and that each obligation
    slot has the public leaf `L` and debtor it claims; **every active slot's debtor ML-DSA-87 signature over its `L`**
@@ -18,9 +42,8 @@ bug.
    the one `MemberKeys` assigns the account for the epoch (§16). Court v10 refuses `lock` and `claim` otherwise. So the
    chain shows that the netting of the obligations, each signed by its debtor and attested by every member, is correct.
    Epochs 37–42 (court v9, `NettingVerifierV4`) had the same checks without the debtors' signatures.
-   - **What V5 reveals beyond V4:** each obligation slot's debtor (so how many obligations each member owes in the
-     epoch; not to whom, not how much) and its leaf, which is hiding without the epoch key.
-     A V6 that hides debtors and raises the figures to 128/85 is designed and tested on the `v6-prototype` branch ([docs/V6-DESIGN.md there](https://github.com/setoff-fi/setoff/blob/v6-prototype/docs/V6-DESIGN.md)); not deployed.
+   - **What V5 revealed beyond V4 (epochs 43–54):** each obligation slot's debtor (so how many obligations each member
+     owed in the epoch; not to whom, not how much) and its leaf, which is hiding without the epoch key.
    - **Which epochs** (`NettingProven` events; `npm run judge` lists them): from epoch 29, every epoch except **30**
      (two of its three co-signatures are the pre-v2 form, which V2 refuses), **32** (no statement) and **38** (its
      cosign3 name court v8, which V4 refuses); no proof was sent for those, and their payments cannot be locked or
@@ -44,11 +67,12 @@ bug.
      operator opens no larger epoch and members refuse to co-sign past it); on chain so far, at most <!-- n:members.max -->6<!-- /n --> trading
      members (epochs <!-- n:members.maxEpochs -->43–44, 51–54<!-- /n -->), and 36 obligations in demo epoch 40 (`0xd07ad708…5c60`). For at most 16 obligations the commitment is v2's, so the
      RISC Zero guest's `C` still composes; the member list is bound by every member's cosign3, not inside `C`.
-   - **Security:** ≈ 125 bits classically: min(FRI ≈ 205, Keccak-256 128, the birthday bound on the one-field-element
-     Poseidon commitment `C`, 2^(251/2) = 2^125.5); ≈ 83.6 bits against a quantum adversary as a heuristic, not a
-     derived QROM bound: min(FRI halved ≈ 102.5, Keccak-256 under BHT ≈ 85, the binding of `C` under BHT ≈ 83.6).
-     The derivation, for every version, is in [`docs/SECURITY.md`](docs/SECURITY.md). The verifier is our code,
-     reviewed internally ([audit](evidence/stark-audit.md)), not externally audited.
+   - **Security (V6, live):** 128 bits classically: min(FRI ≈ 205, Keccak-256 128, the two-element Poseidon `C` and
+     roots ≈ 128, the permutation's design level: a tie, not a margin); 85 bits against a quantum adversary as a
+     heuristic, not a derived QROM bound: min(FRI halved ≈ 102.5, Keccak-256 under BHT ≈ 85). V5's epochs (43–54): ≈ 125
+     and ≈ 83.6, set by the one-element `C`. The derivation, for every version, is in
+     [`docs/SECURITY.md`](docs/SECURITY.md). The verifier is our code, reviewed internally
+     ([audit](evidence/stark-audit.md); the V6 AIR on 30 Nov), not externally audited.
    - **Not shown on chain:** that the proven obligations are all of the epoch's. Since epoch
      <!-- n:posting.since -->52<!-- /n --> each debtor posts its own from its own account, and `npm run judge` checks with no key that
      every proven slot's debtor posted a sealed obligation of that epoch before the statement; which post holds which
@@ -69,7 +93,7 @@ bug.
      reproducible Docker build (`prover/reproduce-image-id.sh`), which no deployed verifier pins; epoch 19's names
      `f11b9e32…`, the earlier local build that every deployed verifier pins (`prover/ONCHAIN_IMAGE_ID`).
    - **Liveness and keys.** One member (or, in V5, one debtor) withholding its signature blocks that epoch's
-     enforcement in its court. Court v10 and V5 accept a key rotated through MemberKeys from its effective epoch (§16);
+     enforcement in its court. Courts v10 and v11 (V5, V6) accept a key rotated through MemberKeys from its effective epoch (§16);
      courts v4 to v9 and verifiers V1 to V4 refuse a rotated key (`KeyChanged`). Equivocation slashing does not depend
      on the proof. Court v10 locks a payment whatever the debtor's margin (a claim pays at most what is there, §6).
 4. **The court trusts a quorum of watchtowers for payment attestations.** An EVM contract cannot read the rollup's
@@ -138,8 +162,9 @@ bug.
     accepted after `unlockAt` while the claim is open, but anyone may `execute` it first; the watchtowers do not yet
     watch for claims and disprove on their own: the disproof was sent by our drill script
     ([evidence](evidence/court-v10.md)).
-16. **Key rotation is enforced by court v10 and NettingVerifierV5 only.** Both judge every signature by
-    `MemberKeys.keyHashFor(court v10, account, epoch, provenAt)` (verifyAt for V5's checks): member-f rotated its key on
+16. **Key rotation is enforced by courts v10 and v11 and NettingVerifiers V5 and V6 only.** They judge every signature by
+    `MemberKeys.keyHashFor(court, account, epoch, provenAt)` (verifyAt for the verifiers' checks; each court is its own
+    scope, and court v11 enrolled every key on first use, after member-f's rotation): member-f rotated its key on
     QoreChain and in MemberKeys from epoch 44, epoch 44 was proven with its new key, and its old key was refused by both
     ([`evidence/key-rotation.md`](evidence/key-rotation.md)). A key the registry no longer returns, needed for an
     earlier epoch's signatures, must be stored with `DebtorSignatures.rememberKey` (done for member-f's), else the court
@@ -149,10 +174,10 @@ bug.
     `SETOFF/v1/rotate | court | account | oldKeyHash | newKeyHash | effectiveEpoch` (`pqcVerify`) and the new key must be
     the account's registry key with possession proven (`pqcKeyStatus`); shown on chain with a throwaway account
     ([`evidence/key-rotation.md`](evidence/key-rotation.md)). What remains: (a) courts v4 to v9 are immutable and keep
-    their own pins, so a member that rotates cannot act in them (court v10 reads MemberKeys; `npm run judge` checks that
+    their own pins, so a member that rotates cannot act in them (courts v10 and v11 read MemberKeys; `npm run judge` checks that
     the live court's and its verifier's code hold MemberKeys' address); (b) a LOST old key cannot be re-pinned (no recovery path: the
     account moves to a new court); (c) the epoch floor is only as fresh as the last `noteEpoch` call (anyone may make
-    it; NettingVerifierV5 calls it for every epoch it proves), though a statement proven before a rotation keeps the old key regardless; (d) at most
+    it; NettingVerifiers V5 and V6 call it for every epoch they prove), though a statement proven before a rotation keeps the old key regardless; (d) at most
     32 rotations per (court, account).
 17. **Demo epochs are readable by anyone, on purpose.** What makes an epoch a demo epoch is its opening: a **demo**
     epoch seals its epoch key to the observer as well as to the members and watchtowers, and the observer's seal seed
