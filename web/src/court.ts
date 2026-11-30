@@ -207,6 +207,10 @@ export async function readCourt(info: CourtInfo = COURTS[0], nowSec = Math.floor
     const earlier = await Promise.all(MEMBERS.filter((m) => !LIVE_MEMBERS.includes(m)).map((m) => readMember(m).catch(() => undefined)));
     members = [...own.filter((r): r is MemberMargin => !!r && holds(r)), ...earlier.filter((r): r is MemberMargin => !!r && holds(r))];
     if (members.length === 0 && own.every((r) => !r)) throw new Error("no member's margin could be read");
+  } else if (info.n >= 10) {
+    // A retired court the scenario's members traded in (court v10, epochs 43–54): their margins, as for the live court.
+    const all = await Promise.all([...new Set([...LIVE_MEMBERS, ...MEMBERS])].map((m) => readMember(m).catch(() => undefined)));
+    members = all.filter((r): r is MemberMargin => !!r && holds(r));
   } else {
     members = await Promise.all(MEMBERS.map(readMember));
   }
