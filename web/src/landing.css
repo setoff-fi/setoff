@@ -134,7 +134,7 @@ main.main-landing { max-width: none; padding: 0; }
 .lp-verify p code { font-family: var(--mono); font-size: 0.82rem; }
 .lp-code { position: relative; background: var(--paper); color: var(--ink); border: 1px solid var(--ink); border-radius: 2px; min-width: 0; }
 .lp-code-bar { display: flex; justify-content: space-between; align-items: center; padding: 6px 8px 6px 14px; border-bottom: 1px solid var(--rule); font-family: var(--mono); font-size: 0.68rem; letter-spacing: 0.1em; text-transform: uppercase; color: var(--mute); }
-.lp-code pre { margin: 0; padding: 12px 14px 14px; overflow-x: auto; font-family: var(--mono); font-size: 0.78rem; line-height: 1.65; }
+.lp-code pre { margin: 0; padding: 12px 14px 14px; white-space: pre-wrap; overflow-wrap: anywhere; font-family: var(--mono); font-size: 0.78rem; line-height: 1.65; }
 .lp-code .c { color: var(--mute); }
 .lp-code .lp-copy { color: var(--ink); border-color: var(--rule); font-size: 0.7rem; padding: 2px 8px; background: var(--sheet); }
 .lp-code .lp-copy:hover { color: var(--seal); border-color: var(--seal); background: var(--sheet); }
@@ -179,8 +179,6 @@ main.main-landing { max-width: none; padding: 0; }
   .lp-dest { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 @media (max-width: 620px) {
-  /* Shell commands wrap instead of scrolling sideways. */
-  .lp-code pre { overflow-x: visible; white-space: pre-wrap; overflow-wrap: anywhere; }
   .lp-hero-grid { padding: 32px 20px 28px; }
   .lp-mark { height: 62px; }
   .lp-brand { gap: 12px; }
