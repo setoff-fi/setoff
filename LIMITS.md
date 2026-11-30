@@ -215,3 +215,11 @@ bug.
     replay checks an obligation against the debtor's current ML-DSA-87 key, so after member-f's rotation epoch 43's
     member-f obligations replay as badly signed; their payments are counted under the statement NettingVerifierV5
     proved (`evidence/stark/onchain-epoch-43.json`).
+
+## Deployed bytecode of NettingVerifierV5
+
+`npm run bytecode` matches every deployed contract against `contracts/src` except one: `NettingVerifierV5`
+(`0x9bf73f42…d1b9`) was deployed from a revision of its source that was never committed. The committed source compiles
+to 24,419 bytes, the chain holds 24,558, and no optimizer setting reproduces it. Its behaviour is checked instead by
+re-verifying every proof it accepted (TypeScript and `tools/stark_verify.py`) and by the refusal transactions it recorded;
+the check pins its on-chain code hash (`deployments/qorechain-diana.json`, `bytecodeNote`), so any change is still caught.

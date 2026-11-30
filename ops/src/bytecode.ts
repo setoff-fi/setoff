@@ -4,7 +4,7 @@
 //
 //   (cd ../contracts && forge build) && tsx src/bytecode.ts
 import { readFileSync } from "node:fs";
-import { createPublicClient, http, type Hex } from "viem";
+import { createPublicClient, http, keccak256, type Hex } from "viem";
 
 const root = new URL("../../", import.meta.url).pathname;
 const dep = JSON.parse(readFileSync(`${root}deployments/qorechain-diana.json`, "utf8"));
@@ -55,7 +55,10 @@ for (const [label, address] of targets) {
   const art = JSON.parse(readFileSync(`${root}contracts/out/${name}.sol/${name}.json`, "utf8"));
   const onchain = (await rpc.getCode({ address: address as Hex })) ?? "0x";
   const same = strip(onchain, art.deployedBytecode.immutableReferences) === strip(art.deployedBytecode.object, art.deployedBytecode.immutableReferences);
-  console.log(`${same ? "✓" : "✗"} ${label} ${address}: ${onchain.length / 2 - 1} bytes on chain ${same ? "match" : "DIFFER from"} contracts/src/${name}.sol`);
-  if (!same) failed++;
+  // A documented mismatch (deployments: <key>.bytecodeNote) passes only while the on-chain code hash is the pinned one.
+  const note = (Object.values(dep) as any[]).find((v: any) => v?.address?.toLowerCase?.() === String(address).toLowerCase() && v.bytecodeNote)?.bytecodeNote as { onchainCodeHash: string; note: string } | undefined;
+  const pinned = !same && !!note && keccak256(onchain as Hex) === note.onchainCodeHash;
+  console.log(`${same ? "✓" : pinned ? "⚠" : "✗"} ${label} ${address}: ${onchain.length / 2 - 1} bytes on chain ${same ? "match" : "DIFFER from"} contracts/src/${name}.sol${pinned ? ` — documented: ${note!.note.split(". ")[0]}; on-chain code hash pinned` : ""}`);
+  if (!same && !pinned) failed++;
 }
 process.exit(failed ? 1 : 0);

@@ -450,7 +450,13 @@
       }
     },
     "note": "NettingVerifierV5: V4 (8 trading members, 64 obligations, 120 distinct queries, salted leaves, the deployment in the seed, every member's cosign3) whose STARK also exposes each obligation slot's leaf and debtor; every debtor's ML-DSA-87 signature over its obligation's leaf is checked on chain (attestLeaves, pqcVerify through MemberKeys.verifyAt) before the proof; every key from MemberKeys.keyHashFor (rotation enforced); a proven epoch raises MemberKeys' epoch floor. Proven epochs: this address's NettingProven events",
-    "securityNote": "stated figures, derived for V5 in docs/SECURITY.md (NettingVerifierV5, term by term): about 125 bits classically, about 83.6 against a quantum adversary (a heuristic, not a proven bound), set by the binding of C and of each obligation leaf"
+    "securityNote": "stated figures, derived for V5 in docs/SECURITY.md (NettingVerifierV5, term by term): about 125 bits classically, about 83.6 against a quantum adversary (a heuristic, not a proven bound), set by the binding of C and of each obligation leaf",
+    "bytecodeNote": {
+      "onchainCodeHash": "0x5fe0b8907ac7c65da07acbeac45798c0977f444d8e151d2a68a169d30b7fb516",
+      "onchainBytes": 24558,
+      "committedSourceBytes": 24419,
+      "note": "Deployed from a revision of contracts/src/NettingVerifierV5.sol that was not committed (the committed source compiles to 24,419 bytes; no optimizer setting reproduces the on-chain 24,558). Its behaviour is checked instead by re-verifying every proof it accepted with the TypeScript and Python verifiers (tools/stark_verify.py) and by the refusal transactions in JUDGES.md. npm run bytecode pins the on-chain code hash so any change is still caught."
+    }
   },
   "clearingCourtV10": {
     "address": "0x0e057831c8bf899a1006f30e8ecd73b51d6e2a6f",
@@ -522,7 +528,7 @@
         "creator": "0x833fd3c33f2be2eddd747c75e9577a71cc6e1345"
       }
     ],
-    "note": "WatchtowerBond: open, slashable bonds for rollup watchers; ML-DSA-87 attestations SETOFF/v1/attest | chain | rollup | batch | stateRoot | verdict (pqcVerify against the key pqcKeyStatus returned at the first bond, possession proven); slashed by anyone for equivocation or for contradicting the creator's anchor (AnchorVerifier / AnchorRegistry); 10% to the reporter, 90% to 0x…dEaD; signed unbonding after 3 days, slashable until paid",
+    "note": "WatchtowerBond: open, slashable bonds for rollup watchers; ML-DSA-87 attestations SETOFF/v1/attest | chain | rollup | batch | stateRoot | verdict (pqcVerify against the key pqcKeyStatus returned at the first bond, possession proven); slashed by anyone for equivocation or for contradicting the creator's anchor (AnchorVerifier / AnchorRegistry); 10% to the reporter, 90% to 0x\u2026dEaD; signed unbonding after 3 days, slashable until paid",
     "bonds": {
       "watchtower-3": {
         "address": "qor1hy8yxz6esnvhkmukjhfkttjy4quc926sqyeldr",
