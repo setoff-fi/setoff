@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 pragma solidity ^0.8.24;
 
-/// @title NettingStarkV6 (PROTOTYPE, not deployed; docs/V6-DESIGN.md)
+/// @title NettingStarkV6 (NettingVerifierV6, court v11; docs/V6-DESIGN.md)
 /// @notice The netting STARK of NettingVerifierV6: v5's transcript (8 trading members, 64 obligations, 120 distinct
 ///         queries, 26 bits of proof of work, salted Merkle leaves, the deployment in the seed) on AIR_V6
 ///         (core/src/stark/air-v6.ts), which hides every obligation's debtor and widens the commitment:

@@ -5,7 +5,7 @@ import {NettingStarkV6} from "./NettingStarkV6.sol";
 import {SetoffCodec} from "./SetoffCodec.sol";
 import {DebtorSignatures, IMemberKeysWrite} from "./DebtorSignatures.sol";
 
-/// @title NettingVerifierV6 (PROTOTYPE, not deployed; docs/V6-DESIGN.md)
+/// @title NettingVerifierV6 (court v11; docs/V6-DESIGN.md)
 /// @notice NettingVerifierV5's checks (8 trading members, 64 obligations, the operator's statement signature, keys from
 ///         MemberKeys through DebtorSignatures, staged proofs bound to this deployment) on NettingStarkV6, with:
 ///         1. **No obligation's debtor is public.** V5 took, per obligation slot, its leaf and its debtor, and required
