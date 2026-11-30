@@ -299,7 +299,7 @@ deployment has marked the statement netting proven (§3.13).
 
 | Public | Private to the epoch's members |
 |---|---|
-| that the operator posted N sealed posts, their sizes and times | who owes whom, amounts, memos, obligation count per member |
+| N sealed posts, their sizes, times and posters (since epoch 52 each debtor posts its own, so who owes in the epoch and how many obligations each posted) | who owes whom, amounts, memos |
 | members of each epoch, their margin | which members traded with each other |
 | the net payment plan and the settlement transfers | gross volume |
 | statements, co-signatures, attestations | |
@@ -410,7 +410,7 @@ does not verify STARKs natively, and no Solidity verifier for these receipts exi
 `evidence/stark-netting.md` for the estimate). Readers that predate kind 9 ignore it.
 ### 3.13 Netting proof (honest-verifier zero-knowledge STARK, verified on chain)
 
-**Since court v11 (epoch 55): NettingVerifierV6, no debtor on chain; one signature per member over its debt set.**
+**Since court v11 (epoch 55): NettingVerifierV6, no debtor in the proof; one signature per member over its debt set.**
 [`NettingVerifierV6`](../contracts/src/NettingVerifierV6.sol) keeps V5's checks (capacity 8 members and 64 obligations,
 120 distinct queries, 26 bits, salted leaves, the deployment in the seed, the operator's statement signature, scope and
 plan, keys from MemberKeys) on [`NettingStarkV6`](../contracts/src/NettingStarkV6.sol) and `AIR_V6`
@@ -419,7 +419,7 @@ transition and 49 boundary constraints), the commitment `C` a rate-1, capacity-2
 member slot a debt-set state into which each block's permutation, started from the state its one-hot debtor selects,
 absorbs the slot's value. Public inputs: H(statement), C0, C1, count, nets[8], members[8] and the 16 root elements; **no
 per-slot input**, so neither who owes in which slot nor how many obligations each member owes is in the proof, its
-calldata or its events. Seed: `SETOFF/v6/stark-netting ‖ paramDigest ‖ chainid ‖ verifier ‖ H ‖ C0 ‖ C1 ‖ count ‖ nets ‖
+calldata or its events (the sealed posts' posters still show who posted and how many, §3). Seed: `SETOFF/v6/stark-netting ‖ paramDigest ‖ chainid ‖ verifier ‖ H ‖ C0 ‖ C1 ‖ count ‖ nets ‖
 members ‖ roots`; proof 31,030 words (10 FRI layers). `proveStaged(statement, members, nets, uint256[2] C, opSig,
 memberSigs[8], uint256[16] roots, id)` checks every listed member's cosign6 (§3.5) with `pqcVerify` through
 `DebtorSignatures.verifyAt` (MemberKeys, as V5) and records C1 and the roots (`commitmentOf`, `rootsOf`). There is no

@@ -10,7 +10,7 @@ externally audited.
 **In one line, for the live verifier (`NettingVerifierV6`, court v11, from epoch 55; its own derivation [below](#nettingverifierv6-the-live-verifier-term-by-term)): 128 bits classically (Keccak-256, tied with
 the design level of the Poseidon permutation behind the two-element commitment `C` and the debt-set roots), and 85
 bits against a quantum adversary, a heuristic (not a proof), set by Keccak-256 under BHT.** Court v10's epochs (43–54,
-`NettingVerifierV5`) keep their figures: ≈ 125 / ≈ 83.6 ([below](#nettingverifierv5-term-by-term)).
+`NettingVerifierV5`) keep their figures: ≈ 125.5 / ≈ 83.6 ([below](#nettingverifierv5-term-by-term)).
 
 Two words used below. **Classical** figures are security levels against an ordinary computer; the FRI one is either
 *conjectured* (ethSTARK) or *Johnson-bound* (a published theorem, BCIKS20). **Quantum** figures are a **heuristic**
@@ -147,6 +147,6 @@ Every input below is read from the deployed code, not carried over from V4: the 
 polynomial is opened at 2t + 2 = 242 points against 4,096 random rows.
 
 Not counted above: zero knowledge (honest-verifier, statistical in the random-oracle model; 2t + 2 evaluations per
-column against 1,024 (v1, v2) or 4,096 (v3 to v5) random rows, argument in
+column against 1,024 (v1, v2), 4,096 (v3 to v5) or 8,192 (v6) random rows, argument in
 [`evidence/stark-onchain.md`](../evidence/stark-onchain.md)), and the ML-DSA-87 signatures (FIPS 204, category 5),
 checked with `pqcVerify`.
