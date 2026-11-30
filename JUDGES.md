@@ -7,16 +7,15 @@ as encrypted obligations on the QoreChain testnet and pay only the net; a STARK 
 
 From epoch 55 (all on QoreChain's EVM, from [`deployments/qorechain-diana.json`](deployments/qorechain-diana.json)):
 
-| Contract | Address | What it does |
+| Contract | Address | Role |
 |---|---|---|
-| Court v11 | `0x75d920f0e3acf2b4984adef2995dbb0a215e4c3d` | Holds each member's margin; locks or claims a net payment only after its netting is proven; 2-of-4 watchtower quorum |
-| `NettingVerifierV6` | `0x1b0d35e50d12f5df8412f0e1c44562fea349e560` | Checks the netting STARK and every member's ML-DSA-87 co-signature (`pqcVerify`); the proof names no debtor |
-| `MemberKeys` | `0x7ea028a55693ac66d87549e6540c77c246226759` | Which ML-DSA-87 key signs for each member in each epoch; a rotation is signed by the old key |
-| `WatchtowerBond` | `0xb87c13c923ec887e7c1138c832669533f437551a` | Open, slashable watcher bonds; anyone can slash an equivocation |
-| `AnchorRegistry` | `0x77c0b7128fe92b450cb0a87e98560749f549589d` | Owner-less notary of any rollup's ML-DSA-87 anchors, final after a watchtower quorum |
+| Court v11 | `0x75d920f0e3acf2b4984adef2995dbb0a215e4c3d` | locks a net payment only once its netting is proven |
+| `NettingVerifierV6` | `0x1b0d35e50d12f5df8412f0e1c44562fea349e560` | checks the STARK and every ML-DSA-87 co-signature |
+| `MemberKeys` | `0x7ea028a55693ac66d87549e6540c77c246226759` | says which ML-DSA-87 key signs for a member in an epoch |
+| `WatchtowerBond` | `0xb87c13c923ec887e7c1138c832669533f437551a` | holds open, slashable watcher bonds |
+| `AnchorRegistry` | `0x77c0b7128fe92b450cb0a87e98560749f549589d` | records any rollup's ML-DSA-87 anchors |
 
-The rollup itself is `setoff-1` (qledger-v1, native). Everything older is history: <details> at the end of this page
-and [docs/HISTORY.md](docs/HISTORY.md).
+The rollup itself is `setoff-1` (qledger-v1, native). Everything older: [docs/HISTORY.md](docs/HISTORY.md).
 
 ## Start here
 
@@ -24,40 +23,58 @@ and [docs/HISTORY.md](docs/HISTORY.md).
 git clone https://github.com/setoff-fi/setoff && cd setoff && npm ci && cd ops && npm run judge   # no key, about two minutes
 ```
 
-It checks the six requirements against the chain and prints PASS or FAIL for each. Then:
+It checks the six requirements against the chain and prints PASS or FAIL for each. With nothing installed, the
+[README's `curl` lines](README.md#check-it-in-5-minutes) read the key transactions from the public RPC.
 
-1. [The live app](https://setoff-fi.github.io/setoff/): a recording of the chain, stamped with its time; "Verify it yourself" re-checks a proof in your browser.
-2. [Epoch 55's proof on chain](evidence/stark-onchain.md): the first confidential epoch proven by `NettingVerifierV6`, and the forged ones it refused.
-3. [What we do not claim](LIMITS.md): the honest limits, summarized [below](#honest-limits).
+Netting proven on chain: <!-- n:netting.coverage -->35 of 59<!-- /n --> epochs. Epochs 1–18 predate the first on-chain verifier; 21–23, 30, 32, 38 ran under older courts without a proof the verifier could take ([epoch by epoch](docs/HISTORY.md#epochs-not-proven-and-why)).
 
-Netting proven on chain so far: <!-- n:netting.coverage -->35 of 59<!-- /n --> epochs.
+## The on-chain ML-DSA check (`pqcVerify`), in two transactions
+
+`NettingVerifierV6` checks every signature through `DebtorSignatures` to `MemberKeys.verifyAt`, which calls QoreChain's precompile at
+`0x0000000000000000000000000000000000000a01` with `pqcVerify(pubkey, signature, message)`; a `false` reverts the proof.
+
+| What | Transaction (EVM) | Result |
+|---|---|---|
+| Epoch 55's proof: the STARK, the operator's signature and six members' co-signatures | `0xf8ddb876af6ae80f35182b148f10fdc2c7f5a7278169f145030024b0f7699836` | proven, 25.3M gas with the real `pqcVerify` |
+| A co-signature by member-f's rotated-out key (court v10, the bytecode court v11 runs) | `0x424f853478f333afe7e32b39f0cb8738a6c3f2527dd2c0f96509f9a5b41632ef` | refused: `pqcVerify` says no, `BadCosignature` |
+| Epoch 55's `lock` before the proof | `0x269e83d41390d75c4e8950dd51afbdf260701bf9b608a89e5ccce356514b02d5` | refused, `NettingNotProven` |
+| Epoch 55's proof with two members' debt-set roots swapped, all co-signing | `0x0f8bdf721aeadcaded56a31bec6f8366d3d6437c2037925d5112e97ffaf0ba9c` | refused, `InvalidProof` |
+
+A refusal is a successful transaction through `RevertProbe`, whose `CallRefused` event carries the error selector
+(`0xb6b1827d` = `BadCosignature()`):
+
+```bash
+curl -s https://evm-testnet.qore.host -H 'content-type: application/json' -d '{"jsonrpc":"2.0","id":1,"method":"eth_getTransactionReceipt","params":["0x424f853478f333afe7e32b39f0cb8738a6c3f2527dd2c0f96509f9a5b41632ef"]}' | jq '.result.logs[0].topics[3]'
+```
+
+`npm run judge` re-reads these as `Netting proven on chain, per verifier` and `Key rotation`.
 
 ## The six requirements, one transaction each
 
-Check a transaction: native `curl https://api-testnet.qore.host/cosmos/tx/v1beta1/txs/<hash>`; EVM (`0x…`)
-`cast receipt <hash> --rpc-url https://evm-testnet.qore.host`.
+Native hashes: `curl https://api-testnet.qore.host/cosmos/tx/v1beta1/txs/<hash>`; EVM (`0x…`): `eth_getTransactionReceipt`
+as above.
 
 | Requirement | What we do | One transaction | `npm run judge` line |
 |---|---|---|---|
-| ML-DSA-signed batches | Every `setoff-1` batch the operator submits carries its ML-DSA-87 anchor (<!-- n:rollup.anchored -->107 of 108<!-- /n --> batches; the exception: <!-- n:rollup.unanchored -->batch 15, submitted by the standby submitter `qor166qka3q5…`<!-- /n -->, [failover](evidence/failover.md)); `AnchorVerifier` re-checks each with `pqcVerify` | batch 0 anchored: `561B7C12B59A944966231F5F7ADA6E7BD0A8F50A7913430F49290345AFEF51C6` (native) | `1. ML-DSA-signed batches` |
-| Withdrawal | Members withdraw from the rollup to L1 with a Merkle path after finality (<!-- n:withdrawals -->73<!-- /n --> paid so far) | batch 74, member-d's own key: `8401C1B83EC15A235DEC6983696E7B01B16F05973CFE5CF4900FA1A6E0E3FD34` (native) | `2. Withdrawal` (lists every one, and the IBC exits) |
-| Verified settlement receipt | The RDK receipt's six checks, its root equal to the one the `AnchorRegistry` recorded; a tampered copy fails | batch 0 recorded in the `AnchorRegistry`: `0x6c8fc7cc5e8597b85761564de34672ec6e8450bb9753247b74ab9b89b019e6b1` (EVM) | `3. Verified settlement receipt` |
-| Watchtower | Fraud drills against our own `rogue` submitter, every one on the record: <!-- n:races.summary -->every forged batch is one of our drills; our watchers won 8 of 13, other watchers 5; since the gas-price ordering fix ours won 7 of 8<!-- /n --> ([every race](evidence/fleet-races.md), `npm run races`); batch 8 shown here | the upheld challenge: `770E3EC1695F8AEEFC41D0009EDA193CFC3DFC491F80E561EDF926A1FFE79D95` (native) | `4. Watchtower` (also re-executes the latest batch) |
-| ML-KEM data protection | Each epoch key sealed to every member's registered ML-KEM-1024 key (+ X25519 since epoch 19) | an epoch key envelope: `F4D1CEAF15C4CDBB62B4D54BBF4272947CF0ABD9B1672ACD17D9E1188AB514B9` (native) | `5. ML-KEM data protection` |
-| Threat model | [THREAT_MODEL.md](THREAT_MODEL.md): each threat with its defence and evidence; attacks run on testnet | a forged debtor signature refused (`BadDebtorSignature`, recorded by RevertProbe in a successful transaction): `0x90b6ca90c713c0ba298966e4ce86ca12fc58bc8b1eb1c5685f11e21a1114b8d0` (EVM) | `6. Threat model` (each on-chain refusal, challenge or proof the model cites is re-read: it must fail for the reason the row names; every evidence link resolves) |
+| ML-DSA-signed batches | every batch the operator submits carries its ML-DSA-87 anchor | batch 0: `561B7C12B59A944966231F5F7ADA6E7BD0A8F50A7913430F49290345AFEF51C6` (native) | `1. ML-DSA-signed batches` |
+| Withdrawal | members withdraw to L1 with a Merkle proof after finality (<!-- n:withdrawals -->73<!-- /n --> so far) | batch 74, member-d's own key: `8401C1B83EC15A235DEC6983696E7B01B16F05973CFE5CF4900FA1A6E0E3FD34` (native) | `2. Withdrawal` |
+| Verified settlement receipt | the receipt's root must equal the root `AnchorRegistry` recorded | batch 0 recorded: `0x6c8fc7cc5e8597b85761564de34672ec6e8450bb9753247b74ab9b89b019e6b1` (EVM) | `3. Verified settlement receipt` |
+| Watchtower | anyone can challenge: of our <!-- n:races.rejected -->13<!-- /n --> forged-batch drills, ours won <!-- n:races.ours -->8 of 13<!-- /n -->, outside watchers <!-- n:races.others -->5<!-- /n --> ([every race](evidence/fleet-races.md)) | batch 8's upheld challenge: `770E3EC1695F8AEEFC41D0009EDA193CFC3DFC491F80E561EDF926A1FFE79D95` (native) | `4. Watchtower` |
+| ML-KEM data protection | each epoch key is sealed to every member's registered ML-KEM-1024 key | an epoch key envelope: `F4D1CEAF15C4CDBB62B4D54BBF4272947CF0ABD9B1672ACD17D9E1188AB514B9` (native) | `5. ML-KEM data protection` |
+| Threat model | every threat in [THREAT_MODEL.md](THREAT_MODEL.md) has a defence and its evidence | a forged debtor signature refused: `0x90b6ca90c713c0ba298966e4ce86ca12fc58bc8b1eb1c5685f11e21a1114b8d0` (EVM) | `6. Threat model` |
 
 ## Beyond the six
 
 | What | What we do | One transaction | Checked by |
 |---|---|---|---|
-| STARK netting | `NettingVerifierV6` checks the STARK, the operator's signature and every member's ML-DSA-87 cosign6 over `C` and all the debt-set roots (its own computed from the obligations it signed); no debtor on chain. Court v11 locks a payment only after: it refused epoch 55's lock before the proof (`0x269e83d4…02d5`), and a proof with two members' roots swapped, co-signed by all (`InvalidProof`, `0x0f8bdf72…ba9c`) | epoch 55, confidential, 6 members, 16 obligations, 25.3M gas: `0xf8ddb876af6ae80f35182b148f10fdc2c7f5a7278169f145030024b0f7699836` (EVM) | `npm run judge`: `Netting proven on chain, per verifier` and `Debtor signatures` |
-| Claims and disputes | The court pays a creditor from the debtor's margin when a proven payment is unpaid past its deadline and the 4,200 s dispute window, and cancels a claim on a paid payment with 2 of 4 watchtowers' ML-DSA-87 attestations. Shown on court v10, whose bytecode court v11 runs ([evidence](evidence/court-v10.md)) | epoch 47, member-d's unpaid 2.5 QOR paid to member-e: `0x92e2f287d1e06880f4828c5352b67f1079e3c15f0c1f27070896460028d200b3` (EVM); the false claim cancelled: `0x17b18cbc…6444` | `npm run proof:check` re-reads each step |
-| IBC exit | Withdrawn QOR leaves for Osmosis testnet over IBC `channel-1` ([evidence](evidence/ibc-exit.md)) | member-d's exit of 1 QOR: `FD7E260C798383E21C0453DDF845D2D5F95C5B2DA5DA93D7600E85D709E6A9DE` (native) | `npm run judge`: `IBC exits of withdrawn QOR` |
-| Key rotation | member-f rotated its ML-DSA-87 key on QoreChain (`401DC717…52B5`); `MemberKeys` re-pins it for court v10 from epoch 44, signed by the old key (court v11 reads the same `MemberKeys`; no re-pin on it yet); the old key is then refused (`0x3a55404f…430b`, `0x424f8534…32ef`) ([evidence](evidence/key-rotation.md)) | the re-pin: `0x34afe44a7300af90622b6c8cd2bacd5c6a252eb7737d4110f765f0d2fb7434f8` (EVM) | `npm run judge`: `Key rotation` |
+| Claims | the court pays an unpaid proven payment from the debtor's margin ([court v10](evidence/court-v10.md)) | epoch 47's 2.5 QOR to member-e: `0x92e2f287d1e06880f4828c5352b67f1079e3c15f0c1f27070896460028d200b3` (EVM) | `npm run proof:check` |
+| IBC exit | withdrawn QOR leaves for Osmosis testnet over IBC ([evidence](evidence/ibc-exit.md)) | member-d's exit: `FD7E260C798383E21C0453DDF845D2D5F95C5B2DA5DA93D7600E85D709E6A9DE` (native) | `IBC exits of withdrawn QOR` |
+| Key rotation | `MemberKeys` re-pins member-f's rotated key from epoch 44, signed by the old key ([evidence](evidence/key-rotation.md)) | the re-pin: `0x34afe44a7300af90622b6c8cd2bacd5c6a252eb7737d4110f765f0d2fb7434f8` (EVM) | `Key rotation` |
 
 A second implementation (Python, same team): `python3 tools/stark_verify.py --all` rebuilds every proof that emitted
 `NettingProven` from its calldata and re-checks the STARK and every ML-DSA-87 signature. More transactions:
 [EVIDENCE.md](EVIDENCE.md); <!-- n:claims.total -->134<!-- /n --> claims re-read by `npm run proof:check`: [PROOF.md](PROOF.md).
+Everything else: [docs/DETAILS.md](docs/DETAILS.md).
 
 ## Honest limits
 
@@ -71,7 +88,8 @@ A second implementation (Python, same team): `python3 tools/stark_verify.py --al
 4. **Zero knowledge is argued, not proven**: the STARK is honest-verifier zero-knowledge relative to its public inputs,
    [argued for V6](evidence/stark-onchain.md#zero-knowledge-for-v6-what-changes-from-v5s-argument).
 5. **One team runs every role**: operator, members, watchtowers, the `rogue` submitter of the drills. `watchtower-ci`
-   runs on GitHub's runners, but we generated its seed and keep a copy, so it is not independent (§4).
+   runs on GitHub's runners, but we generated its seed and keep a copy, so it is not independent (§4). The only outside
+   party so far: the watchers that won <!-- n:races.others -->5<!-- /n --> of the <!-- n:races.rejected -->13<!-- /n --> fraud races (§8).
 6. **The EVM relayer signs with secp256k1.** It carries data and holds QOR in transit (margins, watcher bonds): a stolen
    relayer key could take what is in transit, not what the court holds (§7, §9, §19).
 7. **A claim pays only what the margin holds**, and qledger does not always apply a posted transfer. Every net payment,
@@ -80,6 +98,8 @@ A second implementation (Python, same team): `python3 tools/stark_verify.py --al
 8. **Security: 128 bits classically, 85 quantum as a heuristic** (V6; Keccak-256, tied with the Poseidon permutation's
    design level; [derivation](docs/SECURITY.md)). Reviewed internally (the V6 AIR on 30 Nov), not audited. Testnet
    only (§11).
+9. **One batch has no operator anchor**: <!-- n:rollup.anchored -->107 of 108<!-- /n --> batches are anchored; the
+   exception is <!-- n:rollup.unanchored -->batch 15, submitted by the standby submitter `qor166qka3q5…`<!-- /n --> ([failover](evidence/failover.md)).
 
 <details>
 <summary>History: court v10 and <code>NettingVerifierV5</code> (epochs 43–54), and older</summary>
