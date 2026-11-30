@@ -315,7 +315,7 @@ if (dep.memberKeys?.address) {
 if (dep.nettingVerifierV5?.address && dep.debtorSignatures?.address) {
   const { provenSlots, posting, postingLine } = await import("./posted.ts");
   const proven = await provenSlots(evm, dep);
-  const lines = [...proven].sort((a, b) => a[0] - b[0]).map(([e, p]) => `epoch ${e}: ${p.count} obligations, ${[...p.debtors.values()].reduce((n, s) => n + s.size, 0)} debtor signatures checked on chain`);
+  const lines = [...proven].filter(([, p]) => !p.v6).sort((a, b) => a[0] - b[0]).map(([e, p]) => `epoch ${e}: ${p.count} obligations, ${[...p.debtors.values()].reduce((n, s) => n + s.size, 0)} debtor signatures checked on chain`);
   console.log(`\nDebtor signatures (NettingVerifierV5 proves an epoch only with every obligation's debtor signature attested): ${lines.length ? lines.join("; ") : "no V5 epoch proven yet"}${dep.nettingVerifierV6?.address ? "; from court v11's first epoch, NettingVerifierV6 names no debtor: every member's cosign6 over C and its debt-set root instead" : ""}`);
   if (proven.size) {
     const outside = await replay({ chainId: CHAIN_ID, rollupId: ROLLUP, operator: dep.operator, watchtower: dep.watchtower, pqcKey }, entries);

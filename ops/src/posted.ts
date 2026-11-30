@@ -8,6 +8,10 @@
 // same account posted before the epoch's statement. A slot counts as posted by its own debtor while that debtor has
 // at least as many such posts as slots. Which post holds which leaf, and the amounts, stay sealed: matching a leaf to
 // its ciphertext needs the epoch key (a member's replay does that, and refuses to co-sign a statement that omits one).
+// NettingVerifierV6 (court v11) names no slot's debtor: for its epochs a proven obligation counts as posted by its own
+// debtor when the epoch's sealed posts before the statement all come from trading members' own accounts (none relayed
+// by the operator) and are as many as the proven obligations; which member owes which slot is not on chain (each
+// member's cosign6 over its debt-set root, computed from its own outbox, covers its own debts).
 import { parseAbiItem, type Hex, type PublicClient } from "viem";
 import { KIND, evmAddress, parsePost, sealedPostEpoch, type InboxEntry, type Replay } from "@setoff/core";
 
@@ -31,10 +35,10 @@ export interface Posting {
 }
 
 /** Proven V5 epochs with their slots' debtors (EVM addresses, one entry per slot), from the chain. */
-export async function provenSlots(evm: PublicClient, dep: { nettingVerifierV5?: { address: string; block?: number }; debtorSignatures?: { address: string; block?: number } }) {
+export async function provenSlots(evm: PublicClient, dep: { nettingVerifierV5?: { address: string; block?: number }; debtorSignatures?: { address: string; block?: number }; nettingVerifierV6?: { address: string; block?: number } }) {
   const np = parseAbiItem("event NettingProven(bytes32 indexed statementHash, uint64 indexed epoch, uint256 commitment, uint32 count, address submitter)");
   const la = parseAbiItem("event LeafAttested(uint64 indexed epoch, address indexed debtor, uint256 leaf, bytes32 keyHash)");
-  const out = new Map<number, { count: number; statementHash: string; debtors: Map<string, Set<string>> }>();
+  const out = new Map<number, { count: number; statementHash: string; debtors: Map<string, Set<string>>; v6?: boolean }>();
   if (!dep.nettingVerifierV5?.address || !dep.debtorSignatures?.address) return out;
   const from = BigInt(Math.min(dep.nettingVerifierV5.block ?? 0, dep.debtorSignatures.block ?? dep.nettingVerifierV5.block ?? 0));
   const tip = await evm.getBlockNumber();
@@ -43,6 +47,13 @@ export async function provenSlots(evm: PublicClient, dep: { nettingVerifierV5?: 
     const b = a + 9_999n > tip ? tip : a + 9_999n;
     for (const l of await evm.getLogs({ address: dep.nettingVerifierV5.address as Hex, event: np, fromBlock: a, toBlock: b })) out.set(Number(l.args.epoch), { count: Number(l.args.count), statementHash: String(l.args.statementHash), debtors: new Map() });
     for (const l of await evm.getLogs({ address: dep.debtorSignatures.address as Hex, event: la, fromBlock: a, toBlock: b })) leaves.push({ epoch: Number(l.args.epoch), debtor: String(l.args.debtor).toLowerCase(), leaf: String(l.args.leaf) });
+  }
+  if (dep.nettingVerifierV6?.address) {
+    const np6 = parseAbiItem("event NettingProven(bytes32 indexed statementHash, uint64 indexed epoch, uint256 commitment, uint256 commitment1, uint32 count, address submitter)");
+    for (let a = BigInt(dep.nettingVerifierV6.block ?? 0); a <= tip; a += 10_000n) {
+      const b = a + 9_999n > tip ? tip : a + 9_999n;
+      for (const l of await evm.getLogs({ address: dep.nettingVerifierV6.address as Hex, event: np6, fromBlock: a, toBlock: b })) out.set(Number(l.args.epoch), { count: Number(l.args.count), statementHash: String(l.args.statementHash), debtors: new Map(), v6: true });
+    }
   }
   for (const { epoch, debtor, leaf } of leaves) {
     const e = out.get(epoch);
@@ -81,6 +92,8 @@ export function posting(entries: InboxEntry[], outside: Replay, operator: string
       byDebtor += Math.min(set.size, posts.get(debtor) ?? 0);
     }
     if (slots > p.count) byDebtor = Math.min(byDebtor, p.count);
+    // V6: no slot names its debtor; every sealed post from a trading member's own account, none relayed
+    if (p.v6) byDebtor = relayedPosts === 0 ? Math.min(p.count, memberPosts) : 0;
     epochs.push({ epoch, slots: p.count, byDebtor, relayedPosts, memberPosts });
   }
   // `since`: the first epoch of the run of fully debtor-posted epochs that reaches the newest proven one.
