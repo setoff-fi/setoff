@@ -35,12 +35,13 @@ const courtLive = [
   new RegExp(String.raw`${COURT}\`?\s*\(${LIVE}\b`, "gi"), //            court v9 (live
   new RegExp(String.raw`${COURT}\`?,?\s+(?:is|stays|remains)\s+(?:the\s+)?${LIVE}\b`, "gi"), // court v9 is live
   new RegExp(String.raw`\b(?:the\s+)?${LIVE}\s+court\b[^.;|]{0,12}?\b${COURT}`, "gi"), // the live court, court v9
-  new RegExp(String.raw`\b${LIVE}\s+contracts\s+are\s+${COURT}`, "gi"), //   live contracts are ClearingCourt v9
+  new RegExp(String.raw`\b${LIVE}\s+contracts(?:\s+are|:)\s+${COURT}`, "gi"), //   live contracts are ClearingCourt v9 / Live contracts: court v9
 ];
 const nvLive = [
   new RegExp(String.raw`${NV}\`?\s*\(${LIVE}\b`, "gi"),
   new RegExp(String.raw`${NV}\`?,?\s+(?:is|stays|remains)\s+(?:the\s+)?${LIVE}\b`, "gi"),
   new RegExp(String.raw`\b(?:the\s+)?${LIVE}\s+(?:netting\s+)?verifier\b[^.;|]{0,12}?\b\(?\`?${NV}`, "gi"),
+  new RegExp(String.raw`(?:^|[|\s])V(\d+)\s*\(${LIVE}\b`, "g"), //            | V5 (live) | in a comparison table
 ];
 const notRead = /not enforced|no (?:deployed )?court reads|read by no (?:deployed )?court|not (?:yet )?read by any court|no court (?:reads|uses) it/i;
 
