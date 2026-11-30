@@ -238,7 +238,7 @@ bug.
     ([`evidence/late-payments.md`](evidence/late-payments.md)). The court drill epochs 2, 5, 6 and 17 were not paid late:
     their defaults were the drills, and their courts are retired. Every payment's end, read from the chain (the
     ledger, then each court's claims on the payment's statement and index; `npm run judge`):
-    <!-- n:payments.accounted -->141 of 146 net payments accounted for: 137 on the ledger (19 of them late), 0 by the court from margin, 4 drill defaults (court drills, each claim executed from the debtor's margin: 5#0 by court v3 `0xd54033c2…fe0c`; 5#1 by court v3 `0xc3412a8d…2a02` and again court v4 `0x5b57d3e2…be77`; 6#0 by court v4 `0x50af1ff1…bc0b`; 47#1 by court v10 `0x92e2f287…00b3`); not accounted for: 59#0, 59#1, 59#2, 59#3, 59#4<!-- /n -->. A
+    <!-- n:payments.accounted -->146 of 146 net payments accounted for: 142 on the ledger (19 of them late), 0 by the court from margin, 4 drill defaults (court drills, each claim executed from the debtor's margin: 5#0 by court v3 `0xd54033c2…fe0c`; 5#1 by court v3 `0xc3412a8d…2a02` and again court v4 `0x5b57d3e2…be77`; 6#0 by court v4 `0x50af1ff1…bc0b`; 47#1 by court v10 `0x92e2f287…00b3`)<!-- /n -->. A
     replay checks an obligation against the debtor's current ML-DSA-87 key, so after member-f's rotation epoch 43's
     member-f obligations replay as badly signed; their payments are counted under the statement NettingVerifierV5
     proved (`evidence/stark/onchain-epoch-43.json`).
