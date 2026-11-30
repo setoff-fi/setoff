@@ -132,5 +132,14 @@ export function settlementLine(s: Settlement): string {
     `${s.court.length} by the live court from margin${s.court.length ? `: ${each(s.court)}` : ""}`,
     `${s.drills.length} drill default${s.drills.length === 1 ? "" : "s"} settled by the court of its drill${s.drills.length ? `: ${each(s.drills)}` : ""}`,
   ];
-  return `${accounted} of ${s.payments} net payments accounted for: ${parts.join("; ")}${s.unaccounted.length ? `; NOT accounted for: ${each(s.unaccounted)}` : ""}`;
+  return `${accounted} of ${s.payments} net payments accounted for: ${parts.join("; ")}${pendingOrMissing(s, each)}`;
+}
+
+/** Payments of the newest epoch may still be in flight (its cycle running, or the next rollup batch not yet built). */
+function pendingOrMissing(s: Settlement, each: (rows: Settled[]) => string): string {
+  const epochOf = (r: Settled) => Number(r.payment.split("#")[0]);
+  const pending = s.unaccounted.filter((r) => epochOf(r) === s.newestEpoch);
+  const missing = s.unaccounted.filter((r) => epochOf(r) !== s.newestEpoch);
+  return (pending.length ? `; ${pending.length} of the newest epoch still in flight (its cycle or the next rollup batch): ${pending.map((r) => r.payment).join(", ")}` : "") +
+    (missing.length ? `; NOT accounted for: ${each(missing)}` : "");
 }
