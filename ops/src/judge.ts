@@ -296,7 +296,8 @@ if (dep.memberKeys?.address) {
   if (reads.length) {
     // the re-pins recorded for the live court (KeyRotated events)
     const kr = parseAbiItem("event KeyRotated(address indexed court, address indexed account, bytes32 oldKeyHash, bytes32 newKeyHash, uint64 effectiveEpoch, uint256 index)");
-    const from = BigInt(dep.clearingCourtV10?.block ?? 0);
+    const liveKey = Object.keys(dep).find((k) => /^clearingCourtV\d+$/.test(k) && String(dep[k]?.address).toLowerCase() === court);
+    const from = BigInt((liveKey ? dep[liveKey]?.block : undefined) ?? dep.clearingCourtV10?.block ?? 0);
     const tip = await evm.getBlockNumber();
     const got: string[] = [];
     for (let a = from; from > 0n && a <= tip; a += 10_000n) {
@@ -315,7 +316,7 @@ if (dep.nettingVerifierV5?.address && dep.debtorSignatures?.address) {
   const { provenSlots, posting, postingLine } = await import("./posted.ts");
   const proven = await provenSlots(evm, dep);
   const lines = [...proven].sort((a, b) => a[0] - b[0]).map(([e, p]) => `epoch ${e}: ${p.count} obligations, ${[...p.debtors.values()].reduce((n, s) => n + s.size, 0)} debtor signatures checked on chain`);
-  console.log(`\nDebtor signatures (NettingVerifierV5 proves an epoch only with every obligation's debtor signature attested): ${lines.length ? lines.join("; ") : "no V5 epoch proven yet"}`);
+  console.log(`\nDebtor signatures (NettingVerifierV5 proves an epoch only with every obligation's debtor signature attested): ${lines.length ? lines.join("; ") : "no V5 epoch proven yet"}${dep.nettingVerifierV6?.address ? "; from court v11's first epoch, NettingVerifierV6 names no debtor: every member's cosign6 over C and its debt-set root instead" : ""}`);
   if (proven.size) {
     const outside = await replay({ chainId: CHAIN_ID, rollupId: ROLLUP, operator: dep.operator, watchtower: dep.watchtower, pqcKey }, entries);
     console.log(`\nWho posted the proven obligations (each sealed post's poster and epoch are public; no key): ${postingLine(posting(entries, outside, dep.operator, proven))}`);
@@ -345,6 +346,8 @@ if (dep.revertProbe?.address) {
 // docs' "epoch N on verifier V" statements are checkable here.
 {
   const ev = parseAbiItem("event NettingProven(bytes32 indexed statementHash, uint64 indexed epoch, uint256 commitment, uint32 count, address submitter)");
+  // NettingVerifierV6's event also carries C's second element (another topic)
+  const ev6 = parseAbiItem("event NettingProven(bytes32 indexed statementHash, uint64 indexed epoch, uint256 commitment, uint256 commitment1, uint32 count, address submitter)");
   const tip = await evm.getBlockNumber();
   const lines: string[] = [];
   for (const [k, v] of Object.entries(dep).filter(([k]) => /^nettingVerifier(V\d+)?$/.test(k)) as [string, { address: Hex; deployTx: Hex; block?: number }][]) {
@@ -352,7 +355,8 @@ if (dep.revertProbe?.address) {
     const got: string[] = [];
     for (let a = from; a <= tip; a += 10_000n) {
       const b = a + 9_999n > tip ? tip : a + 9_999n;
-      for (const l of await evm.getLogs({ address: v.address, event: ev, fromBlock: a, toBlock: b })) got.push(`${l.args.epoch} (${l.args.count} obligations)`);
+      const logs = k === "nettingVerifierV6" ? await evm.getLogs({ address: v.address, event: ev6, fromBlock: a, toBlock: b }) : await evm.getLogs({ address: v.address, event: ev, fromBlock: a, toBlock: b });
+      for (const l of logs) got.push(`${l.args.epoch} (${l.args.count} obligations)`);
     }
     lines.push(`  ${k.padEnd(18)} ${v.address}: ${got.length ? got.join(", ") : "none"}`);
   }
