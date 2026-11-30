@@ -4,11 +4,13 @@
 import { Fragment, useEffect, useMemo, useState } from "react";
 import { evidenceUrl, explorerAddress, explorerTx } from "../config.ts";
 import { FLEET_AUDIT, FLEET_RACES, HAS_RACES } from "../fleetFiles.ts";
-import { fleetFor, reexecuted, type FleetVerdicts } from "../fleetEvidence.ts";
+import { fleetFor, reexecuted, withRow, type FleetAudit, type FleetVerdicts } from "../fleetEvidence.ts";
 import { relative, shortAddr, shortHash } from "../format.ts";
 import { dataSource } from "../net.ts";
-import { OUR_WATCHERS, loadNetwork, networkHealth, ourLabel, type AnchorCheck, type Challenge, type NetRollup, type NetworkView } from "../network.ts";
+import { OUR_WATCHERS, fraudSplit, fraudSplitLine, loadNetwork, networkHealth, ourLabel, type AnchorCheck, type Challenge, type NetRollup, type NetworkView } from "../network.ts";
 import { ANCHOR_REGISTRY, readRegistry, type RegistryView } from "../registry.ts";
+import { readSummary, stampLine, summaryRegistry, type Summary } from "../summary.ts";
+import { useStamp } from "../ui.tsx";
 import "../network.css";
 
 const BASE = String(import.meta.env.BASE_URL ?? "./");
@@ -121,7 +123,7 @@ function statusCls(s?: string) {
   return "pending";
 }
 
-function RollupDetail({ r, challenges, fleet }: { r: NetRollup; challenges: Challenge[]; fleet: FleetVerdicts }) {
+function RollupDetail({ r, challenges, fleet, audit }: { r: NetRollup; challenges: Challenge[]; fleet: FleetVerdicts; audit: FleetAudit }) {
   return (
     <div className="nw-detail">
       <dl className="nw-facts">
@@ -176,7 +178,7 @@ function RollupDetail({ r, challenges, fleet }: { r: NetRollup; challenges: Chal
           <h4>Fleet watcher re-execution</h4>
           {fleet.audit ? (
             <p className="nw-small">
-              Audit {FLEET_AUDIT.at ? new Date(FLEET_AUDIT.at).toUTCString().slice(5, 22) : ""} UTC: {fleet.audit.result}
+              {fleet.audit.at ? `Every batch re-executed from the recorded inbox, ${stampLine({ recordedAt: fleet.audit.at, block: 0 })}` : `Audit ${audit.at ? new Date(audit.at).toUTCString().slice(5, 22) : ""} UTC`}: {fleet.audit.result}
               {fleet.audit.inbox !== undefined ? ` (inbox ${fleet.audit.inbox.toLocaleString()} entries)` : ""}.
             </p>
           ) : (
@@ -212,13 +214,33 @@ export function Network() {
   const [allRows, setAllRows] = useState(false);
   const [reg, setReg] = useState<RegistryView>();
   const [regError, setRegError] = useState<string>();
+  const [summary, setSummary] = useState<Summary>();
+  const stamp = useStamp();
   useEffect(() => {
     let live = true;
-    readRegistry().then((r) => live && setReg(r)).catch((e) => live && setRegError((e as Error).message));
+    void readSummary().then((s) => live && setSummary(s));
+    return () => {
+      live = false;
+    };
+  }, []);
+  useEffect(() => {
+    let live = true;
+    void (async () => {
+      // The static copy: the registry as the recording's summary has it (no fetch of the full recording).
+      const sum = dataSource() === "snapshot" ? await readSummary() : undefined;
+      return sum ? summaryRegistry(sum) : readRegistry();
+    })().then((r) => live && setReg(r)).catch((e) => live && setRegError((e as Error).message));
     return () => {
       live = false;
     };
   }, [tick]);
+  // setoff-1: every batch the recording holds, re-executed from its recorded inbox by the snapshot step.
+  const audit = useMemo<FleetAudit>(() => {
+    const re = summary?.setoff1;
+    if (!summary || !re) return FLEET_AUDIT;
+    const result = `${re.reproduced} reproduced${re.differ.length ? `, ${re.differ.length} differ (batch ${re.differ.join(", ")})` : ""}`;
+    return withRow(FLEET_AUDIT, { rollup: summary.rollup, inbox: re.inbox, batches: re.batches, reproduced: re.reproduced, result, at: summary.recordedAt });
+  }, [summary]);
 
   const health = useMemo(() => (view ? networkHealth(view) : undefined), [view]);
   const byRollup = useMemo(() => {
@@ -226,8 +248,9 @@ export function Network() {
     for (const c of view?.challenges ?? []) m.set(c.rollup, [...(m.get(c.rollup) ?? []), c]);
     return m;
   }, [view]);
-  const reexec = reexecuted(FLEET_AUDIT, FLEET_RACES);
-  const fleetRollups = FLEET_AUDIT.rows.filter((r) => r.batches > 0).length;
+  const reexec = reexecuted(audit, FLEET_RACES);
+  const fleetRollups = audit.rows.filter((r) => r.batches > 0).length;
+  const frauds = useMemo(() => (view ? fraudSplit(view.challenges) : undefined), [view]);
   const ledger = useMemo(() => {
     const all = [...(view?.challenges ?? [])].reverse();
     return filter === "ours" ? all.filter((c) => c.ours) : filter === "refused" ? all.filter((c) => c.outcome === "refused") : all;
@@ -251,7 +274,10 @@ export function Network() {
           <p className="nw-source" aria-live="polite">
             <span className={`nw-dot ${net.error ? "down" : net.reading ? "busy" : ""}`} aria-hidden="true" />
             {net.source === "recorded" && view ? (
-              <>Recorded {relative(view.recordedAt)} at block {view.height.toLocaleString()}{dataSource() === "snapshot" ? " (static copy)" : ", reading the chain live…"}</>
+              <>
+                {stamp ? `R${stampLine(stamp).slice(1)}` : `Recorded ${relative(view.recordedAt)} at block ${view.height.toLocaleString()}`}
+                {dataSource() === "snapshot" ? " (static copy)" : ", reading the chain live…"}
+              </>
             ) : view ? (
               <>Live at block {view.height.toLocaleString()}{net.reading ? ", still reading" : `, read ${relative(view.recordedAt)}`}</>
             ) : net.error ? (
@@ -290,7 +316,10 @@ export function Network() {
             </div>
             <div className="nw-stat-seal">
               <strong>{health?.upheld ?? "·"}</strong>
-              <span>frauds caught: challenges upheld, bonds slashed, on {health?.rollupsWithFraud ?? "·"} rollups</span>
+              <span>
+                frauds caught: challenges upheld, bonds slashed, on {health?.rollupsWithFraud ?? "·"} rollups
+                {frauds ? `: ${fraudSplitLine(frauds)}` : ""}
+              </span>
             </div>
             <div>
               <strong>{health?.refused ?? "·"}</strong>
@@ -347,7 +376,7 @@ export function Network() {
                 {view.rollups.map((r) => {
                   const ch = byRollup.get(r.id) ?? [];
                   const up = ch.filter((c) => c.outcome === "upheld").length;
-                  const f = fleetFor(r.id, FLEET_AUDIT, FLEET_RACES);
+                  const f = fleetFor(r.id, audit, FLEET_RACES);
                   const fs = fleetSummary(f);
                   const isOpen = open === r.id;
                   return (
@@ -387,7 +416,7 @@ export function Network() {
                       {isOpen && (
                         <tr className="nw-detail-row" id={`nw-d-${r.id}`}>
                           <td colSpan={7}>
-                            <RollupDetail r={r} challenges={ch} fleet={f} />
+                            <RollupDetail r={r} challenges={ch} fleet={f} audit={audit} />
                           </td>
                         </tr>
                       )}
@@ -402,7 +431,7 @@ export function Network() {
             rollup are checked by an <code>eth_call</code> of AnchorProbe, which deploys an AnchorVerifier for that rollup inside the call
             and runs the creator's ML-DSA-87 signature through the chain's pqcVerify precompile; at most two calls a second,
             retried with back-off, and each verdict is cached. Re-execution: <a href={evidenceUrl("fleet-audit.md")}>the fleet audit</a>
-            {HAS_RACES ? <> and <a href={evidenceUrl("fleet-races.md")}>the fleet watcher's races</a></> : ""}, qledger-v1 rollups only.
+            {HAS_RACES ? <> and <a href={evidenceUrl("fleet-races.md")}>the fleet watcher's races</a></> : ""}, qledger-v1 rollups only; setoff-1 is re-executed in full, every batch from its recorded inbox, each time the app is recorded (<code>scripts/snapshot-summary.ts</code>).
           </p>
         </div>
       </section>

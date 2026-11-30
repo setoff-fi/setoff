@@ -117,6 +117,24 @@ export const OUR_WATCHERS: { address: string; label: string }[] = (() => {
 })();
 
 export const isOurs = (a: string) => OUR_WATCHERS.some((w) => w.address === a);
+
+/** The drill submitter: every batch it submitted is one of our own fraud drills (deployments/qorechain-diana.json `rogue`). */
+export const ROGUE = typeof D.rogue === "string" ? D.rogue : undefined;
+
+/** The upheld challenges split by who sent them, and how many of each were against our own drills (the rogue's batches). */
+export function fraudSplit(challenges: Challenge[], rogue = ROGUE): { ours: number; oursOnDrills: number; others: number; othersOnDrills: number } {
+  const upheld = challenges.filter((c) => c.outcome === "upheld");
+  const drill = (c: Challenge) => !!rogue && c.submitter === rogue;
+  const ours = upheld.filter((c) => c.ours), others = upheld.filter((c) => !c.ours);
+  return { ours: ours.length, oursOnDrills: ours.filter(drill).length, others: others.length, othersOnDrills: others.filter(drill).length };
+}
+
+/** "8 by our watchers, all on our own drills; 32 by other watchers (5 of them on our drills)". */
+export function fraudSplitLine(s: ReturnType<typeof fraudSplit>): string {
+  const oursDrills = s.ours === 0 ? "" : s.oursOnDrills === s.ours ? ", all on our own drills" : `, ${s.oursOnDrills} of them on our own drills`;
+  const othersDrills = s.others === 0 ? "" : s.othersOnDrills === s.others ? " (all on our drills)" : ` (${s.othersOnDrills} of them on our drills)`;
+  return `${s.ours} by our watchers${oursDrills}; ${s.others} by other watchers${othersDrills}`;
+}
 export const ourLabel = (a: string) => OUR_WATCHERS.find((w) => w.address === a)?.label;
 
 // ---------- folding chain answers (pure) ----------

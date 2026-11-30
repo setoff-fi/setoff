@@ -9,6 +9,8 @@ export interface AuditRow {
   batches: number;
   reproduced: number;
   result: string;
+  /** When this row was re-executed, if not with the rest of the audit (setoff-1: by the snapshot step). */
+  at?: string;
 }
 
 export interface FleetAudit {
@@ -122,9 +124,25 @@ export function fleetFor(rollup: string, audit: FleetAudit, races: RaceRow[]): F
   return { audit: audit.rows.find((r) => r.rollup === rollup), races: races.filter((r) => r.rollup === rollup).sort((a, b) => b.batch - a.batch) };
 }
 
-/** Batches re-executed by the fleet watcher: the audit's total plus race verdicts on batches past it. */
+/**
+ * Batches re-executed by the fleet watcher: the audit's total plus race verdicts on batches past it (a rollup whose
+ * row was re-executed in full after the races counts its row only).
+ */
 export function reexecuted(audit: FleetAudit, races: RaceRow[]): number {
   const fromAudit = audit.reproduced ?? audit.rows.reduce((s, r) => s + r.reproduced, 0);
-  const judged = new Set(races.filter((r) => r.verdict !== "unknown").map((r) => `${r.rollup}|${r.batch}`));
+  const later = new Set(audit.rows.filter((r) => r.at).map((r) => r.rollup));
+  const judged = new Set(races.filter((r) => r.verdict !== "unknown" && !later.has(r.rollup)).map((r) => `${r.rollup}|${r.batch}`));
   return fromAudit + judged.size;
+}
+
+/** The audit with one rollup's row replaced by a later re-execution (setoff-1's, by the snapshot step), totals adjusted. */
+export function withRow(audit: FleetAudit, row: AuditRow): FleetAudit {
+  const old = audit.rows.find((r) => r.rollup === row.rollup);
+  const rows = old ? audit.rows.map((r) => (r.rollup === row.rollup ? row : r)) : [...audit.rows, row];
+  return {
+    ...audit,
+    rows,
+    reproduced: audit.reproduced === undefined ? undefined : audit.reproduced - (old?.reproduced ?? 0) + row.reproduced,
+    total: audit.total === undefined ? undefined : audit.total - (old?.batches ?? 0) + row.batches,
+  };
 }
