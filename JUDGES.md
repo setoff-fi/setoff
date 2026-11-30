@@ -3,11 +3,11 @@
 - **What it is:** a clearing rollup on the QoreChain testnet. Companies record what they owe each other as encrypted obligations and pay only the net.
 - **Who uses it:** payment companies that owe each other money every day; the demo runs six fictional ones ([`deployments/personas.json`](deployments/personas.json)).
 - **What is on chain:** the `setoff-1` rollup, its batches signed with ML-DSA-87, and on QoreChain's EVM a STARK verifier and a court that lock a payment only after the chain has checked that it is the netting (<!-- n:netting.coverage -->32 of 56<!-- /n --> epochs proven).
-- **The one command:** the line below checks the six requirements against the chain, no key, in about a minute.
+- **The one command:** the line below checks the six requirements against the chain, no key, in about two minutes.
 - **The live app:** [setoff-fi.github.io/setoff](https://setoff-fi.github.io/setoff/), a recording of the chain that says when it was made; "Verify it yourself" re-checks a proof in your browser.
 
 ```bash
-git clone https://github.com/setoff-fi/setoff && cd setoff && npm ci && cd ops && npm run judge   # no key, about a minute
+git clone https://github.com/setoff-fi/setoff && cd setoff && npm ci && cd ops && npm run judge   # no key, about two minutes
 ```
 
 Live contracts: court v11 `0x75d920f0…4c3d` and `NettingVerifierV6` `0x1b0d35e5…e560`, from epoch 55

@@ -17,7 +17,7 @@
 - **What it is:** a clearing rollup on the QoreChain testnet. Companies record what they owe each other as encrypted obligations and pay only the net.
 - **Who uses it:** payment companies that owe each other money every day; the demo runs six fictional ones (Halden Pay, Corvid Remit, Tessel Wallet, Marlow Bank, Pellam Payroll, Quillon Exchange).
 - **What is on chain:** the `setoff-1` rollup, its batches signed with ML-DSA-87, and on QoreChain's EVM a STARK verifier and a court that lock a payment only after the chain has checked that it is the netting (<!-- n:netting.coverage -->32 of 56<!-- /n --> epochs proven).
-- **The one command:** `git clone https://github.com/setoff-fi/setoff && cd setoff && npm ci && cd ops && npm run judge`: the six requirements checked against the chain, no key, about a minute.
+- **The one command:** `git clone https://github.com/setoff-fi/setoff && cd setoff && npm ci && cd ops && npm run judge`: the six requirements checked against the chain, no key, about two minutes.
 - **The live app:** [setoff-fi.github.io/setoff](https://setoff-fi.github.io/setoff/), a recording of the chain that says when it was made; it verifies the STARK proofs in your browser.
 
 **[The six requirements, one transaction and one `npm run judge` line each: JUDGES.md](JUDGES.md)** · [What we do not claim](#what-we-do-not-claim)
@@ -64,13 +64,13 @@ epochs ≈ 125.5 / ≈ 83.6).
 ## Verify it yourself, without a key
 
 ```bash
-cd ops && npm run judge        # the six requirements, PASS/FAIL each, in about a minute
+cd ops && npm run judge        # the six requirements, PASS/FAIL each, in about two minutes
 npm run verify                 # outsider vs member view of the inbox, every batch re-executed, every receipt, the court, the anchors
 npm run proof:check            # every transaction cited in PROOF.md, re-read from the chain
 npm run races                  # every fraud race on setoff-1: forger, winning challenger, ours or not
 (cd ../contracts && forge build) && npm run bytecode   # the deployed contracts are exactly the code in contracts/src
 cd .. && python3 -m venv .venv && .venv/bin/pip install dilithium-py==1.5.1 && .venv/bin/python tools/independent_check.py
-.venv/bin/python tools/stark_verify.py --all   # a second implementation (Python, no shared code): signatures, anchors, qledger-v1, the STARK
+.venv/bin/python tools/stark_verify.py --all   # a second implementation (Python, same team, no shared code): signatures, anchors, qledger-v1, the STARK
 ```
 
 **[Judge it in 5 minutes](JUDGES.md)** · [Evidence](EVIDENCE.md) · [Claims and transactions](PROOF.md) ·
