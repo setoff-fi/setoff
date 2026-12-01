@@ -19,7 +19,7 @@ Since epoch 55, on QoreChain testnet's EVM ([all addresses](deployments/qorechai
 | `MemberKeys` | `0x7ea028a55693ac66d87549e6540c77c246226759` | says which ML-DSA-87 key signs for a member in an epoch |
 | `WatchtowerBond` | `0xb87c13c923ec887e7c1138c832669533f437551a` | holds open, slashable watcher bonds |
 
-Netting proven on chain for <!-- n:netting.coverage -->44 of 69<!-- /n --> epochs. Not a failure rate: epochs 1–18 predate the first on-chain verifier, and 21–23, 30, 32, 38 ran under older courts without a proof the verifier could take (a court the daemon did not prove for, an older co-signature format, or no statement posted; [epoch by epoch](docs/HISTORY.md#epochs-not-proven-and-why)).
+Netting proven on chain for <!-- n:netting.coverage -->46 of 70<!-- /n --> epochs. Not a failure rate: epochs 1–18 predate the first on-chain verifier, and 21–23, 30, 32, 38 ran under older courts without a proof the verifier could take (a court the daemon did not prove for, an older co-signature format, or no statement posted; [epoch by epoch](docs/HISTORY.md#epochs-not-proven-and-why)).
 
 ## Check it in 5 minutes
 
@@ -50,9 +50,9 @@ Then [JUDGES.md](JUDGES.md): one transaction per requirement, and `pqcVerify` re
 | Requirement | How Setoff meets it | One transaction |
 |---|---|---|
 | ML-DSA-signed batches | every batch the operator submits carries its ML-DSA-87 anchor | batch 0 `561B7C12…51C6` |
-| Withdrawal | members withdraw to L1 with a Merkle proof after finality (<!-- n:withdrawals -->95<!-- /n --> so far) | batch 74 `8401C1B8…FD34` |
+| Withdrawal | members withdraw to L1 with a Merkle proof after finality (<!-- n:withdrawals -->99<!-- /n --> so far) | batch 74 `8401C1B8…FD34` |
 | Verified settlement receipt | the receipt's root matches the root `AnchorRegistry` recorded after `pqcVerify` | `0x6c8fc7cc…e6b1` |
-| Watchtower | anyone can challenge: outside watchers won <!-- n:races.others -->5<!-- /n --> of our <!-- n:races.rejected -->13<!-- /n --> forged-batch drills | challenge `770E3EC1…9D95` |
+| Watchtower | anyone can challenge: outside watchers won <!-- n:races.others -->6<!-- /n --> of our <!-- n:races.rejected -->14<!-- /n --> forged-batch drills | challenge `770E3EC1…9D95` |
 | ML-KEM data protection | each epoch key is sealed to every member's registered ML-KEM-1024 key | `F4D1CEAF…14B9` |
 | Threat model | every threat has a defence and, where possible, an attack run on testnet | [THREAT_MODEL.md](THREAT_MODEL.md) |
 
@@ -65,9 +65,9 @@ In full, all twenty, in [LIMITS.md](LIMITS.md):
 - **Debtor approval is one signature per member** over its debt set, not one per obligation (§3).
 - **Zero knowledge is argued, not proven**: honest-verifier, relative to the public inputs ([argument](evidence/stark-onchain.md#zero-knowledge-for-v6-what-changes-from-v5s-argument)).
 - **We run every role**: operator, members, watchtowers (`watchtower-ci`'s seed too), the drills' forger, the relayer; every bond and `AnchorRegistry` record so far is ours (§4, §19).
-- **Our watchers do not always win**: of <!-- n:races.rejected -->13<!-- /n --> forged batches, all our drills, ours won <!-- n:races.ours -->8 of 13<!-- /n --> and outside watchers <!-- n:races.others -->5<!-- /n --> ([every race](evidence/fleet-races.md), §8).
+- **Our watchers do not always win**: of <!-- n:races.rejected -->14<!-- /n --> forged batches, all our drills, ours won <!-- n:races.ours -->8 of 14<!-- /n --> and outside watchers <!-- n:races.others -->6<!-- /n --> ([every race](evidence/fleet-races.md), §8).
 - **The EVM relayer signs with secp256k1** and holds QOR in transit (§7).
-- **Not every payment lands**: qledger applied <!-- n:payments.applied -->187 of 196<!-- /n --> posted net payments, and a claim recovers at most the debtor's margin (§6, §20).
+- **Not every payment lands**: qledger applied <!-- n:payments.applied -->197 of 201<!-- /n --> posted net payments, and a claim recovers at most the debtor's margin (§6, §20).
 - **One batch has no anchor**: <!-- n:rollup.unanchored -->batch 15, submitted by the standby submitter `qor166qka3q5…`<!-- /n --> ([failover](evidence/failover.md)).
 - **Courts v4 to v9 pin keys** and refuse a rotated one; only courts v10 and v11 read `MemberKeys` (§16).
 - **Security is a heuristic**: 128 bits classically, 85 quantum ([derivation](docs/SECURITY.md)); reviewed internally, not externally audited; testnet only (§11).
