@@ -1,6 +1,6 @@
 {
  "rollupId": "setoff-1",
- "archivedAt": "2026-12-02T12:27:26.259Z",
+ "archivedAt": "2026-12-02T14:03:11.395Z",
  "batches": [
   {
    "batchIndex": 0,
@@ -1345,7 +1345,7 @@
   },
   {
    "batchIndex": 149,
-   "status": "submitted",
+   "status": "finalized",
    "inboxStart": 3447,
    "inboxEnd": 3509,
    "dataHash": "5744fe400b42c6a1e362b7fcd3f4627f66c5485c79cdaa620d5272bb22be3ae2",
@@ -1354,12 +1354,30 @@
   },
   {
    "batchIndex": 150,
-   "status": "submitted",
+   "status": "finalized",
    "inboxStart": 3509,
    "inboxEnd": 3511,
    "dataHash": "36cc4818193ac22b63177092204890998765bc9ee7489917cf75a370f0896546",
    "stateRoot": "10d097d67c6ef615050c7d38fc48db1dc33336bd3912b7d8e94a5ad53cf4d9fd",
    "withdrawalsRoot": "d19a1d917972a9d176e291388f6d146b9626b20854507330c49190c2f523ea5d"
+  },
+  {
+   "batchIndex": 151,
+   "status": "submitted",
+   "inboxStart": 3511,
+   "inboxEnd": 3575,
+   "dataHash": "2cbb913adace1cb994bef1ef829fedcdc5b1ec6e02bc2cb73df80d3f6bcb55a4",
+   "stateRoot": "62de9ccc318eaeb4c4075353bdb1498a9430673d9070fcd9c85778dc1b371352",
+   "withdrawalsRoot": ""
+  },
+  {
+   "batchIndex": 152,
+   "status": "submitted",
+   "inboxStart": 3575,
+   "inboxEnd": 3588,
+   "dataHash": "2c85b6629c1a552c0161a5f17b43dae01bcf9cd2bc1296210b5b64f605e261d2",
+   "stateRoot": "e7c730732afa1f5ddab5ee16bed447013ef972b8f80eb6bd90580b2640bd16ae",
+   "withdrawalsRoot": "bba822a0cbfc11fdd5ff60d6475efa7d18eccf98f8c40d377b6d7d3618a05aca"
   }
  ]
 }
