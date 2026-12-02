@@ -2,7 +2,7 @@
 
 **Setoff — the confidential STARK rollup on QoreChain. No outsider sees the obligations. Anyone can verify the netting.**
 
-[![CI](https://github.com/setoff-fi/setoff/actions/workflows/ci.yml/badge.svg)](https://github.com/setoff-fi/setoff/actions/workflows/ci.yml) [![Live testnet check](https://github.com/setoff-fi/setoff/actions/workflows/verify-testnet.yml/badge.svg)](https://github.com/setoff-fi/setoff/actions/workflows/verify-testnet.yml) · [Live app](https://setoff-fi.github.io/setoff/) · MIT
+[![Built on QoreChain](https://build.qorechain.io/badge/setoff.svg)](https://build.qorechain.io/p/setoff) [![CI](https://github.com/setoff-fi/setoff/actions/workflows/ci.yml/badge.svg)](https://github.com/setoff-fi/setoff/actions/workflows/ci.yml) [![Live testnet check](https://github.com/setoff-fi/setoff/actions/workflows/verify-testnet.yml/badge.svg)](https://github.com/setoff-fi/setoff/actions/workflows/verify-testnet.yml) · [Live app](https://setoff-fi.github.io/setoff/) · MIT
 
 Payment companies that owe each other money record each debt as an obligation sealed with ML-KEM-1024 and pay only the net.
 A STARK, checked on chain with every member's ML-DSA-87 co-signature, proves the net is exactly what the obligations add up to.
