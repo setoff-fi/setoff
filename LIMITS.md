@@ -4,7 +4,7 @@ What Setoff does not do, or does only under an assumption. Each is a design choi
 bug.
 
 1. **The operator reads every obligation** (it computes the proof and holds every epoch key);
-   <!-- n:posting.text -->since epoch 52 each debtor posts its own obligation (535 of 535 proven obligations posted by their own debtor, read from each sealed post's poster)<!-- /n -->, and members co-sign only a statement that includes every obligation they sent or received.
+   <!-- n:posting.text -->since epoch 52 each debtor posts its own obligation (546 of 546 proven obligations posted by their own debtor, read from each sealed post's poster)<!-- /n -->, and members co-sign only a statement that includes every obligation they sent or received.
    Confidentiality is against the public and against non-members, not against the operator.
 2. **Nets are public.** The payment plan and the settlement transfers are on chain (post-trade transparency). Gross
    flows, counterparties and memos are not.
@@ -66,7 +66,7 @@ bug.
      ([command](evidence/stark-onchain.md#replaying-a-refused-lock); `npm run proof:check` replays each).
    - **Capacity is not usage.** The AIR has 8 member and 64 obligation slots (Foundry-tested at full capacity; the
      operator opens no larger epoch and members refuse to co-sign past it); on chain so far, at most <!-- n:members.max -->6<!-- /n --> trading
-     members (epochs <!-- n:members.maxEpochs -->43–44, 51–82<!-- /n -->), and 36 obligations in demo epoch 40 (`0xd07ad708…5c60`). For at most 16 obligations the commitment is v2's, so the
+     members (epochs <!-- n:members.maxEpochs -->43–44, 51–84<!-- /n -->), and 36 obligations in demo epoch 40 (`0xd07ad708…5c60`). For at most 16 obligations the commitment is v2's, so the
      RISC Zero guest's `C` still composes; the member list is bound by every member's cosign3 (V6: cosign6), not inside `C`.
    - **Security (V6, live):** 128 bits classically: min(FRI ≈ 205, Keccak-256 128, the two-element Poseidon `C` and
      roots ≈ 128, the permutation's design level: a tie, not a margin); 85 bits against a quantum adversary as a
@@ -186,8 +186,8 @@ bug.
     is published, so anyone can open it; a **confidential** epoch is opened with `OBSERVERS=` (no observer) and stays
     private to its members and the watchtowers ([`evidence/confidential-epoch.md`](evidence/confidential-epoch.md)).
     Read from the chain (`npm run judge` and `npm run docs:numbers` classify every opening by whether the published key
-    opens it): <!-- n:epochs.demo -->46<!-- /n --> demo epochs (<!-- n:epochs.demoRanges -->2–6, 8, 10, 12, 14, 16–18, 20, 22, 24, 26, 28, 30, 32–36, 38, 40, 42, 46–48, 50, 52, 54, 56, 58, 60, 62, 64, 66, 68, 70, 72, 74, 76, 78, 80, 82<!-- /n -->) and
-    <!-- n:epochs.confidential -->36<!-- /n --> confidential (<!-- n:epochs.confidentialRanges -->1, 7, 9, 11, 13, 15, 19, 21, 23, 25, 27, 29, 31, 37, 39, 41, 43–45, 49, 51, 53, 55, 57, 59, 61, 63, 65, 67, 69, 71, 73, 75, 77, 79, 81<!-- /n -->). The daemon opens
+    opens it): <!-- n:epochs.demo -->47<!-- /n --> demo epochs (<!-- n:epochs.demoRanges -->2–6, 8, 10, 12, 14, 16–18, 20, 22, 24, 26, 28, 30, 32–36, 38, 40, 42, 46–48, 50, 52, 54, 56, 58, 60, 62, 64, 66, 68, 70, 72, 74, 76, 78, 80, 82, 84<!-- /n -->) and
+    <!-- n:epochs.confidential -->37<!-- /n --> confidential (<!-- n:epochs.confidentialRanges -->1, 7, 9, 11, 13, 15, 19, 21, 23, 25, 27, 29, 31, 37, 39, 41, 43–45, 49, 51, 53, 55, 57, 59, 61, 63, 65, 67, 69, 71, 73, 75, 77, 79, 81, 83<!-- /n -->). The daemon opens
     the odd-numbered epochs it runs as confidential and the even ones as demo; an epoch opened by hand chose per run
     (so the lists above, not the parity, are the record: 17, the court v5 equivocation drill, 33 and 35 are odd and
     demo). **Epoch 9 is confidential on chain (the published key does not open it), but its obligations are public
@@ -238,7 +238,7 @@ bug.
     ([`evidence/late-payments.md`](evidence/late-payments.md)). The court drill epochs 2, 5, 6 and 17 were not paid late:
     their defaults were the drills, and their courts are retired. Every payment's end, read from the chain (the
     ledger, then each court's claims on the payment's statement and index; `npm run judge`):
-    <!-- n:payments.accounted -->260 of 261 net payments accounted for: 256 on the ledger (19 of them late), 0 by the court from margin, 4 drill defaults (court drills, each claim executed from the debtor's margin: 5#0 by court v3 `0xd54033c2…fe0c`; 5#1 by court v3 `0xc3412a8d…2a02` and again court v4 `0x5b57d3e2…be77`; 6#0 by court v4 `0x50af1ff1…bc0b`; 47#1 by court v10 `0x92e2f287…00b3`); not accounted for: 78#3<!-- /n -->. A
+    <!-- n:payments.accounted -->265 of 266 net payments accounted for: 261 on the ledger (19 of them late), 0 by the court from margin, 4 drill defaults (court drills, each claim executed from the debtor's margin: 5#0 by court v3 `0xd54033c2…fe0c`; 5#1 by court v3 `0xc3412a8d…2a02` and again court v4 `0x5b57d3e2…be77`; 6#0 by court v4 `0x50af1ff1…bc0b`; 47#1 by court v10 `0x92e2f287…00b3`); not accounted for: 78#3<!-- /n -->. A
     replay checks an obligation against the debtor's current ML-DSA-87 key, so after member-f's rotation epoch 43's
     member-f obligations replay as badly signed; their payments are counted under the statement NettingVerifierV5
     proved (`evidence/stark/onchain-epoch-43.json`).
