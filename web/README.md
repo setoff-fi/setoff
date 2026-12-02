@@ -43,7 +43,9 @@ anything is shown. The public testnet REST sends no CORS headers, so every read 
 latest block it read), setoff-1's inbox, batch and anchor counts, the home page's proof strip, the AnchorRegistry's
 view, and every setoff-1 batch re-executed from the recorded inbox with its state root compared with the chain's.
 The masthead, the home page and the network page read only the summary, and every page shows the same "recorded at
-<UTC>, block N"; `public/snapshot.json` (≈ 50 MB) is fetched only when a page reads a response from it.
+<UTC>, block N"; `public/snapshot.json` (≈ 65 MB) is fetched only when a page reads a response from it. Before writing it, `npm run snapshot`
+drops from every recorded transaction search the parts no page reads (the raw `txs` bytes, `logs`, `auth_info` and
+`signatures`), which keeps it under GitHub's 100 MiB file limit.
 
 **Recorded and live at once.** In a live build (dev, preview, a proxy), every page reads the recordings shipped with
 it (`public/snapshot.json`, `public/stark/chain/index.json`, `public/network.json`) and the chain at the same time; a
