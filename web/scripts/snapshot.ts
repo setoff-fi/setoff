@@ -67,5 +67,16 @@ const strip = await readStarkStrip();
 console.log(`stark: ${strip.epochsProven} epochs proven on chain, latest epoch ${strip.latest.epoch} (${strip.latest.tx}, ${strip.latest.gas} gas)`);
 const out = join(dirname(fileURLToPath(import.meta.url)), "..", "public", "snapshot.json");
 mkdirSync(dirname(out), { recursive: true });
+// Keep the file under GitHub's 100 MB limit: transaction searches are stored without what the app never reads (the SDK's
+// duplicate `txs[]` bodies, auth_info, raw signatures and the legacy logs). Messages, events, hashes and heights stay, so
+// every inbox post is still re-hashed and checked against the chain's accumulator; signatures stay checkable on chain.
+for (const [k, v] of Object.entries(responses as Record<string, any>)) {
+  if (!k.startsWith("/cosmos/tx/v1beta1/txs?") || !v?.body) continue;
+  delete v.body.txs;
+  for (const t of v.body.tx_responses ?? []) {
+    delete t.logs;
+    if (t.tx) { delete t.tx.auth_info; delete t.tx.signatures; }
+  }
+}
 writeFileSync(out, JSON.stringify({ recordedAt: new Date().toISOString(), responses }));
 console.log(`snapshot: ${Object.keys(responses).length} responses, inbox ${entries.length}, batches ${snap.batches.length}, receipts ${receipts}, anchors valid on chain ${onChain}/${snap.anchors.length} → ${out}`);
