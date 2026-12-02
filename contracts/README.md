@@ -9,10 +9,11 @@ of a statement, the operator's signature over it, the debtor's co-signature and 
 | `src/Pqc.sol` | Calls QoreChain's precompiles `pqcKeyStatus` (`0x…0a02`) and `pqcVerify` (`0x…0a01`). A key counts only when it is registered, ML-DSA-87 (algorithm 1), 2,592 bytes long and proven by proof of possession. An inactive precompile returns success with empty data, so every call checks the return length and fails closed. |
 | `src/SetoffCodec.sol` | Parses and builds statements (§3.4), co-signature messages (§3.5) and payment attestations (§3.6), byte for byte. |
 | `src/ClearingCourt.sol` | Margin with a withdrawal delay, the operator bond, claims, disproofs, execution and equivocation slashing (courts v4 to v9: keys pinned on first use). |
-| `src/ClearingCourtV10.sol` | The live court (`clearingCourt` in `deployments/`): the same flows, `lock`/`claim` only for statements `NettingVerifierV5` proved, every signature judged by `MemberKeys.keyHashFor`. |
-| `src/NettingVerifierV5.sol`, `src/NettingStarkV5.sol` | The live netting verifier: the STARK (120 distinct queries, 26 bits, salted leaves; every obligation's leaf and debtor public), the operator's statement signature and every member's cosign3 over `C` (docs/SECURITY.md). Earlier versions: `NettingVerifier*.sol`, `NettingStark*.sol`. |
-| `src/DebtorSignatures.sol` | Checks each debtor's ML-DSA-87 signature over its obligation's leaf (`attestLeaves`, `pqcVerify` through `MemberKeys.verifyAt`) before V5 accepts the proof. |
-| `src/MemberKeys.sol` | Owner-less ML-DSA-87 key re-pinning per (court, account) after a rotation (docs/PROTOCOL.md §3.14); read by court v10 and V5. |
+| `src/ClearingCourtV10.sol` | The live court's code (`clearingCourt` in `deployments/`): the same flows, `lock`/`claim` only for statements its netting verifier proved, every signature judged by `MemberKeys.keyHashFor`. Deployed as court v10 on `NettingVerifierV5`, and as court v11, live since epoch 55, on `NettingVerifierV6`. |
+| `src/NettingVerifierV6.sol`, `src/NettingStarkV6.sol` | The live netting verifier (court v11, docs/V6-DESIGN.md): the STARK (120 distinct queries, 26 bits, salted leaves) proves every obligation is absorbed into its debtor's salted debt-set root and no other, without naming the debtor; the chain checks the operator's statement signature and every member's cosign6 over `C` and all eight roots (docs/SECURITY.md). |
+| `src/NettingVerifierV5.sol`, `src/NettingStarkV5.sol` | Court v10's verifier: the same STARK parameters, with every obligation's leaf and debtor public and each member's cosign3 over `C`. Earlier versions: `NettingVerifier*.sol`, `NettingStark*.sol`. |
+| `src/DebtorSignatures.sol` | Where both verifiers judge every ML-DSA-87 signature (`verifyAt`: `pqcVerify` under the key `MemberKeys` assigns for the epoch): the operator's statement signature, V5's cosign3 and V6's cosign6; plus V5's per-leaf debtor signatures (`attestLeaves`, unused by V6). |
+| `src/MemberKeys.sol` | Owner-less ML-DSA-87 key re-pinning per (court, account) after a rotation (docs/PROTOCOL.md §3.14); read by courts v10 and v11, V5 and V6. |
 | `src/AnchorVerifier.sol`, `src/AnchorRegistry.sol` | `setoff-1`'s anchors, and any rollup's, recorded after `pqcVerify`, with a conflict latch. |
 | `src/WatchtowerBond.sol` | Open, slashable watcher bonds: attestations checked with `pqcVerify`, slashed for equivocation or for contradicting an anchor. |
 | `src/RevertProbe.sol`, `src/ProofProbe*.sol` | Record a refused call's revert data on chain as an event (a reverted transaction keeps none). |
@@ -30,8 +31,9 @@ operator's own address.
    for an unpaid payment `claim(statement, operatorSig, debtorCosig, index)`; the payout goes to that payment's
    creditor. The court checks the chain id and rollup id, the operator's signature over the statement and the debtor's
    signature over `"SETOFF/v1/cosign" | court | sha256(statement)`, against keys pinned on first use in courts v4 to v9 (a key
-   rotated afterwards is refused with `KeyChanged`) and against `MemberKeys.keyHashFor` in court v10 (a rotation
-   through MemberKeys is accepted from its effective epoch). Court v10 also requires `NettingVerifierV5.proven`.
+   rotated afterwards is refused with `KeyChanged`) and against `MemberKeys.keyHashFor` in courts v10 and v11 (a rotation
+   through MemberKeys is accepted from its effective epoch). Courts v10 and v11 also require their verifier's `proven`
+   (`NettingVerifierV5`, `NettingVerifierV6`).
 3. During `disputeWindow`, anyone can cancel the claim with `disprove(claimId, paid, signers, sigs)`: at least `quorum`
    distinct watchtowers of the set fixed at deployment (1 to 8) each attest that the payment appeared in a finalized
    `qledger-v1` batch, by signing the same `paid` bytes. An outside signer, a repeated signer or any bad signature
