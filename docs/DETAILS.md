@@ -28,8 +28,8 @@ carries data and QOR signs classically), and every encryption uses ML-KEM-1024 (
    and any **watchtower** can overturn a wrong batch with a fraud proof.
 
 **What the chain proves:** the netting of the obligations every member attested to, each debtor having signed its own
-debt set, for <!-- n:netting.coverage -->78 of 104<!-- /n --> epochs so far ([why not the others](HISTORY.md#epochs-not-proven-and-why)).
-**What it does not:** that the proven obligations are all of the epoch's. Since epoch <!-- n:posting.since -->52<!-- /n -->
+debt set, for <!-- n:netting.coverage -->78 of 102<!-- /n --> epochs so far ([why not the others](HISTORY.md#epochs-not-proven-and-why)).
+**What it does not:** that the proven obligations are all of the epoch's. Since epoch <!-- n:posting.since -->see `npm run judge`<!-- /n -->
 each debtor posts its own, and members refuse a statement that omits one they sent or received (LIMITS §3, §5).
 
 **What the chain sees:** the net payments, each sealed post's poster (so who owes and how many obligations), `C`, the
@@ -38,7 +38,7 @@ its public inputs, [argued for V6](../evidence/stark-onchain.md#zero-knowledge-f
 not proven.
 
 **Capacity and security.** 8 trading members and 64 obligations per epoch (Foundry-tested); on chain so far, at most
-<!-- n:members.max -->6<!-- /n --> trading members (epochs <!-- n:members.maxEpochs -->43–44, 51–104<!-- /n -->).
+<!-- n:members.max -->6<!-- /n --> trading members (epochs <!-- n:members.maxEpochs -->43–44, 51–102<!-- /n -->).
 128 bits classically, 85 against a quantum adversary as a heuristic, not a proven bound ([derivation](SECURITY.md)).
 
 ## Verify it yourself, without a key
@@ -119,19 +119,19 @@ Every count below is generated, never typed: values in [`docs/numbers.json`](num
 
 <!-- numbers:start -->
 
-Measured at native height 11,330,515 (EVM block 11,330,515), 2026-12-05 15:06 UTC, by `npm run docs:numbers`; repo numbers re-counted by `npm run docs:check` in CI.
+Measured at native height 11,334,578 (EVM block 11,334,578), 2026-12-05 16:44 UTC, by `npm run docs:numbers`; repo numbers re-counted by `npm run docs:check` in CI.
 
 | What | Value |
 |---|---|
 | `setoff-1` batches | 198 submitted, 198 finalized; 196 ML-DSA-87 anchors on L1; every batch the operator submitted is anchored (196 of 198; without an anchor: batch 15, submitted by the standby submitter `qor166qka3q5…`; batch 132, submitted by another account `qor1ep5ylc5v…`) |
 | AnchorVerifier (Solidity, `pqcVerify`) | 194 `setoff-1` anchors recorded (`0xfb592327…`) |
 | AnchorRegistry (any rollup) | 161 anchors of 16 rollups recorded; 153 (15 rollups) attested final by a watchtower quorum |
-| Netting proven on chain (every `NettingVerifier`) | 78 of 104 epochs proven, 78 statements (not proven: 1–18, 21–23, 30, 32, 38, 88): V1 epochs 19, 20, 24, 25, 26, 27, 28; V2 epochs 29, 31, 33, 34; V3 epochs 35, 36; V4 epochs 37, 39, 40, 41, 42; V5 epochs 43, 44, 45, 46, 47, 48, 49, 50, 51, 52, 53, 54; V6 epochs 55, 56, 57, 58, 59, 60, 61, 62, 63, 64, 65, 66, 67, 68, 69, 70, 71, 72, 73, 74, 75, 76, 77, 78, 79, 80, 81, 82, 83, 84, 85, 86, 87, 89, 90, 91, 92, 93, 94, 95, 96, 97, 98, 99, 100, 101, 102, 103 ([evidence](../evidence/stark-onchain.md)) |
-| Epochs opened | 104 (latest 104): 57 demo (readable with the published observer key), 47 confidential; trading members (from the openings): 6 in every epoch since 51, at most 6 (epochs 43–44, 51–104) |
+| Netting proven on chain (every `NettingVerifier`) | 78 of 102 epochs proven, 78 statements (not proven: 1–18, 21–23, 30, 32, 38, 88): V1 epochs 19, 20, 24, 25, 26, 27, 28; V2 epochs 29, 31, 33, 34; V3 epochs 35, 36; V4 epochs 37, 39, 40, 41, 42; V5 epochs 43, 44, 45, 46, 47, 48, 49, 50, 51, 52, 53, 54; V6 epochs 55, 56, 57, 58, 59, 60, 61, 62, 63, 64, 65, 66, 67, 68, 69, 70, 71, 72, 73, 74, 75, 76, 77, 78, 79, 80, 81, 82, 83, 84, 85, 86, 87, 89, 90, 91, 92, 93, 94, 95, 96, 97, 98, 99, 100, 101, 102, 103 ([evidence](../evidence/stark-onchain.md)) |
+| Epochs opened | 102 (latest 102): 56 demo (readable with the published observer key), 46 confidential; trading members (from the openings): 6 in every epoch since 51, at most 6 (epochs 43–44, 51–102) |
 | Daemon cycles logged | 73 in [`evidence/operations.jsonl`](../evidence/operations.jsonl) (epochs 8–103; last cycle started 2026-12-04 20:17 UTC) |
-| Net payments applied by qledger | 361 of 366 (1244.59 of 1263.07 QOR), inbox re-executed entry by entry; not applied: 5#0, 5#1, 6#0, 47#1, 78#3; 19 paid late ([late payments](../evidence/late-payments.md)) |
-| Net payments settled (ledger or court, from the chain) | 365 of 366 net payments accounted for: 361 on the ledger (19 of them late), 0 by the court from margin, 4 drill defaults (court drills, each claim executed from the debtor's margin: 5#0 by court v3 `0xd54033c2…fe0c`; 5#1 by court v3 `0xc3412a8d…2a02` and again court v4 `0x5b57d3e2…be77`; 6#0 by court v4 `0x50af1ff1…bc0b`; 47#1 by court v10 `0x92e2f287…00b3`); not accounted for: 78#3 |
-| Who posted the proven obligations | since epoch 52 each debtor posts its own obligation (855 of 855 proven obligations posted by their own debtor, read from each sealed post's poster); V5 epochs 43–51: relayed by the operator |
+| Net payments applied by qledger | 356 of 361 (1223.73 of 1242.21 QOR), inbox re-executed entry by entry; not applied: 5#0, 5#1, 6#0, 47#1, 78#3; 19 paid late ([late payments](../evidence/late-payments.md)) |
+| Net payments settled (ledger or court, from the chain) | 360 of 361 net payments accounted for: 356 on the ledger (19 of them late), 0 by the court from margin, 4 drill defaults (court drills, each claim executed from the debtor's margin: 5#0 by court v3 `0xd54033c2…fe0c`; 5#1 by court v3 `0xc3412a8d…2a02` and again court v4 `0x5b57d3e2…be77`; 6#0 by court v4 `0x50af1ff1…bc0b`; 47#1 by court v10 `0x92e2f287…00b3`); not accounted for: 78#3 |
+| Who posted the proven obligations | every proven obligation so far was relayed by the operator |
 | Fraud races on `setoff-1` | 14 batches rejected after a fraud proof: not every forged batch is ours; our watchers won 8 of 14, other watchers 6; since the gas-price ordering fix ours won 7 of 9 ([every race](../evidence/fleet-races.md)) |
 | Withdrawals executed on L1 | 168 `MsgExecuteWithdrawal` for `setoff-1` |
 | ClearingCourt v11 (live) | `lock`/`claim` only for netting-proven statements; bond 300 QOR; margins member-a 75, member-b 52, member-c 40, member-d 37, member-e 60, member-f 77 QOR (total 341 QOR); 2-of-4 watchtowers; `firstEpoch` 55 |
@@ -163,7 +163,7 @@ Every outcome is a transaction, including the races we lost ([every race](../evi
 
 Stated plainly in [`LIMITS.md`](../LIMITS.md). The main ones:
 
-- **the operator reads every obligation** (it computes the proof); <!-- n:posting.text -->since epoch 52 each debtor posts its own obligation (855 of 855 proven obligations posted by their own debtor, read from each sealed post's poster)<!-- /n -->.
+- **the operator reads every obligation** (it computes the proof); <!-- n:posting.text -->every proven obligation so far was relayed by the operator<!-- /n -->.
   Members co-sign only a statement that includes every obligation they sent or received; the STARK itself does not
   show inclusion;
 - **who owes is not hidden**: since epoch 55 the proof names no debtor, but the sealed posts' posters still show who
@@ -175,7 +175,7 @@ Stated plainly in [`LIMITS.md`](../LIMITS.md). The main ones:
   the relayer). `watchtower-ci` runs on GitHub's runners, but we generated its seed and keep a copy, so it is not
   independent; court v11's 2-of-4 quorum shows the mechanism, not independent operators (LIMITS §4);
 - **the secp256k1 relayer holds QOR in transit** (margins, watcher bonds);
-- not every posted transfer is applied by qledger, and a creditor recovers at most the debtor's margin: <!-- n:payments.accounted -->365 of 366 net payments accounted for: 361 on the ledger (19 of them late), 0 by the court from margin, 4 drill defaults (court drills, each claim executed from the debtor's margin: 5#0 by court v3 `0xd54033c2…fe0c`; 5#1 by court v3 `0xc3412a8d…2a02` and again court v4 `0x5b57d3e2…be77`; 6#0 by court v4 `0x50af1ff1…bc0b`; 47#1 by court v10 `0x92e2f287…00b3`); not accounted for: 78#3<!-- /n --> (LIMITS §20);
+- not every posted transfer is applied by qledger, and a creditor recovers at most the debtor's margin: <!-- n:payments.accounted -->360 of 361 net payments accounted for: 356 on the ledger (19 of them late), 0 by the court from margin, 4 drill defaults (court drills, each claim executed from the debtor's margin: 5#0 by court v3 `0xd54033c2…fe0c`; 5#1 by court v3 `0xc3412a8d…2a02` and again court v4 `0x5b57d3e2…be77`; 6#0 by court v4 `0x50af1ff1…bc0b`; 47#1 by court v10 `0x92e2f287…00b3`); not accounted for: 78#3<!-- /n --> (LIMITS §20);
 - courts v4 to v9 pin keys and refuse a rotated one; only courts v10 and v11 read `MemberKeys` (LIMITS §16).
 
 ## Run your own watchtower
