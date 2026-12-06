@@ -163,7 +163,7 @@ claim C65). See the note in [`evidence/stark-onchain.md`](../evidence/stark-onch
 
 ## Protocol changes along the way
 
-- Epoch 12: a manual test run of the live demo; the daemon ran every 30 minutes (between cycles) from 28 Nov 20:20 UTC, and once a day from 6 Dec, to keep the relayer's QOR (about 27.6 QOR of gas per netting proof) through judging.
+- Epoch 12: a manual test run of the live demo; the daemon ran every 30 minutes (between cycles) from 28 Nov 20:20 UTC, and every 12 hours from 6 Dec, to keep the relayer's QOR (about 27.6 QOR of gas per netting proof) through judging.
 - Epoch 14: sealed posts padded to one size ([confidential epochs](../evidence/confidential-epoch.md)).
 - Epoch 19: epoch keys sealed in hybrid ML-KEM-1024 + X25519.
 - Epoch 43 (court v10): v2 obligations, the debtor signs the leaf; member-a, b and c still derived from the operator's
