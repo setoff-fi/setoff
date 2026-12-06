@@ -66,8 +66,8 @@ was proved **without the debtors' signatures** (image `f11b9e32…`, the one eve
 
 ## Epochs not proven, and why
 
-The current list is read from the chain by `npm run judge` (each verifier's `NettingProven` events). Coverage: <!-- n:netting.coverage -->79 of 107<!-- /n -->
-epochs proven; not proven by any verifier: <!-- n:netting.notProven -->1–18, 21–23, 30, 32, 38, 88, 104–105<!-- /n --> (the latest
+The current list is read from the chain by `npm run judge` (each verifier's `NettingProven` events). Coverage: <!-- n:netting.coverage -->80 of 109<!-- /n -->
+epochs proven; not proven by any verifier: <!-- n:netting.notProven -->1–18, 21–23, 30, 32, 38, 88, 104–105, 107<!-- /n --> (the latest
 opened epoch may still be clearing). Why:
 
 | Epochs | Why |
