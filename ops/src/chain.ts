@@ -14,6 +14,11 @@ import { loadMnemonic, pqcGeneration, pqcKeyGeneration, roleKeys, type Role, typ
 
 export const client = createClient(); // qorechain-diana, public endpoints
 export const rdk = createRdkClient(); // same network, RDK reads and rollup transactions
+// @qorechain/rdk 0.9.0's RestClient.searchTxs stops after 50 pages of 100 transactions unless told otherwise, without
+// saying so; fetchQledgerEntries calls it with the defaults, so once setoff-1's inbox passed 5,000 posts (entry 5097,
+// 5 Dec) every later entry read as missing. Lift the cap for every reader that goes through this client.
+const searchTxs = rdk.rest.searchTxs.bind(rdk.rest);
+rdk.rest.searchTxs = (query, opts = {}) => searchTxs(query, { maxPages: 100_000, ...opts });
 export const REST = client.network.endpoints.rest;
 export const CHAIN_ID = client.network.chainId;
 export const GAS_PRICE = "0.15uqor";
