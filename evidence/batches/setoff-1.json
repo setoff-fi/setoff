@@ -1,6 +1,6 @@
 {
  "rollupId": "setoff-1",
- "archivedAt": "2026-12-06T14:28:56.834Z",
+ "archivedAt": "2026-12-06T17:02:40.590Z",
  "batches": [
   {
    "batchIndex": 0,
@@ -1786,7 +1786,7 @@
   },
   {
    "batchIndex": 198,
-   "status": "submitted",
+   "status": "finalized",
    "inboxStart": 5055,
    "inboxEnd": 5119,
    "dataHash": "bae66a5c1637110c9417d286fbcb13649fb06a63719417e217a7cb12a93e5f4b",
@@ -1795,12 +1795,48 @@
   },
   {
    "batchIndex": 199,
-   "status": "submitted",
+   "status": "finalized",
    "inboxStart": 5119,
    "inboxEnd": 5142,
    "dataHash": "82fba82e14789cd91394bbc9a445c9284e3e33f83e279204d6af57ecf6097d31",
    "stateRoot": "ade180ed21e30e008cdec819ed9a83ecbe7ca74b5efbf6b0532c669b21855b10",
    "withdrawalsRoot": "35d371f358dfe9aa04bf8c8281e295b701bab10c966e6ffe6266f3f8a72017a7"
+  },
+  {
+   "batchIndex": 200,
+   "status": "finalized",
+   "inboxStart": 5142,
+   "inboxEnd": 5157,
+   "dataHash": "b8e7615c51d1f8e1fc3c4b27b3ad93605ba83e63dec5a27f182bf31bd0338aa2",
+   "stateRoot": "37659e1c60da5b9fb80f29cf809da506faf94c0b6d161bd714e90586ca8f104f",
+   "withdrawalsRoot": ""
+  },
+  {
+   "batchIndex": 201,
+   "status": "finalized",
+   "inboxStart": 5157,
+   "inboxEnd": 5170,
+   "dataHash": "f432ea602d8a93efcfaceb5a3a3a66f2565f5501bd865232f133ee1d51450963",
+   "stateRoot": "35a72feec3f3c68c566763c2bddc96a21bf99ea77dff308c030bd8fb46f5c49a",
+   "withdrawalsRoot": ""
+  },
+  {
+   "batchIndex": 202,
+   "status": "finalized",
+   "inboxStart": 5170,
+   "inboxEnd": 5172,
+   "dataHash": "b36e8391ba8e333058e15fb30847a9e894f8be322e5fee88a84a53206c017ef1",
+   "stateRoot": "712671229bffbf37f0616a60062048ea022fd26fab1d21d7c78092d75fade384",
+   "withdrawalsRoot": "0137ae71daccbe0babfc4fe82aeb609413aac11af51a6fbb5462c774b7494e33"
+  },
+  {
+   "batchIndex": 203,
+   "status": "finalized",
+   "inboxStart": 5172,
+   "inboxEnd": 5193,
+   "dataHash": "c9f2d098d7d5de0f4524221c992d57db9d611be4d176e574bd22ff6b3f135e1d",
+   "stateRoot": "e7952025d480e7848e416d481008c81fcfdcea46a9e5dc32ac4e76d18fed8c80",
+   "withdrawalsRoot": ""
   }
  ]
 }
