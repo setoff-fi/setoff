@@ -73,6 +73,11 @@ so the cycle could not read its own inbox past that point and stopped before sen
 accounts epoch 105's opening names, under the same statement: 10.15 + 5.42 + 5.08 + 7.23 + 7.17 QOR, all applied at
 inbox 5153–5157, batch 200 (`12D708FC…2D26`).
 
+## Epoch 78 #3 (6 Dec)
+
+Epoch 78's payment #3 (member-f → member-c, 3.48 QOR) was never applied by `qledger`. It was sent late on 6 Dec with
+`npm run repay -w ops -- 78`, under the same statement, and applied at inbox 5193, batch 203 (`7B59C487…D715`).
+
 ## Not paid
 
 - **Epoch 47 #1** (member-d → member-e, 2.50 QOR): not sent. Epoch 47 is a court-v10 epoch run outside the daemon.
