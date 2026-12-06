@@ -13,6 +13,12 @@ import { hex } from "./format.ts";
 export const rdk = createRdkClient({ endpoints: { rest: UPSTREAM }, fetch: netFetch });
 /** The rdk client answered from the recording shipped with the page only (a recorded pass). */
 const rdkRecorded = createRdkClient({ endpoints: { rest: UPSTREAM }, fetch: fetchFrom("recorded") });
+// @qorechain/rdk 0.9.0's searchTxs stops after 50 pages of 100 transactions unless told otherwise; setoff-1's inbox
+// passed 5,000 posts on 5 Dec, so every search here lifts the cap.
+for (const c of [rdk, rdkRecorded]) {
+  const searchTxs = c.rest.searchTxs.bind(c.rest);
+  c.rest.searchTxs = (query, opts = {}) => searchTxs(query, { maxPages: 100_000, ...opts });
+}
 const rdkFor = (source: Source) => (source === "recorded" ? rdkRecorded : rdk);
 
 export interface ChainEntry extends InboxEntry {
