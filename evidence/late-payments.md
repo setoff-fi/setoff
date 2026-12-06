@@ -64,6 +64,15 @@ Epoch 40 #2 was attested PAID at batch 69 under the old matching rule, using epo
 (inbox 1131). Those attestations stay on chain. Under the exact-amount-first rule, that transfer pays epoch 41 #0, and
 epoch 40 #2 is paid by inbox 1437.
 
+## Epoch 105 (6 Dec)
+
+Epoch 105 was opened on 5 Dec while every daemon cycle was failing on the same read: `@qorechain/rdk` 0.9.0's
+`searchTxs` stops after 50 pages of 100 transactions, and `setoff-1`'s inbox had just passed 5,000 posts (entry 5097),
+so the cycle could not read its own inbox past that point and stopped before sending the net payments. After the fix
+(`ops/src/chain.ts` lifts the cap), `npm run repay -w ops -- 105` sent its five payments late on 6 Dec, from the
+accounts epoch 105's opening names, under the same statement: 10.15 + 5.42 + 5.08 + 7.23 + 7.17 QOR, all applied at
+inbox 5153–5157, batch 200 (`12D708FC…2D26`).
+
 ## Not paid
 
 - **Epoch 47 #1** (member-d → member-e, 2.50 QOR): not sent. Epoch 47 is a court-v10 epoch run outside the daemon.
