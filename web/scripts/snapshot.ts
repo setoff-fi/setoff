@@ -68,14 +68,21 @@ console.log(`stark: ${strip.epochsProven} epochs proven on chain, latest epoch $
 const out = join(dirname(fileURLToPath(import.meta.url)), "..", "public", "snapshot.json");
 mkdirSync(dirname(out), { recursive: true });
 // Keep the file under GitHub's 100 MB limit: transaction searches are stored without what the app never reads (the SDK's
-// duplicate `txs[]` bodies, auth_info, raw signatures and the legacy logs). Messages, events, hashes and heights stay, so
+// duplicate `txs[]` bodies, auth_info, raw signatures, the PQC signature extension, the legacy logs and every event
+// but rdk_*). Messages, rdk events, hashes and heights stay, so
 // every inbox post is still re-hashed and checked against the chain's accumulator; signatures stay checkable on chain.
 for (const [k, v] of Object.entries(responses as Record<string, any>)) {
   if (!k.startsWith("/cosmos/tx/v1beta1/txs?") || !v?.body) continue;
   delete v.body.txs;
   for (const t of v.body.tx_responses ?? []) {
     delete t.logs;
-    if (t.tx) { delete t.tx.auth_info; delete t.tx.signatures; }
+    if (t.tx) {
+      delete t.tx.auth_info; delete t.tx.signatures;
+      // the PQC signature extension (ML-DSA key and signature per transaction): checked by the chain, read by no page
+      if (t.tx.body) { delete t.tx.body.extension_options; delete t.tx.body.non_critical_extension_options; }
+    }
+    // the inbox readers match rdk_* events only; fee, transfer and message events were most of the rest
+    if (Array.isArray(t.events)) t.events = t.events.filter((e: { type?: string }) => String(e.type).startsWith("rdk_"));
   }
 }
 writeFileSync(out, JSON.stringify({ recordedAt: new Date().toISOString(), responses }));
