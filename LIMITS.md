@@ -4,7 +4,7 @@ What Setoff does not do, or does only under an assumption. Each is a design choi
 bug.
 
 1. **The operator reads every obligation** (it computes the proof and holds every epoch key);
-   <!-- n:posting.text -->since epoch 52 each debtor posts its own obligation (904 of 904 proven obligations posted by their own debtor, read from each sealed post's poster)<!-- /n -->, and members co-sign only a statement that includes every obligation they sent or received.
+   <!-- n:posting.text -->since epoch 52 each debtor posts its own obligation (916 of 916 proven obligations posted by their own debtor, read from each sealed post's poster)<!-- /n -->, and members co-sign only a statement that includes every obligation they sent or received.
    Confidentiality is against the public and against non-members, not against the operator.
 2. **Nets are public.** The payment plan and the settlement transfers are on chain (post-trade transparency). Gross
    flows, counterparties and memos are not.
@@ -239,7 +239,7 @@ bug.
     while the daemon could not read its inbox past 5,000 posts, an SDK search cap since lifted). The court drill epochs 2, 5, 6 and 17 were not paid late:
     their defaults were the drills, and their courts are retired. Every payment's end, read from the chain (the
     ledger, then each court's claims on the payment's statement and index; `npm run judge`):
-    <!-- n:payments.accounted -->381 of 386 net payments accounted for: 377 on the ledger (25 of them late), 0 by the court from margin, 4 drill defaults (court drills, each claim executed from the debtor's margin: 5#0 by court v3 `0xd54033c2…fe0c`; 5#1 by court v3 `0xc3412a8d…2a02` and again court v4 `0x5b57d3e2…be77`; 6#0 by court v4 `0x50af1ff1…bc0b`; 47#1 by court v10 `0x92e2f287…00b3`); 5 of the newest epoch still waiting for the next rollup batch: 109#0, 109#1, 109#2, 109#3, 109#4<!-- /n -->. A
+    <!-- n:payments.accounted -->386 of 386 net payments accounted for: 382 on the ledger (25 of them late), 0 by the court from margin, 4 drill defaults (court drills, each claim executed from the debtor's margin: 5#0 by court v3 `0xd54033c2…fe0c`; 5#1 by court v3 `0xc3412a8d…2a02` and again court v4 `0x5b57d3e2…be77`; 6#0 by court v4 `0x50af1ff1…bc0b`; 47#1 by court v10 `0x92e2f287…00b3`)<!-- /n -->. A
     replay checks an obligation against the debtor's current ML-DSA-87 key, so after member-f's rotation epoch 43's
     member-f obligations replay as badly signed; their payments are counted under the statement NettingVerifierV5
     proved (`evidence/stark/onchain-epoch-43.json`).
