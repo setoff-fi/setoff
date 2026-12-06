@@ -236,7 +236,7 @@ bug.
     proofs and key rotation (35, 37, 40, 43, 44) never had their payments sent. Epoch 11's missing payment and those
     epochs' payments were paid late, from the accounts each epoch's opening names, under the same statement
     ([`evidence/late-payments.md`](evidence/late-payments.md)). So were epoch 78's #3 and epoch 105's five, on 6 Dec (epoch 105 opened
-    while the daemon could not read its inbox past 5,000 posts , an SDK search cap since lifted). The court drill epochs 2, 5, 6 and 17 were not paid late:
+    while the daemon could not read its inbox past 5,000 posts, an SDK search cap since lifted). The court drill epochs 2, 5, 6 and 17 were not paid late:
     their defaults were the drills, and their courts are retired. Every payment's end, read from the chain (the
     ledger, then each court's claims on the payment's statement and index; `npm run judge`):
     <!-- n:payments.accounted -->375 of 376 net payments accounted for: 371 on the ledger (24 of them late), 0 by the court from margin, 4 drill defaults (court drills, each claim executed from the debtor's margin: 5#0 by court v3 `0xd54033c2…fe0c`; 5#1 by court v3 `0xc3412a8d…2a02` and again court v4 `0x5b57d3e2…be77`; 6#0 by court v4 `0x50af1ff1…bc0b`; 47#1 by court v10 `0x92e2f287…00b3`); not accounted for: 78#3<!-- /n -->. A
