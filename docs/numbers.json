@@ -26,9 +26,9 @@
     }
   },
   "chain": {
-    "nativeHeight": 11410744,
-    "evmBlock": 11410744,
-    "at": "2026-12-06 22:59 UTC",
+    "nativeHeight": 11440989,
+    "evmBlock": 11440989,
+    "at": "2026-12-07 10:58 UTC",
     "rollup": {
       "batches": 208,
       "finalized": 208,
@@ -1339,7 +1339,7 @@
       ]
     },
     "races": {
-      "height": 11411231,
+      "height": 11441485,
       "rejected": 14,
       "ours": 8,
       "others": 6,
