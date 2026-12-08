@@ -48,7 +48,7 @@ endpoint answers 50 records and the script did not page, so the daemon's withdra
 but not paid. It now pages with `start_index` and skips withdrawals already paid; the same run (18:03 UTC) paid those 18,
 16 by the operator (anyone may execute; the members of batches 51–69 now derive other addresses from their own seeds, so
 they were not the senders) and 2 by their recipients. `npm run judge` lists every one: **<!-- n:withdrawals -->178<!-- /n --> withdrawals executed on L1
-as of height <!-- n:height -->11,526,598<!-- /n -->** (`npm run docs:numbers`; the count grows with each daemon cycle).
+as of height <!-- n:height -->11,531,484<!-- /n -->** (`npm run docs:numbers`; the count grows with each daemon cycle).
 
 ## Re-checked by a second implementation
 

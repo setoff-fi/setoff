@@ -26,7 +26,7 @@ git clone https://github.com/setoff-fi/setoff && cd setoff && npm ci && cd ops &
 It checks the six requirements against the chain and prints PASS or FAIL for each. With nothing installed, the
 [README's `curl` lines](README.md#check-it-in-5-minutes) read the key transactions from the public RPC.
 
-Netting proven on chain: <!-- n:netting.coverage -->82 of 110<!-- /n --> epochs. Epochs 1–18 predate the first on-chain verifier; 21–23, 30, 32, 38 ran under older courts without a proof the verifier could take ([epoch by epoch](docs/HISTORY.md#epochs-not-proven-and-why)).
+Netting proven on chain: <!-- n:netting.coverage -->82 of 111<!-- /n --> epochs. Epochs 1–18 predate the first on-chain verifier; 21–23, 30, 32, 38 ran under older courts without a proof the verifier could take ([epoch by epoch](docs/HISTORY.md#epochs-not-proven-and-why)).
 
 ## The on-chain ML-DSA check (`pqcVerify`), in two transactions
 
@@ -93,7 +93,7 @@ Everything else: [docs/DETAILS.md](docs/DETAILS.md).
 6. **The EVM relayer signs with secp256k1.** It carries data and holds QOR in transit (margins, watcher bonds): a stolen
    relayer key could take what is in transit, not what the court holds (§7, §9, §19).
 7. **A claim pays only what the margin holds**, and qledger does not always apply a posted transfer. Every net payment,
-   as read from the chain by `npm run judge`: <!-- n:payments.accounted -->391 of 391 net payments accounted for: 387 on the ledger (25 of them late), 0 by the court from margin, 4 drill defaults (court drills, each claim executed from the debtor's margin: 5#0 by court v3 `0xd54033c2…fe0c`; 5#1 by court v3 `0xc3412a8d…2a02` and again court v4 `0x5b57d3e2…be77`; 6#0 by court v4 `0x50af1ff1…bc0b`; 47#1 by court v10 `0x92e2f287…00b3`)<!-- /n -->.
+   as read from the chain by `npm run judge`: <!-- n:payments.accounted -->391 of 396 net payments accounted for: 387 on the ledger (25 of them late), 0 by the court from margin, 4 drill defaults (court drills, each claim executed from the debtor's margin: 5#0 by court v3 `0xd54033c2…fe0c`; 5#1 by court v3 `0xc3412a8d…2a02` and again court v4 `0x5b57d3e2…be77`; 6#0 by court v4 `0x50af1ff1…bc0b`; 47#1 by court v10 `0x92e2f287…00b3`); 5 of the newest epoch still waiting for the next rollup batch: 111#0, 111#1, 111#2, 111#3, 111#4<!-- /n -->.
    The drill defaults were left unpaid on purpose ([court](evidence/court.md), [court v10](evidence/court-v10.md); §6, §20).
 8. **Security: 128 bits classically, 85 quantum as a heuristic** (V6; Keccak-256, tied with the Poseidon permutation's
    design level; [derivation](docs/SECURITY.md)). Reviewed internally (the V6 AIR on 30 Nov), not audited. Testnet
