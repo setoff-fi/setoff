@@ -119,7 +119,7 @@ Every count below is generated, never typed: values in [`docs/numbers.json`](num
 
 <!-- numbers:start -->
 
-Measured at native height 11,514,530 (EVM block 11,514,530), 2026-12-08 16:29 UTC, by `npm run docs:numbers`; repo numbers re-counted by `npm run docs:check` in CI.
+Measured at native height 11,520,520 (EVM block 11,520,520), 2026-12-08 18:54 UTC, by `npm run docs:numbers`; repo numbers re-counted by `npm run docs:check` in CI.
 
 | What | Value |
 |---|---|
