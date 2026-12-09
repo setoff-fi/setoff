@@ -1,6 +1,7 @@
 // The netting STARKs as the chain holds them (docs/PROTOCOL.md §3.13): every NettingProven event of NettingVerifier v1,
-// v2, v3, v4, v5 and v6 (v5: with every debtor's signature on its obligation's leaf, from the attestLeaves calldata; v6: C
-// as two elements and every member slot's debt-set root, no per-obligation debtor), the proof each statement was proven with rebuilt from the calldata of its `stage` transactions (exactly the
+// v2, v3, v4, v5, v6 and v7 (v5: with every debtor's signature on its obligation's leaf, from the attestLeaves calldata; v6: C
+// as two elements and every member slot's debt-set root, no per-obligation debtor; v7: v6's proof verified over a `begin`
+// transaction, whose calldata carries the public inputs and signatures, and `queries` transactions), the proof each statement was proven with rebuilt from the calldata of its `stage` transactions (exactly the
 // words the verifier read back), the refusals (ProofProbe's ProveRefused, the courts' NettingNotProven) and the court
 // locks that followed. Same steps as tools/stark_verify.py, in the browser.
 //
@@ -14,11 +15,11 @@ import { DEPLOYED_COURTS, DEPLOYED_PROBES, DEPLOYED_VERIFIERS, NETTING_GATE, cou
 import type { ProofCase } from "./stark-verify.ts";
 
 /** Words of a proof under each verifier version's parameters (NettingStark*.PROOF_WORDS in contracts/src). */
-const PROOF_WORDS: Record<number, number> = { 1: 5991, 2: 13163, 3: 17925, 4: 27045, 5: 29241, 6: 31030 };
+const PROOF_WORDS: Record<number, number> = { 1: 5991, 2: 13163, 3: 17925, 4: 27045, 5: 29241, 6: 31030, 7: 31030 };
 
 export interface VerifierInfo {
-  /** The parameter versions core's verifier implements (PARAMS_V1 … PARAMS_V6). */
-  version: 1 | 2 | 3 | 4 | 5 | 6;
+  /** The verifier versions core's verifier implements (PARAMS_V1 … PARAMS_V6; v7 checks v6's proofs). */
+  version: 1 | 2 | 3 | 4 | 5 | 6 | 7;
   address: string;
   /** Deployment block (deploy receipts): logs are read from here. */
   fromBlock: bigint;
@@ -64,6 +65,11 @@ export const ABI = parseAbi([
   // v6: C as two elements and every member slot's debt-set root (two elements each); no per-slot debtor
   "function proveStaged(bytes statement, address[8] members, int256[8] nets, uint256[2] commitment, bytes operatorSignature, bytes[8] memberSigs, uint256[16] roots, bytes32 id)",
   "function proveStagedFrom(address uploader, bytes statement, address[8] members, int256[8] nets, uint256[2] commitment, bytes operatorSignature, bytes[8] memberSigs, uint256[16] roots, bytes32 id)",
+  // v7: v6's arguments, in the first transaction of the verification; then the queries in order
+  "function begin(bytes statement, address[8] members, int256[8] nets, uint256[2] commitment, bytes operatorSignature, bytes[8] memberSigs, uint256[16] roots, bytes32 id)",
+  "function beginFrom(address uploader, bytes statement, address[8] members, int256[8] nets, uint256[2] commitment, bytes operatorSignature, bytes[8] memberSigs, uint256[16] roots, bytes32 id)",
+  "function queries(bytes32 id, uint256 from, uint256 to)",
+  "function queriesFrom(address uploader, bytes32 id, uint256 from, uint256 to)",
 ]);
 /** v5's DebtorSignatures: the debtors' ML-DSA-87 signatures over their leaves. */
 export const ATTEST_ABI = parseAbi(["function attestLeaves(uint64 epoch, address[] debtors, uint256[] leaves, bytes[] sigs)"]);
@@ -76,6 +82,9 @@ export const TOPIC = {
   refusedV2: toEventSelector("ProveRefused(bytes32,bytes4,bytes,uint256)"),
   locked: toEventSelector("MarginLocked(address,bytes32,uint8,uint64)"),
   leafAttested: toEventSelector("LeafAttested(uint64,address,uint256,bytes32)"),
+  /** v7: the verification's first transaction, and each batch of queries after it. */
+  begun: toEventSelector("VerificationBegun(bytes32,address,bytes32,address)"),
+  queries: toEventSelector("QueriesVerified(bytes32,address,bytes32,uint256,uint256)"),
 };
 /** Revert selectors the page names. */
 export const ERRORS: Record<string, string> = {
@@ -159,9 +168,9 @@ export interface RawTx { from: string; to: string; input: Hex; blockNumber: Hex;
 export interface RawReceipt { status: Hex; gasUsed: Hex; blockNumber: Hex; transactionIndex: Hex; logs: RawLog[] }
 
 export interface ProveCall {
-  via: "proveStaged" | "probe" | "proveStagedFrom";
-  /** 1, 2, or 3 for eight member slots (v3 and v4 share the calldata; the verifier tells them apart); 5 with leaves; 6 with C[2] and roots. */
-  version: 1 | 2 | 3 | 4 | 5 | 6;
+  via: "proveStaged" | "probe" | "proveStagedFrom" | "begin" | "beginFrom";
+  /** 1, 2, or 3 for eight member slots (v3 and v4 share the calldata; the verifier tells them apart); 5 with leaves; 6 with C[2] and roots (v7's begin too). */
+  version: 1 | 2 | 3 | 4 | 5 | 6 | 7;
   statement: Uint8Array;
   members: Uint8Array[]; // 4 (v1, v2) or 8 (v3 to v6) × 20 bytes, zeros for an unused slot
   nets: bigint[];
@@ -183,19 +192,20 @@ export interface ProveCall {
 const bytes = (h: string) => hexToBytes(h.replace(/^0x/, ""));
 const hex0x = (b: Uint8Array): Hex => `0x${bytesToHex(b)}`;
 
-/** proveStaged / probe calldata (v1 or v2) → its arguments. */
+/** proveStaged / probe / (v7) begin calldata → its arguments. */
 export function decodeProveCall(input: Hex): ProveCall {
   const d = decodeFunctionData({ abi: ABI, data: input });
-  if (d.functionName !== "proveStaged" && d.functionName !== "probe" && d.functionName !== "proveStagedFrom") throw new Error(`not a prove call: ${d.functionName}`);
+  const fn = d.functionName;
+  if (fn !== "proveStaged" && fn !== "probe" && fn !== "proveStagedFrom" && fn !== "begin" && fn !== "beginFrom") throw new Error(`not a prove call: ${fn}`);
   const all = d.args as readonly unknown[];
-  if (d.functionName === "proveStagedFrom" || all.length === 8) {
-    const from = d.functionName === "proveStagedFrom";
+  if (fn === "proveStagedFrom" || fn === "beginFrom" || all.length === 8) {
+    const from = fn === "proveStagedFrom" || fn === "beginFrom";
     const a = from ? all.slice(1) : all;
     if (Array.isArray(a[3])) {
       // v6: uint256[2] commitment and uint256[16] roots where v5 has one commitment and the Slots struct
       const c = a[3] as readonly bigint[];
       return {
-        via: d.functionName as "proveStaged" | "proveStagedFrom", version: 6,
+        via: fn as "proveStaged" | "proveStagedFrom" | "begin" | "beginFrom", version: 6,
         statement: bytes(a[0] as string), members: (a[1] as readonly string[]).map(bytes), nets: [...(a[2] as readonly bigint[])],
         commitment: c[0], commitment1: c[1], operatorSignature: bytes(a[4] as string), memberSigs: (a[5] as readonly string[]).map(bytes),
         roots: [...(a[6] as readonly bigint[])], id: a[7] as Hex,
@@ -215,7 +225,7 @@ export function decodeProveCall(input: Hex): ProveCall {
   const v2 = a.length === 7;
   const eight = (a[1] as readonly string[]).length === 8;
   return {
-    via: d.functionName, version: eight ? 3 : v2 ? 2 : 1,
+    via: fn as "proveStaged" | "probe", version: eight ? 3 : v2 ? 2 : 1,
     statement: bytes(a[0] as string),
     members: (a[1] as readonly string[]).map(bytes),
     nets: [...(a[2] as readonly bigint[])],
@@ -224,6 +234,20 @@ export function decodeProveCall(input: Hex): ProveCall {
     memberSigs: v2 ? (a[5] as readonly string[]).map(bytes) : [],
     id: (v2 ? a[6] : a[5]) as Hex,
   };
+}
+
+/** v7: queries / queriesFrom calldata → the session it continued (uploader: the argument, or the sender). */
+export function decodeQueriesCall(input: Hex, sender: string): { uploader: string; id: Hex; from: number; to: number } {
+  const d = decodeFunctionData({ abi: ABI, data: input });
+  if (d.functionName === "queries") {
+    const [id, from, to] = d.args as readonly [Hex, bigint, bigint];
+    return { uploader: lc(sender), id, from: Number(from), to: Number(to) };
+  }
+  if (d.functionName === "queriesFrom") {
+    const [uploader, id, from, to] = d.args as readonly [string, Hex, bigint, bigint];
+    return { uploader: lc(uploader), id, from: Number(from), to: Number(to) };
+  }
+  throw new Error(`not a queries call: ${d.functionName}`);
 }
 
 /** stage(id, words) calldata → its arguments. */
@@ -327,9 +351,14 @@ export interface ProvenEpoch {
   commitment1?: bigint;
   count: number;
   submitter: string;
+  /** The transaction that emitted NettingProven (v7: the last `queries`). */
   tx: Hex;
+  /** The transaction whose calldata holds the public inputs and signatures: tx, or (v7) the `begin` before it. */
+  proveTx: Hex;
   block: number;
   gasUsed: bigint;
+  /** v7: every transaction of the verification, begin first, with its gas; NettingProven is in the last. */
+  split?: { txs: { tx: Hex; gasUsed: bigint; what: string }[]; maxGas: bigint; totalGas: bigint };
   call: ProveCall;
   members: string[]; // qor1 per listed slot (unused slots dropped)
   nets: bigint[]; // per listed slot
@@ -360,7 +389,9 @@ export async function readProvenEpochs(source: Source = "auto", verifiers: Verif
     const v6 = v.version >= 6;
     for (const l of await logsIn(v.address, [v6 ? TOPIC.provenV6 : TOPIC.proven], v.fromBlock, to, "index", source)) {
       const [tx, rc] = [await txOf(l.transactionHash, "index", source), await receiptOf(l.transactionHash, "index", source)];
-      const call = { ...decodeProveCall(tx.input), version: v.version };
+      const split = v.version >= 7 ? await splitVerification(v, tx, rc, l.topics[1], "index", source) : undefined;
+      const proveTx = split ? split.txs[0].tx : l.transactionHash;
+      const call = { ...decodeProveCall(split ? (await txOf(proveTx, "index", source)).input : tx.input), version: v.version };
       const st = decodeStatement(call.statement);
       const listed = call.members.map((m, i) => ({ m, net: call.nets[i] })).filter((x) => !ZERO20(x.m));
       // data: commitment, (v6: commitment1,) count, submitter
@@ -370,7 +401,7 @@ export async function readProvenEpochs(source: Source = "auto", verifiers: Verif
       out.push({
         verifier: v, epoch: Number(n(l.topics[2])), statementHash: lc(l.topics[1]) as Hex,
         commitment: n(w(0)), ...(v6 ? { commitment1: n(w(1)) } : {}), count: Number(n(w(1 + k))), submitter: `0x${w(2 + k).slice(2 + 24)}`,
-        tx: l.transactionHash, block: Number(n(l.blockNumber)), gasUsed: n(rc.gasUsed), call,
+        tx: l.transactionHash, proveTx, block: Number(n(l.blockNumber)), gasUsed: n(rc.gasUsed), ...(split ? { split } : {}), call,
         members: listed.map((x) => qorAddress(x.m)), nets: listed.map((x) => x.net),
         payments: st.payments, locks: [],
       });
@@ -385,6 +416,32 @@ export async function readProvenEpochs(source: Source = "auto", verifiers: Verif
     }
   }
   return out.sort((a, b) => a.block - b.block);
+}
+
+/**
+ * v7: the transactions of one verification, from the one that emitted NettingProven (a `queries` call): its session
+ * (uploader, id), the VerificationBegun event of that session for the statement at or before it (the latest), and the
+ * QueriesVerified events between the two. The begin transaction's calldata is what the proof is checked with.
+ */
+export async function splitVerification(v: VerifierInfo, last: RawTx, lastReceipt: RawReceipt, statementHash: Hex, bucket = "index", source: Source = "auto"): Promise<NonNullable<ProvenEpoch["split"]>> {
+  const q = decodeQueriesCall(last.input, last.from);
+  const block = n(last.blockNumber);
+  const uploaderTopic = `0x${"0".repeat(24)}${q.uploader.slice(2)}` as Hex;
+  const topics = (t: Hex) => [t, statementHash, uploaderTopic, q.id];
+  let begun = await logsIn(v.address, topics(TOPIC.begun), block > 9_999n ? block - 9_999n : 0n, block, bucket, source);
+  if (!begun.length) begun = await logsIn(v.address, topics(TOPIC.begun), v.fromBlock, block, bucket, source);
+  const begin = begun.sort((a, b) => Number(n(a.blockNumber) - n(b.blockNumber)) || Number(n(a.logIndex) - n(b.logIndex))).at(-1);
+  if (!begin) throw new Error(`${last.hash}: no VerificationBegun event for its session`);
+  const qs = (await logsIn(v.address, topics(TOPIC.queries), n(begin.blockNumber), block, bucket, source))
+    .sort((a, b) => Number(n(a.blockNumber) - n(b.blockNumber)) || Number(n(a.logIndex) - n(b.logIndex)));
+  const txs: { tx: Hex; gasUsed: bigint; what: string }[] = [{ tx: begin.transactionHash, gasUsed: n((await receiptOf(begin.transactionHash, bucket, source)).gasUsed), what: "begin" }];
+  for (const l of qs) {
+    const range = `queries ${Number(n(`0x${l.data.slice(2, 66)}`))}–${Number(n(`0x${l.data.slice(66, 130)}`))}`;
+    const gasUsed = lc(l.transactionHash) === lc(last.hash) ? n(lastReceipt.gasUsed) : n((await receiptOf(l.transactionHash, bucket, source)).gasUsed);
+    txs.push({ tx: l.transactionHash, gasUsed, what: range });
+  }
+  const gas = txs.map((x) => x.gasUsed);
+  return { txs, maxGas: gas.reduce((a, b) => (a > b ? a : b)), totalGas: gas.reduce((a, b) => a + b, 0n) };
 }
 
 /** What the verifier pinned and names: read once per verifier (eth_call). */

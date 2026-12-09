@@ -18,7 +18,7 @@ import {
   type CaseStage, type ProbeRefusal, type ProvenEpoch, type VerifierInfo,
 } from "../stark-chain.ts";
 import { CHECKS, checksFor, flipOneByte, flipsFor, whyOf, type CheckEvent, type CheckId, type FlipTarget, type Outcome, type ProofCase } from "../stark-verify.ts";
-import { confidentialOf, courtRefusals, type CourtRefusal } from "../stark-facts.ts";
+import { confidentialOf, courtRefusals, verifierRefusals, type CourtRefusal } from "../stark-facts.ts";
 import {
   DEBTORS_HIDDEN_FROM, DEBTORS_PUBLIC, DEPLOYED_COURTS, DEPLOYED_VERIFIERS, LIVE_COURT, LIVE_HIDES_DEBTORS, LIVE_VERIFIER, cosignFormOf, courtLabel, verifierByVersion,
 } from "../deployment.ts";
@@ -71,6 +71,9 @@ function confidentiality(epoch: number, outsider?: Replay): { conf?: boolean; wh
 const castHint = (hash: string) => `cast receipt ${hash} --rpc-url ${TESTNET_EVM_RPC}`;
 const ms = (v: number) => (v < 1000 ? `${Math.max(1, Math.round(v))} ms` : `${(v / 1000).toFixed(2)} s`);
 const gas = (g: bigint) => g.toLocaleString("en-US");
+/** v7: "begin + 2 queries transactions, at most 10,316,000 gas each, 27,000,000 in all" (the hash shown is the last's). */
+const splitLine = (x: NonNullable<ProvenEpoch["split"]>) =>
+  `begin + ${x.txs.length - 1} queries transaction${x.txs.length === 2 ? "" : "s"}, at most ${gas(x.maxGas)} gas each, ${gas(x.totalGas)} in all`;
 
 /** An EVM transaction: the hash, a copy button, and the `cast receipt` line that reads it (no explorer opens EVM txs). */
 function EvmTx({ hash, label }: { hash: string; label?: string }) {
@@ -151,8 +154,10 @@ const LIVE_SECURITY = (() => {
     href: v6 ? `${REPO}/blob/main/docs/SECURITY.md#nettingverifierv6-the-live-verifier-term-by-term` : `${REPO}/blob/main/docs/SECURITY.md#nettingverifierv5-term-by-term`,
   };
 })();
-const LIVE_REFUSALS = V5_IS_LIVE ? V5_REFUSALS : LIVE_VERIFIER?.version === 6 ? V6_REFUSALS : [];
-const EARLIER_REFUSALS = V5_IS_LIVE ? [] : V5_REFUSALS;
+/** v7 and later: the refusals recorded with their epochs (evidence/stark/onchain-epoch-*.json: tampered, forgedSet). */
+const LIVE_RECORDED_REFUSALS = LIVE_VERIFIER && LIVE_VERIFIER.version >= 7 ? verifierRefusals(LIVE_VERIFIER.address, LIVE_VERIFIER.name) : [];
+const LIVE_REFUSALS = V5_IS_LIVE ? V5_REFUSALS : LIVE_VERIFIER?.version === 6 ? V6_REFUSALS : LIVE_RECORDED_REFUSALS;
+const EARLIER_REFUSALS = V5_IS_LIVE ? [] : LIVE_VERIFIER?.version === 6 ? V5_REFUSALS : [...V5_REFUSALS, ...V6_REFUSALS];
 
 function useProofs(scope: Scope) {
   const [data, setData] = useState<Data>();
@@ -201,7 +206,8 @@ type Target =
   | { kind: "refusal"; r: ProbeRefusal };
 
 const targetKey = (t: Target) => (t.kind === "epoch" ? `e${t.e.tx}` : `r${t.r.tx}`);
-const targetTx = (t: Target) => (t.kind === "epoch" ? t.e.tx : t.r.tx);
+// v7: the proof is checked with the begin transaction's calldata (proveTx), not the last queries transaction's
+const targetTx = (t: Target) => (t.kind === "epoch" ? t.e.proveTx : t.r.tx);
 const verifierOf = (t: Target): VerifierInfo => (t.kind === "epoch" ? t.e.verifier : VERIFIERS.find((v) => v.version === t.r.version)!);
 
 interface Rebuild {
@@ -485,7 +491,7 @@ function Verifier({ target, autoRun }: { target: Target; autoRun?: boolean }) {
           <div className="pf-same">
             <strong>✓ the same proof the chain accepted</strong>
             <span className="muted">
-              NettingProven, block {target.e.block.toLocaleString("en-US")}, {gas(target.e.gasUsed)} gas
+              NettingProven, block {target.e.block.toLocaleString("en-US")}, {target.e.split ? splitLine(target.e.split) : `${gas(target.e.gasUsed)} gas`}
             </span>
             <EvmTx hash={target.e.tx} />
           </div>
@@ -517,7 +523,7 @@ function Members({ e }: { e: ProvenEpoch }) {
             {qor(e.nets[i])}
           </span>
           {form && e.call.memberSigs[i]?.length ? (
-            <span className="pf-cosign" title={`${form}: ${e.call.memberSigs[i].length.toLocaleString("en-US")}-byte ML-DSA-87 signature in the proveStaged calldata`}>
+            <span className="pf-cosign" title={`${form}: ${e.call.memberSigs[i].length.toLocaleString("en-US")}-byte ML-DSA-87 signature in the ${e.call.via === "begin" || e.call.via === "beginFrom" ? "begin" : "proveStaged"} calldata`}>
               {form} ✓
             </span>
           ) : null}
@@ -569,7 +575,8 @@ function EpochRow({ e, refusals, onVerify, selected, outsider }: { e: ProvenEpoc
           <div>
             <dt>Proven</dt>
             <dd>
-              block {e.block.toLocaleString("en-US")} · {gas(e.gasUsed)} gas <EvmTx hash={e.tx} />
+              block {e.block.toLocaleString("en-US")} · {e.split ? splitLine(e.split) : `${gas(e.gasUsed)} gas`} <EvmTx hash={e.tx} />
+              {e.split && e.split.txs.slice(0, -1).map((x) => <EvmTx key={x.tx} hash={x.tx} label={x.what} />)}
             </dd>
           </div>
           {before.map((r) => (
@@ -863,7 +870,9 @@ export function Proofs({ scope = "live" }: { scope?: Scope }) {
               {scope === "live" && (LIVE_HIDES_DEBTORS
                 ? `${LIVE_VERIFIER?.name ?? "The verifier"} refuses a missing or forged cosign6 (a debt-set root changed after co-signing included), and a key MemberKeys no longer assigns; with every member co-signing two swapped roots, its STARK refuses the proof. `
                 : `${LIVE_VERIFIER?.name ?? "The verifier"} refuses a forged or missing debtor signature, and a key MemberKeys no longer assigns. `)}
-              {scope === "history" && EARLIER_REFUSALS.length > 0 && `${V5?.name ?? "NettingVerifierV5"} refused a forged or missing debtor signature, and a key MemberKeys no longer assigned. `}
+              {scope === "history" && V5_REFUSALS.length > 0 && `${V5?.name ?? "NettingVerifierV5"} refused a forged or missing debtor signature, and a key MemberKeys no longer assigned. `}
+              {scope === "history" && LIVE_VERIFIER?.version !== 6 && V6_REFUSALS.length > 0 && `${V6?.name ?? "NettingVerifierV6"}'s STARK refused two swapped debt-set roots that every member had co-signed. `}
+              {scope === "live" && (LIVE_VERIFIER?.version ?? 0) >= 7 && "It verifies over several transactions (begin, then the queries in order): a flipped proof word is refused by the queries transaction that reads it, and the session cannot move past it. "}
               Their receipts are read back from the chain. A reverted receipt carries no revert data, so the error shown for a
               refused lock is what an <code>eth_call</code> replay of the same call at the block before returns
               (<code>npm run proof:check</code> replays each;{" "}

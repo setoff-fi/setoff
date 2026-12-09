@@ -18,7 +18,8 @@ const epochs = await readProvenEpochs();
 console.log(`${epochs.length} proven statements: epochs ${epochs.map((e) => e.epoch).join(", ")}`);
 for (const e of epochs) {
   await verifierPins(e.verifier, listedMembers(e.call.members));
-  const { rebuild: r } = await proofCase(e.tx, e.verifier, pqcKey);
+  // v7: the proof is checked with its begin transaction's calldata (proveTx); stark/chain/<proveTx>.json
+  const { rebuild: r } = await proofCase(e.proveTx, e.verifier, pqcKey);
   console.log(`epoch ${e.epoch} (v${e.verifier.version}): ${r.words} words from ${r.stageTxs.length} stage txs, ${e.locks.length} lock(s) after`);
 }
 const refusals = await readProbeRefusals();

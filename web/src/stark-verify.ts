@@ -64,7 +64,7 @@ export const whyOf = (c: { id: CheckId; why: string }, version: number): string 
 export const checksFor = (version: number) => CHECKS.filter((c) => appliesTo(c, version));
 
 export interface ProofCase {
-  version: 1 | 2 | 3 | 4 | 5 | 6;
+  version: 1 | 2 | 3 | 4 | 5 | 6 | 7;
   statement: Uint8Array;
   members: Uint8Array[]; // 4 (v1, v2) or 8 (v3 to v6) × 20 bytes
   nets: bigint[];
@@ -220,7 +220,8 @@ function debtors(c: ProofCase): string {
   return `${n} of ${st.count} obligations carry their debtor's signature over "SETOFF/v2/leaf" | chain | rollup | epoch ${st.epoch} | L`;
 }
 
-const PARAMS_BY_VERSION = [PARAMS_V1, PARAMS_V2, PARAMS_V3, PARAMS_V4, PARAMS_V5, PARAMS_V6];
+// v7 (NettingVerifierV7) checks v6's proofs: the same parameters, over several transactions on chain
+const PARAMS_BY_VERSION = [PARAMS_V1, PARAMS_V2, PARAMS_V3, PARAMS_V4, PARAMS_V5, PARAMS_V6, PARAMS_V6];
 const paramsOf = (version: number) => PARAMS_BY_VERSION[version - 1];
 
 /** Runs every check in the contract's order; `emit` sees each one pass (or the one that fails). */

@@ -15,6 +15,12 @@ export const nettingProven = parseAbiItem("event NettingProven(bytes32 indexed s
 /** NettingVerifierV6's: C has two elements. */
 export const nettingProvenV6 = parseAbiItem("event NettingProven(bytes32 indexed statementHash, uint64 indexed epoch, uint256 commitment, uint256 commitment1, uint32 count, address submitter)");
 
+/** NettingVerifierV7 (docs/V7-DESIGN.md): the verification's first transaction, and each batch of queries after it. */
+export const verificationBegun = parseAbiItem("event VerificationBegun(bytes32 indexed statementHash, address indexed uploader, bytes32 indexed id, address submitter)");
+export const queriesVerified = parseAbiItem("event QueriesVerified(bytes32 indexed statementHash, address indexed uploader, bytes32 indexed id, uint256 from, uint256 to)");
+/** The chain refuses any EVM transaction asking for more than this much gas (since 8 Dec, between epochs 110 and 111). */
+export const TX_GAS_CAP = 16_777_216n;
+
 /** Statements proven only to show the verifier refusing or accepting a drill use epochs from here up; not settled epochs. */
 export const DRILL_EPOCH = 1_000_000;
 
@@ -54,7 +60,14 @@ export function provenEpochs(logs: { verifier: number; log: ProvenLog }[]): Prov
 
 export interface StarkStrip {
   /** The latest settled epoch proven on chain. */
-  latest: { epoch: number; tx: string; gas: bigint; block: bigint; verifier: number; count: number };
+  latest: {
+    epoch: number; tx: string; gas: bigint; block: bigint; verifier: number; count: number;
+    /**
+     * V7: the proof was verified over several transactions (begin, then the queries); `tx` is the last (NettingProven),
+     * `gas` its own gas. `txs` transactions, at most `maxGas` in one, `totalGas` in all.
+     */
+    split?: { txs: number; maxGas: bigint; totalGas: bigint };
+  };
   /** Settled epochs proven on chain, every verifier. */
   epochsProven: number;
   /** Those epochs, ascending. */
@@ -68,7 +81,11 @@ export interface StarkStrip {
 }
 
 /** An epoch's committed proof record (evidence/stark/onchain-epoch-<n>.json): the fields the fallback strip shows. */
-export interface ProofRecord { epoch: number; count: number; verifier: string; verifyTx?: string; verifyBlock?: string; verifyGas?: string }
+export interface ProofRecord {
+  epoch: number; count: number; verifier: string; verifyTx?: string; verifyBlock?: string; verifyGas?: string;
+  /** V7: every verification transaction (begin first), the largest one's gas; verifyGas is then their sum. */
+  verifyTxs?: string[]; verifyGasMax?: string;
+}
 
 /**
  * The figures shown when the chain cannot be read: the newest committed proof record (evidence/stark/onchain-epoch-*.json,
@@ -80,7 +97,10 @@ export function recordedStrip(records: ProofRecord[], provenList?: number[]): St
   if (!top) throw new Error("no committed proof record");
   const v = VERIFIERS.find((x) => x.address === top.verifier.toLowerCase());
   return {
-    latest: { epoch: top.epoch, tx: top.verifyTx!, gas: BigInt(top.verifyGas!), block: BigInt(top.verifyBlock!), verifier: v?.version ?? 0, count: top.count },
+    latest: {
+      epoch: top.epoch, tx: top.verifyTx!, gas: BigInt(top.verifyGasMax ?? top.verifyGas!), block: BigInt(top.verifyBlock!), verifier: v?.version ?? 0, count: top.count,
+      ...(top.verifyTxs && top.verifyGasMax ? { split: { txs: top.verifyTxs.length, maxGas: BigInt(top.verifyGasMax), totalGas: BigInt(top.verifyGas!) } } : {}),
+    },
     ...provenOf(provenList ?? settled.map((r) => r.epoch)),
     source: "record",
   };
@@ -150,14 +170,31 @@ export async function readStarkStrip(source: Source = "auto", onLatest?: (s: Sta
   const logs: { verifier: number; log: ProvenLog }[] = [];
   const live = VERIFIERS.find((v) => v.address === LIVE_COURT.nettingVerifier || v.court === LIVE_COURT.address);
   const order = live ? [live, ...VERIFIERS.filter((v) => v !== live)] : [...VERIFIERS].reverse();
-  let receiptOf: { tx: string; gas: bigint } | undefined;
+  let receiptOf: { tx: string; gas: bigint; split?: { txs: number; maxGas: bigint; totalGas: bigint } } | undefined;
+  /** V7: the gas of every transaction of the statement's verification (begin and each batch of queries, up to `block`). */
+  const splitOf = async (v: (typeof VERIFIERS)[number], statementHash: Hex, block: bigint) => {
+    const fromBlock = block > 9_999n ? block - 9_999n : 0n;
+    const args = { statementHash };
+    const logs = [
+      ...(await client.getLogs({ address: v.address, event: verificationBegun, args, fromBlock, toBlock: block })),
+      ...(await client.getLogs({ address: v.address, event: queriesVerified, args, fromBlock, toBlock: block })),
+    ];
+    const gas: bigint[] = [];
+    for (const h of [...new Set(logs.map((l) => l.transactionHash).filter((x): x is Hex => !!x))]) gas.push((await client.getTransactionReceipt({ hash: h })).gasUsed);
+    return gas.length ? { txs: gas.length, maxGas: gas.reduce((a, b) => (a > b ? a : b)), totalGas: gas.reduce((a, b) => a + b, 0n) } : undefined;
+  };
   const strip = async (): Promise<StarkStrip> => {
     const epochs = provenEpochs(logs);
     const top = epochs[0];
     if (!top) throw new Error("No NettingProven event read.");
-    if (receiptOf?.tx !== top.tx) receiptOf = { tx: top.tx, gas: (await client.getTransactionReceipt({ hash: top.tx as Hex })).gasUsed };
+    if (receiptOf?.tx !== top.tx) {
+      const gas = (await client.getTransactionReceipt({ hash: top.tx as Hex })).gasUsed;
+      const v = VERIFIERS.find((x) => x.version === top.verifier);
+      const split = v && v.version >= 7 ? await splitOf(v, top.statementHash as Hex, top.block).catch(() => undefined) : undefined;
+      receiptOf = { tx: top.tx, gas: split?.maxGas ?? gas, ...(split ? { split } : {}) };
+    }
     return {
-      latest: { epoch: top.epoch, tx: top.tx, gas: receiptOf.gas, block: top.block, verifier: top.verifier, count: top.count },
+      latest: { epoch: top.epoch, tx: top.tx, gas: receiptOf.gas, block: top.block, verifier: top.verifier, count: top.count, ...(receiptOf.split ? { split: receiptOf.split } : {}) },
       ...provenOf(epochs.map((e) => e.epoch)),
       source: "chain",
     };

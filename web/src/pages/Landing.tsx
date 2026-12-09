@@ -5,7 +5,7 @@ import { usePassiveChain } from "../data.tsx";
 import { dataSource, recordedFirst, recordingTime } from "../net.ts";
 import { readSummary, stampLine, summaryStrip, type Summary } from "../summary.ts";
 import { HeroSequence, useHeroPhase } from "../HeroSequence.tsx";
-import { VERIFIERS, epochRanges, gasLabel, provenHead, readStarkStrip, recordedStrip, unproven, withCounted, type StarkStrip } from "../landing.ts";
+import { TX_GAS_CAP, VERIFIERS, epochRanges, gasLabel, provenHead, readStarkStrip, recordedStrip, unproven, withCounted, type StarkStrip } from "../landing.ts";
 import { LIVE_COURT, LIVE_HIDES_DEBTORS, LIVE_VERIFIER, debtorsPublicPhrase, verifierByVersion, verifierFacts, type DeployedVerifier } from "../deployment.ts";
 import { proofRecords } from "../stark-facts.ts";
 import { relative, shortHash } from "../format.ts";
@@ -242,8 +242,16 @@ function LiveStrip({ strip, summary }: { strip: StarkStrip; summary?: Summary })
           v={`Epoch ${strip.latest.epoch}`}
           src={<span title={verifier.address}>{`${verifier.name} (${paramsLine(verifier)}), block ${strip.latest.block.toLocaleString("en-US")}`}</span>}
         />
-        <Cell k="Proof transaction" v={<code title={strip.latest.tx}>{shortHash(strip.latest.tx, 5)}</code>} src={<>proveStaged · <Copy text={evmReceiptCurl(strip.latest.tx)} label="RPC check" /></>} />
-        <Cell k="Gas charged" v={gasLabel(strip.latest.gas)} src="tx receipt: the STARK and every ML-DSA-87 check" />
+        <Cell k="Proof transaction" v={<code title={strip.latest.tx}>{shortHash(strip.latest.tx, 5)}</code>} src={<>{strip.latest.split ? `the last of ${strip.latest.split.txs} (begin, then the queries)` : "proveStaged"} · <Copy text={evmReceiptCurl(strip.latest.tx)} label="RPC check" /></>} />
+        {strip.latest.split ? (
+          <Cell
+            k="Gas charged"
+            v={`${gasLabel(strip.latest.split.maxGas)} max`}
+            src={`per transaction, under the chain's ${TX_GAS_CAP.toLocaleString("en-US")} cap; ${gasLabel(strip.latest.split.totalGas)} in ${strip.latest.split.txs} transactions: the STARK and every ML-DSA-87 check`}
+          />
+        ) : (
+          <Cell k="Gas charged" v={gasLabel(strip.latest.gas)} src="tx receipt: the STARK and every ML-DSA-87 check" />
+        )}
         <Cell k="Epochs proven on chain" v={strip.epochsProven} src={<>NettingProven, every verifier since epoch {strip.proven[0] ?? "…"} (<a href="#/history">History</a>)</>} />
         <Cell
           k="Live court"
@@ -358,7 +366,8 @@ function VerifyYourself({ strip }: { strip: StarkStrip }) {
         <article>
           <h3><span className="lp-tag">1 call</span> The STARK transaction</h3>
           <p>
-            Epoch {strip.latest.epoch}'s proof, accepted by {verifierOf(strip.latest.verifier).name} <code>{shortHash(verifierOf(strip.latest.verifier).address, 4)}</code>.
+            Epoch {strip.latest.epoch}'s proof, accepted by {verifierOf(strip.latest.verifier).name} <code>{shortHash(verifierOf(strip.latest.verifier).address, 4)}</code>
+            {strip.latest.split ? ` over ${strip.latest.split.txs} transactions, each under the chain's gas cap; the last one records it` : ""}.
             Ask the chain for its receipt: status 1, <code>NettingProven</code> in the logs.
           </p>
           <Code lines={[`# ${strip.latest.tx}`, "curl -s https://evm-testnet.qore.host \\", "  -d '{\"method\":\"eth_getTransactionReceipt\",…}'"]} copy={evmReceiptCurl(strip.latest.tx)} />

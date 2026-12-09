@@ -13,6 +13,11 @@ interface EpochRecord {
   refusedBeforeProof?: Refusal;
   gate?: { address: string; court: string; unprovenLock?: Refusal & { epoch: number; statementHash: string } };
   provingSeconds?: number;
+  verifier?: string;
+  verifierVersion?: number;
+  /** v7: the tampered proof's refusal (RevertProbe around queriesFrom) and the swapped roots' (around beginFrom). */
+  tampered?: { tx?: string; error?: string; refusedWith?: string; what?: string; word?: number };
+  forgedSet?: { tx?: string; error?: string; what?: string };
 }
 
 const records = Object.values(import.meta.glob("../../evidence/stark/onchain-epoch-*.json", { eager: true, import: "default" })) as EpochRecord[];
@@ -51,6 +56,22 @@ export interface CourtRefusal {
 /** Every committed proof record (evidence/stark/onchain-epoch-*.json), for the landing's figures when the chain is silent. */
 export function proofRecords(): ProofRecord[] {
   return records as unknown as ProofRecord[];
+}
+
+/**
+ * The refusals a verifier recorded through RevertProbe next to its epochs' proofs (v7 on: `tampered`, a proof word
+ * flipped, refused by `queries`; `forgedSet`, two members' debt-set roots swapped, refused by `begin`), oldest first.
+ */
+export function verifierRefusals(verifier: string, name: string): CourtRefusal[] {
+  const out: CourtRefusal[] = [];
+  for (const r of [...records].sort((a, b) => a.epoch - b.epoch)) {
+    if (String(r.verifier ?? "").toLowerCase() !== verifier.toLowerCase()) continue;
+    const t = r.tampered;
+    if (t?.tx) out.push({ epoch: r.epoch, beside: -1, court: name, what: `epoch ${r.epoch}'s proof with one word flipped (${t.what ?? `word ${t.word}`}), refused by queries`, error: t.error ?? t.refusedWith ?? "InvalidProof", tx: t.tx });
+    const f = r.forgedSet;
+    if (f?.tx) out.push({ epoch: r.epoch, beside: -1, court: name, what: `epoch ${r.epoch}'s proof with ${f.what ?? "two members' debt-set roots swapped"}`, error: f.error ?? "InvalidProof", tx: f.tx });
+  }
+  return out;
 }
 
 /** Every recorded refusal of an unproven statement by a court, oldest first. */
