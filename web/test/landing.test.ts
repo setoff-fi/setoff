@@ -35,7 +35,9 @@ describe("the landing's proven epochs", () => {
     expect(VERIFIERS.map((v) => v.version)).toEqual([...VERIFIERS.map((v) => v.version)].sort((a, b) => a - b));
     for (const k of keys.filter((x) => x !== "nettingVerifier")) {
       const v = VERIFIERS.find((x) => x.address === deployments[k].address.toLowerCase())!;
-      expect(v.version).toBe(deployments[k].starkParams.version);
+      // The key names the verifier; starkParams.version the proof format (V7 verifies V6's proof, split over transactions).
+      expect(v.version).toBe(Number(k.slice("nettingVerifierV".length)));
+      expect(deployments[k].starkParams.version).toBe(deployments[k].starkParams.split ? 6 : v.version);
       expect(v.queries).toBe(deployments[k].starkParams.queries);
       expect(v.fromBlock).toBe(BigInt(deployments[k].block));
     }
