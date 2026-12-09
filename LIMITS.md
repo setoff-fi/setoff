@@ -251,3 +251,14 @@ bug.
 to 24,419 bytes, the chain holds 24,558, and no optimizer setting reproduces it. Its behaviour is checked instead by
 re-verifying every proof it accepted (TypeScript and `tools/stark_verify.py`) and by the refusal transactions it recorded;
 the check pins its on-chain code hash (`deployments/qorechain-diana.json`, `bytecodeNote`), so any change is still caught.
+
+## On-chain STARK verification and the 16,777,216-gas transaction cap
+
+Between epochs 110 and 111 (8 Dec, between 21:28 and 22:55 UTC) qorechain-diana started refusing any EVM transaction
+that asks for more than 16,777,216 gas (2^24; the node answers `the most one transaction may ask for is 16777216`).
+The block gas limit is unchanged (500M). `NettingVerifierV6.proveStaged` verifies a proof in one transaction of about
+25.3M gas (epoch 110: `0xce78606f…f8c7`), so from epoch 111 the daemon's on-chain verification is refused at broadcast
+and court v11 refuses those epochs' locks (`NettingNotProven`). Payments are not affected: they settle through the rollup
+(epoch 112: 5 of 5 applied). Each epoch's proof is still generated, and verified off chain by the daemon, by
+`tools/stark_verify.py` and in CI. Epochs 1 to 110 keep their on-chain verifications. A verifier that splits the same
+proof's verification over several transactions under the cap is being built; this section will say when it is live.

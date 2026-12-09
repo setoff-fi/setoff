@@ -178,6 +178,8 @@ claim C65). See the note in [`evidence/stark-onchain.md`](../evidence/stark-onch
   watchtowers' rule for matching transfers to payments now takes exact amounts first. Before, epoch 40's unpaid
   payment #2 (0.80 QOR) took epoch 41 payment #0's 3.69 QOR transfer (inbox 1131). The PAID attestations for epoch 40
   #2 at batch 69 stay on chain; under the new rule that transfer pays epoch 41 #0.
+- 8 Dec (from epoch 111): the chain caps an EVM transaction at 16,777,216 gas, below NettingVerifierV6's one-transaction
+  verification (about 25.3M); on-chain proving stops until a split verifier is live ([LIMITS](../LIMITS.md)).
 - 28 Nov 19:50 UTC: every daemon cycle makes two withdrawals per batch, each executed by its member
   ([withdrawal](../evidence/withdrawal.md)).
 
