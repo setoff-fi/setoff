@@ -18,3 +18,23 @@ runs = 256
 
 [rpc_endpoints]
 diana = "https://evm-testnet.qore.host"
+
+# NettingVerifierV7 (docs/V7-DESIGN.md) is built apart: with via_ir the bytecode depends on every source of a build, so
+# the default build keeps exactly the sources the deployed contracts were compiled with. `v7` compiles only
+# contracts/v7/src (what is deployed; `npm run bytecode` checks out-v7), `v7test` adds its tests.
+[profile.v7]
+src = "v7/src"
+test = "v7/src"
+script = "v7/src"
+out = "out-v7"
+cache_path = "cache-v7"
+
+[profile.v7test]
+src = "v7/src"
+test = "v7/test"
+script = "v7/src"
+out = "out-v7test"
+cache_path = "cache-v7test"
+# each test stages whole 31,030-word proofs (≈ 230M gas each) and keeps several in memory
+gas_limit = "18446744073709551615"
+memory_limit = 268435456

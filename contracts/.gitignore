@@ -3,3 +3,7 @@ cache/
 lib/
 broadcast/
 .env
+out-v7/
+out-v7test/
+cache-v7/
+cache-v7test/
