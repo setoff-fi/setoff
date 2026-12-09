@@ -68,7 +68,7 @@ was proved **without the debtors' signatures** (image `f11b9e32…`, the one eve
 
 ## Epochs not proven, and why
 
-The current list is read from the chain by `npm run judge` (each verifier's `NettingProven` events). Coverage: <!-- n:netting.coverage -->82 of 113<!-- /n -->
+The current list is read from the chain by `npm run judge` (each verifier's `NettingProven` events). Coverage: <!-- n:netting.coverage -->83 of 113<!-- /n -->
 epochs proven; not proven by any verifier: <!-- n:netting.notProven -->1–18, 21–23, 30, 32, 38, 88, 104–105, 107, 111–112<!-- /n --> (the latest
 opened epoch may still be clearing). Why:
 
@@ -79,6 +79,7 @@ opened epoch may still be clearing). Why:
 | 30 | two of its three co-signatures are the court-v6 form (`cosign`), which V2 refuses |
 | 32 | no statement was posted |
 | 38 | its co-signatures (`cosign3`) name court v8, which V4 refuses |
+| 111–112 | court v11's epochs after the chain capped a transaction at 16,777,216 gas, below `NettingVerifierV6`'s one-transaction verification; their proofs bind V6's address, so `NettingVerifierV7` cannot take them; verified off chain only ([LIMITS](../LIMITS.md#on-chain-stark-verification-and-the-16777216-gas-transaction-cap)) |
 
 ## Co-signature formats
 
