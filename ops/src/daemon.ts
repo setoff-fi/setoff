@@ -14,11 +14,12 @@
 // Each cycle: top up members' L1 and ledger accounts if needed → open an epoch with the six trading members (demo
 // epochs include the published observer, every other one is confidential) → 10–16 sealed obligations, every member in
 // at least one, 26–36 in every fourth (busy) cycle (at most 64: the netting proof's capacity since court v8; 16
-// before) → statement → six co-signatures (court v11: each member's cosign6 over the C, two elements, and the eight
+// before) → statement → six co-signatures (courts v11 and v12: each member's cosign6 over the C, two elements, and the eight
 // debt-set roots IT recomputed, its own root from its own outbox, i.e. the obligations it signed; a member refuses if
-// the inbox charges it anything else) → the netting STARK proved and verified on chain (court v11's epochs:
-// NettingVerifierV6, 8 members / 64 obligations, no slot's debtor public, every member's cosign6 checked with
-// pqcVerify) → expired margin locks released and each debtor's margin topped up to cover its locks → margin locks in
+// the inbox charges it anything else) → the netting STARK proved and verified on chain (court v12's epochs:
+// NettingVerifierV7, V6's proof over begin + queries transactions each under the chain's 16,777,216-gas cap; court
+// v11's: NettingVerifierV6 in one transaction; 8 members / 64 obligations, no slot's debtor public, every member's
+// cosign6 checked with pqcVerify) → expired margin locks released and each debtor's margin topped up to cover its locks → margin locks in
 // the court (it checks the debtor's cosign6) → net
 // transfers → batch → two members withdraw to L1 → pay finalized withdrawals → the watchtowers' rounds → record new
 // anchors in the AnchorVerifier and the AnchorRegistry (attested final once finalized) → re-execute the inbox and
@@ -116,7 +117,8 @@ function obligations(epoch: number, busyAllowed = courtCapacity() > 16) {
 function courtCapacity(): number {
   const dep = JSON.parse(readFileSync(new URL("../../deployments/qorechain-diana.json", import.meta.url), "utf8"));
   const live = String(dep.clearingCourt).toLowerCase();
-  return [dep.clearingCourtV8, dep.clearingCourtV9, dep.clearingCourtV10, dep.clearingCourtV11].some((c) => String(c?.address ?? "").toLowerCase() === live) ? 64 : 16;
+  // court v8 and every later court (v12 and on included)
+  return Object.keys(dep).some((k) => /^clearingCourtV\d+$/.test(k) && Number(k.slice(13)) >= 8 && String(dep[k]?.address ?? "").toLowerCase() === live) ? 64 : 16;
 }
 
 const cli = (args: string[], env: Record<string, string> = {}, timeout?: number) => {
@@ -164,7 +166,8 @@ async function proveOnChain(epoch: number) {
     const dir = new URL("../../evidence/stark/", import.meta.url).pathname;
     const refusedAlready = readdirSync(dir).some((f) => /^onchain-epoch-\d+\.json$/.test(f) && String(JSON.parse(readFileSync(dir + f, "utf8")).refusedBeforeProof?.court ?? "").toLowerCase() === String(dep.clearingCourt).toLowerCase());
     const isLive = (c?: { address?: string }) => c?.address?.toLowerCase() === String(dep.clearingCourt).toLowerCase();
-    const live = [dep.clearingCourtV11, dep.clearingCourtV10, dep.clearingCourtV9, dep.clearingCourtV8, dep.clearingCourtV7].find(isLive) ?? dep.clearingCourtV6;
+    // the clearingCourtVn entry of the live court (v7 and later; v6 otherwise)
+    const live = Object.keys(dep).filter((k) => /^clearingCourtV\d+$/.test(k) && Number(k.slice(13)) >= 7).map((k) => dep[k]).find(isLive) ?? dep.clearingCourtV6;
     const first = !!live && epoch >= live.firstEpoch && !refusedAlready;
     // V6's prover peaks at about 4.5 GB (docs/V6-DESIGN.md §4): a larger heap than Node's default
     // STARK_FLAGS (e.g. --forge-set) adds evidence flags to this cycle's proof
@@ -184,11 +187,14 @@ async function proveOnChain(epoch: number) {
     const res = {
       ok: true, seconds, provingSeconds: rec.provingSeconds, proofBytes: rec.proofBytes, commitment: rec.commitment,
       verifierVersion: rec.verifierVersion ?? 1, ...(rec.cosignatures ? { memberCosignatures: rec.cosignatures.length } : {}),
-      verifyTx: rec.verifyTx, verifyGas: Number(rec.verifyGas), stageTxs: (rec.stageTxs as { tx: string }[]).map((x) => x.tx), stageGas,
+      verifyTx: rec.verifyTx, verifyGas: Number(rec.verifyGas),
+      // V7: every verification transaction (begin, then the queries; verifyTx is the last, which writes the record)
+      ...(rec.beginTx ? { beginTx: rec.beginTx, verifyTxs: rec.verifyTxs, verifyGasMax: Number(rec.verifyGasMax) } : {}),
+      stageTxs: (rec.stageTxs as { tx: string }[]).map((x) => x.tx), stageGas,
       totalGas: stageGas + Number(rec.verifyGas), relayerQor: costQor, ...(window ? { window } : {}),
       ...(rec.refusedBeforeProof ? { refusedBeforeProof: rec.refusedBeforeProof.tx } : {}),
     };
-    log(`epoch ${epoch}: netting proven on chain in ${seconds} s (proving ${rec.provingSeconds} s), ${res.totalGas.toLocaleString("en-US")} gas, ${costQor ?? "n/a (relayer topped up during the cycle)"} QOR, proveStaged ${rec.verifyTx}`);
+    log(`epoch ${epoch}: netting proven on chain in ${seconds} s (proving ${rec.provingSeconds} s), ${res.totalGas.toLocaleString("en-US")} gas, ${costQor ?? "n/a (relayer topped up during the cycle)"} QOR, ${rec.beginTx ? `begin ${rec.beginTx} + ${rec.queryTxs.length} queries transactions, the last ${rec.verifyTx} (at most ${Number(rec.verifyGasMax).toLocaleString("en-US")} gas in one)` : `proveStaged ${rec.verifyTx}`}`);
     return res;
   } catch (e) {
     log(`  ! epoch ${epoch}: netting proof step failed: ${(e as Error).message}`);

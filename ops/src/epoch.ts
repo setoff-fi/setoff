@@ -56,7 +56,7 @@ const isV7Epoch = (epoch: bigint) => !!V7 && V7.address.toLowerCase() === COURT.
  * Courts v8 and v9 (cosign3 over eight member slots; NettingVerifierV3 / V4, 8 members and 64 obligations) apply from
  * their firstEpoch when COURT is that court.
  */
-const V8 = [DEPLOYMENT.clearingCourtV11, DEPLOYMENT.clearingCourtV10, DEPLOYMENT.clearingCourtV9, DEPLOYMENT.clearingCourtV8].find((c) => c?.address?.toLowerCase() === COURT.toLowerCase()) as
+const V8 = [DEPLOYMENT.clearingCourtV12, DEPLOYMENT.clearingCourtV11, DEPLOYMENT.clearingCourtV10, DEPLOYMENT.clearingCourtV9, DEPLOYMENT.clearingCourtV8].find((c) => c?.address?.toLowerCase() === COURT.toLowerCase()) as
   | { address: string; firstEpoch: number }
   | undefined;
 const LIVE_V8 = !!V8;
@@ -70,8 +70,12 @@ const isV10Epoch = (epoch: bigint) => !!V10 && V10.address.toLowerCase() === COU
 /**
  * Court v11 (NettingVerifierV6, docs/V6-DESIGN.md): from its firstEpoch, no debtor is public on chain; each member
  * co-signs cosign6 over C (two elements) and every member slot's debt-set root, its own computed from its own outbox.
+ * Court v12 (NettingVerifierV7, docs/V7-DESIGN.md: V6's proof verified over several transactions) takes the same
+ * cosign6, naming court v12, from its own firstEpoch.
  */
-const V11 = DEPLOYMENT.clearingCourtV11 as { address: string; firstEpoch: number } | undefined;
+const V11 = ([DEPLOYMENT.clearingCourtV12, DEPLOYMENT.clearingCourtV11].find((c) => c?.address?.toLowerCase() === COURT.toLowerCase()) ?? DEPLOYMENT.clearingCourtV11) as
+  | { address: string; firstEpoch: number }
+  | undefined;
 export const isV11Epoch = (epoch: bigint) => !!V11 && V11.address.toLowerCase() === COURT.toLowerCase() && epoch >= BigInt(V11.firstEpoch);
 /** Signs an obligation as v1, or v2 from court v10's epochs on (needs the opening's trading members and the epoch key). */
 function signFor(o: Parameters<typeof signObligation>[0], secretKey: Uint8Array, opening: Opening, epochKey: Uint8Array) {
