@@ -1,5 +1,11 @@
 // Proves an epoch's netting with the zero-knowledge STARK (docs/PROTOCOL.md §3.13) and verifies it on chain:
 //   npm run stark:onchain -- <epoch>            prove, stage the proof, NettingVerifier.proveStaged
+// Epochs of court v12 go to NettingVerifierV7 (docs/V7-DESIGN.md): V6's proof, transcript and checks, verified over
+// several transactions because the chain refuses any transaction asking for more than 16,777,216 gas (since 8 Dec):
+// `begin` (every signature, the transcript, the out-of-domain check, the query indices), then `queries` in batches of
+// QUERY_BATCH (60), the last of which writes the record. A run that stopped half way resumes the open session.
+//   … --tamper (V7)   FIRST stage the proof with one trace value of the first query flipped under another id, `begin`
+//                     it (the header is honest, so it opens), and RevertProbe records `queriesFrom` refused: InvalidProof
 // Epochs of court v11 go to NettingVerifierV6 with PARAMS_V6 (docs/V6-DESIGN.md): no slot's debtor is public; the proof
 // exposes C (two elements) and each member slot's debt-set root, and proveStaged checks every listed member's cosign6
 // over C and the eight roots (one ML-DSA-87 signature per member, pqcVerify through DebtorSignatures.verifyAt); no
@@ -47,6 +53,7 @@ import { nettingVerifierV3Abi } from "./abi/NettingVerifierV3.ts";
 import { nettingVerifierV4Abi } from "./abi/NettingVerifierV4.ts";
 import { nettingVerifierV5Abi } from "./abi/NettingVerifierV5.ts";
 import { nettingVerifierV6Abi } from "./abi/NettingVerifierV6.ts";
+import { nettingVerifierV7Abi } from "./abi/NettingVerifierV7.ts";
 import { revertProbeAbi } from "./abi/RevertProbe.ts";
 import { debtorSignaturesAbi } from "./abi/DebtorSignatures.ts";
 import { proofProbeV2Abi } from "./abi/ProofProbeV2.ts";
@@ -63,8 +70,10 @@ import { log } from "./util.ts";
 const root = new URL("../../", import.meta.url).pathname;
 const dep = JSON.parse(readFileSync(`${root}deployments/qorechain-diana.json`, "utf8"));
 const epochArg = BigInt(process.argv[2] ?? NaN);
-/** Court v11's epochs: NettingVerifierV6 (PARAMS_V6, debtors hidden behind the members' debt-set roots, cosign6). */
-const V6 = !!dep.clearingCourtV11?.address && !!dep.nettingVerifierV6?.address && epochArg >= BigInt(dep.clearingCourtV11.firstEpoch);
+/** Court v12's epochs: NettingVerifierV7 (V6's proof and checks, over begin + queries transactions under the gas cap). */
+const V7 = !!dep.clearingCourtV12?.address && !!dep.nettingVerifierV7?.address && epochArg >= BigInt(dep.clearingCourtV12.firstEpoch);
+/** Court v11's epochs, and v12's: PARAMS_V6, debtors hidden behind the members' debt-set roots, cosign6. */
+const V6 = V7 || (!!dep.clearingCourtV11?.address && !!dep.nettingVerifierV6?.address && epochArg >= BigInt(dep.clearingCourtV11.firstEpoch));
 /** Court v10's epochs: NettingVerifierV5 (PARAMS_V5, every debtor's leaf signature checked on chain, keys from MemberKeys). */
 const V5 = !V6 && !!dep.clearingCourtV10?.address && !!dep.nettingVerifierV5?.address && epochArg >= BigInt(dep.clearingCourtV10.firstEpoch);
 /** Court v8's epochs are proven by NettingVerifierV3 (PARAMS_V3, cosign3), court v7's by V2 (PARAMS_V2, cosign2); earlier ones by v1. */
@@ -75,12 +84,12 @@ const V2 = !V3 && !!dep.clearingCourtV7?.address && !!dep.nettingVerifierV2?.add
   && (dep.clearingCourtV7.lastEpoch === undefined || epochArg <= BigInt(dep.clearingCourtV7.lastEpoch));
 /** v2 or v3: the members' co-signatures, the operator's statement signature, data-contract staging. */
 const COSIGNED = V2 || V3;
-const version = V6 ? 6 : V5 ? 5 : V4 ? 4 : V3 ? 3 : V2 ? 2 : 1;
+const version = V7 ? 7 : V6 ? 6 : V5 ? 5 : V4 ? 4 : V3 ? 3 : V2 ? 2 : 1;
 const params = V6 ? PARAMS_V6 : V5 ? PARAMS_V5 : V4 ? PARAMS_V4 : V3 ? PARAMS_V3 : V2 ? PARAMS_V2 : PARAMS_V1;
-const abi = (V6 ? nettingVerifierV6Abi : V5 ? nettingVerifierV5Abi : V4 ? nettingVerifierV4Abi : V3 ? nettingVerifierV3Abi : V2 ? nettingVerifierV2Abi : nettingVerifierAbi) as readonly unknown[];
-const liveCourt = V6 ? dep.clearingCourtV11 : V5 ? dep.clearingCourtV10 : V4 ? dep.clearingCourtV9 : V3 ? dep.clearingCourtV8 : dep.clearingCourtV7;
-const courtName = V6 ? "v11" : V5 ? "v10" : V4 ? "v9" : V3 ? "v8" : V2 ? "v7" : "v6";
-const verifierAddress = (V6 ? dep.nettingVerifierV6?.address : V5 ? dep.nettingVerifierV5?.address : V4 ? dep.nettingVerifierV4?.address : V3 ? dep.nettingVerifierV3?.address : V2 ? dep.nettingVerifierV2?.address : dep.nettingVerifier?.address) as Hex;
+const abi = (V7 ? nettingVerifierV7Abi : V6 ? nettingVerifierV6Abi : V5 ? nettingVerifierV5Abi : V4 ? nettingVerifierV4Abi : V3 ? nettingVerifierV3Abi : V2 ? nettingVerifierV2Abi : nettingVerifierAbi) as readonly unknown[];
+const liveCourt = V7 ? dep.clearingCourtV12 : V6 ? dep.clearingCourtV11 : V5 ? dep.clearingCourtV10 : V4 ? dep.clearingCourtV9 : V3 ? dep.clearingCourtV8 : dep.clearingCourtV7;
+const courtName = V7 ? "v12" : V6 ? "v11" : V5 ? "v10" : V4 ? "v9" : V3 ? "v8" : V2 ? "v7" : "v6";
+const verifierAddress = (V7 ? dep.nettingVerifierV7?.address : V6 ? dep.nettingVerifierV6?.address : V5 ? dep.nettingVerifierV5?.address : V4 ? dep.nettingVerifierV4?.address : V3 ? dep.nettingVerifierV3?.address : V2 ? dep.nettingVerifierV2?.address : dep.nettingVerifier?.address) as Hex;
 const cosignForm = V6 ? "cosign6" : V3 ? "cosign3" : "cosign2";
 const chain = defineChain({ id: 9800, name: "qorechain-diana", nativeCurrency: { name: "QOR", symbol: "QOR", decimals: 18 }, rpcUrls: { default: { http: [EVM_RPC] } } });
 const pub = createPublicClient({ chain, transport: http(EVM_RPC) });
@@ -95,6 +104,15 @@ const CHUNK = COSIGNED ? 1534 : 1200; // v2/v3: two data contracts of 767 words 
 const stageGas = (words: number) => BigInt((COSIGNED ? 10_000 : 23_000) * words + (COSIGNED ? 600_000 : 400_000));
 /** v3's proveStaged executes ≈ 17.7M with 8 members (Foundry 16.3M + ≈ 0.15M per pqcVerify on chain). */
 const PROVE_GAS = V6 ? 30_000_000n : V5 ? 30_000_000n : V4 ? 30_000_000n : V3 ? 28_000_000n : V2 ? 26_000_000n : 30_000_000n; // v4: 120 queries, ≈ 25M
+/**
+ * V7: `begin` executes ≈ 7.1M in Foundry (pqcVerify mocked) and 60 queries ≈ 9.5M (10.3M for the batch that writes the
+ * record); every limit stays under the chain's 16,777,216 per transaction.
+ */
+const TX_CAP = 16_777_216n;
+const BEGIN_GAS = 12_000_000n;
+const QUERY_BATCH = Number(process.env.QUERY_BATCH ?? 60);
+const QUERIES_GAS = BigInt(process.env.QUERIES_GAS ?? 14_000_000);
+if (V7 && (BEGIN_GAS > TX_CAP || QUERIES_GAS > TX_CAP)) throw new Error("a V7 gas limit over the chain's transaction cap");
 /** In the tampered run: trace value 12 of the first query (Q0 + 12; Q0 = 123 in v1/v2, 165 in v3). */
 const Q0 = 2 + domainOf(params).FRI_LAYERS + 2 * domainOf(params).air.WIDTH + 1 + 32 + 1;
 const TAMPERED_WORD = Q0 + 12 + (V4 ? 1 : 0); // v4: the leaf salt comes first
@@ -284,7 +302,44 @@ if (!dry) {
     // The refusal is evidence, not a step of the proof: the proof still goes on chain.
     log(`  ! refusal before the proof not recorded: ${(e as Error).message.slice(0, 200)}`);
   }
-  if (process.argv.includes("--tamper")) {
+  /** V7: the open verification session of (relayer, key), if any: its statement and next query. */
+  const sessionOf = async (key: Hex) => {
+    const [statement, next, open] = (await pub.readContract({ address, abi, functionName: "sessionOf", args: [acc.evm as Hex, key] })) as readonly [Hex, bigint, boolean];
+    return { statement, next: Number(next), open };
+  };
+  /** V7: the transaction that began (relayer, key)'s session, when an earlier run began it (its VerificationBegun event). */
+  const beginTxOf = async (key: Hex) => {
+    const tip = await pub.getBlockNumber();
+    const logs = await pub.getContractEvents({ address, abi: nettingVerifierV7Abi, eventName: "VerificationBegun", args: { statementHash: id, uploader: acc.evm as Hex, id: key }, fromBlock: tip > 9_999n ? tip - 9_999n : 0n, toBlock: tip });
+    const l = logs[logs.length - 1];
+    if (!l) return undefined;
+    const rc = await pub.getTransactionReceipt({ hash: l.transactionHash });
+    return { tx: l.transactionHash, gasUsed: String(rc.gasUsed), block: String(rc.blockNumber), resumed: true };
+  };
+  if (V7 && process.argv.includes("--tamper")) {
+    // FIRST, while the statement is not proven yet: the same proof with one trace value of the first query flipped,
+    // staged under another id. Its header is honest, so `begin` opens a session for it; then RevertProbe calls
+    // `queriesFrom` on that session and records why it was refused. Only InvalidProof (a query of the STARK failed)
+    // counts. The session stays open at query 0: no call can get past the tampered query.
+    const bad = words.slice();
+    bad[TAMPERED_WORD] ^= 1n;
+    const badId = hx(sha256(concat(new TextEncoder().encode("tampered"), statementHash)));
+    const badStages = await stageAll(badId, bad);
+    const sess = await sessionOf(badId);
+    const b = sess.open ? await beginTxOf(badId) : await send(address, proveArgs(badId), "begin", abi, BEGIN_GAS);
+    if (b) log(`tampered proof (word ${TAMPERED_WORD} flipped): begin ${b.tx} (gas ${b.gasUsed}): its header is honest, the session opens`);
+    const to = BigInt(Math.min(120, QUERY_BATCH));
+    const data = encodeFunctionData({ abi: nettingVerifierV7Abi, functionName: "queriesFrom", args: [acc.evm as Hex, badId, 0n, to] });
+    const t = await probeCall(address, data, abi, QUERIES_GAS - 2_000_000n, QUERIES_GAS);
+    if (t.error !== "InvalidProof") throw new Error(`tampered proof: expected queriesFrom refused with InvalidProof, got ${t.error} (${t.tx})`);
+    const after = await sessionOf(badId);
+    if (!after.open || after.next !== 0) throw new Error(`tampered proof: the session moved to query ${after.next}`);
+    log(`tampered proof: queriesFrom(0, ${to}) refused with ${t.error} ${t.tx} (gas ${t.gasUsed}); the session stays at query 0`);
+    out.tampered = {
+      word: TAMPERED_WORD, what: "trace value of column 12 at the first query", id: badId, stageTxs: badStages, beginTx: b,
+      queries: { from: 0, to: Number(to) }, ...t, refusedWith: "InvalidProof", selector: toFunctionSelector("InvalidProof()"), sessionNextAfter: after.next, beforeHonestProof: true,
+    };
+  } else if (process.argv.includes("--tamper")) {
     // FIRST, while the statement is not proven yet: the same proof with one trace value of the first query flipped,
     // staged through ProofProbe, which calls proveStaged in try/catch and emits the revert selector. Only InvalidProof
     // (the STARK itself refused it) counts; any other reason (AlreadyProven, a signature, the plan) fails loudly.
@@ -336,8 +391,11 @@ if (!dry) {
       if (!role) throw new Error(`no local role for ${m}`);
       forgedSigs.push(hx(sign((await connectRole(role)).pqcKeypair.secretKey, msg)));
     }
-    const fdata = encodeFunctionData({ abi: nettingVerifierV6Abi, functionName: "proveStagedFrom", args: [acc.evm as Hex, ...proveArgs(id, forged, forgedSigs)] as never });
-    const f = await probeCall(address, fdata, abi, 20_000_000n, 30_000_000n);
+    // V7: refused at `begin` (the out-of-domain check binds the roots); V6 in its single proveStagedFrom
+    const fdata = V7
+      ? encodeFunctionData({ abi: nettingVerifierV7Abi, functionName: "beginFrom", args: [acc.evm as Hex, ...proveArgs(id, forged, forgedSigs)] as never })
+      : encodeFunctionData({ abi: nettingVerifierV6Abi, functionName: "proveStagedFrom", args: [acc.evm as Hex, ...proveArgs(id, forged, forgedSigs)] as never });
+    const f = V7 ? await probeCall(address, fdata, abi, BEGIN_GAS, BEGIN_GAS + 2_000_000n) : await probeCall(address, fdata, abi, 20_000_000n, 30_000_000n);
     if (f.error !== "InvalidProof") throw new Error(`swapped debt-set roots: expected InvalidProof, got ${f.error}`);
     log(`swapped debt-set roots (member slots ${a} and ${b}), co-signed by every member: refused ${f.error} ${f.tx} (gas ${f.gasUsed})`);
     out.forgedSet = { what: `the debt-set roots of member slots ${a} and ${b} swapped, every listed member's cosign6 over the swapped set`, slots: [a, b], cosignedBy: ep.members.filter(Boolean).length, ...f };
@@ -408,8 +466,30 @@ if (!dry) {
     }
     out.attestTxs = attestTxs;
   }
-  const p = await send(address, proveArgs(id), "proveStaged", abi, PROVE_GAS);
-  log(`NettingVerifier.proveStaged ${p.tx} block ${p.block} gas ${p.gasUsed}`);
+  let p: { tx: Hex; gasUsed: string; block: string };
+  let split: Record<string, unknown> | undefined;
+  if (V7) {
+    // begin (or resume the open session), then the queries in order; the last writes the record
+    const sess = await sessionOf(id);
+    if (sess.open && sess.statement.toLowerCase() !== id.toLowerCase()) throw new Error(`a session for another statement is open under id ${id}`);
+    const b = sess.open ? await beginTxOf(id) : await send(address, proveArgs(id), "begin", abi, BEGIN_GAS);
+    log(sess.open ? `NettingVerifierV7 session already open at query ${sess.next} (begun ${b?.tx ?? "earlier"})` : `NettingVerifierV7.begin ${b!.tx} block ${b!.block} gas ${b!.gasUsed}`);
+    const queryTxs: { from: number; to: number; tx: Hex; gasUsed: string; block: string }[] = [];
+    for (let from = sess.open ? sess.next : 0; from < 120; from += QUERY_BATCH) {
+      const to = Math.min(120, from + QUERY_BATCH);
+      const q = await send(address, [id, BigInt(from), BigInt(to)], "queries", abi, QUERIES_GAS);
+      log(`NettingVerifierV7.queries(${from}, ${to}) ${q.tx} block ${q.block} gas ${q.gasUsed}`);
+      queryTxs.push({ from, to, ...q });
+    }
+    const last = queryTxs[queryTxs.length - 1];
+    const txs = [...(b ? [Number(b.gasUsed)] : []), ...queryTxs.map((q) => Number(q.gasUsed))];
+    p = { tx: last.tx, block: last.block, gasUsed: String(txs.reduce((a, x) => a + x, 0)) };
+    split = { beginTx: b?.tx, beginGas: b?.gasUsed, beginBlock: b?.block, queryTxs, verifyTxs: [...(b ? [b.tx] : []), ...queryTxs.map((q) => q.tx)], verifyGasMax: String(Math.max(...txs)), txCap: Number(TX_CAP) };
+    log(`NettingVerifierV7: ${txs.length} transactions, ${p.gasUsed} gas in all, at most ${split.verifyGasMax} in one (cap ${TX_CAP})`);
+  } else {
+    p = await send(address, proveArgs(id), "proveStaged", abi, PROVE_GAS);
+    log(`NettingVerifier.proveStaged ${p.tx} block ${p.block} gas ${p.gasUsed}`);
+  }
   const rec = (await pub.readContract({ address, abi, functionName: "proven", args: [id] })) as readonly [boolean, bigint, bigint, number, bigint];
   if (!rec[0] || rec[1] !== ep.pub.commitment) throw new Error("not recorded as proven");
   // --old-key <role>, after the proof: the court refuses the role's payment lock co-signed with its rotated-out key
@@ -433,7 +513,7 @@ if (!dry) {
     log(`  ! court old-key evidence not recorded: ${(e as Error).message.slice(0, 200)}`);
   }
   Object.assign(out, {
-    verifier: address, imageId: hx(imageId), stageTxs: stages, verifyTx: p.tx, verifyBlock: p.block, verifyGas: p.gasUsed,
+    verifier: address, imageId: hx(imageId), stageTxs: stages, verifyTx: p.tx, verifyBlock: p.block, verifyGas: p.gasUsed, ...(split ?? {}),
     operatorSignatureSha256: hx(sha256(opSig)),
   });
 
