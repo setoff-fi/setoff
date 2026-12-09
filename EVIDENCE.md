@@ -66,7 +66,7 @@ requirements and `npm run proof:check` re-reads every transaction cited in [`PRO
 
 <!-- numbers:start -->
 
-Measured at native height 11,578,699 (EVM block 11,578,699), 2026-12-09 18:28 UTC, by `npm run docs:numbers`; repo numbers re-counted by `npm run docs:check` in CI.
+Measured at native height 11,583,075 (EVM block 11,583,075), 2026-12-09 20:19 UTC, by `npm run docs:numbers`; repo numbers re-counted by `npm run docs:check` in CI.
 
 | What | Value |
 |---|---|
