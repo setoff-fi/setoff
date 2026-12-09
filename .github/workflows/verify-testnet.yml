@@ -58,5 +58,5 @@ jobs:
         with:
           version: v1.10.1
       - run: npm ci
-      - run: cd contracts && git clone -q https://github.com/foundry-rs/forge-std lib/forge-std && git -C lib/forge-std checkout -q be22078ddb39abd06051476c951b0886103d7bb0 && forge build
+      - run: cd contracts && git clone -q https://github.com/foundry-rs/forge-std lib/forge-std && git -C lib/forge-std checkout -q be22078ddb39abd06051476c951b0886103d7bb0 && forge build && FOUNDRY_PROFILE=v7 forge build
       - run: npm run bytecode --workspace ops

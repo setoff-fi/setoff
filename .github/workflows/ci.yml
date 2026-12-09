@@ -37,3 +37,7 @@ jobs:
       - run: git clone -q https://github.com/foundry-rs/forge-std lib/forge-std && git -C lib/forge-std checkout -q be22078ddb39abd06051476c951b0886103d7bb0
       - run: forge build
       - run: forge test
+      # NettingVerifierV7 builds and tests in its own profiles (contracts/foundry.toml)
+      - run: forge test
+        env:
+          FOUNDRY_PROFILE: v7test
