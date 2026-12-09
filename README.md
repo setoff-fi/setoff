@@ -10,16 +10,19 @@ The net settles on `setoff-1`, a QoreChain rollup whose batches carry ML-DSA-87 
 
 ## What's live now
 
-Since epoch 55, on QoreChain testnet's EVM ([all addresses](deployments/qorechain-diana.json)):
+Since epoch 113, on QoreChain testnet's EVM ([all addresses](deployments/qorechain-diana.json)):
 
 | Contract | Address | Role |
 |---|---|---|
-| Court v11 | `0x75d920f0e3acf2b4984adef2995dbb0a215e4c3d` | locks a net payment only once its netting is proven |
-| `NettingVerifierV6` | `0x1b0d35e50d12f5df8412f0e1c44562fea349e560` | checks the STARK and every ML-DSA-87 co-signature |
+| Court v12 | `0xf4ed0168f124c02c282a966f2bbbd6cdd8bffa3f` | locks a net payment only once its netting is proven |
+| `NettingVerifierV7` | `0x6281789401255760c29d305e71a8d78b0921f56a` | checks the STARK and every ML-DSA-87 co-signature, over several transactions under the chain's 16,777,216-gas cap ([V7-DESIGN](docs/V7-DESIGN.md)) |
 | `MemberKeys` | `0x7ea028a55693ac66d87549e6540c77c246226759` | says which ML-DSA-87 key signs for a member in an epoch |
 | `WatchtowerBond` | `0xb87c13c923ec887e7c1138c832669533f437551a` | holds open, slashable watcher bonds |
 
-Netting proven on chain for <!-- n:netting.coverage -->82 of 113<!-- /n --> epochs. Not a failure rate: epochs 1–18 predate the first on-chain verifier, and 21–23, 30, 32, 38 ran under older courts without a proof the verifier could take (a court the daemon did not prove for, an older co-signature format, or no statement posted; [epoch by epoch](docs/HISTORY.md#epochs-not-proven-and-why)).
+Court v11 and `NettingVerifierV6` (same proof, one transaction of about 25.3M gas) proved epochs 55–110; epochs 111 and 112
+fell between the chain's new 16,777,216-gas cap and V7, and are verified off chain only ([LIMITS](LIMITS.md#on-chain-stark-verification-and-the-16777216-gas-transaction-cap)).
+
+Netting proven on chain for <!-- n:netting.coverage -->82 of 112<!-- /n --> epochs. Not a failure rate: epochs 1–18 predate the first on-chain verifier, and 21–23, 30, 32, 38 ran under older courts without a proof the verifier could take (a court the daemon did not prove for, an older co-signature format, or no statement posted; [epoch by epoch](docs/HISTORY.md#epochs-not-proven-and-why)).
 
 ## Check it in 5 minutes
 
@@ -67,9 +70,9 @@ In full, all twenty, in [LIMITS.md](LIMITS.md):
 - **We run every role**: operator, members, watchtowers (`watchtower-ci`'s seed too), the drills' forger, the relayer; every bond and `AnchorRegistry` record so far is ours (§4, §19).
 - **Our watchers do not always win**: of <!-- n:races.rejected -->14<!-- /n --> forged batches, all our drills, ours won <!-- n:races.ours -->8 of 14<!-- /n --> and outside watchers <!-- n:races.others -->6<!-- /n --> ([every race](evidence/fleet-races.md), §8).
 - **The EVM relayer signs with secp256k1** and holds QOR in transit (§7).
-- **Not every payment lands**: qledger applied <!-- n:payments.applied -->397 of 406<!-- /n --> posted net payments, and a claim recovers at most the debtor's margin (§6, §20).
+- **Not every payment lands**: qledger applied <!-- n:payments.applied -->397 of 401<!-- /n --> posted net payments, and a claim recovers at most the debtor's margin (§6, §20).
 - **One batch has no anchor**: <!-- n:rollup.unanchored -->batch 15, submitted by the standby submitter `qor166qka3q5…`; batch 132, submitted by another account `qor1ep5ylc5v…`<!-- /n --> ([failover](evidence/failover.md)).
-- **Courts v4 to v9 pin keys** and refuse a rotated one; only courts v10 and v11 read `MemberKeys` (§16).
+- **Courts v4 to v9 pin keys** and refuse a rotated one; only courts v10 to v12 read `MemberKeys` (§16).
 - **Security is a heuristic**: 128 bits classically, 85 quantum ([derivation](docs/SECURITY.md)); reviewed internally, not externally audited; testnet only (§11).
 
 ## More

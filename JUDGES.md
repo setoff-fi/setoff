@@ -5,17 +5,19 @@ as encrypted obligations on the QoreChain testnet and pay only the net; a STARK 
 
 ## What's live now
 
-From epoch 55 (all on QoreChain's EVM, from [`deployments/qorechain-diana.json`](deployments/qorechain-diana.json)):
+From epoch 113 (all on QoreChain's EVM, from [`deployments/qorechain-diana.json`](deployments/qorechain-diana.json)):
 
 | Contract | Address | Role |
 |---|---|---|
-| Court v11 | `0x75d920f0e3acf2b4984adef2995dbb0a215e4c3d` | locks a net payment only once its netting is proven |
-| `NettingVerifierV6` | `0x1b0d35e50d12f5df8412f0e1c44562fea349e560` | checks the STARK and every ML-DSA-87 co-signature |
+| Court v12 | `0xf4ed0168f124c02c282a966f2bbbd6cdd8bffa3f` | locks a net payment only once its netting is proven |
+| `NettingVerifierV7` | `0x6281789401255760c29d305e71a8d78b0921f56a` | checks the STARK and every ML-DSA-87 co-signature, over several transactions each under the chain's 16,777,216-gas cap ([V7-DESIGN](docs/V7-DESIGN.md)) |
 | `MemberKeys` | `0x7ea028a55693ac66d87549e6540c77c246226759` | says which ML-DSA-87 key signs for a member in an epoch |
 | `WatchtowerBond` | `0xb87c13c923ec887e7c1138c832669533f437551a` | holds open, slashable watcher bonds |
 | `AnchorRegistry` | `0x77c0b7128fe92b450cb0a87e98560749f549589d` | records any rollup's ML-DSA-87 anchors |
 
-The rollup itself is `setoff-1` (qledger-v1, native). Everything older: [docs/HISTORY.md](docs/HISTORY.md).
+The rollup itself is `setoff-1` (qledger-v1, native). Court v11 and `NettingVerifierV6` (the same proof in one
+transaction) proved epochs 55–110; epochs 111 and 112 are verified off chain only ([LIMITS](LIMITS.md#on-chain-stark-verification-and-the-16777216-gas-transaction-cap)).
+Everything older: [docs/HISTORY.md](docs/HISTORY.md).
 
 ## Start here
 

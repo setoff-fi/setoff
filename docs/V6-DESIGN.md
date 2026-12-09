@@ -1,6 +1,7 @@
 # NettingVerifierV6: no debtor in the proof, and a two-element commitment (design, measurements, deployment)
 
-Status: **live since epoch 55 (30 Nov).** `NettingVerifierV6` `0x1b0d35e50d12f5df8412f0e1c44562fea349e560`, court v11
+Status: **live from epoch 55 (30 Nov) to epoch 110 (8 Dec)**; from epoch 113 the same proof is verified by
+`NettingVerifierV7` over several transactions, under the chain's 16,777,216-gas transaction cap ([V7-DESIGN](V7-DESIGN.md)). `NettingVerifierV6` `0x1b0d35e50d12f5df8412f0e1c44562fea349e560`, court v11
 (ClearingCourtV10's bytecode) `0x75d920f0e3acf2b4984adef2995dbb0a215e4c3d` and its `DebtorSignatures`
 `0x9c4b103acfc8754ff5d0eb4b18d8e085b26bf8c3` (deployments `nettingVerifierV6`, `clearingCourtV11`,
 `debtorSignaturesV11`); epochs on chain and their transactions: [evidence/stark-onchain.md](../evidence/stark-onchain.md).
@@ -160,7 +161,7 @@ Three limits of this guarantee (internal review of the V6 AIR, 30 Nov):
 
 ### 2.4 Security figures (method of SECURITY.md, `securityOf(PARAMS_V6)`, tested)
 
-| Term | V5 (epochs 43–54) | V6 (live from epoch 55) |
+| Term | V5 (epochs 43–54) | V6 (epochs 55–110) |
 |---|---|---|
 | FRI conjectured / Johnson-bound (120 distinct queries, ρ = 2^−3, 26 bits) | 386 / 205.1 | 386 / 205.1 (commit-phase error < 2^−165 at LDE 2^18) |
 | Quantum heuristic, FRI halved | 193 / 102.5 | 193 / 102.5 |
@@ -178,7 +179,7 @@ in V6's on-chain statement (the AIR absorbs `v` directly); the salts' SHA-256 on
 
 ## 3. What leaks
 
-| | V5 (epochs 43–54) | V6 (live from epoch 55) |
+| | V5 (epochs 43–54) | V6 (epochs 55–110) |
 |---|---|---|
 | Slot → debtor mapping | public (`debtors[64]` input, seed, `LeafAttested` events) | **not in the proof** (trace only; HVZK as V4/V5: 242 openings per column against 8,192 random rows) |
 | Obligations per member as debtor | public (count the slots / events) | **not in the proof**: no length is absorbed or revealed; an empty set's root is its secret salts, as random-looking as any. **But the inbox shows it**: debtors post their own sealed obligations, so each post's poster is public |
@@ -194,7 +195,7 @@ and meaningless; the members co-sign them as they are.
 
 Apple M4 (24 GB), Node 22, Foundry 1.5.1 (`pqcVerify` mocked as in every Foundry test of this repo).
 
-| | V5 (epochs 43–54) | V6 (live from epoch 55) |
+| | V5 (epochs 43–54) | V6 (epochs 55–110) |
 |---|---|---|
 | Trace | 2^13 (4,096 real rows) × 78 columns | 2^14 (8,192 real rows) × 72 columns |
 | Constraints | 142 transition + 27 boundary + 4 leaf | 108 transition + 49 boundary |

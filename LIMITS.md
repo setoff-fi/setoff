@@ -94,9 +94,9 @@ bug.
      reproducible Docker build (`prover/reproduce-image-id.sh`), which no deployed verifier pins; epoch 19's names
      `f11b9e32…`, the earlier local build that every deployed verifier pins (`prover/ONCHAIN_IMAGE_ID`).
    - **Liveness and keys.** One member (or, in V5, one debtor) withholding its signature blocks that epoch's
-     enforcement in its court. Courts v10 and v11 (V5, V6) accept a key rotated through MemberKeys from its effective epoch (§16);
+     enforcement in its court. Courts v10 to v12 (V5 to V7) accept a key rotated through MemberKeys from its effective epoch (§16);
      courts v4 to v9 and verifiers V1 to V4 refuse a rotated key (`KeyChanged`). Equivocation slashing does not depend
-     on the proof. Courts v10 and v11 lock a payment whatever the debtor's margin (a claim pays at most what is there, §6).
+     on the proof. Courts v10 to v12 lock a payment whatever the debtor's margin (a claim pays at most what is there, §6).
 4. **The court trusts a quorum of watchtowers for payment attestations.** An EVM contract cannot read the rollup's
    ledger, so a claim is cancelled with ML-DSA-87 attestations from `quorum` distinct watchtowers that the payment is in
    a finalized batch. Courts v6, v7, v8 and v9 each hold the same three watchtower keys with a quorum of two (read from
@@ -112,7 +112,7 @@ bug.
    off our machine: `watchtower-ci`, on GitHub's runners every 30 minutes with its own seed (a GitHub Actions secret;
    a local copy also stays on our machine, where it was generated, so its key is not independent of us),
    challenges a wrong batch and alerts on an equivocation with its own key; it has no epoch key. Courts v2 to v9 give
-   it no seat; **courts v10 and v11 seat it** as their fourth watchtower (with `watchtower-3`, `watchtower-4` and `watchtower`,
+   it no seat; **courts v10 to v12 seat it** as their fourth watchtower (with `watchtower-3`, `watchtower-4` and `watchtower`,
    quorum 2), so an attestation quorum can include a key that signs from GitHub's machines; it does not attest
    payments yet, and its seed's local copy means its key is not independent of us ([evidence](evidence/watchtower-ci.md)).
    Court v10's one disproof on chain (epoch 47, [evidence](evidence/court-v10.md)) used `watchtower-3` and
@@ -141,7 +141,7 @@ bug.
    ([every race](evidence/fleet-races.md)).
 9. **One operator, a standby submitter, five watchtowers, testnet parameters.** On our machine: `watchtower`,
    `watchtower-2`, `watchtower-3` and `watchtower-4`, of which courts v6 to v11 seat `watchtower-3`, `watchtower-4` and
-   `watchtower` (§4); on GitHub's runners: `watchtower-ci`, the fourth seat of courts v10 and v11. A bonded standby keeps batches moving when the
+   `watchtower` (§4); on GitHub's runners: `watchtower-ci`, the fourth seat of courts v10 to v12. A bonded standby keeps batches moving when the
    operator is down ([`evidence/failover.md`](evidence/failover.md)), but its batches are not anchored: the RDK takes
    anchors only from the rollup creator. Challenge window 3,600 s (the mainnet default is 7 days); dispute window
    4,200 s. Failover covers batch submission only (the standby drill above): nothing stands in for the operator's other
@@ -164,7 +164,7 @@ bug.
     accepted after `unlockAt` while the claim is open, but anyone may `execute` it first; the watchtowers do not yet
     watch for claims and disprove on their own: the disproof was sent by our drill script
     ([evidence](evidence/court-v10.md)).
-16. **Key rotation is enforced by courts v10 and v11 and NettingVerifiers V5 and V6 only.** They judge every signature by
+16. **Key rotation is enforced by courts v10 to v12 and NettingVerifiers V5 to V7 only.** They judge every signature by
     `MemberKeys.keyHashFor(court, account, epoch, provenAt)` (verifyAt for the verifiers' checks; each court is its own
     scope, and court v11 enrolled every key on first use, after member-f's rotation): member-f rotated its key on
     QoreChain and in MemberKeys from epoch 44, epoch 44 was proven with its new key, and its old key was refused by both
@@ -176,7 +176,7 @@ bug.
     `SETOFF/v1/rotate | court | account | oldKeyHash | newKeyHash | effectiveEpoch` (`pqcVerify`) and the new key must be
     the account's registry key with possession proven (`pqcKeyStatus`); shown on chain with a throwaway account
     ([`evidence/key-rotation.md`](evidence/key-rotation.md)). What remains: (a) courts v4 to v9 are immutable and keep
-    their own pins, so a member that rotates cannot act in them (courts v10 and v11 read MemberKeys; `npm run judge` checks that
+    their own pins, so a member that rotates cannot act in them (courts v10 to v12 read MemberKeys; `npm run judge` checks that
     the live court's and its verifier's code hold MemberKeys' address); (b) a LOST old key cannot be re-pinned (no recovery path: the
     account moves to a new court); (c) the epoch floor is only as fresh as the last `noteEpoch` call (anyone may make
     it; NettingVerifiers V5 and V6 call it for every epoch they prove), though a statement proven before a rotation keeps the old key regardless; (d) at most

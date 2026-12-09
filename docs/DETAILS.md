@@ -212,9 +212,9 @@ the proofs, the drills and a **Network** page for every rollup on the testnet: `
 | | |
 |---|---|
 | Rollup | `setoff-1`: optimistic, `qledger-v1`, based sequencing, 10,000 QOR stake; operator `qor1svla8sel903wmht50367j4m6w8xxuy693ys9k5` |
-| Court v11 (live; ClearingCourtV10's bytecode) | `0x75d920f0e3acf2b4984adef2995dbb0a215e4c3d`, `firstEpoch` 55, four watchtowers, quorum 2 |
-| NettingVerifierV6 · MemberKeys | `0x1b0d35e50d12f5df8412f0e1c44562fea349e560` · `0x7ea028a55693ac66d87549e6540c77c246226759`; also `DebtorSignatures` (court v11) `0x9c4b103acfc8754ff5d0eb4b18d8e085b26bf8c3`, `RevertProbe` `0x9fae786877834f2bdb31f763e8ff584a162e2478` |
-| Earlier (history) | court v10 `0x0e057831c8bf899a1006f30e8ecd73b51d6e2a6f` and V5 `0x9bf73f4289a65eff580be16469386e862571d1b9` (epochs 43–54); older: [History](HISTORY.md) |
+| Court v12 (live; ClearingCourtV10's bytecode) | `0xf4ed0168f124c02c282a966f2bbbd6cdd8bffa3f`, `firstEpoch` 113, four watchtowers, quorum 2 |
+| NettingVerifierV7 · MemberKeys | `0x6281789401255760c29d305e71a8d78b0921f56a` (V6's proof over several transactions, [V7-DESIGN](V7-DESIGN.md)) · `0x7ea028a55693ac66d87549e6540c77c246226759`; also `DebtorSignatures` (court v12) `0xfe27deee29bae3a4af707ed1ed303c0e694fdad9`, `RevertProbe` `0x9fae786877834f2bdb31f763e8ff584a162e2478` |
+| Earlier (history) | court v11 `0x75d920f0e3acf2b4984adef2995dbb0a215e4c3d` and V6 `0x1b0d35e50d12f5df8412f0e1c44562fea349e560` (epochs 55–110); court v10 `0x0e057831c8bf899a1006f30e8ecd73b51d6e2a6f` and V5 `0x9bf73f4289a65eff580be16469386e862571d1b9` (epochs 43–54); older: [History](HISTORY.md) |
 | AnchorVerifier · AnchorRegistry · WatchtowerBond | `0xfb59232790d3ed23117c59e61d3d10c8bce35984` · `0x77c0b7128fe92b450cb0a87e98560749f549589d` · `0xb87c13c923ec887e7c1138c832669533f437551a` |
 
 Everything else is in [`deployments/qorechain-diana.json`](../deployments/qorechain-diana.json); the deployed bytecode is

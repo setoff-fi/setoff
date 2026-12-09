@@ -1,7 +1,9 @@
 # History (appendix)
 
 What came before the current deployment. Nothing here is needed to judge Setoff today: the live contracts are
-court v11 (ClearingCourtV10's bytecode, from epoch 55) and `NettingVerifierV6` with its `DebtorSignatures` and `MemberKeys`; court v10 and `NettingVerifierV5` proved epochs 43–54 ([README](../README.md),
+court v12 (ClearingCourtV10's bytecode, from epoch 113) and `NettingVerifierV7` with its `DebtorSignatures` and `MemberKeys`;
+court v11 and `NettingVerifierV6` proved epochs 55–110 (V6's one-transaction verification no longer fits under the
+chain's transaction cap from epoch 111), court v10 and `NettingVerifierV5` epochs 43–54 ([README](../README.md),
 [JUDGES](../JUDGES.md)). Every record stays on chain and
 is linked from its evidence file; `npm run proof:check` still re-reads the claims that cite it ([PROOF.md](../PROOF.md)).
 
@@ -180,6 +182,8 @@ claim C65). See the note in [`evidence/stark-onchain.md`](../evidence/stark-onch
   #2 at batch 69 stay on chain; under the new rule that transfer pays epoch 41 #0.
 - 8 Dec (from epoch 111): the chain caps an EVM transaction at 16,777,216 gas, below NettingVerifierV6's one-transaction
   verification (about 25.3M); on-chain proving stops until a split verifier is live ([LIMITS](../LIMITS.md)).
+- 9 Dec (from epoch 113): court v12 on `NettingVerifierV7`, which verifies V6's proof over a `begin` and `queries`
+  transactions, each under the cap ([V7-DESIGN](V7-DESIGN.md)); epochs 111 and 112 stay verified off chain only.
 - 28 Nov 19:50 UTC: every daemon cycle makes two withdrawals per batch, each executed by its member
   ([withdrawal](../evidence/withdrawal.md)).
 

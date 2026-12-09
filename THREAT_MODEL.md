@@ -1,7 +1,7 @@
 # Setoff threat model
 
 Scope: the `setoff-1` rollup on `qorechain-diana`, the operator, members, watchtowers and observer, the live
-court v11 (`clearingCourt` in the deployments file, from epoch 55; deployed from the bytecode of `ClearingCourtV10`) with the `NettingVerifierV6`, `DebtorSignatures` and `MemberKeys` it reads (court v10 and `NettingVerifierV5` for epochs 43–54) on the EVM lane (earlier courts and verifiers: [History](docs/HISTORY.md)) and the relayer that submits to them. Byte formats: [`docs/PROTOCOL.md`](docs/PROTOCOL.md).
+court v12 (`clearingCourt` in the deployments file, from epoch 113; deployed from the bytecode of `ClearingCourtV10`) with the `NettingVerifierV7`, `DebtorSignatures` and `MemberKeys` it reads (court v11 and `NettingVerifierV6`, the same proof in one transaction, for epochs 55–112; court v10 and `NettingVerifierV5` for epochs 43–54) on the EVM lane (earlier courts and verifiers: [History](docs/HISTORY.md)) and the relayer that submits to them. Byte formats: [`docs/PROTOCOL.md`](docs/PROTOCOL.md).
 
 ## Assets
 

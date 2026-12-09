@@ -7,7 +7,7 @@ records in `evidence/stark/onchain-epoch-*.json` written before `overall` existe
 Keccak-256 cap. The verifiers are our own code, reviewed internally ([audit](../evidence/stark-audit.md)), not
 externally audited.
 
-**In one line, for the live verifier (`NettingVerifierV6`, court v11, from epoch 55; its own derivation [below](#nettingverifierv6-the-live-verifier-term-by-term)): 128 bits classically (Keccak-256, tied with
+**In one line, for the live verifier (`NettingVerifierV7`, court v12, from epoch 113: `NettingVerifierV6`'s proof and checks, court v11's from epoch 55, split over several transactions, [V7-DESIGN](V7-DESIGN.md), so the same derivation [below](#nettingverifierv6-the-live-verifier-term-by-term)): 128 bits classically (Keccak-256, tied with
 the design level of the Poseidon permutation behind the two-element commitment `C` and the debt-set roots), and 85
 bits against a quantum adversary, a heuristic (not a proof), set by Keccak-256 under BHT.** Court v10's epochs (43–54,
 `NettingVerifierV5`) keep their figures: ≈ 125.5 / ≈ 83.6 ([below](#nettingverifierv5-term-by-term)).
