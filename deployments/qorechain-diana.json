@@ -3,16 +3,16 @@
   "evmChainId": 9800,
   "rollupId": "setoff-1",
   "rollupCreatedHeight": 10915679,
-  "clearingCourt": "0x75d920f0e3acf2b4984adef2995dbb0a215e4c3d",
-  "clearingCourtDeployTx": "0x8ad488de353be978cdd2e852d7dda17d0b64e0f4750cf87bb74893dc501ec86e",
+  "clearingCourt": "0xf4ed0168f124c02c282a966f2bbbd6cdd8bffa3f",
+  "clearingCourtDeployTx": "0x00fa6075af1d00032bf870d466dca76f4c2c37fa223e637dd9a226e946d8e386",
   "clearingCourtParams": {
     "disputeWindow": 4200,
     "withdrawalDelay": 4200,
     "claimWindow": 86400,
     "watchtowers": 4,
     "quorum": 2,
-    "firstEpoch": 55,
-    "version": "v11 (ClearingCourtV10's bytecode on NettingVerifierV6: no debtor in the proof, per-member debt-set roots instead, every member's cosign6 over C (two elements) and the roots, keys from MemberKeys; 8 members, 64 obligations)"
+    "firstEpoch": 113,
+    "version": "v12 (ClearingCourtV10's bytecode on NettingVerifierV7: V6's proof, no debtor in the proof, per-member debt-set roots, every member's cosign6 over C (two elements) and the roots, keys from MemberKeys; verified over several transactions under the chain's 16,777,216-gas cap; 8 members, 64 obligations)"
   },
   "retiredClearingCourt": {
     "address": "0x00aeb54b291ff49d92b920b798f7513521a8d847",
@@ -236,7 +236,7 @@
     "verifier": "0xa1dda7ed9f0a4af7b1c42f59e11c0e082321b733",
     "note": "ProofProbeV2: records why NettingVerifierV2 refused a proof (ProveRefused with the selector) in a successful transaction"
   },
-  "relayerWindowNote": "the EVM window allows at most 16 targets: every contract of this file except retiredClearingCourt, nettingGate, proofProbe, anchorVerifierV1, clearingCourtV2, anchorVerifierV2, proofProbeV3, clearingCourtV5, proofProbeV2, clearingCourtV3, clearingCourtV4, nettingVerifier, clearingCourtV6, nettingVerifierV2, nettingVerifierV3, proofProbeV4 (retired; the relayer no longer sends to them)",
+  "relayerWindowNote": "the EVM window allows at most 16 targets: every contract of this file except retiredClearingCourt, nettingGate, proofProbe, anchorVerifierV1, clearingCourtV2, anchorVerifierV2, proofProbeV3, clearingCourtV5, proofProbeV2, clearingCourtV3, clearingCourtV4, nettingVerifier, clearingCourtV6, nettingVerifierV2, nettingVerifierV3, proofProbeV4, nettingVerifierV5, debtorSignatures, nettingVerifierV6 (retired; the relayer no longer sends to them)",
   "nettingVerifierV3": {
     "address": "0xcceee0453a1984243d7469c178c5f810e3f83f8b",
     "deployTx": "0x5f071d9e122e19ca40d0af00eea157cea2b031f237de0a524427770e95a63ae8",
@@ -324,7 +324,10 @@
     "clearingCourtV6",
     "nettingVerifierV2",
     "nettingVerifierV3",
-    "proofProbeV4"
+    "proofProbeV4",
+    "nettingVerifierV5",
+    "debtorSignatures",
+    "nettingVerifierV6"
   ],
   "nettingVerifierV4": {
     "address": "0x5cc1176773e7af06d8573ec62d66181fc9182b2b",
@@ -532,7 +535,7 @@
         "creator": "0x833fd3c33f2be2eddd747c75e9577a71cc6e1345"
       }
     ],
-    "note": "WatchtowerBond: open, slashable bonds for rollup watchers; ML-DSA-87 attestations SETOFF/v1/attest | chain | rollup | batch | stateRoot | verdict (pqcVerify against the key pqcKeyStatus returned at the first bond, possession proven); slashed by anyone for equivocation or for contradicting the creator's anchor (AnchorVerifier / AnchorRegistry); 10% to the reporter, 90% to 0x\u2026dEaD; signed unbonding after 3 days, slashable until paid",
+    "note": "WatchtowerBond: open, slashable bonds for rollup watchers; ML-DSA-87 attestations SETOFF/v1/attest | chain | rollup | batch | stateRoot | verdict (pqcVerify against the key pqcKeyStatus returned at the first bond, possession proven); slashed by anyone for equivocation or for contradicting the creator's anchor (AnchorVerifier / AnchorRegistry); 10% to the reporter, 90% to 0x…dEaD; signed unbonding after 3 days, slashable until paid",
     "bonds": {
       "watchtower-3": {
         "address": "qor1hy8yxz6esnvhkmukjhfkttjy4quc926sqyeldr",
@@ -675,7 +678,8 @@
       "member-f": "0x34595d06ad5cf43e29e464e0d6a57423122f9f157c22213cbe05f03a819a7c27"
     },
     "bytecode": "ClearingCourtV10",
-    "note": "court v11: ClearingCourtV10's bytecode, unchanged, deployed against NettingVerifierV6 (every signature judged by MemberKeys.keyHashFor(court, account, epoch, provenAt); the debtor's lock co-signature is its cosign6); watchtower-ci holds one of the four watchtower seats, quorum 2"
+    "note": "court v11: ClearingCourtV10's bytecode, unchanged, deployed against NettingVerifierV6 (every signature judged by MemberKeys.keyHashFor(court, account, epoch, provenAt); the debtor's lock co-signature is its cosign6); watchtower-ci holds one of the four watchtower seats, quorum 2",
+    "lastEpoch": 112
   },
   "debtorSignaturesV11": {
     "address": "0x9c4b103acfc8754ff5d0eb4b18d8e085b26bf8c3",
@@ -685,5 +689,97 @@
     "court": "0x75d920f0e3acf2b4984adef2995dbb0a215e4c3d",
     "memberKeys": "0x7ea028a55693ac66d87549e6540c77c246226759",
     "note": "DebtorSignatures (v10's code) bound to court v11: judges every signature NettingVerifierV6 checks by MemberKeys (keyHashFor / verifyAt); attestLeaves is not used by V6"
+  },
+  "nettingVerifierV7": {
+    "address": "0x6281789401255760c29d305e71a8d78b0921f56a",
+    "deployTx": "0x6a735f78a75276a8201b6a3d13d9ab26a7be0917368df7a7affa100a68905e35",
+    "block": 11586162,
+    "gasUsed": "5338163",
+    "imageId": "0xf11b9e32782afecc9ab4d1771d4f3a38a2123565f0ba06ad654201d6a2a84c6e",
+    "court": "0xf4ed0168f124c02c282a966f2bbbd6cdd8bffa3f",
+    "memberKeys": "0x7ea028a55693ac66d87549e6540c77c246226759",
+    "debtorSignatures": "0xfe27deee29bae3a4af707ed1ed303c0e694fdad9",
+    "starkParams": {
+      "blowup": 8,
+      "friLayers": 10,
+      "queries": 120,
+      "grindingBits": 26,
+      "seedTag": "SETOFF/v6/stark-netting",
+      "paramDigest": true,
+      "version": 6,
+      "logTrace": 14,
+      "width": 72,
+      "members": 8,
+      "slots": 64,
+      "proofWords": 31030,
+      "saltedLeaves": true,
+      "distinctQueries": true,
+      "deploymentInSeed": true,
+      "debtSetRoots": true,
+      "commitmentElements": 2,
+      "split": true
+    },
+    "security": {
+      "conjectured": 386,
+      "proven": 205.1,
+      "qromConjectured": 193,
+      "qromProven": 102.5,
+      "capped": {
+        "conjectured": 128,
+        "proven": 128,
+        "qromConjectured": 85,
+        "qromProven": 85
+      },
+      "overall": {
+        "classicalConjectured": 128,
+        "classical": 128,
+        "quantumHeuristicConjectured": 85,
+        "quantumHeuristic": 85
+      }
+    },
+    "artifact": "contracts/v7/src/NettingVerifierV7.sol (Foundry profile v7, out-v7/)",
+    "note": "NettingVerifierV7: NettingVerifierV6's checks on the same proof (AIR_V6, its transcript and seed tag, its layout, PARAMS_V6; the deployment in the seed is this address), verified over several transactions because the chain refuses any transaction asking for more than 16,777,216 gas: begin (scope, plan, the operator's and every member's cosign6 through DebtorSignatures.verifyAt, the transcript, the out-of-domain check, the proof of work, the 120 query indices), then queries(id, from, to) in order; the transaction that passes the 120th query writes V6's record and emits NettingProven. Staged words are frozen once begin ran. Proven epochs: this address's NettingProven events"
+  },
+  "clearingCourtV12": {
+    "address": "0xf4ed0168f124c02c282a966f2bbbd6cdd8bffa3f",
+    "deployTx": "0x00fa6075af1d00032bf870d466dca76f4c2c37fa223e637dd9a226e946d8e386",
+    "block": 11586163,
+    "gasUsed": "4048473",
+    "firstEpoch": 113,
+    "watchtowers": [
+      "0xb90e430b5984d97b6f9695d365ae44a83982ab50",
+      "0xf9769fd36058bdde2694ff2abae5fde964519c90",
+      "0xdd9b4b26bc7fc3eccfe2dc5db8c3dee3a7488d16",
+      "0xd3ebdff1f6b94d98f88ce92b866f0638346c3c15"
+    ],
+    "watchtowerRoles": [
+      "watchtower-3",
+      "watchtower-4",
+      "watchtower",
+      "watchtower-ci"
+    ],
+    "quorum": 2,
+    "nettingVerifier": "0x6281789401255760c29d305e71a8d78b0921f56a",
+    "memberKeys": "0x7ea028a55693ac66d87549e6540c77c246226759",
+    "bondTx": "0x466fffb8425137a0709694536cda0bc5ee2f0125f412f10c084418c66dfe62a6",
+    "margins": {
+      "member-a": "0x4da96e7ddc921af46be2a35456e0985dd9fd34ad686a70793af6acb10eae03fd",
+      "member-b": "0xef4777201579595fd8c2aa44f1fe52a9c69af97cb380bab2691f841d934cbba4",
+      "member-c": "0xfed7b36c91193caa2d4e2ea80ab8fe04a5392d133da7657ff70e03b99c8d5de2",
+      "member-d": "0xa03c3b84905872d9db094c6bfa47a2e5f9d0275d547086522bc031a0b760196f",
+      "member-e": "0xaeac929d58a1c282411a37c817d1ffb81c076e0e2491941dce50021b6bdae46f",
+      "member-f": "0x9e0e284960c5caf152fe62f401280d1eb760c5ce5a2b711407f32ba3f96e9387"
+    },
+    "bytecode": "ClearingCourtV10",
+    "note": "court v12: ClearingCourtV10's bytecode, unchanged, deployed against NettingVerifierV7 (every signature judged by MemberKeys.keyHashFor(court, account, epoch, provenAt); the debtor's lock co-signature is its cosign6, naming court v12); watchtower-ci holds one of the four watchtower seats, quorum 2"
+  },
+  "debtorSignaturesV12": {
+    "address": "0xfe27deee29bae3a4af707ed1ed303c0e694fdad9",
+    "deployTx": "0xdbd2ce4c34c198dc46a3bdd7a764ec4ce122f2ab22fb62c4c128fb38c4dafbee",
+    "block": 11586161,
+    "gasUsed": "2000000",
+    "court": "0xf4ed0168f124c02c282a966f2bbbd6cdd8bffa3f",
+    "memberKeys": "0x7ea028a55693ac66d87549e6540c77c246226759",
+    "note": "DebtorSignatures (v10's code) bound to court v12: judges every signature NettingVerifierV7 checks by MemberKeys (keyHashFor / verifyAt); attestLeaves is not used"
   }
 }
