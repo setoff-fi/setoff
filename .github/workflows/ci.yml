@@ -32,6 +32,8 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: foundry-rs/foundry-toolchain@v1
-      - run: git clone --depth 1 https://github.com/foundry-rs/forge-std lib/forge-std
+        with:
+          version: v1.10.1
+      - run: git clone -q https://github.com/foundry-rs/forge-std lib/forge-std && git -C lib/forge-std checkout -q be22078ddb39abd06051476c951b0886103d7bb0
       - run: forge build
       - run: forge test

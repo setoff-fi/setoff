@@ -52,7 +52,11 @@ jobs:
         with:
           node-version: 22
           cache: npm
+      # Pinned: with via_ir the bytecode depends on every source in the build, forge-std included, so a new forge-std
+      # (its Vm interface changed on 9 Dec) or Foundry release shifts the output and the comparison fails on unchanged code.
       - uses: foundry-rs/foundry-toolchain@v1
+        with:
+          version: v1.10.1
       - run: npm ci
-      - run: cd contracts && git clone --depth 1 https://github.com/foundry-rs/forge-std lib/forge-std && forge build
+      - run: cd contracts && git clone -q https://github.com/foundry-rs/forge-std lib/forge-std && git -C lib/forge-std checkout -q be22078ddb39abd06051476c951b0886103d7bb0 && forge build
       - run: npm run bytecode --workspace ops
