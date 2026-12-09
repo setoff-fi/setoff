@@ -188,7 +188,7 @@ async function onChainNetting(dep: Record<string, any>, statementHash: string, c
   const addr = (x: any): string | undefined => (typeof x === "string" ? x : x?.address);
   const verifiers: [string, string][] = process.env.NETTING_VERIFIER
     ? [["NettingVerifier", process.env.NETTING_VERIFIER]]
-    : ([["NettingVerifierV6", addr(dep.nettingVerifierV6)], ["NettingVerifierV5", addr(dep.nettingVerifierV5)], ["NettingVerifierV4", addr(dep.nettingVerifierV4)], ["NettingVerifierV3", addr(dep.nettingVerifierV3)],
+    : ([["NettingVerifierV7", addr(dep.nettingVerifierV7)], ["NettingVerifierV6", addr(dep.nettingVerifierV6)], ["NettingVerifierV5", addr(dep.nettingVerifierV5)], ["NettingVerifierV4", addr(dep.nettingVerifierV4)], ["NettingVerifierV3", addr(dep.nettingVerifierV3)],
         ["NettingVerifierV2", addr(dep.nettingVerifierV2)], ["NettingVerifier", addr(dep.nettingVerifier)]]
         .filter(([, a]) => !!a) as [string, string][]);
   if (verifiers.length === 0) return undefined;

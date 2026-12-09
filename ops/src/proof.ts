@@ -23,13 +23,14 @@ import { nettingVerifierV4Abi } from "./abi/NettingVerifierV4.ts";
 import { proofProbeV4Abi } from "./abi/ProofProbeV4.ts";
 import { nettingVerifierV5Abi } from "./abi/NettingVerifierV5.ts";
 import { nettingVerifierV6Abi } from "./abi/NettingVerifierV6.ts";
+import { nettingVerifierV7Abi } from "./abi/NettingVerifierV7.ts";
 import { revertProbeAbi } from "./abi/RevertProbe.ts";
 import { debtorSignaturesAbi } from "./abi/DebtorSignatures.ts";
 import { anchorRegistryAbi } from "./abi/AnchorRegistry.ts";
 
 const EVENT_ABIS: Abi[] = [clearingCourtAbi as Abi, anchorVerifierAbi as Abi, nettingVerifierAbi as Abi, proofProbeAbi as Abi, nettingVerifierV2Abi as Abi, proofProbeV2Abi as Abi,
   nettingVerifierV3Abi as Abi, proofProbeV3Abi as Abi, nettingVerifierV4Abi as Abi, proofProbeV4Abi as Abi,
-  nettingVerifierV5Abi as Abi, nettingVerifierV6Abi as Abi, revertProbeAbi as Abi, debtorSignaturesAbi as Abi, anchorRegistryAbi as Abi,
+  nettingVerifierV5Abi as Abi, nettingVerifierV6Abi as Abi, nettingVerifierV7Abi as Abi, revertProbeAbi as Abi, debtorSignaturesAbi as Abi, anchorRegistryAbi as Abi,
   parseAbi(["event KeyRotated(address indexed court, address indexed account, bytes32 oldKeyHash, bytes32 newKeyHash, uint64 effectiveEpoch, uint256 index)"]) as Abi];
 import { decodeQledgerTx } from "@qorechain/rdk";
 import { REST } from "./chain.ts";

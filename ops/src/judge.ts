@@ -346,7 +346,7 @@ if (dep.revertProbe?.address) {
 // docs' "epoch N on verifier V" statements are checkable here.
 {
   const ev = parseAbiItem("event NettingProven(bytes32 indexed statementHash, uint64 indexed epoch, uint256 commitment, uint32 count, address submitter)");
-  // NettingVerifierV6's event also carries C's second element (another topic)
+  // NettingVerifierV6's and V7's event also carries C's second element (another topic)
   const ev6 = parseAbiItem("event NettingProven(bytes32 indexed statementHash, uint64 indexed epoch, uint256 commitment, uint256 commitment1, uint32 count, address submitter)");
   const tip = await evm.getBlockNumber();
   const lines: string[] = [];
@@ -355,7 +355,7 @@ if (dep.revertProbe?.address) {
     const got: string[] = [];
     for (let a = from; a <= tip; a += 10_000n) {
       const b = a + 9_999n > tip ? tip : a + 9_999n;
-      const logs = k === "nettingVerifierV6" ? await evm.getLogs({ address: v.address, event: ev6, fromBlock: a, toBlock: b }) : await evm.getLogs({ address: v.address, event: ev, fromBlock: a, toBlock: b });
+      const logs = Number(k.slice(16)) >= 6 ? await evm.getLogs({ address: v.address, event: ev6, fromBlock: a, toBlock: b }) : await evm.getLogs({ address: v.address, event: ev, fromBlock: a, toBlock: b });
       for (const l of logs) got.push(`${l.args.epoch} (${l.args.count} obligations)`);
     }
     lines.push(`  ${k.padEnd(18)} ${v.address}: ${got.length ? got.join(", ") : "none"}`);

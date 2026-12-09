@@ -125,7 +125,7 @@ async function chainNumbers(): Promise<ChainNumbers> {
   const withdrawalsExecuted = Number(w?.total ?? 0);
 
   // Every netting verifier (v1 to the live one): statements whose netting a STARK proved on chain, and their epochs
-  // (NettingProven events; the same event in every version up to V5, V6's also carries C1).
+  // (NettingProven events; the same event in every version up to V5, V6's and V7's also carry C1).
   const { nettingVerifierAbi } = await import("./abi/NettingVerifier.ts");
   const verifiers: { key: string; address: string; proven: number; epochs: number[] }[] = [];
   for (const [key, v] of Object.entries(dep).filter(([k]) => /^nettingVerifier(V\d+)?$/.test(k)) as [string, { address: Hex; deployTx: Hex; block?: number }][]) {
@@ -133,7 +133,7 @@ async function chainNumbers(): Promise<ChainNumbers> {
     const provenEpochs: number[] = [];
     for (let a = nvFrom; a <= BigInt(evmBlock); a += 10_000n) {
       const b = a + 9_999n > BigInt(evmBlock) ? BigInt(evmBlock) : a + 9_999n;
-      for (const l of await evm.getContractEvents({ address: v.address, abi: (key === "nettingVerifierV6" ? (await import("./abi/NettingVerifierV6.ts")).nettingVerifierV6Abi : nettingVerifierAbi) as typeof nettingVerifierAbi, eventName: "NettingProven", fromBlock: a, toBlock: b })) provenEpochs.push(Number((l.args as { epoch: bigint }).epoch));
+      for (const l of await evm.getContractEvents({ address: v.address, abi: (Number(key.slice(16)) >= 6 ? (await import("./abi/NettingVerifierV6.ts")).nettingVerifierV6Abi : nettingVerifierAbi) as typeof nettingVerifierAbi, eventName: "NettingProven", fromBlock: a, toBlock: b })) provenEpochs.push(Number((l.args as { epoch: bigint }).epoch));
     }
     verifiers.push({ key, address: v.address, proven: Number(await evm.readContract({ address: v.address, abi: nettingVerifierAbi, functionName: "provenCount" })), epochs: provenEpochs.sort((x, y) => x - y) });
   }

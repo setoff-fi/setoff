@@ -15,6 +15,7 @@ import { nettingVerifierV3Abi } from "./abi/NettingVerifierV3.ts";
 import { nettingVerifierV4Abi } from "./abi/NettingVerifierV4.ts";
 import { nettingVerifierV5Abi } from "./abi/NettingVerifierV5.ts";
 import { nettingVerifierV6Abi } from "./abi/NettingVerifierV6.ts";
+import { nettingVerifierV7Abi } from "./abi/NettingVerifierV7.ts";
 import { replayAs } from "./epoch.ts";
 import { EVM_RPC } from "./evm.ts";
 import type { Role } from "./keys.ts";
@@ -30,6 +31,8 @@ const verifiers = [
   { version: 4, address: dep.nettingVerifierV4?.address as Hex | undefined, abi: nettingVerifierV4Abi as readonly unknown[] },
   { version: 5, address: dep.nettingVerifierV5?.address as Hex | undefined, abi: nettingVerifierV5Abi as readonly unknown[] },
   { version: 6, address: dep.nettingVerifierV6?.address as Hex | undefined, abi: nettingVerifierV6Abi as readonly unknown[] },
+  // V7: V6's proof and records, verified over several transactions
+  { version: 7, address: dep.nettingVerifierV7?.address as Hex | undefined, abi: nettingVerifierV7Abi as readonly unknown[] },
 ].filter((x) => x.address);
 if (!verifiers.length) throw new Error("no NettingVerifier deployed");
 
@@ -59,8 +62,8 @@ for (const [epoch, v] of [...r.epochs].sort((a, b) => Number(a[0] - b[0]))) {
     const valid = v.obligations.filter((o) => o.status === "valid").map((o) => o.obligation);
     const slots = memberSlots(v.opening);
     let mine: bigint;
-    if (nv.version === 6) {
-      // v6: C is two elements and every member slot has a debt-set root; all must be the ones recomputed here
+    if (nv.version >= 6) {
+      // v6, v7: C is two elements and every member slot has a debt-set root; all must be the ones recomputed here
       const so = slotObligations(slots, valid);
       const c = commitmentV6(so, starkSalt(key));
       const roots = debtSetRoots(so, debtSetSalts(key));

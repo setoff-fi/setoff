@@ -35,7 +35,7 @@ export interface Posting {
 }
 
 /** Proven V5 epochs with their slots' debtors (EVM addresses, one entry per slot), from the chain. */
-export async function provenSlots(evm: PublicClient, dep: { nettingVerifierV5?: { address: string; block?: number }; debtorSignatures?: { address: string; block?: number }; nettingVerifierV6?: { address: string; block?: number } }) {
+export async function provenSlots(evm: PublicClient, dep: { nettingVerifierV5?: { address: string; block?: number }; debtorSignatures?: { address: string; block?: number }; nettingVerifierV6?: { address: string; block?: number }; nettingVerifierV7?: { address: string; block?: number } }) {
   const np = parseAbiItem("event NettingProven(bytes32 indexed statementHash, uint64 indexed epoch, uint256 commitment, uint32 count, address submitter)");
   const la = parseAbiItem("event LeafAttested(uint64 indexed epoch, address indexed debtor, uint256 leaf, bytes32 keyHash)");
   const out = new Map<number, { count: number; statementHash: string; debtors: Map<string, Set<string>>; v6?: boolean }>();
@@ -48,11 +48,13 @@ export async function provenSlots(evm: PublicClient, dep: { nettingVerifierV5?: 
     for (const l of await evm.getLogs({ address: dep.nettingVerifierV5.address as Hex, event: np, fromBlock: a, toBlock: b })) out.set(Number(l.args.epoch), { count: Number(l.args.count), statementHash: String(l.args.statementHash), debtors: new Map() });
     for (const l of await evm.getLogs({ address: dep.debtorSignatures.address as Hex, event: la, fromBlock: a, toBlock: b })) leaves.push({ epoch: Number(l.args.epoch), debtor: String(l.args.debtor).toLowerCase(), leaf: String(l.args.leaf) });
   }
-  if (dep.nettingVerifierV6?.address) {
+  // V6 and V7 (V6's proof over several transactions): the same event, no slot's debtor
+  for (const nv of [dep.nettingVerifierV6, dep.nettingVerifierV7]) {
+    if (!nv?.address) continue;
     const np6 = parseAbiItem("event NettingProven(bytes32 indexed statementHash, uint64 indexed epoch, uint256 commitment, uint256 commitment1, uint32 count, address submitter)");
-    for (let a = BigInt(dep.nettingVerifierV6.block ?? 0); a <= tip; a += 10_000n) {
+    for (let a = BigInt(nv.block ?? 0); a <= tip; a += 10_000n) {
       const b = a + 9_999n > tip ? tip : a + 9_999n;
-      for (const l of await evm.getLogs({ address: dep.nettingVerifierV6.address as Hex, event: np6, fromBlock: a, toBlock: b })) out.set(Number(l.args.epoch), { count: Number(l.args.count), statementHash: String(l.args.statementHash), debtors: new Map(), v6: true });
+      for (const l of await evm.getLogs({ address: nv.address as Hex, event: np6, fromBlock: a, toBlock: b })) out.set(Number(l.args.epoch), { count: Number(l.args.count), statementHash: String(l.args.statementHash), debtors: new Map(), v6: true });
     }
   }
   for (const { epoch, debtor, leaf } of leaves) {
