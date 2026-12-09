@@ -239,7 +239,7 @@ bug.
     while the daemon could not read its inbox past 5,000 posts, an SDK search cap since lifted). The court drill epochs 2, 5, 6 and 17 were not paid late:
     their defaults were the drills, and their courts are retired. Every payment's end, read from the chain (the
     ledger, then each court's claims on the payment's statement and index; `npm run judge`):
-    <!-- n:payments.accounted -->391 of 396 net payments accounted for: 387 on the ledger (25 of them late), 0 by the court from margin, 4 drill defaults (court drills, each claim executed from the debtor's margin: 5#0 by court v3 `0xd54033c2…fe0c`; 5#1 by court v3 `0xc3412a8d…2a02` and again court v4 `0x5b57d3e2…be77`; 6#0 by court v4 `0x50af1ff1…bc0b`; 47#1 by court v10 `0x92e2f287…00b3`); 5 of the newest epoch still waiting for the next rollup batch: 111#0, 111#1, 111#2, 111#3, 111#4<!-- /n -->. A
+    <!-- n:payments.accounted -->396 of 396 net payments accounted for: 392 on the ledger (25 of them late), 0 by the court from margin, 4 drill defaults (court drills, each claim executed from the debtor's margin: 5#0 by court v3 `0xd54033c2…fe0c`; 5#1 by court v3 `0xc3412a8d…2a02` and again court v4 `0x5b57d3e2…be77`; 6#0 by court v4 `0x50af1ff1…bc0b`; 47#1 by court v10 `0x92e2f287…00b3`)<!-- /n -->. A
     replay checks an obligation against the debtor's current ML-DSA-87 key, so after member-f's rotation epoch 43's
     member-f obligations replay as badly signed; their payments are counted under the statement NettingVerifierV5
     proved (`evidence/stark/onchain-epoch-43.json`).

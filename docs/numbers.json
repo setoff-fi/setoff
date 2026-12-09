@@ -26,13 +26,13 @@
     }
   },
   "chain": {
-    "nativeHeight": 11531484,
-    "evmBlock": 11531484,
-    "at": "2026-12-08 23:23 UTC",
+    "nativeHeight": 11558742,
+    "evmBlock": 11558742,
+    "at": "2026-12-09 10:19 UTC",
     "rollup": {
-      "batches": 210,
-      "finalized": 210,
-      "anchors": 208,
+      "batches": 212,
+      "finalized": 212,
+      "anchors": 210,
       "unanchored": [
         {
           "batch": 15,
@@ -49,12 +49,12 @@
     },
     "anchorVerifier": {
       "address": "0xfb59232790d3ed23117c59e61d3d10c8bce35984",
-      "recorded": 208
+      "recorded": 210
     },
     "anchorRegistry": {
-      "recorded": 174,
+      "recorded": 176,
       "recordedRollups": 16,
-      "final": 166,
+      "final": 168,
       "finalRollups": 15
     },
     "epochs": {
@@ -572,10 +572,10 @@
       ]
     },
     "daemon": {
-      "cycles": 75,
+      "cycles": 76,
       "firstEpoch": 8,
-      "lastEpoch": 107,
-      "lastAt": "2026-12-06T14:58:36.558Z"
+      "lastEpoch": 111,
+      "lastAt": "2026-12-08T22:55:39.194Z"
     },
     "ibcExits": [
       {
@@ -589,28 +589,23 @@
         "role": "members.member-d"
       }
     ],
-    "withdrawalsExecuted": 178,
+    "withdrawalsExecuted": 180,
     "payments": {
       "payments": 396,
-      "applied": 387,
+      "applied": 392,
       "plannedQor": 1397.36,
-      "appliedQor": 1366.76,
+      "appliedQor": 1382.36,
       "unapplied": [
         "5#0",
         "5#1",
         "6#0",
-        "47#1",
-        "111#0",
-        "111#1",
-        "111#2",
-        "111#3",
-        "111#4"
+        "47#1"
       ],
       "late": 25
     },
     "settlement": {
       "payments": 396,
-      "ledger": 387,
+      "ledger": 392,
       "late": 25,
       "court": [],
       "drills": [
@@ -688,40 +683,9 @@
           ]
         }
       ],
-      "unaccounted": [
-        {
-          "payment": "111#0",
-          "qor": 1.74,
-          "path": "none",
-          "steps": []
-        },
-        {
-          "payment": "111#1",
-          "qor": 3.74,
-          "path": "none",
-          "steps": []
-        },
-        {
-          "payment": "111#2",
-          "qor": 4.3,
-          "path": "none",
-          "steps": []
-        },
-        {
-          "payment": "111#3",
-          "qor": 4.33,
-          "path": "none",
-          "steps": []
-        },
-        {
-          "payment": "111#4",
-          "qor": 1.49,
-          "path": "none",
-          "steps": []
-        }
-      ],
+      "unaccounted": [],
       "newestEpoch": 111,
-      "text": "391 of 396 net payments accounted for: 387 on the ledger (25 of them late), 0 by the court from margin, 4 drill defaults (court drills, each claim executed from the debtor's margin: 5#0 by court v3 0xd54033c2…fe0c; 5#1 by court v3 0xc3412a8d…2a02 and again court v4 0x5b57d3e2…be77; 6#0 by court v4 0x50af1ff1…bc0b; 47#1 by court v10 0x92e2f287…00b3); 5 of the newest epoch still waiting for the next rollup batch: 111#0, 111#1, 111#2, 111#3, 111#4"
+      "text": "396 of 396 net payments accounted for: 392 on the ledger (25 of them late), 0 by the court from margin, 4 drill defaults (court drills, each claim executed from the debtor's margin: 5#0 by court v3 0xd54033c2…fe0c; 5#1 by court v3 0xc3412a8d…2a02 and again court v4 0x5b57d3e2…be77; 6#0 by court v4 0x50af1ff1…bc0b; 47#1 by court v10 0x92e2f287…00b3)"
     },
     "posting": {
       "epochs": [
@@ -1393,7 +1357,7 @@
       ]
     },
     "races": {
-      "height": 11531734,
+      "height": 11558996,
       "rejected": 14,
       "ours": 8,
       "others": 6,
