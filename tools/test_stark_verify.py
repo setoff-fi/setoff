@@ -446,3 +446,47 @@ class V6(unittest.TestCase):
         }.items():
             with self.subTest(what), self.assertRaises(sv.Reject):
                 sv.verify_stark(p, words, sv.V6)
+
+
+class V7(unittest.TestCase):
+    """NettingVerifierV7: V6's proof and arguments, its begin / beginFrom calldata decoded like V6's proveStaged /
+    proveStagedFrom; the queries transactions carry (uploader,) id, from, to."""
+
+    def test_begin_decodes_as_proveStaged(self):
+        def w(x):
+            return x.to_bytes(32, "big")
+        statement = b"\x01" * 70
+        members = [bytes([i + 1]) * 20 for i in range(6)] + [bytes(20)] * 2
+        nets = [5, -5, 0, 0, 0, 0, 0, 0]
+        roots = list(range(100, 116))
+        sigs = [bytes([i]) * 3 if i < 6 else b"" for i in range(8)]
+        key = b"\x07" * 32
+        def encode(extra):  # extra head words before the arguments (beginFrom's uploader): offsets count them
+            so = 32 * (38 + extra)
+            tail = bytearray()
+            tail += w(len(statement)) + statement + bytes(-len(statement) % 32)
+            op_off = so + len(tail)
+            tail += w(4) + b"opsg" + bytes(28)
+            ms_off = so + len(tail)
+            inner, offs = bytearray(), []
+            for sg in sigs:
+                offs.append(32 * 8 + len(inner))
+                inner += w(len(sg)) + sg + bytes(-len(sg) % 32)
+            tail += b"".join(w(o) for o in offs) + inner
+            head = w(so) + b"".join(bytes(12) + m for m in members) + b"".join(w(n % (1 << 256)) for n in nets) + w(11) + w(12)
+            head += w(op_off) + w(ms_off) + b"".join(w(r) for r in roots) + key
+            return head + bytes(tail)
+        args = encode(0)
+        v6 = sv.decode_prove(sv.SEL_PROVE_STAGED_V6 + args)
+        v7 = sv.decode_prove(sv.SEL_BEGIN_V7 + args)
+        self.assertEqual(v7["via"], "begin")
+        for k in ("statement", "members", "nets", "commitment", "commitment1", "signature", "memberSigs", "roots", "id", "version"):
+            self.assertEqual(v7[k], v6[k], k)
+        self.assertEqual((v7["statement"], v7["nets"][1], v7["commitment1"], v7["roots"][15], v7["id"]), (statement, -5, 12, 115, key))
+        frm = sv.decode_prove(sv.SEL_BEGIN_FROM_V7 + bytes(12) + b"\xaa" * 20 + encode(1))
+        self.assertEqual((frm["via"], frm["uploader"]), ("beginFrom", b"\xaa" * 20))
+        self.assertEqual(frm["memberSigs"], v6["memberSigs"])
+
+    def test_selectors(self):
+        self.assertEqual(sv.SEL_QUERIES_V7, sv.selector("queries(bytes32,uint256,uint256)"))
+        self.assertNotEqual(sv.SEL_BEGIN_V7, sv.SEL_PROVE_STAGED_V6)

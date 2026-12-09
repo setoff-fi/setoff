@@ -31,6 +31,11 @@ inputs and the operator's signature from the `proveStaged` (or ProofProbe `probe
     C1, count, nets, members and the 16 root elements R_m = (acc_m1, acc_m2), with no per-slot input (who owes in
     which slot is not on chain). Its NettingProven event also carries C1, its proveStaged takes uint256[2] C and
     uint256[16] roots; it is read once deployments/qorechain-diana.json has `nettingVerifierV6`.
+  * NettingVerifierV7 (court v12) checks V6's proof (same AIR, transcript and parameters; the seed binds V7's address)
+    over several transactions under the chain's 16,777,216-gas cap: the public inputs and signatures are in its
+    `begin` (or `beginFrom`) calldata, V6's proveStaged arguments; the `queries` transactions that follow carry only
+    (id, from, to), and the last one emits NettingProven. A V7 epoch is rebuilt from its stage and begin transactions,
+    and its verdict read from the NettingProven transaction (found from the begin by the session's VerificationBegun).
 
 The proof-system parameters (blowup, FRI layers, queries, grinding) are those of the verifier contract the proof was
 sent to (PARAMS below), never the ones a proof file claims; a file with no verifier is matched by its length.
@@ -1012,6 +1017,12 @@ SEL_PROVE_STAGED_FROM_V5 = selector("proveStagedFrom(address," + PROVE_SIG_V5[1:
 PROVE_SIG_V6 = "(bytes,address[8],int256[8],uint256[2],bytes,bytes[8],uint256[16],bytes32)"  # C0, C1; the 16 root elements
 SEL_PROVE_STAGED_V6 = selector("proveStaged" + PROVE_SIG_V6)
 SEL_PROVE_STAGED_FROM_V6 = selector("proveStagedFrom(address," + PROVE_SIG_V6[1:])
+# NettingVerifierV7: V6's arguments in begin / beginFrom, then queries(id, from, to) / queriesFrom(uploader, id, from, to)
+SEL_BEGIN_V7 = selector("begin" + PROVE_SIG_V6)
+SEL_BEGIN_FROM_V7 = selector("beginFrom(address," + PROVE_SIG_V6[1:])
+SEL_QUERIES_V7 = selector("queries(bytes32,uint256,uint256)")
+SEL_QUERIES_FROM_V7 = selector("queriesFrom(address,bytes32,uint256,uint256)")
+TOPIC_BEGUN = keccak256(b"VerificationBegun(bytes32,address,bytes32,address)")
 SEL_REVERT_PROBE = selector("probe(address,bytes,uint256)")
 SEL_ATTEST = selector("attestLeaves(uint64,address[],uint256[],bytes[])")
 TOPIC_LEAF_ATTESTED = keccak256(b"LeafAttested(uint64,address,uint256,bytes32)")
@@ -1040,9 +1051,11 @@ def _decode_prove_v6(inp: bytes):
     roots[16], id); head words 0 statement, 1-8 members, 9-16 nets, 17-18 C, 19 opSig, 20 memberSigs, 21-36 roots, 37 id."""
     sel, a = inp[:4], inp[4:]
     uploader, via, k = None, "proveStaged", 0
-    if sel == SEL_PROVE_STAGED_FROM_V6:
+    if sel in (SEL_PROVE_STAGED_FROM_V6, SEL_BEGIN_FROM_V7):
         # the uploader is head word 0; the dynamic offsets stay relative to the start of the arguments
-        uploader, via, k = a[12:32], "proveStagedFrom", 1
+        uploader, via, k = a[12:32], "proveStagedFrom" if sel == SEL_PROVE_STAGED_FROM_V6 else "beginFrom", 1
+    elif sel == SEL_BEGIN_V7:
+        via = "begin"  # NettingVerifierV7: V6's arguments, the queries follow in other transactions
     elif sel != SEL_PROVE_STAGED_V6:
         raise Reject(f"unknown prove selector 0x{sel.hex()}")
     w = lambda i: _word(a, k + i)  # noqa: E731
@@ -1079,7 +1092,7 @@ def decode_prove(inp: bytes):
     sel, a = inp[:4], inp[4:]
     if sel == SEL_REVERT_PROBE:
         return _decode_revert_probe(inp)
-    if sel in (SEL_PROVE_STAGED_V6, SEL_PROVE_STAGED_FROM_V6):
+    if sel in (SEL_PROVE_STAGED_V6, SEL_PROVE_STAGED_FROM_V6, SEL_BEGIN_V7, SEL_BEGIN_FROM_V7):
         return _decode_prove_v6(inp)
     if sel in (SEL_PROVE_STAGED_V5, SEL_PROVE_STAGED_FROM_V5):
         return _decode_prove_v5(inp)
@@ -1123,7 +1136,7 @@ def proof_from_chain(stage_txs, prove_tx):
         probe = hexb(ptx["to"])
         verifier = None
         uploader, key = probe, keccak256(bytes(12) + sender + call["id"])  # ProofProbe.stagingKey
-    elif call["via"] in ("proveStagedFrom", "revertProbe"):  # v5 / v6: the proof `uploader` staged, read by anyone
+    elif call["via"] in ("proveStagedFrom", "beginFrom", "revertProbe"):  # v5 to v7: the proof `uploader` staged, read by anyone
         verifier = "0x" + call["target"].hex() if call["via"] == "revertProbe" else ptx["to"].lower()
         uploader = call["uploader"] or (hexb(ptx["to"]) if call["via"] == "revertProbe" else sender)
         key, sender, stage_to = call["id"], uploader, hexb(verifier)
@@ -1447,14 +1460,53 @@ def check_vector_file(path: Path, scope=None):
     return verify_all(statement, pub, words, params, scope or deployment_scope()), v
 
 
-def check_onchain(record, tampered=False, signature=True):
-    """One epoch record (evidence/stark/onchain-epoch-N.json): the honest proof, or its tampered copy."""
-    if tampered:
-        t = record["tampered"]
-        stage, prove_tx = [s["tx"] for s in t["stageTxs"]], t["tx"]
+def _tx_hash(x):
+    return x["tx"] if isinstance(x, dict) else x
+
+
+def split_verdict(verifier, call, begin_tx, final_tx):
+    """NettingVerifierV7: what the chain concluded about the session `begin_tx` opened, from `final_tx` (the last
+    queries transaction, or a RevertProbe call of queriesFrom): it must name the same (uploader, id)."""
+    btx = rpc("eth_getTransactionByHash", [begin_tx])
+    uploader = call["uploader"] or hexb(btx["from"])
+    ftx = rpc("eth_getTransactionByHash", [final_tx])
+    frc = rpc("eth_getTransactionReceipt", [final_tx])
+    inp = hexb(ftx["input"])
+    if inp[:4] == SEL_REVERT_PROBE:
+        a = inp[4:]
+        inp = _dyn_bytes(a, _word(a, 1))
+    a = inp[4:]
+    if inp[:4] == SEL_QUERIES_V7:
+        u, key, rng = hexb(ftx["from"]), a[:32], (_word(a, 1), _word(a, 2))
+    elif inp[:4] == SEL_QUERIES_FROM_V7:
+        u, key, rng = a[12:32], a[32:64], (_word(a, 2), _word(a, 3))
     else:
-        stage, prove_tx = [s["tx"] for s in record["stageTxs"]], record["verifyTx"]
+        raise Reject(f"{final_tx} is not NettingVerifierV7.queries")
+    if u != uploader or key != call["id"]:
+        raise Reject(f"{final_tx} checks another session than the begin transaction opened")
+    verdict = "reverted"
+    if int(frc["status"], 16) == 1:
+        verdict = "success"
+        for lg in frc["logs"]:
+            if lg["topics"][0] == "0x" + TOPIC_PROVEN_V6.hex() and lg["address"].lower() == verifier:
+                if hexb(lg["topics"][1]) != hashlib.sha256(call["statement"]).digest():
+                    raise Reject(f"{final_tx}: NettingProven names another statement")
+                verdict = f"NettingProven after queries {rng[0]}..{rng[1]}"
+            if lg["topics"][0] == "0x" + TOPIC_CALL_REFUSED.hex():
+                verdict = f"CallRefused(queries {rng[0]}..{rng[1]}: " + ("InvalidProof" if hexb(lg["topics"][3])[:4] == SEL_INVALID_PROOF else lg["topics"][3][:10]) + ")"
+    return verdict
+
+
+def check_onchain(record, tampered=False, signature=True):
+    """One epoch record (evidence/stark/onchain-epoch-N.json): the honest proof, or its tampered copy. A V7 record
+    names its begin transaction (`beginTx`): the proof is rebuilt from it and the verdict read from the last one."""
+    rec = record["tampered"] if tampered else record
+    final = rec["tx"] if tampered else rec["verifyTx"]
+    begin = _tx_hash(rec["beginTx"]) if rec.get("beginTx") else None
+    stage, prove_tx = [s["tx"] for s in rec["stageTxs"]], begin or final
     call, words, verifier, chain_verdict, block = proof_from_chain(stage, prove_tx)
+    if begin:
+        chain_verdict = split_verdict(verifier, call, begin, final)
     scope = (eth_call(verifier, "chainId()", "string"), eth_call(verifier, "rollupId()", "string"))
     params = params_for(verifier=verifier)
     pub = pub_of_call(call)
@@ -1509,7 +1561,7 @@ def stage_txs_of(verifier, prove_tx, from_block):
     sender = hexb(ptx["from"])
     if call["via"] == "probe":
         uploader, key = hexb(ptx["to"]), keccak256(bytes(12) + sender + call["id"])
-    elif call["via"] in ("proveStagedFrom", "revertProbe"):
+    elif call["via"] in ("proveStagedFrom", "beginFrom", "revertProbe"):
         uploader = call["uploader"] or (hexb(ptx["to"]) if call["via"] == "revertProbe" else sender)
         key = call["id"]
     else:
@@ -1527,6 +1579,28 @@ def stage_txs_of(verifier, prove_tx, from_block):
     return list(dict.fromkeys(run))
 
 
+def begin_tx_of(verifier, proven_tx, statement_topic, from_block):
+    """NettingVerifierV7: the begin transaction of the session whose last queries transaction is `proven_tx` (its
+    VerificationBegun event under the same statement, uploader and id, the latest before it), or None for a one-transaction
+    proveStaged."""
+    ptx = rpc("eth_getTransactionByHash", [proven_tx])
+    inp = hexb(ptx["input"])
+    a = inp[4:]
+    if inp[:4] == SEL_QUERIES_V7:
+        uploader, key = hexb(ptx["from"]), a[:32]
+    elif inp[:4] == SEL_QUERIES_FROM_V7:
+        uploader, key = a[12:32], a[32:64]
+    else:
+        return None
+    prc = rpc("eth_getTransactionReceipt", [proven_tx])
+    at = (int(prc["blockNumber"], 16), int(prc["transactionIndex"], 16))
+    logs = get_logs(verifier, ["0x" + TOPIC_BEGUN.hex(), statement_topic, "0x" + (bytes(12) + uploader).hex(), "0x" + key.hex()], from_block, at[0])
+    logs = sorted((lg for lg in logs if _pos(lg)[:2] < at), key=_pos)
+    if not logs:
+        raise Reject(f"{proven_tx}: no VerificationBegun for its session")
+    return logs[-1]["transactionHash"]
+
+
 def chain_proven_records(known_txs):
     """Every NettingProven event of every deployed verifier whose transaction no evidence record covers, as a record
     (epoch, {"verifyTx", "stageTxs"}) for check_onchain."""
@@ -1541,8 +1615,9 @@ def chain_proven_records(known_txs):
                 continue
             known_txs.add(tx)
             epoch = int(lg["topics"][2], 16)
-            stages = stage_txs_of(address, tx, block)
-            out.append((epoch, {"verifyTx": tx, "stageTxs": [{"tx": h} for h in stages], "foundOnChain": name}))
+            begin = begin_tx_of(address, tx, lg["topics"][1], block)
+            stages = stage_txs_of(address, begin or tx, block)
+            out.append((epoch, {"verifyTx": tx, "stageTxs": [{"tx": h} for h in stages], "foundOnChain": name, **({"beginTx": begin} if begin else {})}))
     return out
 
 
@@ -1564,7 +1639,8 @@ def evidence_records():
                 continue
             n = r.get("nettingProof") or {}
             if n.get("ok") and n.get("verifyTx") and n.get("stageTxs") and r.get("epoch") not in out:
-                out[int(r["epoch"])] = {"verifyTx": n["verifyTx"], "stageTxs": [{"tx": t} for t in n["stageTxs"]], "fromDaemonLog": True}
+                out[int(r["epoch"])] = {"verifyTx": n["verifyTx"], "stageTxs": [{"tx": t} for t in n["stageTxs"]], "fromDaemonLog": True,
+                                        **({"beginTx": n["beginTx"]} if n.get("beginTx") else {})}
     return sorted(out.items(), key=lambda x: x[0])
 
 
