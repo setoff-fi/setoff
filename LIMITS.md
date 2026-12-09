@@ -260,5 +260,15 @@ The block gas limit is unchanged (500M). `NettingVerifierV6.proveStaged` verifie
 25.3M gas (epoch 110: `0xce78606f…f8c7`), so from epoch 111 the daemon's on-chain verification is refused at broadcast
 and court v11 refuses those epochs' locks (`NettingNotProven`). Payments are not affected: they settle through the rollup
 (epoch 112: 5 of 5 applied). Each epoch's proof is still generated, and verified off chain by the daemon, by
-`tools/stark_verify.py` and in CI. Epochs 1 to 110 keep their on-chain verifications. A verifier that splits the same
-proof's verification over several transactions under the cap is being built; this section will say when it is live.
+`tools/stark_verify.py` and in CI. Epochs 1 to 110 keep their on-chain verifications.
+
+**Since epoch 113 (9 Dec, deployed 21:37 UTC) the proof is verified on chain again**, by `NettingVerifierV7`
+(`0x6281789401255760c29d305e71a8d78b0921f56a`) for court v12 (`0xf4ed0168f124c02c282a966f2bbbd6cdd8bffa3f`,
+ClearingCourtV10's bytecode): the same proof and checks as V6, split into a `begin` transaction (signatures, transcript,
+out-of-domain check, query indices; limit 12M) and `queries` transactions of 60 queries each (limit 14M); the staged
+words are frozen while a session is open ([V7-DESIGN](docs/V7-DESIGN.md)). Epoch 113: `begin` `0x6cbf12b2…e076`
+(6,000,000 charged, the chain's minimum of half the limit), `queries(0, 60)` `0x2225768a…a5c6` (9,449,619),
+`queries(60, 120)` `0xb5a6545f…6c8b` (10,139,654, `NettingProven`); a tampered copy's `queries` was refused with
+`InvalidProof` (`0x1517cb63…c83a`) ([evidence](evidence/stark/onchain-epoch-113.json)). **Epochs 111 and 112 stay
+verified off chain only**: their proofs' seeds bind V6's address and their members co-signed for court v11, so V7
+cannot take them, and court v11 refuses their locks.
