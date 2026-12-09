@@ -72,7 +72,7 @@ export function repoNumbers(): RepoNumbers {
     core: countTests(files("core/test", /\.test\.ts$/), TS_TEST),
     ops: countTests(files("ops/test", /\.test\.ts$/), TS_TEST),
     web: countTests(files("web/test", /\.test\.tsx?$/), TS_TEST),
-    contracts: countTests(files("contracts/test", /\.t\.sol$/), SOL_TEST),
+    contracts: countTests([...files("contracts/test", /\.t\.sol$/), ...files("contracts/v7/test", /\.t\.sol$/)], SOL_TEST),
     tools: countTests(files("tools", /^test_.*\.py$/), PY_TEST),
   };
   const claimsTotal = (JSON.parse(read("evidence/claims.json")) as { claims: unknown[] }).claims.length;
