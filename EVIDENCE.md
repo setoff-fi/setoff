@@ -66,11 +66,11 @@ requirements and `npm run proof:check` re-reads every transaction cited in [`PRO
 
 <!-- numbers:start -->
 
-Measured at native height 11,588,994 (EVM block 11,588,994), 2026-12-09 22:49 UTC, by `npm run docs:numbers`; repo numbers re-counted by `npm run docs:check` in CI.
+Measured at native height 11,591,781 (EVM block 11,591,781), 2026-12-09 23:59 UTC, by `npm run docs:numbers`; repo numbers re-counted by `npm run docs:check` in CI.
 
 | What | Value |
 |---|---|
-| `setoff-1` batches | 216 submitted, 214 finalized; 214 ML-DSA-87 anchors on L1; every batch the operator submitted is anchored (214 of 216; without an anchor: batch 15, submitted by the standby submitter `qor166qka3q5…`; batch 132, submitted by another account `qor1ep5ylc5v…`) |
+| `setoff-1` batches | 216 submitted, 216 finalized; 214 ML-DSA-87 anchors on L1; every batch the operator submitted is anchored (214 of 216; without an anchor: batch 15, submitted by the standby submitter `qor166qka3q5…`; batch 132, submitted by another account `qor1ep5ylc5v…`) |
 | AnchorVerifier (Solidity, `pqcVerify`) | 214 `setoff-1` anchors recorded (`0xfb592327…`) |
 | AnchorRegistry (any rollup) | 180 anchors of 16 rollups recorded; 172 (15 rollups) attested final by a watchtower quorum |
 | Netting proven on chain (every `NettingVerifier`) | 83 of 113 epochs proven, 83 statements (not proven: 1–18, 21–23, 30, 32, 38, 88, 104–105, 107, 111–112): V1 epochs 19, 20, 24, 25, 26, 27, 28; V2 epochs 29, 31, 33, 34; V3 epochs 35, 36; V4 epochs 37, 39, 40, 41, 42; V5 epochs 43, 44, 45, 46, 47, 48, 49, 50, 51, 52, 53, 54; V6 epochs 55, 56, 57, 58, 59, 60, 61, 62, 63, 64, 65, 66, 67, 68, 69, 70, 71, 72, 73, 74, 75, 76, 77, 78, 79, 80, 81, 82, 83, 84, 85, 86, 87, 89, 90, 91, 92, 93, 94, 95, 96, 97, 98, 99, 100, 101, 102, 103, 106, 108, 109, 110; V7 epoch 113 ([evidence](evidence/stark-onchain.md)) |
