@@ -26,13 +26,13 @@
     }
   },
   "chain": {
-    "nativeHeight": 11642371,
-    "evmBlock": 11642371,
-    "at": "2026-12-10 21:19 UTC",
+    "nativeHeight": 11647103,
+    "evmBlock": 11647103,
+    "at": "2026-12-10 23:19 UTC",
     "rollup": {
-      "batches": 218,
-      "finalized": 218,
-      "anchors": 216,
+      "batches": 220,
+      "finalized": 220,
+      "anchors": 218,
       "unanchored": [
         {
           "batch": 15,
@@ -49,19 +49,19 @@
     },
     "anchorVerifier": {
       "address": "0xfb59232790d3ed23117c59e61d3d10c8bce35984",
-      "recorded": 214
+      "recorded": 218
     },
     "anchorRegistry": {
-      "recorded": 180,
+      "recorded": 184,
       "recordedRollups": 16,
-      "final": 172,
+      "final": 176,
       "finalRollups": 15
     },
     "epochs": {
-      "total": 114,
+      "total": 115,
       "demo": 62,
-      "confidential": 52,
-      "latest": 114,
+      "confidential": 53,
+      "latest": 115,
       "demoList": [
         2,
         3,
@@ -582,6 +582,10 @@
         [
           114,
           6
+        ],
+        [
+          115,
+          6
         ]
       ]
     },
@@ -603,12 +607,12 @@
         "role": "members.member-d"
       }
     ],
-    "withdrawalsExecuted": 186,
+    "withdrawalsExecuted": 188,
     "payments": {
-      "payments": 411,
-      "applied": 407,
-      "plannedQor": 1446.03,
-      "appliedQor": 1431.03,
+      "payments": 416,
+      "applied": 412,
+      "plannedQor": 1460.6,
+      "appliedQor": 1445.6,
       "unapplied": [
         "5#0",
         "5#1",
@@ -618,8 +622,8 @@
       "late": 25
     },
     "settlement": {
-      "payments": 411,
-      "ledger": 407,
+      "payments": 416,
+      "ledger": 412,
       "late": 25,
       "court": [],
       "drills": [
@@ -698,8 +702,8 @@
         }
       ],
       "unaccounted": [],
-      "newestEpoch": 114,
-      "text": "411 of 411 net payments accounted for: 407 on the ledger (25 of them late), 0 by the court from margin, 4 drill defaults (court drills, each claim executed from the debtor's margin: 5#0 by court v3 0xd54033c2…fe0c; 5#1 by court v3 0xc3412a8d…2a02 and again court v4 0x5b57d3e2…be77; 6#0 by court v4 0x50af1ff1…bc0b; 47#1 by court v10 0x92e2f287…00b3)"
+      "newestEpoch": 115,
+      "text": "416 of 416 net payments accounted for: 412 on the ledger (25 of them late), 0 by the court from margin, 4 drill defaults (court drills, each claim executed from the debtor's margin: 5#0 by court v3 0xd54033c2…fe0c; 5#1 by court v3 0xc3412a8d…2a02 and again court v4 0x5b57d3e2…be77; 6#0 by court v4 0x50af1ff1…bc0b; 47#1 by court v10 0x92e2f287…00b3)"
     },
     "posting": {
       "epochs": [
@@ -1164,15 +1168,22 @@
           "byDebtor": 15,
           "relayedPosts": 0,
           "memberPosts": 15
+        },
+        {
+          "epoch": 115,
+          "slots": 15,
+          "byDebtor": 15,
+          "relayedPosts": 0,
+          "memberPosts": 15
         }
       ],
       "since": 52,
-      "obligations": 955,
-      "posted": 955,
-      "text": "since epoch 52 each debtor posts its own obligation (955 of 955 proven obligations posted by their own debtor, read from each sealed post's poster)"
+      "obligations": 970,
+      "posted": 970,
+      "text": "since epoch 52 each debtor posts its own obligation (970 of 970 proven obligations posted by their own debtor, read from each sealed post's poster)"
     },
     "netting": {
-      "proven": 84,
+      "proven": 85,
       "epochs": [
         19,
         20,
@@ -1257,7 +1268,8 @@
         109,
         110,
         113,
-        114
+        114,
+        115
       ],
       "verifiers": [
         {
@@ -1387,16 +1399,17 @@
         {
           "key": "nettingVerifierV7",
           "address": "0x6281789401255760c29d305e71a8d78b0921f56a",
-          "proven": 2,
+          "proven": 3,
           "epochs": [
             113,
-            114
+            114,
+            115
           ]
         }
       ]
     },
     "races": {
-      "height": 11642641,
+      "height": 11671456,
       "rejected": 14,
       "ours": 8,
       "others": 6,
