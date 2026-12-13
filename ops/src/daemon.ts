@@ -353,6 +353,8 @@ else {
     } catch (e) {
       log(`cycle failed: ${(e as Error).message}`);
     }
-    await sleep(CYCLE_MS);
+    // Wall-clock wait: Node's timers stop while the Mac sleeps, so a single 12-hour sleep() could stretch over days.
+    const due = Date.now() + CYCLE_MS;
+    while (Date.now() < due) await sleep(Math.min(60_000, due - Date.now()));
   }
 }
