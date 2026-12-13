@@ -26,9 +26,9 @@
     }
   },
   "chain": {
-    "nativeHeight": 11783494,
-    "evmBlock": 11783494,
-    "at": "2026-12-13 09:51 UTC",
+    "nativeHeight": 11787971,
+    "evmBlock": 11787971,
+    "at": "2026-12-13 11:46 UTC",
     "rollup": {
       "batches": 222,
       "finalized": 222,
@@ -58,10 +58,10 @@
       "finalRollups": 15
     },
     "epochs": {
-      "total": 116,
+      "total": 117,
       "demo": 63,
-      "confidential": 53,
-      "latest": 116,
+      "confidential": 54,
+      "latest": 117,
       "demoList": [
         2,
         3,
@@ -590,6 +590,10 @@
         ],
         [
           116,
+          6
+        ],
+        [
+          117,
           6
         ]
       ]
@@ -1423,7 +1427,7 @@
       ]
     },
     "races": {
-      "height": 11783824,
+      "height": 11788298,
       "rejected": 14,
       "ours": 8,
       "others": 6,
