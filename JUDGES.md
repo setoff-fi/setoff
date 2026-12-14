@@ -100,7 +100,7 @@ Everything else: [docs/DETAILS.md](docs/DETAILS.md).
 8. **Security: 128 bits classically, 85 quantum as a heuristic** (V6; Keccak-256, tied with the Poseidon permutation's
    design level; [derivation](docs/SECURITY.md)). Reviewed internally (the V6 AIR on 30 Nov), not audited. Testnet
    only (§11).
-9. **One batch has no operator anchor**: <!-- n:rollup.anchored -->223 of 225<!-- /n --> batches are anchored; the
+9. **One batch has no operator anchor**: <!-- n:rollup.anchored -->224 of 226<!-- /n --> batches are anchored; the
    exception is <!-- n:rollup.unanchored -->batch 15, submitted by the standby submitter `qor166qka3q5…`; batch 132, submitted by another account `qor1ep5ylc5v…`<!-- /n --> ([failover](evidence/failover.md)).
 
 <details>
