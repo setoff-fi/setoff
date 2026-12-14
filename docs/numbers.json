@@ -26,13 +26,13 @@
     }
   },
   "chain": {
-    "nativeHeight": 11843745,
-    "evmBlock": 11843745,
-    "at": "2026-12-14 11:33 UTC",
+    "nativeHeight": 11854203,
+    "evmBlock": 11854203,
+    "at": "2026-12-14 15:58 UTC",
     "rollup": {
-      "batches": 224,
+      "batches": 225,
       "finalized": 224,
-      "anchors": 222,
+      "anchors": 223,
       "unanchored": [
         {
           "batch": 15,
@@ -58,10 +58,10 @@
       "finalRollups": 15
     },
     "epochs": {
-      "total": 117,
-      "demo": 63,
+      "total": 118,
+      "demo": 64,
       "confidential": 54,
-      "latest": 117,
+      "latest": 118,
       "demoList": [
         2,
         3,
@@ -125,7 +125,8 @@
         110,
         112,
         114,
-        116
+        116,
+        118
       ],
       "trading": [
         [
@@ -595,6 +596,10 @@
         [
           117,
           6
+        ],
+        [
+          118,
+          6
         ]
       ]
     },
@@ -616,12 +621,12 @@
         "role": "members.member-d"
       }
     ],
-    "withdrawalsExecuted": 192,
+    "withdrawalsExecuted": 194,
     "payments": {
-      "payments": 426,
-      "applied": 422,
-      "plannedQor": 1498.52,
-      "appliedQor": 1483.52,
+      "payments": 431,
+      "applied": 427,
+      "plannedQor": 1515.41,
+      "appliedQor": 1500.41,
       "unapplied": [
         "5#0",
         "5#1",
@@ -631,8 +636,8 @@
       "late": 25
     },
     "settlement": {
-      "payments": 426,
-      "ledger": 422,
+      "payments": 431,
+      "ledger": 427,
       "late": 25,
       "court": [],
       "drills": [
@@ -711,8 +716,8 @@
         }
       ],
       "unaccounted": [],
-      "newestEpoch": 117,
-      "text": "426 of 426 net payments accounted for: 422 on the ledger (25 of them late), 0 by the court from margin, 4 drill defaults (court drills, each claim executed from the debtor's margin: 5#0 by court v3 0xd54033c2…fe0c; 5#1 by court v3 0xc3412a8d…2a02 and again court v4 0x5b57d3e2…be77; 6#0 by court v4 0x50af1ff1…bc0b; 47#1 by court v10 0x92e2f287…00b3)"
+      "newestEpoch": 118,
+      "text": "431 of 431 net payments accounted for: 427 on the ledger (25 of them late), 0 by the court from margin, 4 drill defaults (court drills, each claim executed from the debtor's margin: 5#0 by court v3 0xd54033c2…fe0c; 5#1 by court v3 0xc3412a8d…2a02 and again court v4 0x5b57d3e2…be77; 6#0 by court v4 0x50af1ff1…bc0b; 47#1 by court v10 0x92e2f287…00b3)"
     },
     "posting": {
       "epochs": [
@@ -1198,15 +1203,22 @@
           "byDebtor": 16,
           "relayedPosts": 0,
           "memberPosts": 16
+        },
+        {
+          "epoch": 118,
+          "slots": 10,
+          "byDebtor": 10,
+          "relayedPosts": 0,
+          "memberPosts": 10
         }
       ],
       "since": 52,
-      "obligations": 1002,
-      "posted": 1002,
-      "text": "since epoch 52 each debtor posts its own obligation (1002 of 1002 proven obligations posted by their own debtor, read from each sealed post's poster)"
+      "obligations": 1012,
+      "posted": 1012,
+      "text": "since epoch 52 each debtor posts its own obligation (1012 of 1012 proven obligations posted by their own debtor, read from each sealed post's poster)"
     },
     "netting": {
-      "proven": 87,
+      "proven": 88,
       "epochs": [
         19,
         20,
@@ -1294,7 +1306,8 @@
         114,
         115,
         116,
-        117
+        117,
+        118
       ],
       "verifiers": [
         {
@@ -1424,19 +1437,20 @@
         {
           "key": "nettingVerifierV7",
           "address": "0x6281789401255760c29d305e71a8d78b0921f56a",
-          "proven": 5,
+          "proven": 6,
           "epochs": [
             113,
             114,
             115,
             116,
-            117
+            117,
+            118
           ]
         }
       ]
     },
     "races": {
-      "height": 11844130,
+      "height": 11854590,
       "rejected": 14,
       "ours": 8,
       "others": 6,
