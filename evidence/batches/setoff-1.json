@@ -1,6 +1,6 @@
 {
  "rollupId": "setoff-1",
- "archivedAt": "2026-12-15T19:00:58.411Z",
+ "archivedAt": "2026-12-15T21:00:38.108Z",
  "batches": [
   {
    "batchIndex": 0,
@@ -2038,7 +2038,7 @@
   },
   {
    "batchIndex": 226,
-   "status": "submitted",
+   "status": "finalized",
    "inboxStart": 5875,
    "inboxEnd": 5930,
    "dataHash": "e7c2e3d2f71807b7839f34bc76f0589e801c4225c97960b2324434fd98c4c56d",
@@ -2047,7 +2047,7 @@
   },
   {
    "batchIndex": 227,
-   "status": "submitted",
+   "status": "finalized",
    "inboxStart": 5930,
    "inboxEnd": 5932,
    "dataHash": "b8500852801e32b716e10174e3b933d68aec91b05c2d374d5a71ee47e38f1029",
