@@ -59,7 +59,7 @@ as above.
 | Requirement | What we do | One transaction | `npm run judge` line |
 |---|---|---|---|
 | ML-DSA-signed batches | every batch the operator submits carries its ML-DSA-87 anchor | batch 0: `561B7C12B59A944966231F5F7ADA6E7BD0A8F50A7913430F49290345AFEF51C6` (native) | `1. ML-DSA-signed batches` |
-| Withdrawal | members withdraw to L1 with a Merkle proof after finality (<!-- n:withdrawals -->196<!-- /n --> so far) | batch 74, member-d's own key: `8401C1B83EC15A235DEC6983696E7B01B16F05973CFE5CF4900FA1A6E0E3FD34` (native) | `2. Withdrawal` |
+| Withdrawal | members withdraw to L1 with a Merkle proof after finality (<!-- n:withdrawals -->198<!-- /n --> so far) | batch 74, member-d's own key: `8401C1B83EC15A235DEC6983696E7B01B16F05973CFE5CF4900FA1A6E0E3FD34` (native) | `2. Withdrawal` |
 | Verified settlement receipt | the receipt's root must equal the root `AnchorRegistry` recorded | batch 0 recorded: `0x6c8fc7cc5e8597b85761564de34672ec6e8450bb9753247b74ab9b89b019e6b1` (EVM) | `3. Verified settlement receipt` |
 | Watchtower | anyone can challenge: of our <!-- n:races.rejected -->14<!-- /n --> forged-batch drills, ours won <!-- n:races.ours -->8 of 14<!-- /n -->, outside watchers <!-- n:races.others -->6<!-- /n --> ([every race](evidence/fleet-races.md)) | batch 8's upheld challenge: `770E3EC1695F8AEEFC41D0009EDA193CFC3DFC491F80E561EDF926A1FFE79D95` (native) | `4. Watchtower` |
 | ML-KEM data protection | each epoch key is sealed to every member's registered ML-KEM-1024 key | an epoch key envelope: `F4D1CEAF15C4CDBB62B4D54BBF4272947CF0ABD9B1672ACD17D9E1188AB514B9` (native) | `5. ML-KEM data protection` |
@@ -100,7 +100,7 @@ Everything else: [docs/DETAILS.md](docs/DETAILS.md).
 8. **Security: 128 bits classically, 85 quantum as a heuristic** (V6; Keccak-256, tied with the Poseidon permutation's
    design level; [derivation](docs/SECURITY.md)). Reviewed internally (the V6 AIR on 30 Nov), not audited. Testnet
    only (§11).
-9. **One batch has no operator anchor**: <!-- n:rollup.anchored -->226 of 228<!-- /n --> batches are anchored; the
+9. **One batch has no operator anchor**: <!-- n:rollup.anchored -->228 of 230<!-- /n --> batches are anchored; the
    exception is <!-- n:rollup.unanchored -->batch 15, submitted by the standby submitter `qor166qka3q5…`; batch 132, submitted by another account `qor1ep5ylc5v…`<!-- /n --> ([failover](evidence/failover.md)).
 
 <details>

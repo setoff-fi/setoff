@@ -26,13 +26,13 @@
     }
   },
   "chain": {
-    "nativeHeight": 11930321,
-    "evmBlock": 11930321,
-    "at": "2026-12-16 00:04 UTC",
+    "nativeHeight": 11966012,
+    "evmBlock": 11966012,
+    "at": "2026-12-16 15:12 UTC",
     "rollup": {
-      "batches": 228,
-      "finalized": 228,
-      "anchors": 226,
+      "batches": 230,
+      "finalized": 230,
+      "anchors": 228,
       "unanchored": [
         {
           "batch": 15,
@@ -608,10 +608,10 @@
       ]
     },
     "daemon": {
-      "cycles": 81,
+      "cycles": 82,
       "firstEpoch": 8,
-      "lastEpoch": 118,
-      "lastAt": "2026-12-14T15:10:19.320Z"
+      "lastEpoch": 120,
+      "lastAt": "2026-12-16T08:01:31.989Z"
     },
     "ibcExits": [
       {
@@ -625,7 +625,7 @@
         "role": "members.member-d"
       }
     ],
-    "withdrawalsExecuted": 196,
+    "withdrawalsExecuted": 198,
     "payments": {
       "payments": 436,
       "applied": 432,
@@ -1463,7 +1463,7 @@
       ]
     },
     "races": {
-      "height": 11956256,
+      "height": 11966391,
       "rejected": 14,
       "ours": 8,
       "others": 6,

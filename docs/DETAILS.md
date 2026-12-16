@@ -6,7 +6,7 @@ transaction each: [JUDGES.md](../JUDGES.md). Older courts and verifiers: [Histor
 
 ## How it works
 
-**The demo.** A daemon clears one epoch per cycle, 30 minutes apart, when it runs (not always): <!-- n:daemon.cycles -->81<!-- /n --> cycles logged in [`evidence/operations.jsonl`](../evidence/operations.jsonl), the last one <!-- n:daemon.last -->epoch 118, started 2026-12-14 15:10 UTC<!-- /n -->. 1 QOR stands for 1,000 EUR.
+**The demo.** A daemon clears one epoch per cycle, 30 minutes apart, when it runs (not always): <!-- n:daemon.cycles -->82<!-- /n --> cycles logged in [`evidence/operations.jsonl`](../evidence/operations.jsonl), the last one <!-- n:daemon.last -->epoch 120, started 2026-12-16 08:01 UTC<!-- /n -->. 1 QOR stands for 1,000 EUR.
 
 Every signature the protocol checks is post-quantum (QoreChain's native transactions are hybrid; the EVM relayer that
 carries data and QOR signs classically), and every encryption uses ML-KEM-1024 (with X25519 since epoch 19).
@@ -23,7 +23,7 @@ carries data and QOR signs classically), and every encryption uses ML-KEM-1024 (
    against the key `MemberKeys` assigns for the epoch; the **court** (court v11, which holds each member's margin)
    refuses to lock or claim a payment until that check has passed.
 4. The payments settle on **`setoff-1`**, a qledger-v1 rollup on QoreChain: every batch the operator submits carries
-   its ML-DSA-87 signature (an **anchor**; <!-- n:rollup.anchored -->226 of 228<!-- /n --> batches anchored,
+   its ML-DSA-87 signature (an **anchor**; <!-- n:rollup.anchored -->228 of 230<!-- /n --> batches anchored,
    without an anchor: <!-- n:rollup.unanchored -->batch 15, submitted by the standby submitter `qor166qka3q5…`; batch 132, submitted by another account `qor1ep5ylc5v…`<!-- /n -->, [failover](../evidence/failover.md)),
    and any **watchtower** can overturn a wrong batch with a fraud proof.
 
@@ -61,8 +61,8 @@ cd .. && python3 -m venv .venv && .venv/bin/pip install dilithium-py==1.5.1 && .
 
 | Requirement | How Setoff meets it | Best transaction | Check it yourself |
 |---|---|---|---|
-| **ML-DSA-signed batches** | every batch the operator submits is anchored with its ML-DSA-87 key in its own submission (<!-- n:rollup.anchored -->226 of 228<!-- /n -->; without an anchor: <!-- n:rollup.unanchored -->batch 15, submitted by the standby submitter `qor166qka3q5…`; batch 132, submitted by another account `qor1ep5ylc5v…`<!-- /n -->, see [failover](../evidence/failover.md)) | batch 0 `561B7C12…51C6` | `npm run verify` §3–4 · [AnchorVerifier](../evidence/anchor-verifier.md) |
-| **Withdrawal** | a member's `qledger-v1` withdrawal paid on L1 after finality with its proof against the batch's withdrawals root (<!-- n:withdrawals -->196<!-- /n --> so far); margin leaves the court only with the member's ML-DSA-87 signature | batch 74, member-d's own key: `8401C1B8…FD34` | [withdrawal](../evidence/withdrawal.md) · [court](../evidence/court.md) |
+| **ML-DSA-signed batches** | every batch the operator submits is anchored with its ML-DSA-87 key in its own submission (<!-- n:rollup.anchored -->228 of 230<!-- /n -->; without an anchor: <!-- n:rollup.unanchored -->batch 15, submitted by the standby submitter `qor166qka3q5…`; batch 132, submitted by another account `qor1ep5ylc5v…`<!-- /n -->, see [failover](../evidence/failover.md)) | batch 0 `561B7C12…51C6` | `npm run verify` §3–4 · [AnchorVerifier](../evidence/anchor-verifier.md) |
+| **Withdrawal** | a member's `qledger-v1` withdrawal paid on L1 after finality with its proof against the batch's withdrawals root (<!-- n:withdrawals -->198<!-- /n --> so far); margin leaves the court only with the member's ML-DSA-87 signature | batch 74, member-d's own key: `8401C1B8…FD34` | [withdrawal](../evidence/withdrawal.md) · [court](../evidence/court.md) |
 | **Verified settlement receipt** | three verifiers: the RDK against chain state, the browser, and Solidity (`AnchorVerifier` records every anchored batch after `pqcVerify`, with a conflict latch); the netting behind it verified on chain by `NettingVerifierV6` since epoch 55 (`NettingVerifierV5` for 43–54) | `0x94285fa7…144d` · STARK `0xf8ddb876…9836` (epoch 55) | `npm run verify` §4–5 · [`evidence/receipts/`](../evidence/receipts) (tampered copies fail) |
 | **Watchtower** | fraud proofs on the ledger (<!-- n:races.summary -->not every forged batch is ours; our watchers won 8 of 14, other watchers 6; since the gas-price ordering fix ours won 7 of 9<!-- /n -->: [every race](../evidence/fleet-races.md)), statement checks on the private layer, signed alerts, payment attestations for court v11's 2-of-4 quorum; **`watchtower-ci`** on GitHub's runners with its own seed; the **fleet watcher** on every active optimistic rollup of the chain | challenge `770E3EC1…9D95` (batch 8) · same-block challenge `C85E6679…` (batch 75) | [drill 3](../evidence/fraud-drill-3.md) · [fleet races](../evidence/fleet-races.md) · [statement drill](../evidence/statement-drill.md) · [watchtower-ci](../evidence/watchtower-ci.md) |
 | **ML-KEM data protection** | every obligation sealed under an epoch key sealed to each member's **registered** ML-KEM-1024 key (hybrid with X25519 since epoch 19); removed members cannot read new epochs; sealed posts have one size since epoch 14 (LIMITS §18) | epoch key `F4D1CEAF…14B9` | `npm run verify` §1–2 · [member removal](../evidence/member-removal.md) · [confidential epochs](../evidence/confidential-epoch.md) |
@@ -119,21 +119,21 @@ Every count below is generated, never typed: values in [`docs/numbers.json`](num
 
 <!-- numbers:start -->
 
-Measured at native height 11,930,321 (EVM block 11,930,321), 2026-12-16 00:04 UTC, by `npm run docs:numbers`; repo numbers re-counted by `npm run docs:check` in CI.
+Measured at native height 11,966,012 (EVM block 11,966,012), 2026-12-16 15:12 UTC, by `npm run docs:numbers`; repo numbers re-counted by `npm run docs:check` in CI.
 
 | What | Value |
 |---|---|
-| `setoff-1` batches | 228 submitted, 228 finalized; 226 ML-DSA-87 anchors on L1; every batch the operator submitted is anchored (226 of 228; without an anchor: batch 15, submitted by the standby submitter `qor166qka3q5…`; batch 132, submitted by another account `qor1ep5ylc5v…`) |
+| `setoff-1` batches | 230 submitted, 230 finalized; 228 ML-DSA-87 anchors on L1; every batch the operator submitted is anchored (228 of 230; without an anchor: batch 15, submitted by the standby submitter `qor166qka3q5…`; batch 132, submitted by another account `qor1ep5ylc5v…`) |
 | AnchorVerifier (Solidity, `pqcVerify`) | 226 `setoff-1` anchors recorded (`0xfb592327…`) |
 | AnchorRegistry (any rollup) | 192 anchors of 16 rollups recorded; 184 (15 rollups) attested final by a watchtower quorum |
 | Netting proven on chain (every `NettingVerifier`) | 89 of 119 epochs proven, 89 statements (not proven: 1–18, 21–23, 30, 32, 38, 88, 104–105, 107, 111–112): V1 epochs 19, 20, 24, 25, 26, 27, 28; V2 epochs 29, 31, 33, 34; V3 epochs 35, 36; V4 epochs 37, 39, 40, 41, 42; V5 epochs 43, 44, 45, 46, 47, 48, 49, 50, 51, 52, 53, 54; V6 epochs 55, 56, 57, 58, 59, 60, 61, 62, 63, 64, 65, 66, 67, 68, 69, 70, 71, 72, 73, 74, 75, 76, 77, 78, 79, 80, 81, 82, 83, 84, 85, 86, 87, 89, 90, 91, 92, 93, 94, 95, 96, 97, 98, 99, 100, 101, 102, 103, 106, 108, 109, 110; V7 epochs 113, 114, 115, 116, 117, 118, 119 ([evidence](../evidence/stark-onchain.md)) |
 | Epochs opened | 119 (latest 119): 64 demo (readable with the published observer key), 55 confidential; trading members (from the openings): 6 in every epoch since 51, at most 6 (epochs 43–44, 51–119) |
-| Daemon cycles logged | 81 in [`evidence/operations.jsonl`](../evidence/operations.jsonl) (epochs 8–118; last cycle started 2026-12-14 15:10 UTC) |
+| Daemon cycles logged | 82 in [`evidence/operations.jsonl`](../evidence/operations.jsonl) (epochs 8–120; last cycle started 2026-12-16 08:01 UTC) |
 | Net payments applied by qledger | 432 of 436 (1513.28 of 1528.28 QOR), inbox re-executed entry by entry; not applied: 5#0, 5#1, 6#0, 47#1; 25 paid late ([late payments](../evidence/late-payments.md)) |
 | Net payments settled (ledger or court, from the chain) | 436 of 436 net payments accounted for: 432 on the ledger (25 of them late), 0 by the court from margin, 4 drill defaults (court drills, each claim executed from the debtor's margin: 5#0 by court v3 `0xd54033c2…fe0c`; 5#1 by court v3 `0xc3412a8d…2a02` and again court v4 `0x5b57d3e2…be77`; 6#0 by court v4 `0x50af1ff1…bc0b`; 47#1 by court v10 `0x92e2f287…00b3`) |
 | Who posted the proven obligations | since epoch 52 each debtor posts its own obligation (1022 of 1022 proven obligations posted by their own debtor, read from each sealed post's poster); V5 epochs 43–51: relayed by the operator |
 | Fraud races on `setoff-1` | 14 batches rejected after a fraud proof: not every forged batch is ours; our watchers won 8 of 14, other watchers 6; since the gas-price ordering fix ours won 7 of 9 ([every race](../evidence/fleet-races.md)) |
-| Withdrawals executed on L1 | 196 `MsgExecuteWithdrawal` for `setoff-1` |
+| Withdrawals executed on L1 | 198 `MsgExecuteWithdrawal` for `setoff-1` |
 | ClearingCourt v12 (live) | `lock`/`claim` only for netting-proven statements; bond 300 QOR; margins member-a 40, member-b 40, member-c 40, member-d 20, member-e 20, member-f 20 QOR (total 180 QOR); 2-of-4 watchtowers; `firstEpoch` 113 |
 | Fleet audit | 2,731/2,731 batches of 16 qledger-v1 rollups reproduced (2,660 of 15 other rollups), 2026-11-29T15:56 UTC ([audit](../evidence/fleet-audit.md)) |
 | Claims | 134/134 hold at height 11,021,354, 2026-11-30 09:42 UTC ([PROOF.md](../PROOF.md)) |

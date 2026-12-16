@@ -53,7 +53,7 @@ Then [JUDGES.md](JUDGES.md): one transaction per requirement, and `pqcVerify` re
 | Requirement | How Setoff meets it | One transaction |
 |---|---|---|
 | ML-DSA-signed batches | every batch the operator submits carries its ML-DSA-87 anchor | batch 0 `561B7C12…51C6` |
-| Withdrawal | members withdraw to L1 with a Merkle proof after finality (<!-- n:withdrawals -->196<!-- /n --> so far) | batch 74 `8401C1B8…FD34` |
+| Withdrawal | members withdraw to L1 with a Merkle proof after finality (<!-- n:withdrawals -->198<!-- /n --> so far) | batch 74 `8401C1B8…FD34` |
 | Verified settlement receipt | the receipt's root matches the root `AnchorRegistry` recorded after `pqcVerify` | `0x6c8fc7cc…e6b1` |
 | Watchtower | anyone can challenge: outside watchers won <!-- n:races.others -->6<!-- /n --> of our <!-- n:races.rejected -->14<!-- /n --> forged-batch drills | challenge `770E3EC1…9D95` |
 | ML-KEM data protection | each epoch key is sealed to every member's registered ML-KEM-1024 key | `F4D1CEAF…14B9` |
