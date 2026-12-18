@@ -28,7 +28,7 @@ git clone https://github.com/setoff-fi/setoff && cd setoff && npm ci && cd ops &
 It checks the six requirements against the chain and prints PASS or FAIL for each. With nothing installed, the
 [README's `curl` lines](README.md#check-it-in-5-minutes) read the key transactions from the public RPC.
 
-Netting proven on chain: <!-- n:netting.coverage -->89 of 120<!-- /n --> epochs. Epochs 1–18 predate the first on-chain verifier; 21–23, 30, 32, 38 ran under older courts without a proof the verifier could take; 111–112 fell under the chain's new transaction gas cap before V7 and are verified off chain only ([epoch by epoch](docs/HISTORY.md#epochs-not-proven-and-why)).
+Netting proven on chain: <!-- n:netting.coverage -->89 of 121<!-- /n --> epochs. Epochs 1–18 predate the first on-chain verifier; 21–23, 30, 32, 38 ran under older courts without a proof the verifier could take; 111–112 fell under the chain's new transaction gas cap before V7 and are verified off chain only ([epoch by epoch](docs/HISTORY.md#epochs-not-proven-and-why)).
 
 ## The on-chain ML-DSA check (`pqcVerify`), in two transactions
 

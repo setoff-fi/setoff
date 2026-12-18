@@ -22,7 +22,7 @@ Since epoch 113, on QoreChain testnet's EVM ([all addresses](deployments/qorecha
 Court v11 and `NettingVerifierV6` (same proof, one transaction of about 25.3M gas) proved epochs 55–110; epochs 111 and 112
 fell between the chain's new 16,777,216-gas cap and V7, and are verified off chain only ([LIMITS](LIMITS.md#on-chain-stark-verification-and-the-16777216-gas-transaction-cap)).
 
-Netting proven on chain for <!-- n:netting.coverage -->89 of 120<!-- /n --> epochs. Not a failure rate: epochs 1–18 predate the first on-chain verifier, and 21–23, 30, 32, 38 ran under older courts without a proof the verifier could take (a court the daemon did not prove for, an older co-signature format, or no statement posted; [epoch by epoch](docs/HISTORY.md#epochs-not-proven-and-why)).
+Netting proven on chain for <!-- n:netting.coverage -->89 of 121<!-- /n --> epochs. Not a failure rate: epochs 1–18 predate the first on-chain verifier, and 21–23, 30, 32, 38 ran under older courts without a proof the verifier could take (a court the daemon did not prove for, an older co-signature format, or no statement posted; [epoch by epoch](docs/HISTORY.md#epochs-not-proven-and-why)).
 
 ## Check it in 5 minutes
 
