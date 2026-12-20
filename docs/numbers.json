@@ -26,13 +26,13 @@
     }
   },
   "chain": {
-    "nativeHeight": 12142283,
-    "evmBlock": 12142283,
-    "at": "2026-12-19 17:59 UTC",
+    "nativeHeight": 12183658,
+    "evmBlock": 12183658,
+    "at": "2026-12-20 11:24 UTC",
     "rollup": {
-      "batches": 234,
-      "finalized": 234,
-      "anchors": 232,
+      "batches": 236,
+      "finalized": 236,
+      "anchors": 234,
       "unanchored": [
         {
           "batch": 15,
@@ -49,7 +49,7 @@
     },
     "anchorVerifier": {
       "address": "0xfb59232790d3ed23117c59e61d3d10c8bce35984",
-      "recorded": 232
+      "recorded": 233
     },
     "anchorRegistry": {
       "recorded": 196,
@@ -58,10 +58,10 @@
       "finalRollups": 15
     },
     "epochs": {
-      "total": 121,
-      "demo": 65,
+      "total": 122,
+      "demo": 66,
       "confidential": 56,
-      "latest": 121,
+      "latest": 122,
       "demoList": [
         2,
         3,
@@ -127,7 +127,8 @@
         114,
         116,
         118,
-        120
+        120,
+        122
       ],
       "trading": [
         [
@@ -613,6 +614,10 @@
         [
           121,
           6
+        ],
+        [
+          122,
+          6
         ]
       ]
     },
@@ -634,12 +639,12 @@
         "role": "members.member-d"
       }
     ],
-    "withdrawalsExecuted": 202,
+    "withdrawalsExecuted": 203,
     "payments": {
-      "payments": 446,
-      "applied": 442,
-      "plannedQor": 1564.33,
-      "appliedQor": 1549.33,
+      "payments": 451,
+      "applied": 447,
+      "plannedQor": 1581.73,
+      "appliedQor": 1566.73,
       "unapplied": [
         "5#0",
         "5#1",
@@ -649,8 +654,8 @@
       "late": 25
     },
     "settlement": {
-      "payments": 446,
-      "ledger": 442,
+      "payments": 451,
+      "ledger": 447,
       "late": 25,
       "court": [],
       "drills": [
@@ -729,8 +734,8 @@
         }
       ],
       "unaccounted": [],
-      "newestEpoch": 121,
-      "text": "446 of 446 net payments accounted for: 442 on the ledger (25 of them late), 0 by the court from margin, 4 drill defaults (court drills, each claim executed from the debtor's margin: 5#0 by court v3 0xd54033c2…fe0c; 5#1 by court v3 0xc3412a8d…2a02 and again court v4 0x5b57d3e2…be77; 6#0 by court v4 0x50af1ff1…bc0b; 47#1 by court v10 0x92e2f287…00b3)"
+      "newestEpoch": 122,
+      "text": "451 of 451 net payments accounted for: 447 on the ledger (25 of them late), 0 by the court from margin, 4 drill defaults (court drills, each claim executed from the debtor's margin: 5#0 by court v3 0xd54033c2…fe0c; 5#1 by court v3 0xc3412a8d…2a02 and again court v4 0x5b57d3e2…be77; 6#0 by court v4 0x50af1ff1…bc0b; 47#1 by court v10 0x92e2f287…00b3)"
     },
     "posting": {
       "epochs": [
@@ -1237,15 +1242,22 @@
           "byDebtor": 15,
           "relayedPosts": 0,
           "memberPosts": 15
+        },
+        {
+          "epoch": 122,
+          "slots": 10,
+          "byDebtor": 10,
+          "relayedPosts": 0,
+          "memberPosts": 10
         }
       ],
       "since": 52,
-      "obligations": 1037,
-      "posted": 1037,
-      "text": "since epoch 52 each debtor posts its own obligation (1037 of 1037 proven obligations posted by their own debtor, read from each sealed post's poster)"
+      "obligations": 1047,
+      "posted": 1047,
+      "text": "since epoch 52 each debtor posts its own obligation (1047 of 1047 proven obligations posted by their own debtor, read from each sealed post's poster)"
     },
     "netting": {
-      "proven": 90,
+      "proven": 91,
       "epochs": [
         19,
         20,
@@ -1336,7 +1348,8 @@
         117,
         118,
         119,
-        121
+        121,
+        122
       ],
       "verifiers": [
         {
@@ -1466,7 +1479,7 @@
         {
           "key": "nettingVerifierV7",
           "address": "0x6281789401255760c29d305e71a8d78b0921f56a",
-          "proven": 8,
+          "proven": 9,
           "epochs": [
             113,
             114,
@@ -1475,13 +1488,14 @@
             117,
             118,
             119,
-            121
+            121,
+            122
           ]
         }
       ]
     },
     "races": {
-      "height": 12143048,
+      "height": 12184140,
       "rejected": 14,
       "ours": 8,
       "others": 6,
