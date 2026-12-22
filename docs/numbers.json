@@ -26,13 +26,13 @@
     }
   },
   "chain": {
-    "nativeHeight": 12264844,
-    "evmBlock": 12264844,
-    "at": "2026-12-21 21:45 UTC",
+    "nativeHeight": 12295919,
+    "evmBlock": 12295919,
+    "at": "2026-12-22 10:58 UTC",
     "rollup": {
-      "batches": 238,
-      "finalized": 238,
-      "anchors": 236,
+      "batches": 239,
+      "finalized": 239,
+      "anchors": 237,
       "unanchored": [
         {
           "batch": 15,
@@ -58,10 +58,10 @@
       "finalRollups": 15
     },
     "epochs": {
-      "total": 123,
-      "demo": 66,
+      "total": 124,
+      "demo": 67,
       "confidential": 57,
-      "latest": 123,
+      "latest": 124,
       "demoList": [
         2,
         3,
@@ -128,7 +128,8 @@
         116,
         118,
         120,
-        122
+        122,
+        124
       ],
       "trading": [
         [
@@ -622,6 +623,10 @@
         [
           123,
           6
+        ],
+        [
+          124,
+          6
         ]
       ]
     },
@@ -643,12 +648,12 @@
         "role": "members.member-d"
       }
     ],
-    "withdrawalsExecuted": 205,
+    "withdrawalsExecuted": 207,
     "payments": {
-      "payments": 456,
-      "applied": 452,
-      "plannedQor": 1597.76,
-      "appliedQor": 1582.76,
+      "payments": 461,
+      "applied": 457,
+      "plannedQor": 1618.99,
+      "appliedQor": 1603.99,
       "unapplied": [
         "5#0",
         "5#1",
@@ -658,8 +663,8 @@
       "late": 25
     },
     "settlement": {
-      "payments": 456,
-      "ledger": 452,
+      "payments": 461,
+      "ledger": 457,
       "late": 25,
       "court": [],
       "drills": [
@@ -738,8 +743,8 @@
         }
       ],
       "unaccounted": [],
-      "newestEpoch": 123,
-      "text": "456 of 456 net payments accounted for: 452 on the ledger (25 of them late), 0 by the court from margin, 4 drill defaults (court drills, each claim executed from the debtor's margin: 5#0 by court v3 0xd54033c2…fe0c; 5#1 by court v3 0xc3412a8d…2a02 and again court v4 0x5b57d3e2…be77; 6#0 by court v4 0x50af1ff1…bc0b; 47#1 by court v10 0x92e2f287…00b3)"
+      "newestEpoch": 124,
+      "text": "461 of 461 net payments accounted for: 457 on the ledger (25 of them late), 0 by the court from margin, 4 drill defaults (court drills, each claim executed from the debtor's margin: 5#0 by court v3 0xd54033c2…fe0c; 5#1 by court v3 0xc3412a8d…2a02 and again court v4 0x5b57d3e2…be77; 6#0 by court v4 0x50af1ff1…bc0b; 47#1 by court v10 0x92e2f287…00b3)"
     },
     "posting": {
       "epochs": [
@@ -1253,15 +1258,22 @@
           "byDebtor": 10,
           "relayedPosts": 0,
           "memberPosts": 10
+        },
+        {
+          "epoch": 124,
+          "slots": 16,
+          "byDebtor": 16,
+          "relayedPosts": 0,
+          "memberPosts": 16
         }
       ],
       "since": 52,
-      "obligations": 1047,
-      "posted": 1047,
-      "text": "since epoch 52 each debtor posts its own obligation (1047 of 1047 proven obligations posted by their own debtor, read from each sealed post's poster)"
+      "obligations": 1063,
+      "posted": 1063,
+      "text": "since epoch 52 each debtor posts its own obligation (1063 of 1063 proven obligations posted by their own debtor, read from each sealed post's poster)"
     },
     "netting": {
-      "proven": 91,
+      "proven": 92,
       "epochs": [
         19,
         20,
@@ -1353,7 +1365,8 @@
         118,
         119,
         121,
-        122
+        122,
+        124
       ],
       "verifiers": [
         {
@@ -1483,7 +1496,7 @@
         {
           "key": "nettingVerifierV7",
           "address": "0x6281789401255760c29d305e71a8d78b0921f56a",
-          "proven": 9,
+          "proven": 10,
           "epochs": [
             113,
             114,
@@ -1493,13 +1506,14 @@
             118,
             119,
             121,
-            122
+            122,
+            124
           ]
         }
       ]
     },
     "races": {
-      "height": 12265322,
+      "height": 12296438,
       "rejected": 14,
       "ours": 8,
       "others": 6,
