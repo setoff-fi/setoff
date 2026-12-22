@@ -1,6 +1,6 @@
 {
  "rollupId": "setoff-1",
- "archivedAt": "2026-12-22T09:59:08.396Z",
+ "archivedAt": "2026-12-22T12:11:58.280Z",
  "batches": [
   {
    "batchIndex": 0,
@@ -2146,7 +2146,7 @@
   },
   {
    "batchIndex": 238,
-   "status": "submitted",
+   "status": "finalized",
    "inboxStart": 6173,
    "inboxEnd": 6232,
    "dataHash": "bf37ecd306214ff030c47c3d828cb43511e556edcb6061813d37a6d90ae5c521",
